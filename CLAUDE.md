@@ -221,3 +221,6 @@ Pool activation is explicit via PgTestConfig/PgTarget, isolated PostgreSQL only;
 
 ## IPT-03C — private media replica and integrity
 The immutable database media record remains canonical; no migration edits, external bucket, public object URL or canonical deletion. Verify bytes only after existing tenant/publication authorization; fail closed on digest or replica conflict. Explicit POSIX test workspace replica only; missing copies rebuild from canonical data. Database-only backup verifies media and retains quarantine. External custody transition, retention/legal authority and cloud recovery remain gated. See docs/IPT03C-PRIVATE-MEDIA.md.
+
+## IPT-03D — bounded durable background worker
+Reuse jobs table and serialized write boundary. Only foundation.noop; lease fencing, authoritative attempts, bounded expiry sweep, no automatic dead-letter redrive or external effects. Explicit marked staging or pooled synthetic test only; no daemon activation. Stop at admission boundary, recover crash via expiry, preserve quarantine. No exactly-once external effect claim. See docs/IPT03D-WORKER.md.

@@ -10,7 +10,7 @@ import re
 
 ROOT = Path(__file__).resolve().parent.parent
 PG_MIGRATIONS = ROOT / 'postgres_migrations'
-SCHEMAS = frozenset(('tcdc_ipt02_fresh', 'tcdc_ipt02_copy', 'tcdc_ipt02_rollback', 'tcdc_ipt02_runtime', 'tcdc_ipt03_pool'))
+SCHEMAS = frozenset(('tcdc_ipt02_fresh', 'tcdc_ipt02_copy', 'tcdc_ipt02_rollback', 'tcdc_ipt02_runtime', 'tcdc_ipt03_pool', 'tcdc_ipt03_jobs'))
 LOCK_KEY = 84196202
 
 
