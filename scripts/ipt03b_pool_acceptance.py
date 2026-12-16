@@ -4,10 +4,11 @@ from contextlib import ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 from wsgiref.simple_server import make_server
 from threading import Thread
+from time import sleep
 
 from tcdc import pg_rehearsal as pg
 from tcdc.pg_pool import PgPool, PoolUnavailable
@@ -37,6 +38,13 @@ def main():
         try:
             with connect(target) as c:
                 first=c.execute('SELECT pg_backend_pid()').fetchone()[0]
+                expired_context=c
+            try:
+                expired_context.execute('SELECT 1')
+            except RuntimeError:
+                pass
+            else:
+                raise AssertionError('Released adapter remained usable')
             with connect(target) as c:
                 assert c.execute('SELECT pg_backend_pid()').fetchone()[0]==first
                 c.execute('BEGIN IMMEDIATE')
@@ -68,6 +76,25 @@ def main():
                             assert exc.code==503 and b'unavailable' in exc.read()
                         else:
                             raise AssertionError('Readiness accepted exhausted pool')
+                        login=Request(f'http://127.0.0.1:{server.server_port}/api/v1/auth/login',
+                                      data=b'{"email":"pool@example.test","password":"synthetic-password"}',
+                                      headers={'Content-Type':'application/json'},method='POST')
+                        try:
+                            urlopen(login,timeout=4)
+                        except HTTPError as exc:
+                            assert exc.code==503 and exc.read()==b'{"error":"database_unavailable"}'
+                        else:
+                            raise AssertionError('Domain request accepted exhausted pool')
+                        with ThreadPoolExecutor(max_workers=1) as executor:
+                            queued=executor.submit(expect_busy,lambda: acquire_once(target))
+                            deadline=monotonic()+0.7
+                            while not pool.snapshot()['waiting'] and monotonic()<deadline:
+                                sleep(.01)
+                            assert pool.snapshot()['waiting']==1
+                            start=monotonic()
+                            expect_busy(lambda: acquire_once(target))
+                            assert monotonic()-start<0.5
+                            queued.result(timeout=3)
                         assert pool.snapshot()['peak']==2
                     assert schema_ready(target)
                 finally:

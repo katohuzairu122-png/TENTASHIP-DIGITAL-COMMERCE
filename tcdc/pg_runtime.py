@@ -79,8 +79,11 @@ class Cursor:
 
 class Connection:
     dialect='postgresql'
-    def __init__(self,raw,target):self.raw=raw;self.target=target;self.active=False;self.write=False
+    def __init__(self,raw,target):self.raw=raw;self.target=target;self.active=False;self.write=False;self.released=False
+    def require_lease(self):
+        if self.released:raise RuntimeError('Database context has ended')
     def begin(self,write=False):
+        self.require_lease()
         if self.active:raise ValueError('Nested application transaction')
         self.raw.execute('BEGIN ISOLATION LEVEL READ COMMITTED READ WRITE' if write else 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')
         self.active=True;self.write=write
@@ -93,12 +96,15 @@ class Connection:
             if write:self.raw.execute('SELECT pg_advisory_xact_lock(%s)',(pg.LOCK_KEY,))
         except BaseException:self.rollback();raise
     def commit(self):
+        self.require_lease()
         if self.active:self.raw.execute('COMMIT');self.active=False;self.write=False
     def rollback(self):
+        self.require_lease()
         if self.active:
             try:self.raw.execute('ROLLBACK')
             finally:self.active=False;self.write=False
     def execute(self,statement,args=()):
+        self.require_lease()
         import psycopg
         if statement in ('BEGIN','BEGIN IMMEDIATE'):
             self.begin(statement=='BEGIN IMMEDIATE');return None
@@ -128,7 +134,9 @@ def connect(target):
     with source as raw:
         c=Connection(raw,target)
         try:yield c
-        finally:c.rollback()
+        finally:
+            try:c.rollback()
+            finally:c.released=True
 
 def ready(target):
     with connect(target) as c:

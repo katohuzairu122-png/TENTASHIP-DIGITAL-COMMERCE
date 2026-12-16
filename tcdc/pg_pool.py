@@ -57,10 +57,14 @@ class PgPool:
         self._owner()
         pg.validate_environment()
         deadline = monotonic()+self.wait_seconds
+        waited = False
         with self._cv:
             while True:
                 if self._closed:
                     raise PoolUnavailable('Pool closed')
+                if waited and monotonic() >= deadline:
+                    self._counts['rejected'] += 1
+                    raise PoolUnavailable('Database capacity temporarily unavailable')
                 self._expire()
                 if self._idle:
                     raw, _ = self._idle.pop()
@@ -77,6 +81,7 @@ class PgPool:
                     self._counts['rejected'] += 1
                     raise PoolUnavailable('Database capacity temporarily unavailable')
                 self._waiting += 1
+                waited = True
                 try:
                     self._cv.wait(remaining)
                 finally:
