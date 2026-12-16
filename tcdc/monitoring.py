@@ -116,7 +116,7 @@ def alerts(report, limits=Thresholds()):
         add('POOL_CLOSED',p['closed'])
     if http is not None:
         add('HTTP_SERVER_ERRORS',http['completed']>=limits.min_requests and
-            100*http['server_errors']>=limits.server_error_percent*http['completed'])
+            100*http['server_errors']>=limits.server_error_percent*(http['completed']+http['aborted']))
         add('HTTP_ABORTED',http['aborted']>0)
     return findings
 

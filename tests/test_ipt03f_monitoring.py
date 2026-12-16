@@ -2,6 +2,8 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import subprocess
+import sys
 import unittest
 from wsgiref.util import setup_testing_defaults
 from tcdc.config import Config
@@ -40,6 +42,10 @@ class ObservationTests(unittest.TestCase):
             self.assertIsNone(report['provider_billing']['actual_minor'])
             self.assertFalse(report['provider_billing']['spend_authorized'])
             self.assertEqual(q.status()['queued'],1)
+            proc=subprocess.run([sys.executable,'-m','tcdc.monitoring',str(root)],
+                                env=dict(os.environ,TCDC_ENV='staging'),capture_output=True,text=True,timeout=10)
+            self.assertEqual(proc.returncode,0,proc.stderr)
+            self.assertEqual(json.loads(proc.stdout)['jobs']['queued'],1)
             with connect(cfg.database) as c:
                 c.execute("INSERT INTO system_metadata VALUES ('restore_quarantine','offline_only')")
             self.assertEqual(call('/merchant')[0],'503 Service Unavailable')

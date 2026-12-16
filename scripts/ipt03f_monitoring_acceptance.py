@@ -21,6 +21,8 @@ def main():
             assert report['media']['objects']>0
             assert report['media']['canonical_bytes']>0
             assert report['pool']['maximum']==2
+            assert report['pool']['completed_leases']>0
+            assert report['pool']['lease_ms']>=0 and report['pool']['acquisition_ms']>=0
             assert 'JOB_BACKLOG' in report['alerts'] and 'DATABASE_USAGE' in report['alerts']
             assert report['provider_billing']['actual_minor'] is None
             assert not report['provider_billing']['spend_authorized']

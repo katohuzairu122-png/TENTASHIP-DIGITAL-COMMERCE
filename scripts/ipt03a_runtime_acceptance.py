@@ -92,6 +92,10 @@ def main():
                 assert request(port,'/merchant/personal')[0] == 503
                 proc.terminate()
                 assert proc.wait(timeout=20) == 0, 'unclean SIGTERM shutdown'
+                output.seek(0)
+                logged=output.read().decode(errors='replace')
+                summaries=[json.loads(line.split('TCDC aggregate runtime ',1)[1]) for line in logged.splitlines() if 'TCDC aggregate runtime ' in line]
+                assert summaries and any(s['requests']>0 and s['server_errors']>0 for s in summaries), 'missing aggregate runtime evidence'
                 blocked = subprocess.run(cmd, env=env, capture_output=True, timeout=10)
                 assert blocked.returncode != 0, 'quarantined restart accepted'
                 print('PASS real HTTP health, readiness, domain routes, host/proxy/body limits, quarantine readiness, SIGTERM and restart refusal')
