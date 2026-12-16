@@ -10,7 +10,7 @@ import re
 
 ROOT = Path(__file__).resolve().parent.parent
 PG_MIGRATIONS = ROOT / 'postgres_migrations'
-SCHEMAS = frozenset(('tcdc_ipt02_fresh', 'tcdc_ipt02_copy', 'tcdc_ipt02_rollback', 'tcdc_ipt02_runtime'))
+SCHEMAS = frozenset(('tcdc_ipt02_fresh', 'tcdc_ipt02_copy', 'tcdc_ipt02_rollback', 'tcdc_ipt02_runtime', 'tcdc_ipt03_pool'))
 LOCK_KEY = 84196202
 
 
@@ -35,15 +35,19 @@ def migration_manifest():
     return result
 
 
-def connect():
+def validate_environment():
     if os.environ.get('TCDC_ENV') != 'test' or os.environ.get('TCDC_PG_REHEARSAL') != '1':
         raise ValueError('Explicit isolated test rehearsal required')
     if any(os.environ.get(k) for k in ('PGSERVICE','PGSERVICEFILE','PGHOST','PGHOSTADDR','PGDATABASE','PGUSER','DATABASE_URL','PGOPTIONS')):
         raise ValueError('Ambient database routing configuration prohibited')
-    import psycopg
-    password = os.environ.get('TCDC_PG_TEST_PASSWORD')
-    if not password:
+    if not os.environ.get('TCDC_PG_TEST_PASSWORD'):
         raise ValueError('Test credential required')
+
+
+def connect():
+    validate_environment()
+    import psycopg
+    password = os.environ['TCDC_PG_TEST_PASSWORD']
     c = psycopg.connect(host='127.0.0.1', hostaddr='127.0.0.1', port=55432,
                        dbname='tcdc_ipt02_test', user='tcdc_ipt02', password=password,
                        connect_timeout=5, sslmode='disable', autocommit=True,

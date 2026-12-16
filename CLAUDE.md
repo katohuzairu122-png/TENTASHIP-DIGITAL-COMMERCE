@@ -215,3 +215,6 @@ Use explicit `PgTestConfig('test', root)` only with the isolated PostgreSQL rehe
 
 ## IPT-03A — bounded production-server rehearsal
 Use the isolated Gunicorn launcher only on a fresh marked synthetic staging workspace, loopback, with explicit bounded worker settings. Existing Config production guard remains unchanged. No arbitrary DB selection, automatic migration, reverse-proxy header trust, paid resources or deployment. Separate liveness/readiness; readiness fails closed on schema or quarantine. TLS/proxy activation, pooled PostgreSQL, resource controls and hosted acceptance remain gated. See docs/IPT03A-RUNTIME.md. Do not declare acceptance until the hosted runtime workflow passes.
+
+## IPT-03B — bounded PostgreSQL workload rehearsal
+Pool activation is explicit via PgTestConfig/PgTarget, isolated PostgreSQL only; no provider DSN or pre-fork pool sharing. Preserve the global writer lock, read snapshots and historical SQL; never retry an uncertain commercial mutation. Bound pool capacity, waiters, deadlines and session cleanup; no background polling. Production integration, cross-process budget, tenant workload fairness, independent load and release authorization remain open. See docs/IPT03B-POOLING.md. Hosted evidence is required before acceptance.
