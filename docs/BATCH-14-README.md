@@ -1,0 +1,19 @@
+# TCDC v0.14.0 — Commerce Intelligence
+
+Cumulative local Python/SQLite prototype extending v0.13.0. No paid services, live payment processing, external AI provider or production activation. Run `pip install -r requirements.txt`, `python -m tcdc serve`, and open `http://127.0.0.1:8080/merchant` on a host allowing loopback browser access. Sign in using a synthetic merchant account, select a business and select Analytics. Run `python -m unittest discover -s tests -v` and `PYTHONPATH=. python scripts/batch14_smoke.py`.
+
+## Implemented analytics
+- Authenticated GET `/api/v1/businesses/{business_id}/analytics?days=30` for business owners/managers only. 7, 30 or 90 calendar days in UTC, inclusive of the partial current day; current membership checked within a read transaction. Default 30 days. No writes or cross-tenant exposure; no tracking keys, customer identities or payment credentials in results.
+- QR totals, daily series including zero days, top 50 destinations with current status. Counts reflect successful public QR GET requests, not unique visitors, verified scans or attribution. No artificial conversion rate.
+- Submission cohort: orders created within the period, grouped by current state. Progressed share is the fraction currently accepted, in progress, ready or fulfilled; basis points are rounded down. Empty cohort returns null. This is an order progression metric, not visitor conversion.
+- Product demand: top 50 requested items (all submitted orders including cancelled/rejected) by quantity from immutable order snapshots, grouped by entry ID and historical name. Fulfilled item ranking is based on fulfilment events during the period, regardless of when the order was created. Names may split across renames; variants are aggregated at item level. No browsing impression data, variant leaderboard, forecasting or causality claims.
+- Fulfilled order subtotals in minor units by currency, distinct from offline receipt/refund declarations in their own event-time window. No currency conversion, tax, fulfilment charges, verified revenue or settlement implied. Current order cohort and fulfilment event totals need not reconcile because their time bases differ.
+- Current stock counts and low-stock detail (top 50) account for active, unexpired holds. Current inventory is a point-in-time view, not historical inventory. No stock transfers or automatic replenishment.
+- Deterministic recommendation rules for low stock, outstanding requests, highest requested item and QR engagement without orders. Evidence counts supplied; no external model, AI prediction or automatic business action. Rule-based foundation only; 14E partial.
+- Merchant Analytics section offers period selection, metric cards, accessible semantic tables and rule text. The current business context and in-memory session are reused. No additional polling, no additional migration or dependency. Browser interaction and accessibility certification remain pending.
+
+## Status
+14A core QR aggregation verified; 14B partial (order-derived popularity only); 14C partial (order progression and declared financial figures, no true visitor conversion or verified revenue); 14D partial (demand signals and current stock, no predictive forecast); 14E partial (deterministic rules, no AI integration). Ten previous migrations unchanged. No final production stack approval. High-volume query performance, retention, scheduled aggregation and production-scale indexing are not certified. UTC windows, period options, ranking caps and recommendation thresholds remain provisional. Earlier batch limitations remain open; see previous README files and completion reports.
+
+## Evidence
+202 automated tests passed (192 inherited + 10 new); 15 real loopback HTTP checks passed; JavaScript syntax check passed. See `docs/batch14-tests.txt`, `docs/batch14-new-tests.txt`, `docs/batch14-http.txt`, `docs/batch14-js.txt`, `docs/batch14-migrations.txt` and `docs/BATCH-14-COMPLETION.md`.

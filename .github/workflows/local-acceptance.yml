@@ -1,0 +1,48 @@
+name: TCDC local acceptance
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: local-acceptance-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  local-acceptance:
+    name: Local acceptance (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.13']
+    env:
+      TCDC_ENV: test
+      TCDC_HOST: 127.0.0.1
+      PYTHONPATH: '.'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check source and immutable migrations
+        run: python scripts/ipt01_source_guard.py
+      - name: Install pinned direct dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Regression tests
+        run: python -m unittest discover -s tests -v
+      - name: Synthetic pilot and offline recovery
+        run: python scripts/pcom_b08_pilot.py
+      - name: Static and JavaScript contract checks
+        run: |
+          python scripts/pc09_static_audit.py
+          for f in tcdc/static/*.js; do node --check "$f" || exit 1; done
+          node scripts/pcom_b03_final_js_test.cjs
