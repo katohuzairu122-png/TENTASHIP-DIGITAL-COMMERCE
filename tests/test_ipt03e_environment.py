@@ -7,6 +7,9 @@ from tcdc.config import Config
 from tcdc.environment import pg_secret, read_secret_file, validate_settings
 from tcdc.pg_pool import PgPool, PoolUnavailable
 from tcdc.pg_rehearsal import connect
+from tcdc.staging import initialize, checked_config, MARKER
+import json
+import shutil
 
 BASE={'TCDC_ENV':'test','TCDC_PG_REHEARSAL':'1'}
 ENV=BASE|{'TCDC_PG_TEST_PASSWORD':'synthetic-only'}
@@ -49,6 +52,16 @@ class EnvironmentTests(unittest.TestCase):
                 with patch.dict(os.environ,{'TCDC_ENV':'test','TCDC_DATA_DIR':str(root/'alias')},clear=True):
                     with self.assertRaises(ValueError):Config.load()
 
+    def test_workspace_database_substitution(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            first=Path(tmp)/'first';second=Path(tmp)/'second'
+            initialize(first);initialize(second)
+            shutil.copyfile(second/'tcdc.sqlite3',first/'tcdc.sqlite3')
+            with self.assertRaisesRegex(ValueError,'identity mismatch'):checked_config(first)
+            marker=json.loads((second/MARKER).read_text());marker['schema']=1
+            (second/MARKER).write_text(json.dumps(marker))
+            with self.assertRaises(ValueError):checked_config(second)
+
     @unittest.skipUnless(os.name=='posix' and hasattr(os,'O_NOFOLLOW'),'POSIX secret files')
     def test_file_source_permissions_and_links(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -56,6 +69,8 @@ class EnvironmentTests(unittest.TestCase):
             p.write_text('synthetic-file-only\n',encoding='utf-8');p.chmod(0o600)
             with patch.dict(os.environ,BASE|{'TCDC_PG_TEST_PASSWORD_FILE':str(p)},clear=True):
                 self.assertEqual(pg_secret(),'synthetic-file-only')
+                with patch.dict(os.environ,{'TCDC_DATA_DIR':str(root)}):
+                    with self.assertRaises(ValueError):pg_secret()
                 p.chmod(0o644)
                 with self.assertRaises(ValueError):pg_secret()
                 p.chmod(0o600)

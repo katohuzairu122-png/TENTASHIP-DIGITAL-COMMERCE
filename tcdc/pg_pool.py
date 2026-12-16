@@ -59,7 +59,12 @@ class PgPool:
 
     def _acquire(self):
         self._owner()
-        if not hmac.compare_digest(self._credential_stamp,secret_stamp(pg_secret(),self._credential_key)):
+        try:
+            unchanged=hmac.compare_digest(self._credential_stamp,secret_stamp(pg_secret(),self._credential_key))
+        except ValueError:
+            self.close()
+            raise PoolUnavailable('Credential unavailable; recreate pool explicitly') from None
+        if not unchanged:
             self.close()
             raise PoolUnavailable('Credential changed; recreate pool explicitly')
         deadline = monotonic()+self.wait_seconds

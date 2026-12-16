@@ -55,7 +55,11 @@ def read_secret_file(path):
     fd=None
     try:
         p=private_file(path)
-        # Keep credentials out of repository and runtime data trees.
+        repository=Path(__file__).resolve().parent.parent
+        if p.is_relative_to(repository):raise ValueError('Repository secret file prohibited')
+        if 'TCDC_DATA_DIR' in os.environ and p.is_relative_to(safe_path(os.environ['TCDC_DATA_DIR'])):
+            raise ValueError('Runtime data directory secret file prohibited')
+        # Keep credentials out of repository and configured runtime data trees.
         parent=p.parent
         s=parent.stat()
         if s.st_uid!=os.geteuid() or stat.S_IMODE(s.st_mode)&0o077:
@@ -85,7 +89,9 @@ def pg_secret():
     if direct==file:
         raise ValueError('Exactly one test credential source required')
     value=os.environ[PG_VALUE] if direct else read_secret_file(os.environ[PG_FILE])
-    if (not isinstance(value,str) or not 1<=len(value.encode('utf-8'))<=MAX_SECRET
+    try: size=len(value.encode('utf-8'))
+    except UnicodeError:raise ValueError('Invalid test credential') from None
+    if (not isinstance(value,str) or not 1<=size<=MAX_SECRET
             or not value.strip() or any(ord(ch)<32 or ord(ch)==127 for ch in value)):
         raise ValueError('Invalid test credential')
     return value

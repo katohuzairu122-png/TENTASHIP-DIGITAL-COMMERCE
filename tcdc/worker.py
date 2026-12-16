@@ -66,6 +66,7 @@ class Worker:
                 reason='stopped';break
             if monotonic()>=deadline:
                 reason='runtime_limit';break
+            if self.config.environment=='staging':checked_config(self.config.root,verify_schema=False)
             outcome=self.jobs.process_one(self.limits.lease_seconds)
             counts['cycles']+=1
             counts[outcome]+=1
