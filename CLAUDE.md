@@ -227,3 +227,6 @@ Reuse jobs table and serialized write boundary. Only foundation.noop; lease fenc
 
 ## IPT-03E — environment and synthetic credential boundaries
 Reject unknown TCDC settings, ambient PG routing and external server overrides. Explicit staging only; fixed isolated PostgreSQL test target. Exactly one synthetic secret source; owner-only no-follow POSIX file or ephemeral environment. No logs or committed values; credential change invalidates pool, no live rotation claim. External vault/KMS, service identities, production authorization and independent review remain open. See docs/IPT03E-ENVIRONMENT-SECRETS.md.
+
+## IPT-03F — infrastructure monitoring and cost controls
+Use explicit local aggregate observation; no customer identifiers or payloads, external metrics or automatic polling. Process-local HTTP/CPU/RSS counters and bounded worker summaries; distinguish measured usage from user-supplied cost scenarios. No invented provider price or actual charge. No spend authority; production budgets, provider attribution and external alerts remain gated. See docs/IPT03F-MONITORING-COST.md.
