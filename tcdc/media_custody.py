@@ -2,6 +2,8 @@
 import hashlib
 import hmac
 import re
+import os
+from pathlib import Path
 from .storage import LocalPrivateObjects, ObjectUnavailable
 
 MAX_MEDIA = 524288
@@ -29,8 +31,11 @@ class MediaReplica:
         target = config.database
         self.namespace = target.schema if isinstance(target, PgTarget) else 'sqlite'
         self.target = target
-        self.root = config.root.resolve()
-        if not self.root.is_dir() or config.root.is_symlink():
+        root = Path(os.path.abspath(config.root))
+        if any(p.is_symlink() for p in (root,*root.parents)):
+            raise ValueError('Unsafe synthetic workspace')
+        self.root = root.resolve()
+        if not self.root.is_dir():
             raise ValueError('Existing synthetic workspace required')
         self.objects = LocalPrivateObjects(self.root / ('private-media-' + self.namespace))
 

@@ -102,9 +102,11 @@ class LocalPrivateObjects:
             raise ValueError('Invalid replica bytes')
         with self._directory() as fd:
             tmp = '.tmp-' + uuid.uuid4().hex
+            created = False
             try:
                 raw = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
                               0o600, dir_fd=fd)
+                created = True
                 with os.fdopen(raw, 'wb') as stream:
                     stream.write(data)
                     stream.flush()
@@ -115,10 +117,11 @@ class LocalPrivateObjects:
                 except FileExistsError:
                     pass
             finally:
-                try:
-                    os.unlink(tmp, dir_fd=fd)
-                except FileNotFoundError:
-                    pass
+                if created:
+                    try:
+                        os.unlink(tmp, dir_fd=fd)
+                    except FileNotFoundError:
+                        pass
             os.fsync(fd)
             # Concurrent publication can temporarily give the inode two links.
             # Fail closed during that interval rather than relaxing read checks.

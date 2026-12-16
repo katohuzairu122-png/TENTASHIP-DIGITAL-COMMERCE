@@ -11,22 +11,22 @@ from tcdc.config import Config
 from tcdc.db import connect
 from tcdc.media_custody import MediaReplica, verified_bytes, verify_inventory
 from tcdc.storage import LocalPrivateObjects, ObjectUnavailable
-from test_pc03 import PC03
+import test_pc03 as prior
 
 
 @unittest.skipUnless(os.name == 'posix' and hasattr(os,'O_NOFOLLOW'),'POSIX private replica')
 class MediaReplicaTests(unittest.TestCase):
-    setUp=PC03.setUp
-    req=PC03.req
-    create=PC03.create
-    path=PC03.path
-    entry=PC03.entry
-    publish=PC03.publish
-    other=PC03.other
-    item=PC03.item
-    encoded=PC03.encoded
-    upload=PC03.upload
-    raw=PC03.raw
+    setUp=prior.PC03.setUp
+    req=prior.PC03.req
+    create=prior.PC03.create
+    path=prior.PC03.path
+    entry=prior.PC03.entry
+    publish=prior.PC03.publish
+    other=prior.PC03.other
+    item=prior.PC03.item
+    encoded=prior.PC03.encoded
+    upload=prior.PC03.upload
+    raw=prior.PC03.raw
 
     def test_authorization_and_recovery(self):
         replica=MediaReplica(self.c)
