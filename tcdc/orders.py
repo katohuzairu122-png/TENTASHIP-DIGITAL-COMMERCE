@@ -107,8 +107,8 @@ class Orders:
             tz=inv.auth(c,u,b,branch,True); stock=inv.stock(c,b,branch,item['id']); n=l['quantity']
             if not is_open(json.loads(stock['schedule']),tz,t): raise Fault(409,'outside_availability')
             if n>stock['on_hand']-inv.held(c,b,branch,item['id'],t): raise Fault(409,'insufficient_stock')
-            c.execute('UPDATE inventory_stock SET on_hand=on_hand-?,revision=revision+1 WHERE business_id=? AND branch_id=? AND item_id=?',(n,b,branch,item['id'])); inv.event(c,u,b,branch,item['id'],'order_accept',-n,stock['on_hand']-n,'order '+r['id'],t=t)
-            allocations.append({'item_id':item['id'],'branch_id':branch,'quantity':n,'event_seq':c.execute('SELECT last_insert_rowid()').fetchone()[0]})
+            c.execute('UPDATE inventory_stock SET on_hand=on_hand-?,revision=revision+1 WHERE business_id=? AND branch_id=? AND item_id=?',(n,b,branch,item['id'])); seq=inv.event(c,u,b,branch,item['id'],'order_accept',-n,stock['on_hand']-n,'order '+r['id'],t=t)
+            allocations.append({'item_id':item['id'],'branch_id':branch,'quantity':n,'event_seq':seq})
         c.execute('INSERT INTO order_allocation_receipts VALUES (?,?,?,?)',(b,r['id'],json.dumps(allocations),t))
     def merchant(self,u,b,o=None,data=None):
         with write(self.path) if data is not None else connect(self.path) as c:

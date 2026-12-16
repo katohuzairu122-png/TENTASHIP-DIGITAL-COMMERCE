@@ -48,7 +48,7 @@ class Identity:
             if r and t-r['window_start']<period:
                 if r['attempts']>=maximum: raise Fault(429,'rate_limited')
                 c.execute('UPDATE auth_limits SET attempts=attempts+1 WHERE bucket=?',(key,))
-            else: c.execute('INSERT OR REPLACE INTO auth_limits VALUES (?,?,1)',(key,t))
+            else: c.execute('INSERT INTO auth_limits VALUES (?,?,1) ON CONFLICT(bucket) DO UPDATE SET window_start=excluded.window_start,attempts=excluded.attempts',(key,t))
     def register(self,email,password,ip):
         self.limit('register:'+ip,10); e=email_value(email); p=password_value(password); u=uid(); ph=hash_password(p)
         with write(self.path) as c:
@@ -95,7 +95,7 @@ class Identity:
     def branches(self,u,b):
         with connect(self.path) as c:
             c.execute('BEGIN'); m=self.membership(c,b,u)
-            return [dict(r) for r in c.execute('SELECT id,name,timezone FROM branches WHERE business_id=? AND (? IS NULL OR id=?) ORDER BY id LIMIT 100',(b,m['branch_id'],m['branch_id']))]
+            return [dict(r) for r in c.execute('SELECT id,name,timezone FROM branches WHERE business_id=? AND (CAST(? AS TEXT) IS NULL OR id=?) ORDER BY id LIMIT 100',(b,m['branch_id'],m['branch_id']))]
     def create_branch(self,u,b,name,timezone):
         name=name_value(name)
         try:

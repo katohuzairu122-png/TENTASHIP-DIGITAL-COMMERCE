@@ -1,6 +1,6 @@
 """Local PCOM inbox and operator-assigned entitlement overlays. No billing or transport."""
 import hmac,re
-from .db import connect
+from .db import connect, table_exists
 from .identity import Identity,Fault,write,now,name_value
 from .identity_security import session
 from .pcom import profile,revision
@@ -11,7 +11,7 @@ TIERS={'display':(10,False,False),'personal':(50,True,True),'microbusiness':(200
 
 def current(c,b):
     # Historical migration rehearsals run code against earlier schemas.
-    if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pcom_entitlements'").fetchone():return None
+    if not table_exists(c,'pcom_entitlements'):return None
     return c.execute('SELECT * FROM pcom_entitlements WHERE business_id=?',(b,)).fetchone()
 
 def listing_count(c,b):return c.execute('SELECT COUNT(*) FROM catalogue_entries WHERE business_id=?',(b,)).fetchone()[0]

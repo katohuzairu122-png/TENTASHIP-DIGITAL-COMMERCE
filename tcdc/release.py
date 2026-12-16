@@ -5,6 +5,10 @@ from .db import MIGRATIONS, restore_quarantined
 from .config import Config
 
 def schema_ready(path):
+    from .pg_runtime import PgTarget, ready
+    if isinstance(path,PgTarget):
+        try: return ready(path)
+        except Exception: return False  # fail closed; no provider error detail
     if not path.is_file(): return False
     try:
         expected={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in MIGRATIONS.glob('*.sql')}

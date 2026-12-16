@@ -52,7 +52,7 @@ class IntegrationControls(Integrations):
             c.execute('UPDATE integration_rehearsals SET attempts=?,state=?,next_at=?,revision=revision+1 WHERE id=?',(n,state,next_at,k));c.execute('INSERT INTO integration_attempts VALUES (?,?,?,?)',(k,n,d['outcome'],t));audit(c,b,u,'integration.rehearsal.attempt',k);return self.job(c,b,k)
     def read_jobs(self,b,token):
         with connect(self.path) as c:
-            c.execute('BEGIN');self.owner(c,b,token);return {'items':[self.job(c,b,r[0]) for r in c.execute('SELECT id FROM integration_rehearsals WHERE business_id=? ORDER BY rowid DESC LIMIT 100',(b,))],'external_delivery_enabled':False}
+            c.execute('BEGIN');self.owner(c,b,token);return {'items':[self.job(c,b,r[0]) for r in c.execute('SELECT id FROM integration_rehearsals WHERE business_id=? '+('ORDER BY event_seq DESC,id DESC' if getattr(c,'dialect',None)=='postgresql' else 'ORDER BY rowid DESC')+' LIMIT 100',(b,))],'external_delivery_enabled':False}
     def pos(self,token,d=None):
         with write(self.path) as c:
             b=self.actor(c,token,'events:read');key=c.execute('SELECT id,kind FROM integration_keys WHERE token_hash=?',(digest(token),)).fetchone()

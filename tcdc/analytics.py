@@ -35,13 +35,21 @@ def report(path, user, business, days=30):
         submitted = sum(counts.values()); progressed = sum(counts.get(s,0) for s in ('accepted','in_progress','ready','fulfilled'))
         # Historical names and prices from immutable order snapshots, not current catalogue data.
         def products(fulfilled):
+            if getattr(c,'dialect',None)=='postgresql':
+                source = ("FROM commerce_order_events ev JOIN commerce_orders o ON ev.business_id=o.business_id AND ev.order_id=o.id CROSS JOIN LATERAL json_array_elements(o.snapshot::json->'lines') l(value) WHERE ev.business_id=? AND ev.state='fulfilled' AND ev.created_at>=? AND ev.created_at<?" if fulfilled else "FROM commerce_orders o CROSS JOIN LATERAL json_array_elements(o.snapshot::json->'lines') l(value) WHERE o.business_id=? AND o.created_at>=? AND o.created_at<?")
+                return rows("SELECT l.value->>'entry_id' entry_id,l.value->>'name' name,SUM((l.value->>'quantity')::bigint) units,COUNT(DISTINCT o.id) orders "+source+" GROUP BY 1,2 ORDER BY units DESC,entry_id,name LIMIT 50",(business,start,end))
             source = ('''FROM commerce_order_events ev JOIN commerce_orders o ON ev.business_id=o.business_id AND ev.order_id=o.id
                           JOIN json_each(o.snapshot,'$.lines') l WHERE ev.business_id=? AND ev.state='fulfilled' AND ev.created_at>=? AND ev.created_at<?'''
                       if fulfilled else '''FROM commerce_orders o JOIN json_each(o.snapshot,'$.lines') l WHERE o.business_id=? AND o.created_at>=? AND o.created_at<?''')
             return rows('''SELECT json_extract(l.value,'$.entry_id') entry_id,json_extract(l.value,'$.name') name,
                 SUM(json_extract(l.value,'$.quantity')) units,COUNT(DISTINCT o.id) orders '''+source+'''
                 GROUP BY entry_id,name ORDER BY units DESC,entry_id,name LIMIT 50''',(business,start,end))
-        fulfilled_values=rows('''SELECT json_extract(v.value,'$.currency') currency,
+        if getattr(c,'dialect',None)=='postgresql':
+            fulfilled_values=rows("""SELECT v.value->>'currency' currency,SUM((v.value->>'amount_minor')::bigint) subtotal_minor,COUNT(DISTINCT o.id) orders
+                FROM commerce_order_events ev JOIN commerce_orders o ON ev.business_id=o.business_id AND ev.order_id=o.id
+                CROSS JOIN LATERAL json_array_elements(o.snapshot::json->'totals') v(value) WHERE ev.business_id=? AND ev.state='fulfilled' AND ev.created_at>=? AND ev.created_at<?
+                GROUP BY 1 ORDER BY currency""",(business,start,end))
+        else: fulfilled_values=rows('''SELECT json_extract(v.value,'$.currency') currency,
             SUM(json_extract(v.value,'$.amount_minor')) subtotal_minor,COUNT(DISTINCT o.id) orders
             FROM commerce_order_events ev JOIN commerce_orders o ON ev.business_id=o.business_id AND ev.order_id=o.id
             JOIN json_each(o.snapshot,'$.totals') v WHERE ev.business_id=? AND ev.state='fulfilled' AND ev.created_at>=? AND ev.created_at<?
@@ -55,8 +63,8 @@ def report(path, user, business, days=30):
             COALESCE((SELECT SUM(h.quantity) FROM inventory_reservations h WHERE h.business_id=s.business_id AND h.branch_id=s.branch_id
             AND h.item_id=s.item_id AND h.state='held' AND h.expires_at>?),0) held
             FROM inventory_stock s WHERE s.business_id=?) '''
-        stock=rows(stock_cte+'''SELECT COUNT(*) tracked,COALESCE(SUM(on_hand-held<=threshold),0) low_stock,
-            COALESCE(SUM(on_hand-held<=0),0) out_of_stock FROM balances''',(t,business))[0]
+        stock=rows(stock_cte+'''SELECT COUNT(*) tracked,COALESCE(SUM(CASE WHEN on_hand-held<=threshold THEN 1 ELSE 0 END),0) low_stock,
+            COALESCE(SUM(CASE WHEN on_hand-held<=0 THEN 1 ELSE 0 END),0) out_of_stock FROM balances''',(t,business))[0]
         low=rows(stock_cte+'''SELECT b.branch_id,b.item_id,e.name,i.variant_key,b.on_hand,b.held,b.on_hand-b.held available,b.threshold
             FROM balances b JOIN inventory_items i ON i.business_id=? AND i.id=b.item_id
             JOIN catalogue_entries e ON e.business_id=i.business_id AND e.catalogue_id=i.catalogue_id AND e.id=i.entry_id

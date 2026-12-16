@@ -85,7 +85,7 @@ class QR:
                 if not branch: raise Fault(404,'not_found')
                 s['qr_context']=branch['name']+' / '+r['label']
             if count:
-                c.execute('INSERT INTO qr_daily_scans VALUES (?,?,?,1) ON CONFLICT(business_id,qr_id,day) DO UPDATE SET scans=scans+1',(r['business_id'],q,day()))
+                c.execute('INSERT INTO qr_daily_scans VALUES (?,?,?,1) ON CONFLICT(business_id,qr_id,day) DO UPDATE SET scans=qr_daily_scans.scans+1',(r['business_id'],q,day()))
             return s
 
 def svg(url):

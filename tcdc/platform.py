@@ -68,7 +68,11 @@ class Platform:
                 jobs={r['state']:r['n'] for r in c.execute('SELECT state,COUNT(*) n FROM jobs GROUP BY state')}
                 counts={k:c.execute('SELECT COUNT(*) FROM '+v).fetchone()[0] for k,v in {'businesses':'businesses','branches':'branches','catalogues':'catalogues','orders':'commerce_orders','incidents':'platform_incidents','migrations':'schema_migrations'}.items()}
                 counts['open_incidents']=c.execute("SELECT COUNT(*) FROM platform_incidents WHERE state='open'").fetchone()[0]
-                return {'actor':actor,'counts':counts,'jobs':jobs,'environment':self.cfg.environment,'database_bytes':self.path.stat().st_size,'wal_bytes':self.path.with_name(self.path.name+'-wal').stat().st_size if self.path.with_name(self.path.name+'-wal').exists() else 0,'billing_live':False,'provider_costs':None,'cost_status':'not_connected','health_scope':'local_database_snapshot'}
+                if getattr(c,'dialect',None)=='postgresql':
+                    db_bytes=c.execute('SELECT pg_database_size(current_database())').fetchone()[0];wal_bytes=None
+                else:
+                    db_bytes=self.path.stat().st_size;wal_bytes=self.path.with_name(self.path.name+'-wal').stat().st_size if self.path.with_name(self.path.name+'-wal').exists() else 0
+                return {'actor':actor,'counts':counts,'jobs':jobs,'environment':self.cfg.environment,'database_bytes':db_bytes,'wal_bytes':wal_bytes,'billing_live':False,'provider_costs':None,'cost_status':'not_connected','health_scope':'local_database_snapshot'}
             if resource=='controls': return dict(c.execute('SELECT orders_paused,requests_paused,revision FROM platform_controls WHERE id=1').fetchone())
             if resource=='businesses':
                 rows=c.execute('''SELECT b.id,b.name,b.created_at,COALESCE(g.state,'normal') governance_state,COALESCE(g.revision,0) revision,l.status,l.starts_at,l.expires_at,l.plan_id FROM businesses b LEFT JOIN business_governance g ON g.business_id=b.id LEFT JOIN commercial_licences l ON l.business_id=b.id ORDER BY b.id LIMIT 100''')

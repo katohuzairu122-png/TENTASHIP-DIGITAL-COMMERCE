@@ -1,0 +1,66 @@
+name: TCDC PostgreSQL rehearsal
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  postgres-rehearsal:
+    name: PostgreSQL 16 disposable acceptance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      PYTHONPATH: '.'
+      TCDC_ENV: test
+      TCDC_PG_REHEARSAL: '1'
+      TCDC_PG_TEST_PASSWORD: disposable-ipt02-ci-only
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Initialize isolated runner-local PostgreSQL cluster
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin=/usr/lib/postgresql/16/bin
+          if [ ! -x "$bin/initdb" ]; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends postgresql-16
+          fi
+          test -x "$bin/initdb"
+          data=$(mktemp -d "$RUNNER_TEMP/tcdc-ipt02-pg.XXXXXX")
+          printf '%s\n' "$data" > "$RUNNER_TEMP/tcdc-ipt02-cluster-path"
+          pwfile=$(mktemp "$RUNNER_TEMP/tcdc-ipt02-pw.XXXXXX")
+          trap 'rm -f "$pwfile"' EXIT
+          printf '%s\n' "$TCDC_PG_TEST_PASSWORD" > "$pwfile"
+          "$bin/initdb" -D "$data" --username=tcdc_ipt02 --pwfile="$pwfile" --auth-local=trust --auth-host=scram-sha-256 --encoding=UTF8 --locale=C
+          "$bin/pg_ctl" -D "$data" -l "$data/server.log" -o "-h 127.0.0.1 -p 55432 -k $data" -w start
+          PGPASSWORD="$TCDC_PG_TEST_PASSWORD" "$bin/createdb" -h 127.0.0.1 -p 55432 -U tcdc_ipt02 tcdc_ipt02_test
+      - name: Install isolated rehearsal dependencies
+        run: python -m pip install -r requirements.txt -r requirements-postgres-rehearsal.txt
+      - name: Verify original and generated migrations
+        run: |
+          python scripts/ipt01_source_guard.py
+          python scripts/ipt02_compile_schema.py --check
+          python -m unittest discover -s tests -p test_ipt02_schema.py -v
+      - name: PostgreSQL schema, transfer and contention acceptance
+        run: python scripts/ipt02_pg_acceptance.py
+      - name: PostgreSQL application runtime acceptance
+        run: python scripts/ipt02_runtime_acceptance.py
+      - name: Stop disposable cluster
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          marker="$RUNNER_TEMP/tcdc-ipt02-cluster-path"
+          if [ -f "$marker" ]; then
+            data=$(cat "$marker")
+            case "$data" in "$RUNNER_TEMP"/tcdc-ipt02-pg.*) ;; *) exit 1 ;; esac
+            if [ -f "$data/postmaster.pid" ]; then
+              /usr/lib/postgresql/16/bin/pg_ctl -D "$data" -m fast -w stop
+            fi
+          fi

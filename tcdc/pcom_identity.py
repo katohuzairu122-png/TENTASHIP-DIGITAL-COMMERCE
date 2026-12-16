@@ -5,7 +5,7 @@ import json, re, sqlite3
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from .identity import Identity, Fault, uid, now, audit, write, name_value, email_value, password_value, hash_password, digest
 from .identity_security import session
-from .db import connect
+from .db import connect, table_exists
 from .pcom import CLASSIFICATIONS, event, view, profile
 from .http_json import read_json
 
@@ -15,7 +15,7 @@ PROFILE_FIELDS=set(CLASSIFICATIONS)|{'country','business_name','timezone','reque
 ACCOUNT_FIELDS={'account_name','phone'}
 
 def has_table(c,name):
-    return c.execute('SELECT 1 FROM sqlite_master WHERE type=\'table\' AND name=?',(name,)).fetchone() is not None
+    return table_exists(c,name)
 
 def managed_account(c,u):
     return has_table(c,'pcom_accounts') and c.execute('SELECT 1 FROM pcom_accounts WHERE user_id=?',(u,)).fetchone() is not None

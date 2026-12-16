@@ -51,7 +51,7 @@ class GlobalOps:
         with write(self.path) if body is not None else connect(self.path) as c:
             if body is None:c.execute('BEGIN')
             actor=Platform(self.cfg).actor(c,token,body is not None,'policies.write' if body is not None else 'policies.read')['id']
-            if body is None:return {'items':[dict(r) for r in c.execute('SELECT id,kind,region,version,content,content_sha256,created_at FROM policy_drafts ORDER BY created_at DESC,rowid DESC LIMIT 100')],'status':'draft_only','legal_review':False}
+            if body is None:return {'items':[dict(r) for r in c.execute('SELECT id,kind,region,version,content,content_sha256,created_at FROM policy_drafts '+('ORDER BY created_at DESC,version DESC,id DESC' if getattr(c,'dialect',None)=='postgresql' else 'ORDER BY created_at DESC,rowid DESC')+' LIMIT 100')],'status':'draft_only','legal_review':False}
             kind=body.get('kind'); region=body.get('region');content=body.get('content')
             if kind not in ('terms','privacy','retention','regulatory') or region not in (*REGIONS,'GLOBAL'):raise Fault(400,'invalid_policy_scope')
             if not isinstance(content,str) or not 1<=len(content.strip())<=4000 or any((ord(x)<32 and x not in '\n\t') or 0xD800<=ord(x)<=0xDFFF for x in content):raise Fault(400,'invalid_policy_content')

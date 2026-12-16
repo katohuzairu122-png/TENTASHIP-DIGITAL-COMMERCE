@@ -13,9 +13,11 @@ from tcdc.pcom import REVIEWS,CAPABILITIES
 class Quiet(WSGIRequestHandler):
     def log_message(self,*a):pass
 
-def run(final_assessment=None):
+def run(final_assessment=None, *, config_factory=None):
     with tempfile.TemporaryDirectory() as tmp:
-        cfg=Config('test',Path(tmp));migrate(cfg.database);op=Platform(cfg).provision('Synthetic','operator',30)['access_token']
+        cfg=Config('test',Path(tmp)) if config_factory is None else config_factory(Path(tmp));
+        if config_factory is None:migrate(cfg.database)
+        op=Platform(cfg).provision('Synthetic','operator',30)['access_token']
         with make_server('127.0.0.1',0,create_app(cfg),handler_class=Quiet) as server:
             th=threading.Thread(target=server.serve_forever,daemon=True);th.start();base=f'http://127.0.0.1:{server.server_port}';checks=0
             def call(label,path,status=200,method='GET',data=None,token=None,error=None):
