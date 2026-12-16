@@ -132,6 +132,19 @@ def create_app(config):
         body=data if isinstance(data,bytes) else (data if isinstance(data,str) else json.dumps(data)).encode()
         start_response(status,[('Content-Type',content_type),('Content-Length',str(len(body))),('Cache-Control','no-store'),('X-Content-Type-Options','nosniff'),('X-Frame-Options','DENY'),('Referrer-Policy','no-referrer'),('Content-Security-Policy',"default-src 'none'; img-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"),('X-Request-ID',request_id)]+extra)
         return [b'' if method=='HEAD' else body]
+    from .pg_pool import PoolUnavailable
+    from .pg_runtime import PgTarget
+    if isinstance(config.database, PgTarget) and config.database.pool is not None:
+        def pooled_app(environ, start_response):
+            try:
+                return app(environ, start_response)
+            except PoolUnavailable:
+                body=b'{"error":"database_unavailable"}'
+                start_response('503 Service Unavailable', [('Content-Type','application/json'),
+                    ('Content-Length',str(len(body))),('Cache-Control','no-store'),
+                    ('X-Content-Type-Options','nosniff')])
+                return [b'' if environ.get('REQUEST_METHOD')=='HEAD' else body]
+        return pooled_app
     return app
 
 def main():
