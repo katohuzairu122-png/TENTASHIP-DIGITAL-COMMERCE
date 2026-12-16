@@ -1,0 +1,5 @@
+[project]
+name = "tentaship-tcdc-foundation"
+version = "0.38.0"
+requires-python = ">=3.11"
+dependencies = ["qrcode==8.2", "Pillow==12.3.0"]

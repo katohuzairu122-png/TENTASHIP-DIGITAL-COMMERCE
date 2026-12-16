@@ -1,0 +1,1096 @@
+{
+  "candidate_stack": "python-wsgi-postgresql",
+  "ratified": false,
+  "production_supported": false,
+  "migration_manifest": {
+    "0001_foundation.sql": "6f10878dcd2f1f633a4f7b97e7b9363cda3aa6e49a6ad3fa548c6905b71e2e99",
+    "0002_identity.sql": "dbec0802c454343984e3587685c99e4d8623c33eacd816899f6d155a7caa557d",
+    "0003_catalogue.sql": "591f68c8270bdaba37e6b3d99680413887072d5092864be3d8d536cef25324ec",
+    "0004_product_details.sql": "bc90e6041a76d753cc7875a683610704395120c55b1a9a3712352c6debdc42a6",
+    "0005_inventory.sql": "bd896d2723406315757b207fc9940b5f404ae8cde122e25a73afab19b807ec20",
+    "0006_storefront.sql": "b0db3da1d568ebcda54bfdae9009db0fa5a7ba091a78b2ba8ee5058309cf174c",
+    "0007_qr.sql": "e2dbfc20a17002b3b2046a9e86909b16e654efcc0e97fab7fe182561883a2320",
+    "0008_orders.sql": "e8c9f873b9a749c7546dfa39829b786240cba5ff2868dc601bf91308b10a68a4",
+    "0009_requests.sql": "e72e9282f3693529c4a9f91fea57b6c6a79ed55291cec70c6d9c18c4833f5d72",
+    "0010_finance.sql": "66d6055fe9b87602b54cc27ba43f6567f0d94fbf2a0e0eee621bd711cb592f70",
+    "0011_licensing.sql": "8b81200a546326aa9313d8e9b368b7e97500bbbdc336d8c7696f26018d403438",
+    "0012_platform.sql": "ad8e12c754b003e0a3783a67b5b73f36f3b915d9d54da71ecdafbea36db8a5ed",
+    "0013_global.sql": "a381984b4229dc297fbaab761f5ab11358dfb3718e9883b142c66413203603a5",
+    "0014_integrations.sql": "e25f202eb2c1f569a4dc5f08e831f69a5d9276b1bc1b5e234a3c37951d5c9444"
+  },
+  "static_review": {
+    "sqlite_driver": {
+      "count": 24,
+      "locations": [
+        {
+          "file": "tcdc/backup.py",
+          "line": 2
+        },
+        {
+          "file": "tcdc/backup.py",
+          "line": 15
+        },
+        {
+          "file": "tcdc/backup.py",
+          "line": 31
+        },
+        {
+          "file": "tcdc/backup.py",
+          "line": 34
+        },
+        {
+          "file": "tcdc/backup.py",
+          "line": 47
+        },
+        {
+          "file": "tcdc/backup.py",
+          "line": 50
+        },
+        {
+          "file": "tcdc/backup.py",
+          "line": 57
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 2
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 86
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 124
+        },
+        {
+          "file": "tcdc/config.py",
+          "line": 35
+        },
+        {
+          "file": "tcdc/db.py",
+          "line": 2
+        },
+        {
+          "file": "tcdc/db.py",
+          "line": 9
+        },
+        {
+          "file": "tcdc/db.py",
+          "line": 10
+        },
+        {
+          "file": "tcdc/db.py",
+          "line": 36
+        },
+        {
+          "file": "tcdc/identity.py",
+          "line": 2
+        },
+        {
+          "file": "tcdc/identity.py",
+          "line": 56
+        },
+        {
+          "file": "tcdc/release.py",
+          "line": 2
+        },
+        {
+          "file": "tcdc/release.py",
+          "line": 12
+        },
+        {
+          "file": "tcdc/release.py",
+          "line": 16
+        },
+        {
+          "file": "tcdc/staging.py",
+          "line": 8
+        },
+        {
+          "file": "tcdc/staging.py",
+          "line": 45
+        },
+        {
+          "file": "tcdc/staging.py",
+          "line": 53
+        },
+        {
+          "file": "tcdc/staging.py",
+          "line": 73
+        }
+      ]
+    },
+    "sqlite_writer_lock": {
+      "count": 4,
+      "locations": [
+        {
+          "file": "tcdc/db.py",
+          "line": 20
+        },
+        {
+          "file": "tcdc/identity.py",
+          "line": 33
+        },
+        {
+          "file": "tcdc/jobs.py",
+          "line": 19
+        },
+        {
+          "file": "tcdc/orders.py",
+          "line": 70
+        }
+      ]
+    },
+    "sqlite_pragma": {
+      "count": 7,
+      "locations": [
+        {
+          "file": "tcdc/backup.py",
+          "line": 16
+        },
+        {
+          "file": "tcdc/backup.py",
+          "line": 34
+        },
+        {
+          "file": "tcdc/db.py",
+          "line": 11
+        },
+        {
+          "file": "tcdc/db.py",
+          "line": 12
+        },
+        {
+          "file": "tcdc/db.py",
+          "line": 19
+        },
+        {
+          "file": "tcdc/staging.py",
+          "line": 54
+        },
+        {
+          "file": "tcdc/staging.py",
+          "line": 55
+        }
+      ]
+    },
+    "sqlite_replace": {
+      "count": 1,
+      "locations": [
+        {
+          "file": "tcdc/identity.py",
+          "line": 51
+        }
+      ]
+    },
+    "sqlite_triggers": {
+      "count": 17,
+      "locations": [
+        {
+          "file": "migrations/0003_catalogue.sql",
+          "line": 34
+        },
+        {
+          "file": "migrations/0003_catalogue.sql",
+          "line": 37
+        },
+        {
+          "file": "migrations/0005_inventory.sql",
+          "line": 32
+        },
+        {
+          "file": "migrations/0005_inventory.sql",
+          "line": 33
+        },
+        {
+          "file": "migrations/0007_qr.sql",
+          "line": 18
+        },
+        {
+          "file": "migrations/0008_orders.sql",
+          "line": 20
+        },
+        {
+          "file": "migrations/0008_orders.sql",
+          "line": 21
+        },
+        {
+          "file": "migrations/0009_requests.sql",
+          "line": 27
+        },
+        {
+          "file": "migrations/0009_requests.sql",
+          "line": 28
+        },
+        {
+          "file": "migrations/0010_finance.sql",
+          "line": 12
+        },
+        {
+          "file": "migrations/0010_finance.sql",
+          "line": 13
+        },
+        {
+          "file": "migrations/0011_licensing.sql",
+          "line": 16
+        },
+        {
+          "file": "migrations/0011_licensing.sql",
+          "line": 19
+        },
+        {
+          "file": "migrations/0012_platform.sql",
+          "line": 23
+        },
+        {
+          "file": "migrations/0012_platform.sql",
+          "line": 26
+        },
+        {
+          "file": "migrations/0013_global.sql",
+          "line": 12
+        },
+        {
+          "file": "migrations/0013_global.sql",
+          "line": 15
+        }
+      ]
+    },
+    "sqlite_catalog": {
+      "count": 1,
+      "locations": [
+        {
+          "file": "tcdc/backup.py",
+          "line": 59
+        }
+      ]
+    },
+    "sqlite_placeholders_review": {
+      "count": 201,
+      "locations": [
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 34
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 41
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 44
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 49
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 56
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 57
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 61
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 62
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 63
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 66
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 79
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 85
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 90
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 96
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 102
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 103
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 105
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 111
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 114
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 115
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 117
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 118
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 123
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 128
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 130
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 138
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 152
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 155
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 156
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 157
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 162
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 167
+        },
+        {
+          "file": "tcdc/catalogue.py",
+          "line": 170
+        },
+        {
+          "file": "tcdc/db.py",
+          "line": 39
+        },
+        {
+          "file": "tcdc/finance.py",
+          "line": 17
+        },
+        {
+          "file": "tcdc/finance.py",
+          "line": 18
+        },
+        {
+          "file": "tcdc/finance.py",
+          "line": 32
+        },
+        {
+          "file": "tcdc/finance.py",
+          "line": 36
+        },
+        {
+          "file": "tcdc/finance.py",
+          "line": 45
+        },
+        {
+          "file": "tcdc/global_ops.py",
+          "line": 21
+        },
+        {
+          "file": "tcdc/global_ops.py",
+          "line": 31
+        },
+        {
+          "file": "tcdc/global_ops.py",
+          "line": 37
+        },
+        {
+          "file": "tcdc/global_ops.py",
+          "line": 43
+        },
+        {
+          "file": "tcdc/global_ops.py",
+          "line": 53
+        },
+        {
+          "file": "tcdc/global_ops.py",
+          "line": 55
+        },
+        {
+          "file": "tcdc/identity.py",
+          "line": 38
+        },
+        {
+          "file": "tcdc/identity.py",
+          "line": 46
+        },
+        {
+          "file": "tcdc/identity.py",
+          "line": 47
+        },
+        {
+          "file": "tcdc/identity.py",
+          "line": 50
+        },
+        {
+          "file": "tcdc/identity.py",
+          "line": 51
+        },
+        {
+          "file": "tcdc/identity.py",
+          "line": 55
+        },
+        {
+          "file": "tcdc/identity.py",
+          "line": 60
+        },
+        {
+          "file": "tcdc/identity.py",
+          "line": 65
+        },
+        {
+          "file": "tcdc/identity.py",
+          "line": 66
+        },
+        {
+          "file": "tcdc/identity.py",
+          "line": 71
+        },
+        {
+          "file": "tcdc/identity.py",
+          "line": 75
+        },
+        {
+          "file": "tcdc/identity.py",
+          "line": 78
+        },
+        {
+          "file": "tcdc/identity.py",
+          "line": 83
+        },
+        {
+          "file": "tcdc/identity.py",
+          "line": 87
+        },
+        {
+          "file": "tcdc/identity.py",
+          "line": 88
+        },
+        {
+          "file": "tcdc/identity.py",
+          "line": 93
+        },
+        {
+          "file": "tcdc/identity.py",
+          "line": 105
+        },
+        {
+          "file": "tcdc/identity.py",
+          "line": 110
+        },
+        {
+          "file": "tcdc/identity.py",
+          "line": 116
+        },
+        {
+          "file": "tcdc/identity.py",
+          "line": 117
+        },
+        {
+          "file": "tcdc/identity.py",
+          "line": 118
+        },
+        {
+          "file": "tcdc/identity.py",
+          "line": 120
+        },
+        {
+          "file": "tcdc/identity.py",
+          "line": 126
+        },
+        {
+          "file": "tcdc/industry.py",
+          "line": 41
+        },
+        {
+          "file": "tcdc/industry.py",
+          "line": 43
+        },
+        {
+          "file": "tcdc/industry.py",
+          "line": 46
+        },
+        {
+          "file": "tcdc/industry.py",
+          "line": 48
+        },
+        {
+          "file": "tcdc/integrations.py",
+          "line": 50
+        },
+        {
+          "file": "tcdc/integrations.py",
+          "line": 52
+        },
+        {
+          "file": "tcdc/integrations.py",
+          "line": 60
+        },
+        {
+          "file": "tcdc/integrations.py",
+          "line": 62
+        },
+        {
+          "file": "tcdc/integrations.py",
+          "line": 66
+        },
+        {
+          "file": "tcdc/integrations.py",
+          "line": 68
+        },
+        {
+          "file": "tcdc/integrations.py",
+          "line": 74
+        },
+        {
+          "file": "tcdc/integrations.py",
+          "line": 76
+        },
+        {
+          "file": "tcdc/integrations.py",
+          "line": 77
+        },
+        {
+          "file": "tcdc/integrations.py",
+          "line": 81
+        },
+        {
+          "file": "tcdc/integrations.py",
+          "line": 86
+        },
+        {
+          "file": "tcdc/integrations.py",
+          "line": 93
+        },
+        {
+          "file": "tcdc/integrations.py",
+          "line": 101
+        },
+        {
+          "file": "tcdc/inventory.py",
+          "line": 20
+        },
+        {
+          "file": "tcdc/inventory.py",
+          "line": 48
+        },
+        {
+          "file": "tcdc/inventory.py",
+          "line": 52
+        },
+        {
+          "file": "tcdc/inventory.py",
+          "line": 56
+        },
+        {
+          "file": "tcdc/inventory.py",
+          "line": 60
+        },
+        {
+          "file": "tcdc/inventory.py",
+          "line": 62
+        },
+        {
+          "file": "tcdc/inventory.py",
+          "line": 64
+        },
+        {
+          "file": "tcdc/inventory.py",
+          "line": 71
+        },
+        {
+          "file": "tcdc/inventory.py",
+          "line": 76
+        },
+        {
+          "file": "tcdc/inventory.py",
+          "line": 78
+        },
+        {
+          "file": "tcdc/inventory.py",
+          "line": 79
+        },
+        {
+          "file": "tcdc/inventory.py",
+          "line": 80
+        },
+        {
+          "file": "tcdc/inventory.py",
+          "line": 81
+        },
+        {
+          "file": "tcdc/inventory.py",
+          "line": 86
+        },
+        {
+          "file": "tcdc/inventory.py",
+          "line": 95
+        },
+        {
+          "file": "tcdc/inventory.py",
+          "line": 100
+        },
+        {
+          "file": "tcdc/inventory.py",
+          "line": 104
+        },
+        {
+          "file": "tcdc/inventory.py",
+          "line": 107
+        },
+        {
+          "file": "tcdc/inventory.py",
+          "line": 111
+        },
+        {
+          "file": "tcdc/inventory.py",
+          "line": 113
+        },
+        {
+          "file": "tcdc/inventory.py",
+          "line": 118
+        },
+        {
+          "file": "tcdc/inventory.py",
+          "line": 122
+        },
+        {
+          "file": "tcdc/inventory.py",
+          "line": 127
+        },
+        {
+          "file": "tcdc/jobs.py",
+          "line": 13
+        },
+        {
+          "file": "tcdc/jobs.py",
+          "line": 21
+        },
+        {
+          "file": "tcdc/jobs.py",
+          "line": 22
+        },
+        {
+          "file": "tcdc/jobs.py",
+          "line": 24
+        },
+        {
+          "file": "tcdc/jobs.py",
+          "line": 25
+        },
+        {
+          "file": "tcdc/jobs.py",
+          "line": 30
+        },
+        {
+          "file": "tcdc/licensing.py",
+          "line": 22
+        },
+        {
+          "file": "tcdc/licensing.py",
+          "line": 23
+        },
+        {
+          "file": "tcdc/licensing.py",
+          "line": 55
+        },
+        {
+          "file": "tcdc/licensing.py",
+          "line": 65
+        },
+        {
+          "file": "tcdc/licensing.py",
+          "line": 78
+        },
+        {
+          "file": "tcdc/licensing.py",
+          "line": 79
+        },
+        {
+          "file": "tcdc/merchant.py",
+          "line": 16
+        },
+        {
+          "file": "tcdc/merchant.py",
+          "line": 27
+        },
+        {
+          "file": "tcdc/merchant.py",
+          "line": 28
+        },
+        {
+          "file": "tcdc/merchant.py",
+          "line": 29
+        },
+        {
+          "file": "tcdc/merchant.py",
+          "line": 30
+        },
+        {
+          "file": "tcdc/merchant.py",
+          "line": 31
+        },
+        {
+          "file": "tcdc/orders.py",
+          "line": 25
+        },
+        {
+          "file": "tcdc/orders.py",
+          "line": 31
+        },
+        {
+          "file": "tcdc/orders.py",
+          "line": 33
+        },
+        {
+          "file": "tcdc/orders.py",
+          "line": 42
+        },
+        {
+          "file": "tcdc/orders.py",
+          "line": 48
+        },
+        {
+          "file": "tcdc/orders.py",
+          "line": 50
+        },
+        {
+          "file": "tcdc/orders.py",
+          "line": 52
+        },
+        {
+          "file": "tcdc/orders.py",
+          "line": 56
+        },
+        {
+          "file": "tcdc/orders.py",
+          "line": 62
+        },
+        {
+          "file": "tcdc/orders.py",
+          "line": 73
+        },
+        {
+          "file": "tcdc/orders.py",
+          "line": 74
+        },
+        {
+          "file": "tcdc/orders.py",
+          "line": 89
+        },
+        {
+          "file": "tcdc/orders.py",
+          "line": 94
+        },
+        {
+          "file": "tcdc/orders.py",
+          "line": 97
+        },
+        {
+          "file": "tcdc/orders.py",
+          "line": 104
+        },
+        {
+          "file": "tcdc/orders.py",
+          "line": 110
+        },
+        {
+          "file": "tcdc/orders.py",
+          "line": 119
+        },
+        {
+          "file": "tcdc/orders.py",
+          "line": 121
+        },
+        {
+          "file": "tcdc/platform.py",
+          "line": 9
+        },
+        {
+          "file": "tcdc/platform.py",
+          "line": 16
+        },
+        {
+          "file": "tcdc/platform.py",
+          "line": 29
+        },
+        {
+          "file": "tcdc/platform.py",
+          "line": 33
+        },
+        {
+          "file": "tcdc/platform.py",
+          "line": 37
+        },
+        {
+          "file": "tcdc/platform.py",
+          "line": 65
+        },
+        {
+          "file": "tcdc/platform.py",
+          "line": 70
+        },
+        {
+          "file": "tcdc/platform.py",
+          "line": 71
+        },
+        {
+          "file": "tcdc/platform.py",
+          "line": 73
+        },
+        {
+          "file": "tcdc/platform.py",
+          "line": 79
+        },
+        {
+          "file": "tcdc/platform.py",
+          "line": 80
+        },
+        {
+          "file": "tcdc/platform.py",
+          "line": 84
+        },
+        {
+          "file": "tcdc/products.py",
+          "line": 88
+        },
+        {
+          "file": "tcdc/products.py",
+          "line": 91
+        },
+        {
+          "file": "tcdc/products.py",
+          "line": 102
+        },
+        {
+          "file": "tcdc/qr.py",
+          "line": 23
+        },
+        {
+          "file": "tcdc/qr.py",
+          "line": 29
+        },
+        {
+          "file": "tcdc/qr.py",
+          "line": 42
+        },
+        {
+          "file": "tcdc/qr.py",
+          "line": 43
+        },
+        {
+          "file": "tcdc/qr.py",
+          "line": 47
+        },
+        {
+          "file": "tcdc/qr.py",
+          "line": 48
+        },
+        {
+          "file": "tcdc/qr.py",
+          "line": 56
+        },
+        {
+          "file": "tcdc/qr.py",
+          "line": 62
+        },
+        {
+          "file": "tcdc/qr.py",
+          "line": 68
+        },
+        {
+          "file": "tcdc/qr.py",
+          "line": 81
+        },
+        {
+          "file": "tcdc/qr.py",
+          "line": 85
+        },
+        {
+          "file": "tcdc/requests.py",
+          "line": 29
+        },
+        {
+          "file": "tcdc/requests.py",
+          "line": 35
+        },
+        {
+          "file": "tcdc/requests.py",
+          "line": 36
+        },
+        {
+          "file": "tcdc/requests.py",
+          "line": 40
+        },
+        {
+          "file": "tcdc/requests.py",
+          "line": 42
+        },
+        {
+          "file": "tcdc/requests.py",
+          "line": 43
+        },
+        {
+          "file": "tcdc/requests.py",
+          "line": 44
+        },
+        {
+          "file": "tcdc/requests.py",
+          "line": 47
+        },
+        {
+          "file": "tcdc/requests.py",
+          "line": 51
+        },
+        {
+          "file": "tcdc/requests.py",
+          "line": 53
+        },
+        {
+          "file": "tcdc/requests.py",
+          "line": 55
+        },
+        {
+          "file": "tcdc/requests.py",
+          "line": 58
+        },
+        {
+          "file": "tcdc/requests.py",
+          "line": 62
+        },
+        {
+          "file": "tcdc/requests.py",
+          "line": 63
+        },
+        {
+          "file": "tcdc/requests.py",
+          "line": 64
+        },
+        {
+          "file": "tcdc/requests.py",
+          "line": 68
+        },
+        {
+          "file": "tcdc/requests.py",
+          "line": 70
+        },
+        {
+          "file": "tcdc/requests.py",
+          "line": 73
+        },
+        {
+          "file": "tcdc/requests.py",
+          "line": 78
+        },
+        {
+          "file": "tcdc/requests.py",
+          "line": 79
+        },
+        {
+          "file": "tcdc/requests.py",
+          "line": 82
+        },
+        {
+          "file": "tcdc/requests.py",
+          "line": 83
+        },
+        {
+          "file": "tcdc/requests.py",
+          "line": 85
+        },
+        {
+          "file": "tcdc/requests.py",
+          "line": 90
+        },
+        {
+          "file": "tcdc/requests.py",
+          "line": 98
+        },
+        {
+          "file": "tcdc/requests.py",
+          "line": 103
+        },
+        {
+          "file": "tcdc/requests.py",
+          "line": 105
+        },
+        {
+          "file": "tcdc/requests.py",
+          "line": 107
+        },
+        {
+          "file": "tcdc/requests.py",
+          "line": 109
+        },
+        {
+          "file": "tcdc/storefront.py",
+          "line": 21
+        },
+        {
+          "file": "tcdc/storefront.py",
+          "line": 38
+        }
+      ]
+    },
+    "reference_server": {
+      "count": 2,
+      "locations": [
+        {
+          "file": "tcdc/app.py",
+          "line": 16
+        },
+        {
+          "file": "tcdc/staging.py",
+          "line": 61
+        }
+      ]
+    }
+  },
+  "limitations": [
+    "heuristic matches only",
+    "parameter bindings, lock semantics and migration SQL require manual review",
+    "no PostgreSQL implementation or connection test"
+  ]
+}

@@ -1,0 +1,3 @@
+# Batch 07 completion record — v0.7.0
+
+Scope 07A–E. 07A: local template/rendering implementation verified by automated tests. 07B: partial branding (name, tagline, palette and visibility; no logo asset support). 07C: responsive HTML implemented, browser validation blocked. 07D: visual settings editor implemented, browser workflow not verified. 07E: semantic markup, keyboard focus styling, target sizing, no external resources; full accessibility/performance checks pending. 111 tests pass, HTTP smoke evidence separately recorded. Browser blocker: ERR_BLOCKED_BY_ADMINISTRATOR. No production certification. Stack and design defaults provisional; no provider activation. Batch 08 QR infrastructure is next; preserve catalogue publication and authorization. 

@@ -1,0 +1,27 @@
+"""Real loopback HTTP workflow, synthetic local merchants only."""
+import json,tempfile,threading,urllib.request,urllib.error,secrets
+from pathlib import Path
+from wsgiref.simple_server import make_server,WSGIRequestHandler
+from tcdc.app import create_app
+from tcdc.config import Config
+from tcdc.db import migrate
+class Quiet(WSGIRequestHandler):
+    def log_message(self,*args):pass
+with tempfile.TemporaryDirectory() as td:
+    cfg=Config('test',Path(td));migrate(cfg.database)
+    with make_server('127.0.0.1',0,create_app(cfg),handler_class=Quiet) as server:
+        thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start();origin=f'http://127.0.0.1:{server.server_port}';checks=[]
+        def check(label,path,status=200,data=None,token=None,method=None,contains=None):
+            headers={}
+            if token:headers['Authorization']='Bearer '+token
+            if data is not None:headers['Content-Type']='application/json'
+            req=urllib.request.Request(origin+path,data=json.dumps(data).encode() if data is not None else None,headers=headers,method=method)
+            try:r=urllib.request.urlopen(req,timeout=5)
+            except urllib.error.HTTPError as e:r=e
+            with r:code=r.code;raw=r.read().decode()
+            assert code==status,(label,code,raw);assert contains is None or contains in raw,(label,raw);checks.append(label);print('PASS',label);return json.loads(raw) if raw.startswith('{') else raw
+        try:
+            check('merchant console','/merchant',contains='Business management console');check('merchant script','/assets/merchant.js',contains='commercial-requests');check('merchant stylesheet','/assets/merchant.css',contains='.metrics');check('home navigation','/',contains='href="/merchant"');
+            credentials={'email':'merchant@test.example','password':'password-12345'};check('register','/api/v1/auth/register',201,credentials);token=check('sign in','/api/v1/auth/login',data=credentials)['access_token'];b=check('create business','/api/v1/businesses',201,{'name':'Shop'},token)['id'];base='/api/v1/businesses/'+b;check('anonymous overview denied',base+'/overview',401);check('overview initial',base+'/overview',token=token,contains='"catalogues": 0');branch=check('create branch',base+'/branches',201,{'name':'Main','timezone':'UTC'},token)['id'];k=check('create catalogue',base+'/catalogues',201,{'name':'Shop','industry':'fashion'},token)['id'];cat=base+'/catalogues/'+k;check('create category',cat+'/groups',201,{'name':'Shirts','kind':'category'},token);e=check('add product',cat+'/entries',201,{'name':'Shirt','kind':'product'},token)['id'];rev=check('load draft',cat,token=token)['revision'];check('save product details',cat+'/entries/'+e+'/details',data={'expected_revision':rev,'details':{'price':{'currency':'KWD','amount_minor':1000}}},token=token,method='PUT');rev=check('load updated revision',cat,token=token)['revision'];check('publish catalogue',cat+'/publish',data={'expected_revision':rev},token=token);check('public storefront','/store/'+k,contains='Shirt');stock=base+'/branches/'+branch+'/inventory';it=check('initialize stock',stock,201,{'catalogue_id':k,'entry_id':e,'on_hand':2,'threshold':2},token);check('low stock overview',base+'/overview',token=token,contains='"low_stock": 1');check('reconcile stock',stock+'/'+it['item_id']+'/reconcile',data={'expected_revision':it['revision'],'on_hand':5,'reason':'Physical count'},token=token);check('enable orders',cat+'/ordering',data={'enabled':True},token=token,method='PUT');o=check('guest order','/api/v1/public/commerce/store/'+k+'/orders',201,{'version':1,'lines':[{'entry_id':e,'variant_sku':None,'quantity':1}],'request_token':secrets.token_hex(32)});check('overview pending order',base+'/overview',token=token,contains='"new_orders": 1');check('accept order',base+'/orders/'+o['id']+'/transition',data={'state':'accepted','expected_revision':1,'branch_id':branch},token=token);check('finance read',base+'/orders/'+o['id']+'/finance',token=token,contains='"live_payment_enabled": false');check('enable quote',cat+'/request-modes',data={'kind':'quote','enabled':True},token=token,method='PUT');req=check('guest quote request','/api/v1/public/commerce/store/'+k+'/requests',201,{'request_token':secrets.token_hex(32),'version':1,'kind':'quote','branch_id':branch,'details':{'entry_id':e,'quantity':2,'requirements':'Bulk order'}});check('request inbox',base+'/commercial-requests',token=token,contains=req['id']);check('overview new request',base+'/overview',token=token,contains='"new_requests": 1');
+            staff={'email':'staff@test.example','password':'password-12345'};u=check('register staff', '/api/v1/auth/register',201,staff)['id'];s=check('staff login','/api/v1/auth/login',data=staff)['access_token'];check('foreign overview denied',base+'/overview',404,token=s);check('assign branch staff',base+'/members',data={'user_id':u,'role':'staff','branch_id':branch},token=token);check('staff overview denied',base+'/overview',403,token=s);check('staff branch stock allowed',stock,token=s);check('revoke staff',base+'/members/'+u,token=token,method='DELETE');check('revocation immediate',stock,404,token=s);check('sign out','/api/v1/auth/logout',data={},token=token);check('signed-out overview denied',base+'/overview',401,token=token);print(f'{len(checks)}/{len(checks)} real HTTP checks passed')
+        finally:server.shutdown();thread.join()

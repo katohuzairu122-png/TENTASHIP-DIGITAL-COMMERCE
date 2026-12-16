@@ -1,0 +1,11 @@
+{
+  "baseline": "PCOM-ARCH v1.0",
+  "source_archive_sha256": "0879c1416c32ffdc8bc02fbdfc44488b9358c2daa36105dc6cefb1b25e323bf6",
+  "design_files": {
+    "TCDC-PCOM-Intended-Design-v1.0.pdf": "58a2e406eba5a448d6a45022b43ddd8ee37e1dd5c5a5542d8c2636caad1d4b98",
+    "TCDC-PCOM-Interactive-Prototype-v1.0.html": "44bada05dc0130f15b4a5d9eb955825a3ba047fbe31048c453a6ad84f6b9b079",
+    "TCDC-PCOM-Master-Roadmap-v1.0.pdf": "1f82ffa7e94d01b8dce6991a26ee822a29408b3ea632d4f2229de3cd2f72452b"
+  },
+  "drive_folder": "https://drive.google.com/drive/folders/1VWPPi4pySo-_fn_MHAuFZJOmmE-p50ze",
+  "production_authorized": false
+}
