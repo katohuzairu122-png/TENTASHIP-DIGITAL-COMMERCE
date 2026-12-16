@@ -212,3 +212,6 @@ Designated repository: `katohuzairu122-png/TENTASHIP-DIGITAL-COMMERCE`. Keep the
 
 ### IPT-02-FINAL runtime increment
 Use explicit `PgTestConfig('test', root)` only with the isolated PostgreSQL rehearsal. Normal `Config`/CLI remains SQLite; no runtime switch or arbitrary DSN. Keep both migration histories unchanged. Do not claim runtime parity from schema transfer. Require successful hosted runtime journey, domain contention and migrated tracking evidence; production release and infrastructure remain separately gated.
+
+## IPT-03A — bounded production-server rehearsal
+Use the isolated Gunicorn launcher only on a fresh marked synthetic staging workspace, loopback, with explicit bounded worker settings. Existing Config production guard remains unchanged. No arbitrary DB selection, automatic migration, reverse-proxy header trust, paid resources or deployment. Separate liveness/readiness; readiness fails closed on schema or quarantine. TLS/proxy activation, pooled PostgreSQL, resource controls and hosted acceptance remain gated. See docs/IPT03A-RUNTIME.md. Do not declare acceptance until the hosted runtime workflow passes.
