@@ -42,7 +42,8 @@ class Requests:
             if d is None: return {'items':[dict(r) for r in c.execute('SELECT * FROM booking_resources WHERE business_id=? ORDER BY label,id LIMIT 100',(b,))]}
             require(set(d)=={'catalogue_id','branch_id','kind','label'} and d['kind'] in BOOKINGS,'invalid_resource'); k=ref(d['catalogue_id']); branch=ref(d['branch_id']); label=string(d['label'])
             require(c.execute('SELECT 1 FROM catalogues WHERE business_id=? AND id=?',(b,k)).fetchone() and c.execute('SELECT 1 FROM branches WHERE business_id=? AND id=?',(b,branch)).fetchone(),'not_found',404)
-            require(not c.execute('SELECT 1 FROM booking_resources WHERE business_id=? AND branch_id=? AND kind=? AND label=? COLLATE NOCASE',(b,branch,d['kind'],label)).fetchone(),'duplicate_resource',409)
+            label_match='tcdc_nocase(label)=tcdc_nocase(?)' if getattr(c,'dialect',None)=='postgresql' else 'label=? COLLATE NOCASE'
+            require(not c.execute('SELECT 1 FROM booking_resources WHERE business_id=? AND branch_id=? AND kind=? AND '+label_match,(b,branch,d['kind'],label)).fetchone(),'duplicate_resource',409)
             rid=uid(); c.execute('INSERT INTO booking_resources VALUES (?,?,?,?,?,?)',(rid,b,k,branch,d['kind'],label)); audit(c,b,u,'requests.resource',rid); return dict(c.execute('SELECT * FROM booking_resources WHERE id=?',(rid,)).fetchone())
     def discover(self,kind,key):
         with connect(self.path) as c:

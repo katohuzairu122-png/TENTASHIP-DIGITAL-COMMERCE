@@ -49,6 +49,8 @@ jobs:
           python -m unittest discover -s tests -p test_ipt02_schema.py -v
       - name: PostgreSQL schema, transfer and contention acceptance
         run: python scripts/ipt02_pg_acceptance.py
+      - name: PostgreSQL application runtime acceptance
+        run: python scripts/ipt02_runtime_acceptance.py
       - name: Stop disposable cluster
         if: always()
         shell: bash

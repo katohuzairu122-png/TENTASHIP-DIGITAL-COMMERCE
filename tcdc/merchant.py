@@ -20,7 +20,7 @@ def overview(path, user, business):
             FROM inventory_reservations h WHERE h.business_id=s.business_id AND h.branch_id=s.branch_id
             AND h.item_id=s.item_id AND h.state='held' AND h.expires_at>?),0) available
             FROM inventory_stock s WHERE s.business_id=?)
-            SELECT COUNT(*) tracked,COALESCE(SUM(available<=threshold),0) low_stock FROM balances''',(t,business)).fetchone()
+            SELECT COUNT(*) tracked,COALESCE(SUM(CASE WHEN available<=threshold THEN 1 ELSE 0 END),0) low_stock FROM balances''',(t,business)).fetchone()
         orders=states('commerce_orders'); requests=states('commercial_requests')
         finance=[dict(r) for r in c.execute('''SELECT currency,event_kind,COUNT(*) event_count FROM order_finance_events
             WHERE business_id=? GROUP BY currency,event_kind ORDER BY currency,event_kind''',(business,))]

@@ -57,7 +57,7 @@ class Inventory:
     def view(self,c,r,tz,t):
         d=dict(r); d['schedule']=json.loads(d['schedule']); d['reserved']=self.held(c,d['business_id'],d['branch_id'],d['item_id'],t); d['available']=d['on_hand']-d['reserved']; d['schedule_open']=is_open(d['schedule'],tz,t); d['low_stock']=d['available']<=d['threshold']; return d
     def event(self,c,u,b,branch,i,action,delta,on_hand,reason,reservation=None,t=None):
-        c.execute('INSERT INTO inventory_events(business_id,branch_id,item_id,actor_id,action,quantity_delta,on_hand,reservation_id,reason,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',(b,branch,i,u,action,delta,on_hand,reservation,reason,now() if t is None else t))
+        return c.execute('INSERT INTO inventory_events(business_id,branch_id,item_id,actor_id,action,quantity_delta,on_hand,reservation_id,reason,created_at) VALUES (?,?,?,?,?,?,?,?,?,?) RETURNING seq',(b,branch,i,u,action,delta,on_hand,reservation,reason,now() if t is None else t)).fetchone()[0]
     def expire(self,c,u,b,branch,i,t,r):
         rows=c.execute("SELECT id FROM inventory_reservations WHERE business_id=? AND branch_id=? AND item_id=? AND state='held' AND expires_at<=?",(b,branch,i,t)).fetchall()
         for x in rows:

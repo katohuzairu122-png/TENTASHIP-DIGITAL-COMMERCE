@@ -209,3 +209,6 @@ Designated repository: `katohuzairu122-png/TENTASHIP-DIGITAL-COMMERCE`. Keep the
 - Keep the 27 historical SQLite migrations byte-identical; PostgreSQL counterparts and ledger are independent in `postgres_migrations/`.
 - PostgreSQL support is rehearsal-only until runtime adapter, transactional domain parity, data migration, security, hosted staging and Owner release gates are separately verified. Do not activate a production database, point rehearsal at a live provider, or treat a schema-level test as complete application acceptance.
 - Follow `docs/IPT02-POSTGRESQL-TRANSITION.md`; the fixed local CI database is synthetic and disposable. No provider allocation or production migration is authorized.
+
+### IPT-02-FINAL runtime increment
+Use explicit `PgTestConfig('test', root)` only with the isolated PostgreSQL rehearsal. Normal `Config`/CLI remains SQLite; no runtime switch or arbitrary DSN. Keep both migration histories unchanged. Do not claim runtime parity from schema transfer. Require successful hosted runtime journey, domain contention and migrated tracking evidence; production release and infrastructure remain separately gated.

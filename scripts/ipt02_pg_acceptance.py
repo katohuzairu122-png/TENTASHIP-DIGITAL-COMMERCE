@@ -32,11 +32,20 @@ def verify_fresh():
     print('PASS PostgreSQL 27 migrations, 81 domain tables, 54 triggers, replay and atomic failure rollback',flush=True)
 
 
-def transfer(cfg,*args):
+def transfer(cfg,order_id,order_secret,request_id,request_secret):
     with sqlite3.connect(cfg.database) as source,connect() as c:
         source.execute('PRAGMA query_only=ON');source.execute('BEGIN')
         result=copy_synthetic(c,source)
         assert result['tables']==81 and result['counts']['pcom_alerts']>=1 and result['counts']['pcom_checkout_orders']>=1 and result['counts']['pcom_service_allocations']>=1
+        from tcdc.pg_runtime import PgTestConfig
+        from tcdc.orders import Orders
+        from tcdc.requests import Requests
+        from tcdc.finance import Finance
+        copied=PgTestConfig('test',cfg.root,schema='tcdc_ipt02_copy')
+        assert Orders(copied).guest(order_id,order_secret)['state']=='fulfilled'
+        assert Requests(copied).guest(request_id,request_secret)['state']=='confirmed'
+        assert Finance(copied).guest(order_id,order_secret)['declared_received_minor']==90000
+        print('PASS migrated application tracking and finance continuity',flush=True)
         with transaction(c,'tcdc_ipt02_copy'):
             business,order=c.execute('SELECT business_id,id FROM commerce_orders LIMIT 1').fetchone()
             before=c.execute('SELECT count(*) FROM pcom_alerts').fetchone()[0]

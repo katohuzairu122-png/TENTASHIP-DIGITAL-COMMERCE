@@ -14,7 +14,7 @@ class Finance:
     def __init__(self,cfg): self.cfg=cfg; self.path=cfg.database
     def view(self,c,r):
         totals=json.loads(r['snapshot'])['totals']; total=totals[0]; amount=total['amount_minor']; b,o=r['business_id'],r['id']
-        events=[dict(x) for x in c.execute('SELECT id,event_kind,amount_minor,currency,created_at FROM order_finance_events WHERE business_id=? AND order_id=? ORDER BY rowid',(b,o))]
+        events=[dict(x) for x in c.execute('SELECT id,event_kind,amount_minor,currency,created_at FROM order_finance_events WHERE business_id=? AND order_id=? '+('ORDER BY created_at,id' if getattr(c,'dialect',None)=='postgresql' else 'ORDER BY rowid'),(b,o))]
         received=sum(e['amount_minor'] for e in events if e['event_kind']=='offline_receipt'); refunded=sum(e['amount_minor'] for e in events if e['event_kind']=='offline_refund'); f=c.execute('SELECT mode,revision FROM order_fulfilment WHERE business_id=? AND order_id=?',(b,o)).fetchone()
         return {'order_id':o,'order_state':r['state'],'order_revision':r['revision'],'currency':total['currency'],'minor_unit_digits':total['minor_unit_digits'],'subtotal_minor':amount,'declared_received_minor':received,'declared_refunded_minor':refunded,'net_declared_minor':received-refunded,'unrecorded_subtotal_minor':max(0,amount-received),'fulfilment':dict(f) if f else {'mode':None,'revision':0},'events':events,'live_payment_enabled':False,'tax_calculated':False,'delivery_charge_calculated':False,'document_type':'offline_tender_declaration_not_tax_invoice'}
     def merchant(self,u,b,o,data=None):

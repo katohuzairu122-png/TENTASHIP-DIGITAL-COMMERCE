@@ -6,6 +6,10 @@ MIGRATIONS = Path(__file__).resolve().parent.parent / 'migrations'
 
 @contextmanager
 def connect(path):
+    from .pg_runtime import PgTarget, connect as pg_connect
+    if isinstance(path,PgTarget):
+        with pg_connect(path) as c: yield c
+        return
     c = sqlite3.connect(path, timeout=5, isolation_level=None)
     c.row_factory = sqlite3.Row
     c.execute('PRAGMA foreign_keys=ON')
@@ -15,6 +19,9 @@ def connect(path):
 
 def restore_quarantined(path):
     """Check the offline recovery marker without creating a database."""
+    from .pg_runtime import PgTarget
+    if isinstance(path,PgTarget):
+        with connect(path) as c: return c.execute("SELECT 1 FROM system_metadata WHERE key='restore_quarantine'").fetchone() is not None
     if not path.is_file(): return False
     from contextlib import closing
     with closing(sqlite3.connect(path.resolve().as_uri()+'?mode=ro',uri=True,timeout=2)) as c:
@@ -22,6 +29,8 @@ def restore_quarantined(path):
         return c.execute("SELECT 1 FROM system_metadata WHERE key='restore_quarantine'").fetchone() is not None
 
 def migrate(path, migrations=MIGRATIONS):
+    from .pg_runtime import PgTarget
+    if isinstance(path,PgTarget): raise ValueError('Use isolated PostgreSQL initialization; generic migration prohibited')
     if restore_quarantined(path): raise ValueError('Offline restore is quarantined; runtime migration blocked')
     path.parent.mkdir(parents=True, exist_ok=True)
     with connect(path) as c:
@@ -48,3 +57,9 @@ def migrate(path, migrations=MIGRATIONS):
                 c.execute('INSERT INTO schema_migrations(version,sha256) VALUES (?,?)',(f.name,digest))
             c.commit()
         except BaseException: c.rollback(); raise
+
+
+def table_exists(c,name):
+    if getattr(c,'dialect',None)=='postgresql':
+        return c.execute("SELECT 1 FROM information_schema.tables WHERE table_schema=current_schema() AND table_name=?",(name,)).fetchone() is not None
+    return c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(name,)).fetchone() is not None
