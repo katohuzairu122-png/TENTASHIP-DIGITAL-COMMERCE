@@ -23,6 +23,6 @@ Baseline: PR #1 commit 26d7b6cd4880f50a52b07718b7abf6d95bbad15a. This is a stack
 
 `python -m unittest discover -s tests -p test_ipt02_schema.py -v`
 
-The workflow `.github/workflows/postgres-rehearsal.yml` creates a disposable service with a synthetic password, runs the cumulative SQLite pilot, then transfers it to PostgreSQL. There is no shared database migration, external provider, production endpoint or deployment workflow. Direct dependency pin and `postgres:16` image tag are provisional test choices; pin reviewed immutable digests before production supply-chain acceptance.
+The workflow `.github/workflows/postgres-rehearsal.yml` creates a disposable runner-local PostgreSQL 16 cluster on port 55432 with a synthetic password, runs the cumulative SQLite pilot, then transfers it to PostgreSQL. There is no shared database migration, external provider, production endpoint or deployment workflow. The initial container-based hosted job was blocked by Docker Hub HTTP 429 before executing any SQL. The replacement uses Ubuntu 24.04 PostgreSQL 16 binaries (installing the distribution package only if missing). Runner image, action tags and test dependency pin are provisional; review and pin production dependencies separately.
 
 Disposition: PARTIAL — PostgreSQL foundation and isolated acceptance harness implemented; application runtime and production cutover remain blocked.

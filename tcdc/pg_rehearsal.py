@@ -44,7 +44,7 @@ def connect():
     password = os.environ.get('TCDC_PG_TEST_PASSWORD')
     if not password:
         raise ValueError('Test credential required')
-    c = psycopg.connect(host='127.0.0.1', hostaddr='127.0.0.1', port=5432,
+    c = psycopg.connect(host='127.0.0.1', hostaddr='127.0.0.1', port=55432,
                        dbname='tcdc_ipt02_test', user='tcdc_ipt02', password=password,
                        connect_timeout=5, sslmode='disable', autocommit=True,
                        options='-c statement_timeout=30000 -c lock_timeout=10000')
