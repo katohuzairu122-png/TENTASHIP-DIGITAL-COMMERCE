@@ -15,6 +15,7 @@ from tcdc.pg_pool import PgPool, PoolUnavailable
 from tcdc.pg_runtime import PgTarget, PgTestConfig
 from tcdc.db import connect
 from tcdc.app import create_app
+from tcdc.media_custody import MediaReplica, verify_inventory
 from tcdc.release import schema_ready
 from ipt02_runtime_acceptance import verify
 from pcom_b07_smoke import run, Quiet
@@ -148,7 +149,17 @@ def main():
         try:
             def config(root):
                 return PgTestConfig('test',root,schema='tcdc_ipt03_pool',pool=with_pool)
-            run(verify,config_factory=config)
+            def assess(cfg, *args):
+                verify(cfg,*args)
+                replica=MediaReplica(cfg)
+                with connect(cfg.database) as c:
+                    rows=c.execute('SELECT id,business_id,png,sha256 FROM product_media_objects').fetchall()
+                assert rows
+                for row in rows:
+                    replica.read_verified(row['business_id'],row['id'],row['png'],row['sha256'])
+                assert verify_inventory((r['png'],r['sha256']) for r in rows)['objects']==len(rows)
+                print('PASS pooled PostgreSQL canonical media and private replica reconciliation')
+            run(assess,config_factory=config,media_replica_factory=MediaReplica)
             counts=with_pool.snapshot()
             assert counts['peak']<=4 and counts['reused']>0 and counts['leased']==0
             print('PASS pooled cumulative HTTP and domain contention; aggregate pool counters:',counts)

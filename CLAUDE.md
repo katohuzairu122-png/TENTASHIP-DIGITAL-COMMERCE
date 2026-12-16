@@ -218,3 +218,6 @@ Use the isolated Gunicorn launcher only on a fresh marked synthetic staging work
 
 ## IPT-03B — bounded PostgreSQL workload rehearsal
 Pool activation is explicit via PgTestConfig/PgTarget, isolated PostgreSQL only; no provider DSN or pre-fork pool sharing. Preserve the global writer lock, read snapshots and historical SQL; never retry an uncertain commercial mutation. Bound pool capacity, waiters, deadlines and session cleanup; no background polling. Production integration, cross-process budget, tenant workload fairness, independent load and release authorization remain open. See docs/IPT03B-POOLING.md. Hosted evidence is required before acceptance.
+
+## IPT-03C — private media replica and integrity
+The immutable database media record remains canonical; no migration edits, external bucket, public object URL or canonical deletion. Verify bytes only after existing tenant/publication authorization; fail closed on digest or replica conflict. Explicit POSIX test workspace replica only; missing copies rebuild from canonical data. Database-only backup verifies media and retains quarantine. External custody transition, retention/legal authority and cloud recovery remain gated. See docs/IPT03C-PRIVATE-MEDIA.md.
