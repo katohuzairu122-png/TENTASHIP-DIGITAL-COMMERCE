@@ -1,0 +1,47 @@
+name: TCDC PostgreSQL rehearsal
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  postgres-rehearsal:
+    name: PostgreSQL 16 disposable acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: tcdc_ipt02_test
+          POSTGRES_USER: tcdc_ipt02
+          POSTGRES_PASSWORD: disposable-ipt02-ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tcdc_ipt02 -d tcdc_ipt02_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PYTHONPATH: '.'
+      TCDC_ENV: test
+      TCDC_PG_REHEARSAL: '1'
+      TCDC_PG_TEST_PASSWORD: disposable-ipt02-ci-only
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install isolated rehearsal dependencies
+        run: python -m pip install -r requirements.txt -r requirements-postgres-rehearsal.txt
+      - name: Verify original and generated migrations
+        run: |
+          python scripts/ipt01_source_guard.py
+          python scripts/ipt02_compile_schema.py --check
+          python -m unittest discover -s tests -p test_ipt02_schema.py -v
+      - name: PostgreSQL schema, transfer and contention acceptance
+        run: python scripts/ipt02_pg_acceptance.py

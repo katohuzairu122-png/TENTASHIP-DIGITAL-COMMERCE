@@ -204,3 +204,8 @@ Retain all 27 historical migrations byte-for-byte. Do not remove restore quarant
 
 ## IPT-01 repository controls
 Designated repository: `katohuzairu122-png/TENTASHIP-DIGITAL-COMMERCE`. Keep the Loyalty and Studio repositories independent. Import only after private visibility is confirmed; do not push source to a public repository. The v0.38.0 archive is authoritative historical evidence; generated logs are retained in that archive, not Git history. The local import branch adds CI, migration and source hygiene checks, and a pull request template. CI must not deploy, handle provider secrets, or claim browser/production acceptance. Do not modify the 27 baseline migration files. Subsequent migrations append in sequence; protect the import manifest against unreviewed edits. Owner approval is required for merge and release; all 13 release gate classes remain open.
+
+## IPT-02 — PostgreSQL transition boundary
+- Keep the 27 historical SQLite migrations byte-identical; PostgreSQL counterparts and ledger are independent in `postgres_migrations/`.
+- PostgreSQL support is rehearsal-only until runtime adapter, transactional domain parity, data migration, security, hosted staging and Owner release gates are separately verified. Do not activate a production database, point rehearsal at a live provider, or treat a schema-level test as complete application acceptance.
+- Follow `docs/IPT02-POSTGRESQL-TRANSITION.md`; the fixed local CI database is synthetic and disposable. No provider allocation or production migration is authorized.
