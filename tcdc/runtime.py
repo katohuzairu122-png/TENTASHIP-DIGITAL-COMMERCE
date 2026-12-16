@@ -13,6 +13,7 @@ from .app import create_app
 from .staging import checked_config, status
 from .db import restore_quarantined
 from .release import schema_ready
+from .environment import validate_settings
 
 MAX_BODY = 1_048_576
 FORWARDED = ('HTTP_FORWARDED', 'HTTP_X_REAL_IP', 'HTTP_X_ORIGINAL_URL',
@@ -84,10 +85,9 @@ def options(port, workers):
 
 
 def serve(workspace, port, workers):
-    if os.environ.get('TCDC_ENV', 'staging') != 'staging':
+    if os.environ.get('TCDC_ENV') != 'staging':
         raise ValueError('Runtime accepts only explicit synthetic staging mode')
-    if os.environ.get('GUNICORN_CMD_ARGS'):
-        raise ValueError('External Gunicorn arguments prohibited')
+    validate_settings('staging')
     if os.environ.get('TCDC_HOST', '127.0.0.1') != '127.0.0.1':
         raise ValueError('Non-loopback binding prohibited')
     settings = options(port, workers)

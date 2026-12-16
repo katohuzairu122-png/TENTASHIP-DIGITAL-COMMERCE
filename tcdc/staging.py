@@ -11,6 +11,7 @@ from contextlib import closing
 from .config import Config
 from .db import migrate, restore_quarantined
 from .release import schema_ready
+from .environment import validate_settings
 MARKER = 'tcdc-rehearsal.json'
 SCHEMA = 1
 
@@ -68,6 +69,8 @@ def main():
     parser.add_argument('command',choices=['init','status','serve']);parser.add_argument('workspace',type=Path);parser.add_argument('--port',type=int,default=8081)
     a=parser.parse_args()
     try:
+        if os.environ.get('TCDC_ENV')!='staging':raise ValueError('Explicit staging environment required')
+        validate_settings('staging')
         if a.command=='serve':serve(a.workspace,a.port);return 0
         result=initialize(a.workspace) if a.command=='init' else status(a.workspace)
         print(json.dumps(result,indent=2));return 0 if result['local_ready'] else 1

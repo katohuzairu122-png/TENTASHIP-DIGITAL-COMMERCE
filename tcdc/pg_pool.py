@@ -6,6 +6,9 @@ A pool is owned by one process, shared by its threads, and explicitly closed.
 from collections import deque
 from contextlib import contextmanager
 import os
+import secrets
+import hmac
+from .environment import pg_secret, secret_stamp
 from threading import Condition
 from time import monotonic
 
@@ -18,7 +21,8 @@ class PoolUnavailable(RuntimeError):
 
 class PgPool:
     def __init__(self, *, maximum=4, wait_seconds=2, idle_seconds=30, max_waiters=8):
-        pg.validate_environment()
+        self._credential_key = secrets.token_bytes(32)
+        self._credential_stamp = secret_stamp(pg_secret(),self._credential_key)
         if (type(maximum) is not int or not 1 <= maximum <= 8
                 or type(wait_seconds) is not int or not 1 <= wait_seconds <= 5
                 or type(idle_seconds) is not int or not 1 <= idle_seconds <= 120
@@ -55,7 +59,9 @@ class PgPool:
 
     def _acquire(self):
         self._owner()
-        pg.validate_environment()
+        if not hmac.compare_digest(self._credential_stamp,secret_stamp(pg_secret(),self._credential_key)):
+            self.close()
+            raise PoolUnavailable('Credential changed; recreate pool explicitly')
         deadline = monotonic()+self.wait_seconds
         waited = False
         with self._cv:
@@ -90,6 +96,9 @@ class PgPool:
         raw = None
         try:
             raw = pg.connect()
+            if not hmac.compare_digest(self._credential_stamp,secret_stamp(pg_secret(),self._credential_key)):
+                self.close()
+                raise PoolUnavailable('Credential changed during connection')
             raw.prepare_threshold = None
         except BaseException as exc:
             if raw is not None:
