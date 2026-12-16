@@ -85,6 +85,8 @@ class Jobs:
         success = job['kind'] == self.KIND
         if success:
             try:
+                if len(job['payload'].encode('utf-8')) > 4096:
+                    raise ValueError('Invalid stored job payload size')
                 json.loads(job['payload'], parse_constant=self._invalid_constant)
             except (ValueError, RecursionError):
                 success = False
@@ -114,7 +116,8 @@ class Jobs:
                 (now,self.MAX_ATTEMPTS)).fetchone()
             expired = c.execute("SELECT COUNT(*) FROM jobs WHERE state='running' AND lease_until<=?",
                                 (now,)).fetchone()[0]
-            return dict(counts,ready=row['total'],expired=expired,
+            exhausted = c.execute("SELECT COUNT(*) FROM jobs WHERE state='queued' AND attempts>=?",(self.MAX_ATTEMPTS,)).fetchone()[0]
+            return dict(counts,ready=row['total'],expired=expired,exhausted_queued=exhausted,
                         oldest_ready_seconds=max(0,now-row['oldest']) if row['oldest'] is not None else 0)
 
     def dead_summary(self, limit=20):

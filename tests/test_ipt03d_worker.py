@@ -2,6 +2,8 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import signal
+import time
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -54,6 +56,7 @@ class WorkerTests(unittest.TestCase):
             c.execute("UPDATE jobs SET attempts=3")
         self.assertIsNone(self.q.claim())
         self.assertEqual(self.q.status()['dead'],32)
+        self.assertEqual(self.q.status()['exhausted_queued'],3)
         self.assertIsNone(self.q.claim())
         self.assertEqual(self.q.status()['dead'],35)
 
@@ -111,6 +114,46 @@ class WorkerTests(unittest.TestCase):
             with self.assertRaises(ValueError):fn()
         with connect(self.cfg.database) as c:
             self.assertEqual(c.execute('SELECT state FROM jobs WHERE id=?',(job_id,)).fetchone()[0],'running')
+
+    def test_process_exit_leaves_recoverable_lease(self):
+        key=self.q.enqueue('foundation.noop',{})
+        code=("import os,sys; from pathlib import Path; from tcdc.jobs import Jobs; "
+              "q=Jobs(Path(sys.argv[1]),lambda:100); "
+              "assert q.claim(5)['id']==sys.argv[2]; os._exit(0)")
+        p=subprocess.run([sys.executable,'-c',code,str(self.cfg.database),key],
+                         capture_output=True,text=True,timeout=10)
+        self.assertEqual(p.returncode,0,p.stderr)
+        self.assertEqual(self.q.status()['running'],1)
+        self.assertIsNone(self.q.claim())
+        self.now=105
+        recovered=self.q.claim()
+        self.assertEqual(recovered['id'],key)
+        self.assertEqual(recovered['attempts'],2)
+        self.assertTrue(self.q.finish(recovered,True))
+        self.assertEqual(self.q.status()['done'],1)
+
+    @unittest.skipUnless(os.name=='posix','POSIX signal acceptance')
+    def test_cli_sigterm_graceful_stop(self):
+        q=Jobs(self.cfg.database)
+        q.enqueue('foundation.noop',{})
+        env=dict(os.environ,TCDC_ENV='staging',TCDC_HOST='127.0.0.1')
+        cmd=[sys.executable,'-m','tcdc.worker','run',str(self.root),
+             '--idle-seconds','10','--max-idle','10']
+        with subprocess.Popen(cmd,env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True) as p:
+            try:
+                deadline=time.monotonic()+8
+                while time.monotonic()<deadline and q.status()['done']!=1 and p.poll() is None:
+                    time.sleep(.05)
+                self.assertEqual(q.status()['done'],1)
+                p.send_signal(signal.SIGTERM)
+                out,err=p.communicate(timeout=5)
+                self.assertEqual(p.returncode,0,err)
+                result=json.loads(out)
+                self.assertEqual(result['reason'],'stopped')
+                self.assertEqual(result['completed'],1)
+                self.assertEqual(q.status()['running'],0)
+            finally:
+                if p.poll() is None:p.kill();p.communicate()
 
     def test_cli_and_limits(self):
         for args in ({'max_cycles':101},{'max_jobs':0},{'idle_seconds':0},{'lease_seconds':61},{'max_idle':True}):
