@@ -10,7 +10,6 @@ import tempfile
 import time
 
 from tcdc.staging import initialize
-from tcdc.runtime import options
 from tcdc.db import connect
 
 
@@ -72,6 +71,7 @@ def main():
                     db.execute("INSERT INTO system_metadata(key,value) VALUES ('restore_quarantine','1')")
                 assert request(port,'/health/ready')[0] == 503
                 assert request(port,'/health/live')[0] == 200
+                assert request(port,'/merchant/personal')[0] == 503
                 proc.terminate()
                 assert proc.wait(timeout=20) == 0, 'unclean SIGTERM shutdown'
                 blocked = subprocess.run(cmd, env=env, capture_output=True, timeout=10)

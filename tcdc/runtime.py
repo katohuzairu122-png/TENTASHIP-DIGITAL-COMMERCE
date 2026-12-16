@@ -58,6 +58,13 @@ def bounded_app(cfg):
                 ready = False
             return response(env, start, '200 OK' if ready else '503 Service Unavailable',
                             {'status': 'ready' if ready else 'unavailable'})
+        # Quarantined or inaccessible recovery material must never reach a domain route.
+        try:
+            unavailable = not cfg.database.is_file() or restore_quarantined(cfg.database)
+        except Exception:
+            unavailable = True
+        if unavailable:
+            return response(env, start, '503 Service Unavailable', {'error': 'runtime_unavailable'})
         return domain(env, start)
     return app
 
@@ -84,7 +91,7 @@ def serve(workspace, port, workers):
     if os.environ.get('TCDC_HOST', '127.0.0.1') != '127.0.0.1':
         raise ValueError('Non-loopback binding prohibited')
     settings = options(port, workers)
-    cfg = checked_config(workspace, port)
+    checked_config(workspace, port)
     if not status(workspace)['local_ready']:
         raise ValueError('Workspace integrity check failed')
     from gunicorn.app.base import BaseApplication
