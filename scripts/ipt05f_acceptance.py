@@ -21,7 +21,7 @@ from ipt05a_acceptance import check,denied
 from ipt03g_local_acceptance import loopback
 from ipt04fg_acceptance import request
 
-def run(cfg):
+def run(cfg, *, returned_case=False):
     path=cfg.database;i=Identity(path);pw='synthetic-password-123'
     u=i.register('ipt05f-owner@example.test',pw,'owner')['id'];t=i.login('ipt05f-owner@example.test',pw,'owner')['access_token'];b=i.create_business(u,'Synthetic delivery')['id']
     other=i.register('ipt05f-other@example.test',pw,'other')['id'];ot=i.login('ipt05f-other@example.test',pw,'other')['access_token']
@@ -95,6 +95,33 @@ def run(cfg):
     req.guest(a['id'],secret,{'action':'propose_reschedule','expected_revision':2,'starts_at':start+7200,'ends_at':start+9000,'replacement_token':secrets.token_hex(32)})
     with patch('tcdc.pcom_operations.now',return_value=start-1800):
         check(sum(x['kind']=='reminder' for x in alerts.guest(secret,'requests',a['id'])['items'])==1,'superseded reminder suppressed')
+    if returned_case:
+        from tcdc.inventory import Inventory
+        from tcdc.transactions import Transactions
+        inv=Inventory(path);tx=Transactions(cfg);item=inv.create(u,b,branch,{'catalogue_id':k,'entry_id':e,'variant_sku':'','on_hand':10})['item_id']
+        def failed_delivery():
+            data=payload();r,_=co.submit(b,data,'guest');o=r['id']
+            r=orders.merchant(u,b,o,{'state':'accepted','expected_revision':r['revision'],'branch_id':branch})
+            for state in ('in_progress','ready'):r=orders.merchant(u,b,o,{'state':state,'expected_revision':r['revision']})
+            for n,state in enumerate(('ready','dispatched'),1):co.merchant(t,b,o,{'state':state,'expected_revision':n})
+            co.merchant(t,b,o,{'state':'delivery_failed','expected_revision':3,'reason_code':'transport_issue'})
+            return r,data
+        r,data=failed_delivery();o=r['id'];d={'expected_revision':r['revision'],'expected_fulfilment_revision':4,'reason':'Synthetic goods returned intact','returned_to_stock':True}
+        check(inv.read(u,b,branch,item)['on_hand']==8,'stock allocated')
+        denied('invalid_cancellation',lambda:tx.compensate(u,b,o,d|{'returned_to_stock':False}))
+        denied('stale_fulfilment_revision',lambda:tx.compensate(u,b,o,d|{'expected_fulfilment_revision':3}))
+        i.grant(u,b,other,'manager',None)
+        denied('forbidden',lambda:tx.compensate(other,b,o,d))
+        def cancel(_):
+            try:return tx.compensate(u,b,o,d)
+            except Fault as ex:return ex.code
+        with ThreadPoolExecutor(2) as pool:result=list(pool.map(cancel,[1,2]))
+        check(result.count('stale_revision')==1 and inv.read(u,b,branch,item)['on_hand']==10,'exact returned compensation')
+        check(co.guest(o,data['request_token'])['fulfilment']['state']=='cancelled','cancelled fulfilment')
+        r,data=failed_delivery();o=r['id']
+        fin.merchant(u,b,o,{'action':'offline_receipt','amount_minor':1,'currency':'UGX','request_key':secrets.token_hex(32)})
+        denied('financial_activity_present',lambda:tx.compensate(u,b,o,d|{'expected_revision':r['revision']}))
+        check(inv.read(u,b,branch,item)['on_hand']==8,'no compensation after finance')
     return {'block':'IPT-05F','status':'PASS','merchandise_minor':90000,'delivery_minor':5000,'accepted_total_minor':95000,'failed_delivery_attempts':1,'receipt_alerts':1,'refund_alerts':1,'production_ready':False}
 
 def main():

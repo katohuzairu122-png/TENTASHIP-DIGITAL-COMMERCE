@@ -30,6 +30,10 @@ def assess(workspace):
         c.execute('BEGIN')
         integrity=c.execute('PRAGMA quick_check').fetchall()==[('ok',)]
         findings={k:c.execute(q).fetchone()[0] for k,q in CHECKS.items()}
+        from .commerce_integrity import observe
+        c.row_factory=sqlite3.Row
+        findings.update(observe(c))
+        c.row_factory=None
         counts={k:c.execute('SELECT COUNT(*) FROM '+table).fetchone()[0] for k,table in [('profiles','pcom_profiles'),('storefronts','pcom_storefronts'),('checkouts','pcom_checkout_orders'),('service_allocations','pcom_service_allocations'),('alerts','pcom_alerts')]}
         regions=dict(c.execute("SELECT CASE WHEN country='UG' THEN 'UG' ELSE 'other' END AS region,COUNT(*) FROM pcom_profiles GROUP BY region"))
     # A pristine workspace must not be interpreted as workflow evidence.

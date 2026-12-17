@@ -260,3 +260,6 @@ Append 0030 immutable capacity groups; use half-open peak occupancy across exist
 
 ## IPT-05F — delivery and notifications
 Append 0031; revisioned flat fees, immutable accepted checkout total, merchandise subtotal retained, offline finance cap includes fee. Failed delivery returns to ready for explicit retry without stock/refund mutation. Durable local alerts only, unread filter and superseded reminder suppression. See docs/IPT05F-FULFILMENT-NOTIFICATIONS.md.
+
+## IPT-05G — integrated commerce
+Tracked wholesale quote conversion, UTC generic closure dates, owner-confirmed failed-delivery return compensation and aggregate integrity checks. No migration changes, release authority or implied scope exclusions. See docs/IPT05G-INTEGRATED-COMMERCE.md.

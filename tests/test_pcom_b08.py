@@ -9,6 +9,7 @@ from tcdc.release import schema_ready,preflight
 from tcdc.app import create_app
 from tcdc.staging import initialize,checked_config
 from tcdc.pcom_acceptance import assess,CHECKS
+from tcdc.commerce_integrity import SQL as COMMERCE_CHECKS
 from tcdc.orders import Orders,token
 from tcdc.pcom_checkout import Checkout
 from tcdc.pcom_operations import Operations
@@ -38,7 +39,7 @@ class AcceptanceTests(unittest.TestCase):
         checked_config(p)
         return p
     def test_empty_not_pilot_accepted(self):
-        p=self.workspace();r=assess(p);self.assertTrue(r['invariants_pass']);self.assertFalse(r['minimum_record_coverage']);self.assertFalse(r['pilot_certified']);self.assertFalse(r['release']['release_ready']);self.assertEqual(len(r['violation_counts']),len(CHECKS))
+        p=self.workspace();r=assess(p);self.assertTrue(r['invariants_pass']);self.assertFalse(r['minimum_record_coverage']);self.assertFalse(r['pilot_certified']);self.assertFalse(r['release']['release_ready']);self.assertEqual(len(r['violation_counts']),len(CHECKS)+len(COMMERCE_CHECKS)+4)
     def test_aggregate_no_private_data(self):
         self.ready();d=self.payload('delivery');self.submit(d);p=self.seeded_workspace();r=assess(p);self.assertTrue(r['invariants_pass'],r);self.assertEqual(r['aggregate_counts']['checkouts'],1);self.assertFalse(r['minimum_record_coverage']);self.assertNotIn(d['delivery_destination'],json.dumps(r));self.assertNotIn(d['customer_phone'],json.dumps(r));self.assertNotIn(self.b,json.dumps(r))
     def test_detect_inconsistent_alias_and_revision(self):
