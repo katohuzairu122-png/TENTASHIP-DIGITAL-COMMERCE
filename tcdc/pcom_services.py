@@ -55,6 +55,8 @@ def conflict(c,b,r,lo,hi):
     # retain their scheduled buffer until it expires.
     walking=c.execute("SELECT 1 FROM pcom_walkins WHERE business_id=? AND resource_id=? AND ((state='serving' AND occupied_from<?) OR (state='completed' AND occupied_from<? AND occupied_until>?)) LIMIT 1",(b,r,hi,hi,lo)).fetchone()
     need(not booked and not walking,'booking_conflict',409)
+    from .shared_capacity import guard as shared_guard
+    shared_guard(c,b,r,lo,hi)
 
 def guard(c,b,r,start,end):
     x=rule(c,b,r)

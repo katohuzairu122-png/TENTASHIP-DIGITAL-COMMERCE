@@ -40,6 +40,8 @@ def normalize_windows(windows):
 def booking_guard(c,b,resource,start,end):
     from .pcom_services import guard
     if guard(c,b,resource,start,end):return
+    from .shared_capacity import guard as shared_guard
+    shared_guard(c,b,resource,start,end)
     r=c.execute('SELECT * FROM industry_booking_rules WHERE business_id=? AND resource_id=?',(b,resource)).fetchone()
     if not r:return
     need(r['min_minutes']*60<=end-start<=r['max_minutes']*60,'booking_duration_restricted',409)
@@ -110,7 +112,10 @@ class Operations:
             items=[dict(x)|{'type':'booking','blocks_capacity':x['state'] in ('confirmed','completed')} for x in rows]
             items.extend(dict(x)|{'type':'walk_in','blocks_capacity':True,'overrun_possible':x['state']=='serving'} for x in walk)
             items.sort(key=lambda x:(x['occupied_from'],x['id']))
-            return {'resource':dict(res),'starts_at':start,'ends_at':end,'schedule':schedule,'items':items[:100],
+            from .shared_capacity import group_for,occupancy,peak
+            group=group_for(c,b,resource)
+            shared={'id':group['id'],'label':group['label'],'capacity':group['capacity'],'peak_occupied':peak(occupancy(c,b,group['id'],start,end),start,end)} if group else None
+            return {'shared_capacity':shared,'resource':dict(res),'starts_at':start,'ends_at':end,'schedule':schedule,'items':items[:100],
                     'truncated':len(items)>100,'availability_guaranteed':False,'authoritative_state':'commercial_requests_and_walkins'}
     def queue(self,u,b,branch):
         with connect(self.path) as c:
@@ -122,6 +127,14 @@ class Operations:
 
 ROUTES=(re.compile(r'/api/v1/businesses/('+ID+r')/catalogues/('+ID+r')/entries/('+ID+r')/quantity-rule'),re.compile(r'/api/v1/businesses/('+ID+r')/booking-resources/('+ID+r')/booking-rule'),re.compile(r'/api/v1/businesses/('+ID+r')/barcodes/([0-9]{8,14})'),re.compile(r'/api/v1/businesses/('+ID+r')/branches/('+ID+r')/preparation-queue'))
 def dispatch(cfg,e,path,method):
+    cap=re.fullmatch(r'/api/v1/businesses/('+ID+r')/capacity-groups',path)
+    if cap:
+        if method not in ('GET','POST'):return '405 Method Not Allowed',{'error':'method_not_allowed'},[('Allow','GET, POST')]
+        try:
+            from .shared_capacity import Capacity
+            auth=e.get('HTTP_AUTHORIZATION','');u=Identity(cfg.database).authenticate(auth[7:] if auth.startswith('Bearer ') else None)['id']
+            return ('201 Created' if method=='POST' else '200 OK'),Capacity(cfg.database).groups(u,cap[1],body(e) if method=='POST' else None),[]
+        except Fault as ex:return f'{ex.status} '+{400:'Bad Request',401:'Unauthorized',403:'Forbidden',404:'Not Found',409:'Conflict',415:'Unsupported Media Type',429:'Too Many Requests'}[ex.status],{'error':ex.code},[]
     cal=re.fullmatch(r'/api/v1/businesses/('+ID+r')/booking-resources/('+ID+r')/calendar',path)
     if cal:
         if method!='POST':return '405 Method Not Allowed',{'error':'method_not_allowed'},[('Allow','POST')]

@@ -67,12 +67,20 @@ class Transactions:
         ctx=context(c,r['destination_kind'],r['destination_id']);require(ctx['business_id']==b and ctx['catalogue_id']==k and ctx['branch_id'] in (None,r['branch_id']),'context_changed',409)
         s=snapshot(self.cfg,r['destination_kind'],r['destination_id']);require(s['version']==r['publication_version'],'publication_changed',409)
         p=json.loads(r['payload']);entry=next((x for x in s['entries'] if x['id']==p['entry_id']),None)
-        require(entry and entry['kind']=='product' and not (entry.get('details') or {}).get('variants') and 1<=p['quantity']<=100,'quote_requires_manual_review',409)
-        est=quote(s,{'version':s['version'],'lines':[{'entry_id':p['entry_id'],'variant_sku':None,'quantity':p['quantity']}]})
+        require(entry and entry['kind']=='product' and 1<=p['quantity']<=100,'quote_requires_manual_review',409)
+        variants=(entry.get('details') or {}).get('variants',[]);sku=p.get('variant_sku')
+        v=next((v for v in variants if v['sku']==sku),None)
+        require((bool(v) and p.get('options')==v['options']) if variants else sku is None,'quote_requires_manual_review',409)
+        # The explicitly accepted negotiated amount is authoritative, not current retail pricing.
+        # Integer unit prices must reconcile exactly; never round or split the accepted total.
+        n=p['quantity'];amount=offer['amount_minor'];currency=offer['currency']
+        require(amount%n==0,'quote_requires_manual_review',409)
+        from .products import CURRENCIES
         from .operations import quantity_guard
-        quantity_guard(c,b,k,est['lines'])
-        total=est['totals'][0];require(total['currency']==offer['currency'] and total['amount_minor']==offer['amount_minor'],'quote_requires_manual_review',409)
-        est['quotation']={'request_id':r['id'],'accepted_offer':offer,'requirements':p['requirements']}
+        line={'entry_id':p['entry_id'],'variant_sku':sku,'quantity':n,'name':entry['name'],'options':v['options'] if v else {},'currency':currency,'unit_amount_minor':amount//n,'subtotal_minor':amount}
+        quantity_guard(c,b,k,[line])
+        est={'version':s['version'],'lines':[line],'totals':[{'currency':currency,'amount_minor':amount,'minor_unit_digits':CURRENCIES[currency]}],'status':'estimate_only','order_created':False,'stock_reserved':False,'tax_and_fulfilment_included':False,
+             'quotation':{'request_id':r['id'],'accepted_offer':offer,'requirements':p['requirements'],'pricing_basis':'accepted_negotiated_offer'}}
         return est,s
     def conversion_estimate(self,c,r):
         require(r['kind']=='product' and r['state']=='confirmed','reservation_not_confirmed',409); b=r['business_id']; k=r['catalogue_id']; branch=r['branch_id']; gate(c,b,feature='orders'); gate(c,b,feature='commercial_requests'); require_capability(c,b,'requests'); require(enabled(c,b,k),'ordering_disabled',409)
