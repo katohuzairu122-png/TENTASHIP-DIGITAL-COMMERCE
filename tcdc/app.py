@@ -37,7 +37,11 @@ from .media import dispatch as media_dispatch
 
 HTML='''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Tentaship Commerce | Development</title><style>body{font:1rem system-ui,sans-serif;margin:0;background:#f2f6f5;color:#14342e}main{max-width:42rem;margin:8vh auto;padding:1.5rem}section{background:white;border:1px solid #c9d8d4;border-radius:12px;padding:1.5rem}h1{font-size:clamp(1.6rem,5vw,2.4rem)}a{color:#005f51}</style><main><section><p>TENTASHIP / TCDC</p><h1>Catalogue &amp; Digital Commerce</h1><p>Independent development foundation. Public browsing will not require an account.</p><p>Local identity and business API available. Local catalogue publishing and inventory APIs available. Local opt-in order requests are available. Offline tender declarations are available; live payments are disabled.</p><p><a href="/merchant/personal">Start Personal Commerce</a> · <a href="/merchant">Business management console</a> · <a href="/merchant/design">Merchant storefront editor</a> · <a href="/merchant/orders">Order inbox</a> · <a href="/track-order">Track order</a> · <a href="/merchant/finance">Finance records</a></p><a href="/api/v1/health">API health</a></section></main></html>'''
 
-def create_app(config, *, media_replica=None):
+def create_app(config, *, media_replica=None, institutional_mfa=None):
+    if institutional_mfa is not None:
+        from .institutional_mfa import InstitutionalMFA
+        if not isinstance(institutional_mfa,InstitutionalMFA):raise ValueError('Explicit institutional MFA service required')
+        institutional_mfa.assert_config(config)
     if media_replica is not None:
         from .media_custody import MediaReplica
         if not isinstance(media_replica,MediaReplica): raise ValueError('Explicit media replica required')
@@ -47,7 +51,9 @@ def create_app(config, *, media_replica=None):
         request_id=uuid.uuid4().hex
         path=environ.get('PATH_INFO',''); method=environ.get('REQUEST_METHOD','GET')
         status='200 OK'; content_type='application/json; charset=utf-8'; extra=[]
-        result=institutional_dispatch(config,environ,path,method)
+        from .institutional_mfa_api import dispatch as mfa_dispatch
+        result=mfa_dispatch(institutional_mfa,environ,path,method)
+        if result is None: result=institutional_dispatch(config,environ,path,method)
         if result is None: result=security_dispatch(config,environ,path,method)
         if result is None: result=pcom_operations_dispatch(config,environ,path,method)
         if result is None: result=pcom_identity_dispatch(config,environ,path,method)

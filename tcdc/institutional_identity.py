@@ -88,6 +88,8 @@ class InstitutionalIdentity:
             if r['revision']!=rev:raise Fault(409,'stale_revision')
             if r['state']=='disabled':raise Fault(409,'transition_not_allowed')
             c.execute("UPDATE institutional_accounts SET state='disabled',password_hash=NULL,enrollment_hash=NULL,enrollment_expires_at=NULL,revision=revision+1 WHERE id=?",(ident,))
+            c.execute('DELETE FROM institutional_sessions WHERE account_id=?',(ident,))
+            c.execute('DELETE FROM institutional_mfa_factors WHERE account_id=?',(ident,))
             event(c,ident,'local_os','account.disable',rev+1)
         return {'id':ident,'state':'disabled','revision':rev+1,'access_enabled':False}
 
