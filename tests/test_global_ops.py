@@ -35,7 +35,7 @@ class GlobalTests(unittest.TestCase):
         with connect(self.cfg.database) as c:
             with self.assertRaises(sqlite3.IntegrityError):c.execute('DELETE FROM policy_drafts')
     def test_backup_rehearsal(self):
-        self.s.preferences(self.token,self.b,self.body());path=self.root/'snapshot';m=snapshot(self.cfg,path);self.assertEqual(len(m['migrations']),29);self.assertEqual((path/'snapshot.sqlite3').stat().st_mode&0o777,0o600);out=self.root/'restored';r=rehearse(self.cfg,path,out);self.assertFalse(r['activated']);
+        self.s.preferences(self.token,self.b,self.body());path=self.root/'snapshot';m=snapshot(self.cfg,path);self.assertEqual(len(m['migrations']),30);self.assertEqual((path/'snapshot.sqlite3').stat().st_mode&0o777,0o600);out=self.root/'restored';r=rehearse(self.cfg,path,out);self.assertFalse(r['activated']);
         with connect(out/'rehearsal.sqlite3') as c:self.assertEqual(c.execute('SELECT locale FROM business_regions').fetchone()[0],'ar');self.assertEqual(c.execute('SELECT COUNT(*) FROM sessions').fetchone()[0],0);self.assertEqual(c.execute('SELECT COUNT(*) FROM platform_credentials WHERE revoked_at IS NULL').fetchone()[0],0)
         self.assertEqual(self.i.authenticate(self.token)['id'],self.u)
         with self.assertRaises(FileExistsError):rehearse(self.cfg,path,out)
@@ -46,4 +46,4 @@ class GlobalTests(unittest.TestCase):
         self.assertFalse(out.exists())
     def test_migration(self):
         folder=self.root/'old';folder.mkdir();[shutil.copy(p,folder) for p in MIGRATIONS.glob('*.sql') if p.name<'0013'];db=self.root/'old.sqlite';migrate(db,folder);i=Identity(db);u=i.register('x@sample.test','password-12345','test')['id'];b=i.create_business(u,'Existing')['id'];migrate(db)
-        with connect(db) as c:self.assertEqual(c.execute('SELECT name FROM businesses WHERE id=?',(b,)).fetchone()[0],'Existing');self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],29)
+        with connect(db) as c:self.assertEqual(c.execute('SELECT name FROM businesses WHERE id=?',(b,)).fetchone()[0],'Existing');self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],30)
