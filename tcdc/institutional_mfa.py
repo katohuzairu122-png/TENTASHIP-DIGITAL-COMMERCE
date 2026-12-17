@@ -130,7 +130,7 @@ class InstitutionalMFA:
             from .institutional_authority import named_mode
             enabled=named_mode(c)
         return {'access_token':token,'token_type':'Bearer','expires_at':t+SESSION_SECONDS,
-                'scope':'institutional.session.self','platform_authority':enabled}
+                'scope':'institutional.platform.scoped' if enabled else 'institutional.session.self','platform_authority':enabled}
     def _session(self,c,token):
         guard(c)
         if not isinstance(token,str) or not re.fullmatch(r'tcdc_inst_[A-Za-z0-9_-]{43}',token):

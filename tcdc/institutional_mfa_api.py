@@ -1,4 +1,4 @@
-"""Explicit synthetic institutional MFA routes; no console authorization."""
+"""Explicit synthetic institutional MFA routes; workspace authority remains explicit."""
 from .identity import Fault
 from .http_json import read_json
 
