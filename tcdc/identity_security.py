@@ -1,21 +1,18 @@
 """Local synthetic identity lifecycle. No mail delivery, production trust or MFA claims."""
 import secrets
+import re
 from .db import connect
-from .identity import Identity, Fault, digest, now, uid, write, audit, email_value, password_value, hash_password
+from .identity import Identity, Fault, digest, now, uid, write, audit, email_value, password_value, hash_password, active_session
 
 
 def token_hash(token):
-    if not isinstance(token,str) or not 32<=len(token)<=128 or not token.isascii():
+    if not isinstance(token,str) or not re.fullmatch(r'[A-Za-z0-9_-]{43}',token):
         raise Fault(400,'invalid_challenge')
     return digest(token)
 
 
 def session(c,token):
-    if not isinstance(token,str) or not token.isascii() or not 32<=len(token)<=128:
-        raise Fault(401,'authentication_required')
-    r=c.execute('SELECT u.id,u.email,s.expires_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?',(digest(token),now())).fetchone()
-    if not r: raise Fault(401,'authentication_required')
-    return r
+    return active_session(c,token)
 
 
 def verified(c,u):
@@ -28,8 +25,9 @@ class IdentitySecurity:
         """Trusted OS operator delivers token manually to a synthetic test identity."""
         e=email_value(email)
         if purpose not in ('verify','recover'): raise Fault(400,'invalid_purpose')
-        t=now(); key=secrets.token_urlsafe(32)
+        key=secrets.token_urlsafe(32)
         with write(self.path) as c:
+            t=now()
             u=c.execute('SELECT id FROM users WHERE email=?',(e,)).fetchone()
             if not u: raise Fault(404,'not_found')
             if purpose=='recover' and not verified(c,u['id']): raise Fault(409,'verification_required')
@@ -49,7 +47,8 @@ class IdentitySecurity:
             t=now(); r=c.execute('SELECT user_id FROM identity_challenges WHERE token_hash=? AND purpose=? AND consumed_at IS NULL AND expires_at>?',(key,purpose,t)).fetchone()
             if not r: raise Fault(400,'invalid_challenge')
             u=r['user_id']
-            c.execute('UPDATE identity_challenges SET consumed_at=? WHERE user_id=? AND purpose=? AND consumed_at IS NULL',(t,u,purpose))
+            if c.execute('UPDATE identity_challenges SET consumed_at=? WHERE user_id=? AND purpose=? AND consumed_at IS NULL',(t,u,purpose)).rowcount!=1:
+                raise Fault(400,'invalid_challenge')
             if purpose=='verify':
                 c.execute("INSERT INTO identity_verifications VALUES (?,?,'local_operator_challenge') ON CONFLICT(user_id) DO NOTHING",(u,t))
             else:

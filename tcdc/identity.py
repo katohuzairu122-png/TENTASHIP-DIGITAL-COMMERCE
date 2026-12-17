@@ -25,7 +25,21 @@ def hash_password(p,salt=None):
     return salt+':'+hashlib.scrypt(p.encode(),salt=bytes.fromhex(salt),n=16384,r=8,p=1,dklen=32).hex()
 
 def password_matches(p,stored):
-    return hmac.compare_digest(hash_password(p,stored.split(':')[0]),stored)
+    # Malformed legacy/corrupted hashes must fail closed, not throw a 500 or skip work.
+    valid=isinstance(stored,str) and re.fullmatch(r'[0-9a-f]{32}:[0-9a-f]{64}',stored) is not None
+    candidate=stored if valid else '0'*32+':'+'0'*64
+    matched=hmac.compare_digest(hash_password(p,candidate.split(':')[0]),candidate)
+    return bool(valid and matched)
+
+def session_hash(token):
+    if not isinstance(token,str) or not re.fullmatch(r'[A-Za-z0-9_-]{43}',token):
+        raise Fault(401,'authentication_required')
+    return digest(token)
+
+def active_session(c,token):
+    row=c.execute('SELECT u.id,u.email,s.expires_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?',(session_hash(token),now())).fetchone()
+    if not row:raise Fault(401,'authentication_required')
+    return row
 
 @contextmanager
 def write(path):
@@ -69,13 +83,11 @@ class Identity:
             c.execute('INSERT INTO sessions VALUES (?,?,?)',(digest(token),user['id'],expiry))
         return {'access_token':token,'token_type':'Bearer','expires_at':expiry}
     def authenticate(self,token):
-        if not isinstance(token,str) or not token or len(token)>128 or not token.isascii(): raise Fault(401,'authentication_required')
         with connect(self.path) as c:
-            row=c.execute('SELECT u.id,u.email FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?',(digest(token),now())).fetchone()
-        if not row: raise Fault(401,'authentication_required')
-        return dict(row)
+            row=active_session(c,token)
+            return {'id':row['id'],'email':row['email']}
     def logout(self,token):
-        with write(self.path) as c: c.execute('DELETE FROM sessions WHERE token_hash=?',(digest(token),))
+        with write(self.path) as c: c.execute('DELETE FROM sessions WHERE token_hash=?',(session_hash(token),))
     @staticmethod
     def membership(c,b,u,roles=None):
         row=c.execute('SELECT role,branch_id FROM memberships WHERE business_id=? AND user_id=?',(b,u)).fetchone()
