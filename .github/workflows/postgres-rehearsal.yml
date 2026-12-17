@@ -51,6 +51,20 @@ jobs:
         run: python scripts/ipt02_pg_acceptance.py
       - name: PostgreSQL application runtime acceptance
         run: python scripts/ipt02_runtime_acceptance.py
+      - name: PostgreSQL bounded pool and pooled domain acceptance
+        run: python scripts/ipt03b_pool_acceptance.py
+      - name: PostgreSQL durable worker acceptance
+        run: python scripts/ipt03d_worker_acceptance.py
+      - name: Private credential file acceptance
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir=$(mktemp -d "$RUNNER_TEMP/tcdc-ipt03e-secrets.XXXXXX")
+          trap 'rm -f "$dir/db.secret"; rmdir "$dir"' EXIT
+          (umask 077; printf '%s\n' "$TCDC_PG_TEST_PASSWORD" > "$dir/db.secret")
+          env -u TCDC_PG_TEST_PASSWORD TCDC_PG_TEST_PASSWORD_FILE="$dir/db.secret" python scripts/ipt03e_secret_acceptance.py
+      - name: PostgreSQL infrastructure observation
+        run: python scripts/ipt03f_monitoring_acceptance.py
       - name: Stop disposable cluster
         if: always()
         shell: bash

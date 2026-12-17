@@ -36,3 +36,9 @@ test-results/
 *.sqlite-*
 *.db-*
 docs/*.txt
+
+# IPT-03E private credential material
+.secrets/
+secrets-private/
+*.secret
+*.credentials

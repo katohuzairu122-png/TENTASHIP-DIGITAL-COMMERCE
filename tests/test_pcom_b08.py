@@ -1,4 +1,5 @@
 import hashlib, json, secrets, sqlite3, tempfile, unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 from tcdc.backup import snapshot,rehearse,sha
@@ -30,7 +31,11 @@ class AcceptanceTests(unittest.TestCase):
         t=tempfile.TemporaryDirectory();self.addCleanup(t.cleanup);p=Path(t.name)/'pilot';initialize(p);return p
     def seeded_workspace(self):
         p=self.workspace()
-        with connect(self.cfg.database) as c,sqlite3.connect(p/'tcdc.sqlite3') as d:c.backup(d)
+        with connect(self.cfg.database) as c,closing(sqlite3.connect(p/'tcdc.sqlite3')) as d:
+            identity=d.execute("SELECT value FROM system_metadata WHERE key='rehearsal_workspace_id'").fetchone()[0]
+            c.backup(d)
+            d.execute("INSERT INTO system_metadata(key,value) VALUES('rehearsal_workspace_id',?)",(identity,));d.commit()
+        checked_config(p)
         return p
     def test_empty_not_pilot_accepted(self):
         p=self.workspace();r=assess(p);self.assertTrue(r['invariants_pass']);self.assertFalse(r['minimum_record_coverage']);self.assertFalse(r['pilot_certified']);self.assertFalse(r['release']['release_ready']);self.assertEqual(len(r['violation_counts']),len(CHECKS))

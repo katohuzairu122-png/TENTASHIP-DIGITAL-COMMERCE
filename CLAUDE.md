@@ -215,3 +215,18 @@ Use explicit `PgTestConfig('test', root)` only with the isolated PostgreSQL rehe
 
 ## IPT-03A — bounded production-server rehearsal
 Use the isolated Gunicorn launcher only on a fresh marked synthetic staging workspace, loopback, with explicit bounded worker settings. Existing Config production guard remains unchanged. No arbitrary DB selection, automatic migration, reverse-proxy header trust, paid resources or deployment. Separate liveness/readiness; readiness fails closed on schema or quarantine. TLS/proxy activation, pooled PostgreSQL, resource controls and hosted acceptance remain gated. See docs/IPT03A-RUNTIME.md. Do not declare acceptance until the hosted runtime workflow passes.
+
+## IPT-03B — bounded PostgreSQL workload rehearsal
+Pool activation is explicit via PgTestConfig/PgTarget, isolated PostgreSQL only; no provider DSN or pre-fork pool sharing. Preserve the global writer lock, read snapshots and historical SQL; never retry an uncertain commercial mutation. Bound pool capacity, waiters, deadlines and session cleanup; no background polling. Production integration, cross-process budget, tenant workload fairness, independent load and release authorization remain open. See docs/IPT03B-POOLING.md. Hosted evidence is required before acceptance.
+
+## IPT-03C — private media replica and integrity
+The immutable database media record remains canonical; no migration edits, external bucket, public object URL or canonical deletion. Verify bytes only after existing tenant/publication authorization; fail closed on digest or replica conflict. Explicit POSIX test workspace replica only; missing copies rebuild from canonical data. Database-only backup verifies media and retains quarantine. External custody transition, retention/legal authority and cloud recovery remain gated. See docs/IPT03C-PRIVATE-MEDIA.md.
+
+## IPT-03D — bounded durable background worker
+Reuse jobs table and serialized write boundary. Only foundation.noop; lease fencing, authoritative attempts, bounded expiry sweep, no automatic dead-letter redrive or external effects. Explicit marked staging or pooled synthetic test only; no daemon activation. Stop at admission boundary, recover crash via expiry, preserve quarantine. No exactly-once external effect claim. See docs/IPT03D-WORKER.md.
+
+## IPT-03E — environment and synthetic credential boundaries
+Reject unknown TCDC settings, ambient PG routing and external server overrides. Explicit staging only; fixed isolated PostgreSQL test target. Exactly one synthetic secret source; owner-only no-follow POSIX file or ephemeral environment. No logs or committed values; credential change invalidates pool, no live rotation claim. External vault/KMS, service identities, production authorization and independent review remain open. See docs/IPT03E-ENVIRONMENT-SECRETS.md.
+
+## IPT-03F — infrastructure monitoring and cost controls
+Use explicit local aggregate observation; no customer identifiers or payloads, external metrics or automatic polling. Process-local HTTP/CPU/RSS counters and bounded worker summaries; distinguish measured usage from user-supplied cost scenarios. No invented provider price or actual charge. No spend authority; production budgets, provider attribution and external alerts remain gated. See docs/IPT03F-MONITORING-COST.md.

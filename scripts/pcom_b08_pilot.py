@@ -1,5 +1,6 @@
 """Run all PCOM HTTP journeys, then inspect a disposable synthetic staging copy."""
 import json,sqlite3,tempfile
+from contextlib import closing
 from pathlib import Path
 from tcdc.db import connect,restore_quarantined
 from tcdc.backup import snapshot,rehearse,sha
@@ -18,7 +19,10 @@ from pcom_b07_smoke import run
 def final_assessment(cfg,order_id,order_key,request_id,request_key):
     with tempfile.TemporaryDirectory() as root:
         path=Path(root)/'pilot';initialize(path)
-        with connect(cfg.database) as src,sqlite3.connect(path/'tcdc.sqlite3') as dest:src.backup(dest)
+        with connect(cfg.database) as src,closing(sqlite3.connect(path/'tcdc.sqlite3')) as dest:
+            identity=dest.execute("SELECT value FROM system_metadata WHERE key='rehearsal_workspace_id'").fetchone()[0]
+            src.backup(dest)
+            dest.execute("INSERT INTO system_metadata(key,value) VALUES('rehearsal_workspace_id',?)",(identity,));dest.commit()
         result=assess(path);print('PILOT ASSESSMENT',json.dumps(result,sort_keys=True),flush=True)
         assert result['invariants_pass'] and result['minimum_record_coverage']
         assert not result['pilot_certified'] and not result['production_ready'] and not result['release']['release_ready']

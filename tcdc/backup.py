@@ -4,6 +4,8 @@ from pathlib import Path
 from contextlib import closing
 from .config import Config
 from .db import MIGRATIONS
+from .media_custody import verify_inventory
+from .storage import ObjectUnavailable
 
 def sha(path):
     h=hashlib.sha256()
@@ -18,6 +20,10 @@ def inspect(path):
         expected={p.name:sha(p) for p in MIGRATIONS.glob('*.sql')}
         if applied!=expected:raise ValueError('Migration manifest mismatch')
         if c.execute("SELECT value FROM system_metadata WHERE key='product'").fetchone()!=('TCDC',):raise ValueError('Not a TCDC database')
+        try:
+            verify_inventory(c.execute('SELECT png,sha256 FROM product_media_objects'))
+        except ObjectUnavailable:
+            raise ValueError('Snapshot media integrity failed') from None
         return applied
 
 def regular_private_file(path):

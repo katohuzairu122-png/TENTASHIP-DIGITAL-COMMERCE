@@ -44,8 +44,26 @@ def main():
         missing = subprocess.run([sys.executable, '-m', 'tcdc.runtime', str(root/'missing')],
                                  env=env, capture_output=True, timeout=10)
         assert missing.returncode != 0 and not (root/'missing').exists()
+        # Test normal two-worker shutdown separately from quarantine injection.
         with tempfile.TemporaryFile() as output:
             proc = subprocess.Popen(cmd, env=env, stdout=output, stderr=output)
+            try:
+                deadline=time.monotonic()+20
+                while time.monotonic()<deadline:
+                    assert proc.poll() is None
+                    try:
+                        if request(port,'/health/ready')[0]==200:break
+                    except (OSError,http.client.HTTPException):pass
+                    time.sleep(.1)
+                else:raise AssertionError('two-worker runtime not ready')
+                proc.terminate()
+                assert proc.wait(timeout=20)==0,'unclean ordinary SIGTERM shutdown'
+            finally:
+                if proc.poll() is None:proc.kill();proc.wait(timeout=5)
+        # A single worker makes quarantine injection deterministic: readiness proves
+        # the sole worker completed boot before the database is quarantined.
+        with tempfile.TemporaryFile() as output:
+            proc = subprocess.Popen(cmd+['--workers','1'], env=env, stdout=output, stderr=output)
             try:
                 deadline = time.monotonic()+20
                 while time.monotonic() < deadline:
@@ -74,6 +92,10 @@ def main():
                 assert request(port,'/merchant/personal')[0] == 503
                 proc.terminate()
                 assert proc.wait(timeout=20) == 0, 'unclean SIGTERM shutdown'
+                output.seek(0)
+                logged=output.read().decode(errors='replace')
+                summaries=[json.loads(line.split('TCDC aggregate runtime ',1)[1]) for line in logged.splitlines() if 'TCDC aggregate runtime ' in line]
+                assert summaries and any(s['requests']>0 and s['server_errors']>0 for s in summaries), 'missing aggregate runtime evidence'
                 blocked = subprocess.run(cmd, env=env, capture_output=True, timeout=10)
                 assert blocked.returncode != 0, 'quarantined restart accepted'
                 print('PASS real HTTP health, readiness, domain routes, host/proxy/body limits, quarantine readiness, SIGTERM and restart refusal')
