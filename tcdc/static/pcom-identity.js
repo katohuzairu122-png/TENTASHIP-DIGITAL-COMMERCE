@@ -12,7 +12,7 @@ let active=null,tab='home',catId='',locId='',productionOnly=false;
 const view=()=>$('simple-view');
 const base=()=>'/businesses/'+active.id;
 function action(parent,label,fn){const b=node('button',label);b.type='button';b.onclick=()=>run(fn);parent.append(b);return b;}
-function field(form,label,value='',choices=null,type='text'){const l=node('label',label),n=node(choices?'select':'input');if(choices){for(const [v,t] of choices){const o=node('option',t);o.value=v;n.append(o);}}else n.type=type;n.value=value;l.append(n);form.append(l);return n;}
+function field(form,label,value='',choices=null,type='text'){const l=node('label',label),n=node(choices?'select':'input');if(choices){for(const [v,t] of choices){const o=node('option',t);o.value=v;n.append(o);}}else n.type=type;n.value=value;n.setAttribute('aria-label',label);l.append(n);form.append(l);return n;}
 function form(parent,title,fields,handler){const f=node('form');f.className='merchant-form';f.append(node('h3',title));const inputs=fields.map(x=>field(f,...x));const b=node('button','Save');b.className='primary';b.setAttribute('aria-label','Save '+title.toLowerCase());f.append(b);f.onsubmit=e=>{e.preventDefault();run(async()=>{await handler(inputs.map(x=>x.value));await renderSimple();status('Saved.');});};parent.append(f);}
 const currencies=['UGX','USD','KWD','EUR','GBP','AED','SAR','QAR','JPY','INR','BDT','KES'];
 const digits=c=>c==='KWD'?3:['UGX','JPY'].includes(c)?0:2;

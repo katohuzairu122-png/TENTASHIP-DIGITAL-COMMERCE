@@ -1,0 +1,45 @@
+name: TCDC MVP browser acceptance
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      TCDC_ENV: test
+      TCDC_HOST: 127.0.0.1
+      PYTHONPATH: '.'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install test dependencies
+        run: |
+          python -m pip install -r requirements.txt playwright==1.51.0
+          python -m playwright install --with-deps chromium
+      - name: Resolve installed browser
+        id: browser_setup
+        run: python -c "from playwright.sync_api import sync_playwright; import os; p=sync_playwright().start(); open(os.environ['GITHUB_ENV'],'a').write('CHROMIUM_PATH='+p.chromium.executable_path+'\n'); p.stop()"
+      - name: Merchant workspace
+        run: python scripts/pcom_b03_final_browser.py
+      - name: Customer checkout
+        if: always() && !cancelled() && steps.browser_setup.outcome == 'success'
+        run: python scripts/pcom_b05_browser.py
+      - name: Service booking
+        if: always() && !cancelled() && steps.browser_setup.outcome == 'success'
+        run: python scripts/pcom_b06_browser.py
+      - name: Booking alerts
+        if: always() && !cancelled() && steps.browser_setup.outcome == 'success'
+        run: python scripts/pcom_b07_browser.py
+      - name: Public discovery and administration
+        if: always() && !cancelled() && steps.browser_setup.outcome == 'success'
+        run: python scripts/com_mvp_release_browser.py
