@@ -230,3 +230,6 @@ Reject unknown TCDC settings, ambient PG routing and external server overrides. 
 
 ## IPT-03F — infrastructure monitoring and cost controls
 Use explicit local aggregate observation; no customer identifiers or payloads, external metrics or automatic polling. Process-local HTTP/CPU/RSS counters and bounded worker summaries; distinguish measured usage from user-supplied cost scenarios. No invented provider price or actual charge. No spend authority; production budgets, provider attribution and external alerts remain gated. See docs/IPT03F-MONITORING-COST.md.
+
+## IPT-03G — consolidated infrastructure acceptance
+Audit actual main tree, not just stacked PR merge status. Preserve cumulative B–F source and all historical migrations. Run portable real loopback SQLite and consolidated disposable pooled PostgreSQL acceptance plus inherited CI. No production/provider activation, spend, browser certification or closure of RB-01–13. See docs/IPT03G-OPERATIONAL-ACCEPTANCE.md.

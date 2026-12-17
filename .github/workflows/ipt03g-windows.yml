@@ -1,0 +1,30 @@
+name: TCDC IPT-03G Windows acceptance
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  portable-windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    env:
+      TCDC_ENV: test
+      TCDC_HOST: 127.0.0.1
+      PYTHONPATH: '.'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Verify immutable migration and source safety
+        run: python scripts/ipt01_source_guard.py
+      - name: Install pinned dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Execute portable infrastructure acceptance
+        run: python scripts/ipt03g_local_acceptance.py
+      - name: Monitoring and costing regression
+        run: python -m unittest discover -s tests -p test_ipt03f_monitoring.py -v
