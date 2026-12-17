@@ -67,7 +67,7 @@ class CatalogueTests(unittest.TestCase):
         k=self.create(); self.entry(k); self.publish(k); d=self.public(k)[1]; self.assertEqual(set(d),{'id','name','industry','groups','entries','collection_entries','enabled_modes','version'}); self.assertNotIn(self.user,json.dumps(d)); self.assertNotIn(self.b,json.dumps(d))
     def test_upgrade_from_batch03(self):
         p=self.c.root/'prev'; p.mkdir(); [shutil.copy(MIGRATIONS/n,p) for n in ['0001_foundation.sql','0002_identity.sql']]; db=self.c.root/'old.sqlite'; migrate(db,p); s=Identity(db); u=s.register('a@b.test','password-12345','local')['id']; b=s.create_business(u,'Existing')['id']; migrate(db)
-        with connect(db) as c: self.assertEqual(c.execute('SELECT name FROM businesses WHERE id=?',(b,)).fetchone()[0],'Existing'); self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],28)
+        with connect(db) as c: self.assertEqual(c.execute('SELECT name FROM businesses WHERE id=?',(b,)).fetchone()[0],'Existing'); self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],29)
     def test_edit_remove_draft(self):
         k=self.create(); g=self.group(k)[1]['id']; e=self.entry(k,category=g)[1]['id']; col=self.group(k,'collection','Featured')[1]['id']; self.req(self.path(k)+'/collection-entries','POST',{'collection_id':col,'entry_id':e}); self.publish(k)
         self.assertEqual(self.req(self.path(k)+'/groups/'+g,'DELETE')[0],409)

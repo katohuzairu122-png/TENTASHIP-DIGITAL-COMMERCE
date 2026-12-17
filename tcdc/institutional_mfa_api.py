@@ -14,7 +14,7 @@ ROUTES={
 def dispatch(service,e,path,method):
     if path not in ROUTES:return None
     allowed,fields=ROUTES[path]
-    headers=[('Cache-Control','no-store')]
+    headers=[]  # central WSGI response always sets no-store
     if service is None:return '403 Forbidden',{'error':'institutional_unavailable'},headers
     if method!=allowed:return '405 Method Not Allowed',{'error':'method_not_allowed'},headers+[('Allow',allowed)]
     try:
