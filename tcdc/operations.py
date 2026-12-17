@@ -37,6 +37,14 @@ def normalize_windows(windows):
     for a,b in zip(clean,clean[1:]): need(a['day']!=b['day'] or a['end_minute']<=b['start_minute'],'overlapping_windows')
     return clean
 
+def generic_schedule(raw):
+    # Legacy rows are weekly-window arrays. Extended rows retain the same table
+    # and revision, with an explicitly versioned JSON document.
+    d=json.loads(raw)
+    if isinstance(d,list):return d,[]
+    need(isinstance(d,dict) and set(d)=={'version','windows','closed_dates'} and d['version']==1,'booking_rule_invalid',409)
+    return d['windows'],d['closed_dates']
+
 def booking_guard(c,b,resource,start,end):
     from .pcom_services import guard
     if guard(c,b,resource,start,end):return
@@ -45,10 +53,11 @@ def booking_guard(c,b,resource,start,end):
     r=c.execute('SELECT * FROM industry_booking_rules WHERE business_id=? AND resource_id=?',(b,resource)).fetchone()
     if not r:return
     need(r['min_minutes']*60<=end-start<=r['max_minutes']*60,'booking_duration_restricted',409)
-    windows=json.loads(r['windows']); cursor=start
+    windows,closed=generic_schedule(r['windows']); cursor=start
     # Iterate at most 8 UTC days for the inherited seven-day booking limit.
     while cursor<end:
         d=datetime.fromtimestamp(cursor,timezone.utc); midnight=int(d.replace(hour=0,minute=0,second=0,microsecond=0).timestamp()); day=d.weekday()
+        need(d.date().isoformat() not in closed,'booking_closed_date',409)
         matches=[midnight+w['end_minute']*60 for w in windows if w['day']==day and midnight+w['start_minute']*60<=cursor<midnight+w['end_minute']*60]
         need(bool(matches),'outside_booking_window',409); cursor=min(end,max(matches))
 
@@ -72,10 +81,13 @@ class Operations:
             if d is not None:
                 from .pcom_services import rule as service_rule
                 need(not service_rule(c,b,resource),'personal_service_rule_authoritative',409)
-                need(set(d)=={'expected_revision','windows','min_minutes','max_minutes'}); rev=revision(d,r); lo=integer(d['min_minutes'],1,10080); hi=integer(d['max_minutes'],lo,10080); windows=normalize_windows(d['windows'])
-                c.execute('INSERT INTO industry_booking_rules VALUES (?,?,?,?,?,?) ON CONFLICT(business_id,resource_id) DO UPDATE SET revision=excluded.revision,windows=excluded.windows,min_minutes=excluded.min_minutes,max_minutes=excluded.max_minutes',(b,resource,rev,json.dumps(windows),lo,hi)); audit(c,b,u,'industry.booking_rule',resource)
+                need(set(d) in ({'expected_revision','windows','min_minutes','max_minutes'},{'expected_revision','windows','min_minutes','max_minutes','closed_dates'})); rev=revision(d,r); lo=integer(d['min_minutes'],1,10080); hi=integer(d['max_minutes'],lo,10080); windows=normalize_windows(d['windows'])
+                from .pcom_services import dates
+                closed=dates(d['closed_dates']) if 'closed_dates' in d else generic_schedule(r['windows'])[1] if r else []
+                stored={'version':1,'windows':windows,'closed_dates':closed} if closed else windows
+                c.execute('INSERT INTO industry_booking_rules VALUES (?,?,?,?,?,?) ON CONFLICT(business_id,resource_id) DO UPDATE SET revision=excluded.revision,windows=excluded.windows,min_minutes=excluded.min_minutes,max_minutes=excluded.max_minutes',(b,resource,rev,json.dumps(stored),lo,hi)); audit(c,b,u,'industry.booking_rule',resource)
                 r=c.execute('SELECT * FROM industry_booking_rules WHERE business_id=? AND resource_id=?',(b,resource)).fetchone()
-            return {'configured':bool(r),'revision':r['revision'] if r else 0,'windows':json.loads(r['windows']) if r else [],'min_minutes':r['min_minutes'] if r else 1,'max_minutes':r['max_minutes'] if r else 10080,'timezone':'UTC'}
+            return {'configured':bool(r),'revision':r['revision'] if r else 0,'windows':generic_schedule(r['windows'])[0] if r else [],'closed_dates':generic_schedule(r['windows'])[1] if r else [],'min_minutes':r['min_minutes'] if r else 1,'max_minutes':r['max_minutes'] if r else 10080,'timezone':'UTC'}
     def barcode(self,u,b,code,d=None):
         need(isinstance(code,str) and re.fullmatch(r'[0-9]{8,14}',code),'invalid_barcode')
         with write(self.path) as c:
@@ -99,7 +111,7 @@ class Operations:
             from .pcom_services import rule,rule_view
             service=rule(c,b,resource)
             old=c.execute('SELECT * FROM industry_booking_rules WHERE business_id=? AND resource_id=?',(b,resource)).fetchone()
-            schedule=rule_view(service) if service else {'configured':bool(old),'timezone':'UTC','windows':json.loads(old['windows']) if old else [],'min_minutes':old['min_minutes'] if old else None,'max_minutes':old['max_minutes'] if old else None,'closed_dates':[],'revision':old['revision'] if old else 0}
+            schedule=rule_view(service) if service else {'configured':bool(old),'timezone':'UTC','windows':generic_schedule(old['windows'])[0] if old else [],'min_minutes':old['min_minutes'] if old else None,'max_minutes':old['max_minutes'] if old else None,'closed_dates':generic_schedule(old['windows'])[1] if old else [],'revision':old['revision'] if old else 0}
             rows=c.execute("""SELECT q.id,q.state,q.revision,q.starts_at,q.ends_at,
                 COALESCE(a.occupied_from,q.starts_at) AS occupied_from,COALESCE(a.occupied_until,q.ends_at) AS occupied_until
                 FROM commercial_requests q LEFT JOIN pcom_service_allocations a ON a.business_id=q.business_id AND a.request_id=q.id

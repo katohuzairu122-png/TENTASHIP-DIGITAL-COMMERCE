@@ -45,9 +45,19 @@ class Transactions:
             require(estimate['totals'][0]['currency']==json.loads(r['snapshot'])['totals'][0]['currency'],'currency_changed',409)
             t=now(); c.execute('INSERT INTO order_amendments VALUES (?,?,?,?,?,?)',(b,o,r['revision']+1,r['snapshot'],dump(estimate),t)); c.execute('UPDATE commerce_orders SET snapshot=?,publication_version=?,revision=revision+1,updated_at=? WHERE id=?',(dump(estimate),s['version'],t,o)); new=self.orders.get(c,o); self.orders.event(c,new,None,'submitted'); return self.orders.view(c,new)
     def compensate(self,u,b,o,d):
-        require(set(d)=={'expected_revision','reason'},'invalid_cancellation'); reason=string(d['reason'],160)
+        returned=set(d)=={'expected_revision','reason','expected_fulfilment_revision','returned_to_stock'}
+        require(set(d)=={'expected_revision','reason'} or (returned and d['returned_to_stock'] is True and type(d['expected_fulfilment_revision']) is int),'invalid_cancellation'); reason=string(d['reason'],160)
         with write(self.path) as c:
-            Identity.membership(c,b,u,('owner','manager')); r=self.orders.get(c,o); require(r['business_id']==b,'not_found',404); revision(r,d); require(r['state']=='accepted','cancellation_requires_unstarted_order',409)
+            Identity.membership(c,b,u,('owner','manager')); r=self.orders.get(c,o); require(r['business_id']==b,'not_found',404); revision(r,d)
+            if returned:
+                Identity.membership(c,b,u,('owner',))
+                from .pcom_checkout import checkout_row
+                checkout=checkout_row(c,b,o)
+                f=c.execute('SELECT state,revision FROM pcom_fulfilment_progress WHERE business_id=? AND order_id=?',(b,o)).fetchone()
+                require(r['state']=='ready' and checkout and checkout['mode']=='delivery' and f and f['state']=='ready','returned_delivery_required',409)
+                require(f['revision']==d['expected_fulfilment_revision'],'stale_fulfilment_revision',409)
+                require(c.execute('SELECT 1 FROM pcom_delivery_failures WHERE business_id=? AND order_id=? AND revision=?',(b,o,f['revision'])).fetchone(),'returned_delivery_required',409)
+            else:require(r['state']=='accepted','cancellation_requires_unstarted_order',409)
             require(not c.execute('SELECT 1 FROM order_finance_events WHERE business_id=? AND order_id=?',(b,o)).fetchone(),'financial_activity_present',409)
             a=c.execute('SELECT allocations FROM order_allocation_receipts WHERE business_id=? AND order_id=?',(b,o)).fetchone(); require(a,'allocation_evidence_missing',409)
             for x in json.loads(a['allocations']):
@@ -55,7 +65,7 @@ class Transactions:
                 require(not c.execute("SELECT 1 FROM inventory_events WHERE business_id=? AND branch_id=? AND item_id=? AND seq>? AND action='reconcile'",(b,branch,i,x['event_seq'])).fetchone(),'stock_recount_requires_manual_review',409)
                 require(stock['on_hand']+n<=MAX_STOCK,'stock_limit',409)
                 c.execute('UPDATE inventory_stock SET on_hand=on_hand+?,revision=revision+1 WHERE business_id=? AND branch_id=? AND item_id=?',(n,b,branch,i)); self.inv.event(c,u,b,branch,i,'order_cancel',n,stock['on_hand']+n,'order '+o+' '+reason)
-            audit(c,b,u,'orders.compensate',o); return self.orders.view(c,self.orders.change(c,r,u,'cancelled',r['branch_id']))
+            audit(c,b,u,'orders.returned_delivery_compensate' if returned else 'orders.compensate',o); return self.orders.view(c,self.orders.change(c,r,u,'cancelled',r['branch_id']))
     def quote_conversion_estimate(self,c,r):
         require(r['kind']=='quote' and r['state']=='accepted','quote_not_accepted',409)
         b,k=r['business_id'],r['catalogue_id'];gate(c,b,feature='orders');gate(c,b,feature='commercial_requests')
@@ -67,13 +77,16 @@ class Transactions:
         ctx=context(c,r['destination_kind'],r['destination_id']);require(ctx['business_id']==b and ctx['catalogue_id']==k and ctx['branch_id'] in (None,r['branch_id']),'context_changed',409)
         s=snapshot(self.cfg,r['destination_kind'],r['destination_id']);require(s['version']==r['publication_version'],'publication_changed',409)
         p=json.loads(r['payload']);entry=next((x for x in s['entries'] if x['id']==p['entry_id']),None)
-        require(entry and entry['kind']=='product' and 1<=p['quantity']<=100,'quote_requires_manual_review',409)
+        require(entry and entry['kind']=='product' and 1<=p['quantity']<=1000000,'quote_requires_manual_review',409)
         variants=(entry.get('details') or {}).get('variants',[]);sku=p.get('variant_sku')
         v=next((v for v in variants if v['sku']==sku),None)
         require((bool(v) and p.get('options')==v['options']) if variants else sku is None,'quote_requires_manual_review',409)
         # The explicitly accepted negotiated amount is authoritative, not current retail pricing.
         # Integer unit prices must reconcile exactly; never round or split the accepted total.
         n=p['quantity'];amount=offer['amount_minor'];currency=offer['currency']
+        if n>100:
+            item=c.execute('SELECT id FROM inventory_items WHERE business_id=? AND catalogue_id=? AND entry_id=? AND variant_key=?',(b,k,p['entry_id'],(sku or '').casefold())).fetchone()
+            require(item and r['branch_id'] and c.execute('SELECT 1 FROM inventory_stock WHERE business_id=? AND branch_id=? AND item_id=?',(b,r['branch_id'],item['id'])).fetchone(),'wholesale_stock_tracking_required',409)
         require(amount%n==0,'quote_requires_manual_review',409)
         from .products import CURRENCIES
         from .operations import quantity_guard
