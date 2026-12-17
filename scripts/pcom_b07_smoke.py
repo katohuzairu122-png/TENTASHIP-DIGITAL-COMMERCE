@@ -13,12 +13,13 @@ from tcdc.pcom import REVIEWS,CAPABILITIES
 class Quiet(WSGIRequestHandler):
     def log_message(self,*a):pass
 
-def run(final_assessment=None, *, config_factory=None):
+def run(final_assessment=None, *, config_factory=None, media_replica_factory=None):
     with tempfile.TemporaryDirectory() as tmp:
         cfg=Config('test',Path(tmp)) if config_factory is None else config_factory(Path(tmp));
         if config_factory is None:migrate(cfg.database)
         op=Platform(cfg).provision('Synthetic','operator',30)['access_token']
-        with make_server('127.0.0.1',0,create_app(cfg),handler_class=Quiet) as server:
+        replica=media_replica_factory(cfg) if media_replica_factory is not None else None
+        with make_server('127.0.0.1',0,create_app(cfg,media_replica=replica),handler_class=Quiet) as server:
             th=threading.Thread(target=server.serve_forever,daemon=True);th.start();base=f'http://127.0.0.1:{server.server_port}';checks=0
             def call(label,path,status=200,method='GET',data=None,token=None,error=None):
                 nonlocal checks
@@ -36,6 +37,27 @@ def run(final_assessment=None, *, config_factory=None):
                 saved=call('variant and major currency payload',e2+'/details',200,'PUT',{'expected_revision':rev,'details':detail2},t);assert saved['details']['price']['amount_minor']==1299
                 img=io.BytesIO();Image.new('RGB',(2,2),'red').save(img,format='PNG');payload={'expected_revision':saved['revision'],'alt':'Synthetic shirt photo','base64':base64.b64encode(img.getvalue()).decode()}
                 call('cross-tenant photo upload denied',e2+'/images',404,'POST',payload,v,'not_found');photo=call('attach sanitized photo',e2+'/images',201,'POST',payload,t);assert photo['width']==2
+                if replica is not None:
+                    private=m+'/images/'+photo['id']
+                    def image_status(route,token=None):
+                        headers={'Authorization':'Bearer '+token} if token else {}
+                        try:
+                            with urlopen(Request(base+route,headers=headers),timeout=5) as res:
+                                return res.status,res.headers['Content-Type'],res.read()
+                        except HTTPError as exc:
+                            with exc: return exc.code,exc.headers['Content-Type'],exc.read()
+                    obj=replica.objects.root/replica.key(b,photo['id'])
+                    assert not obj.exists()
+                    assert image_status(photo['url'])[0]==404
+                    assert image_status(private)[0]==401
+                    assert image_status(private,v)[0]==404
+                    assert not obj.exists()
+                    status,mime,data=image_status(private,t)
+                    assert status==200 and mime=='image/png' and data==obj.read_bytes()
+                    obj.unlink()  # synthetic loss injection only
+                    assert image_status(private,t)==(200,'image/png',data)
+                    assert obj.read_bytes()==data
+                    print('PASS pooled HTTP private media authorization, opaque replica and recovery',flush=True)
                 call('stale image upload denied',e2+'/images',409,'POST',payload,t,'stale_revision');current=call('photo attachment in draft',e2+'/details',token=t)['details'];assert current['media'][0]['url']==photo['url'];current['price'].pop('minor_unit_digits');current['media']=[];r2=call('detach draft photo',e2+'/details',200,'PUT',{'expected_revision':photo['revision'],'details':current},t);assert not r2['details']['media']
                 vs=call('initialize variant stock',stock,201,'POST',{'catalogue_id':cat,'entry_id':entry2,'variant_sku':'blue-m','on_hand':5,'threshold':1},t);closed=call('close variant stock schedule',stock+'/'+vs['item_id']+'/reconcile',200,'POST',{'expected_revision':vs['revision'],'schedule':[],'reason':'Synthetic closure'},t);assert not closed['schedule_open'];reopened=call('reopen stock schedule',stock+'/'+vs['item_id']+'/reconcile',200,'POST',{'expected_revision':closed['revision'],'schedule':None,'reason':'Synthetic reopen'},t);assert reopened['schedule_open']
                 published=call('publish edited catalogue',k+'/publish',200,'POST',{'expected_revision':r2['revision']},t);version=published['public_version'];assert 'Made to order' in call('public advisory availability','/store/'+cat)

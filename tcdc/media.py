@@ -6,6 +6,8 @@ from .db import connect
 from .http_json import read_json
 from .catalogue import Catalogue
 from .products import Products,normalize,text
+from .media_custody import verified_bytes
+from .storage import ObjectUnavailable
 
 LOCAL=re.compile(r'/media/([a-f0-9]{32})')
 UPLOAD=re.compile(r'/api/v1/businesses/([a-f0-9]{32})/catalogues/([a-f0-9]{32})/entries/([a-f0-9]{32})/images')
@@ -52,7 +54,7 @@ def upload(path,u,b,k,e,d):
         cat.bump(c,b,k);audit(c,b,u,'product.image.upload',i)
         return {'id':i,'url':url,'width':w,'height':h,'revision':r['revision']+1}
 
-def read(path,i,u=None,b=None):
+def read(path,i,u=None,b=None,*,replica=None):
     with connect(path) as c:
         c.execute('BEGIN')
         if u is not None: Catalogue(path).auth(c,u,b)
@@ -61,9 +63,14 @@ def read(path,i,u=None,b=None):
         if u is None:
             snap=c.execute("SELECT v.snapshot FROM catalogues k JOIN catalogue_versions v ON v.business_id=k.business_id AND v.catalogue_id=k.id AND v.version=k.public_version WHERE k.business_id=? AND k.id=? AND k.status='published'",(row['business_id'],row['catalogue_id'])).fetchone()
             if not snap or not any(e['id']==row['entry_id'] and any(m['url']=='/media/'+i for m in (e.get('details') or {}).get('media',[])) for e in json.loads(snap[0])['entries']): raise Fault(404,'not_found')
-        return bytes(row['png'])
+        data=verified_bytes(row['png'],row['sha256'])
+        if replica is None: return data
+        # Database authorization and snapshot are authoritative. Replica work occurs
+        # after releasing the read transaction, never while holding a writer lock.
+        business=row['business_id']; digest=row['sha256']
+    return replica.read_verified(business,i,data,digest)
 
-def dispatch(cfg,e,path,method):
+def dispatch(cfg,e,path,method,*,replica=None):
     m=UPLOAD.fullmatch(path);p=PRIVATE.fullmatch(path);pub=LOCAL.fullmatch(path)
     if not (m or p or pub): return None
     allowed=('POST',) if m else ('GET','HEAD')
@@ -75,7 +82,9 @@ def dispatch(cfg,e,path,method):
         if m:
             d=read_json(e,710000)
             return '201 Created',upload(cfg.database,u,*m.groups(),d),[]
-        return '200 OK',read(cfg.database,pub[1] if pub else p[2],u,p[1] if p else None),[('X-TCDC-Content-Type','image/png')]
+        return '200 OK',read(cfg.database,pub[1] if pub else p[2],u,p[1] if p else None,replica=replica),[('X-TCDC-Content-Type','image/png')]
+    except ObjectUnavailable:
+        return '503 Service Unavailable',{'error':'media_unavailable'},[]
     except Fault as ex:
         return f'{ex.status} '+{400:'Bad Request',401:'Unauthorized',403:'Forbidden',404:'Not Found',409:'Conflict',415:'Unsupported Media Type'}[ex.status],{'error':ex.code},[]
 

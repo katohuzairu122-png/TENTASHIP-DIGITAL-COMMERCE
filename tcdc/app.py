@@ -36,7 +36,11 @@ from .media import dispatch as media_dispatch
 
 HTML='''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Tentaship Commerce | Development</title><style>body{font:1rem system-ui,sans-serif;margin:0;background:#f2f6f5;color:#14342e}main{max-width:42rem;margin:8vh auto;padding:1.5rem}section{background:white;border:1px solid #c9d8d4;border-radius:12px;padding:1.5rem}h1{font-size:clamp(1.6rem,5vw,2.4rem)}a{color:#005f51}</style><main><section><p>TENTASHIP / TCDC</p><h1>Catalogue &amp; Digital Commerce</h1><p>Independent development foundation. Public browsing will not require an account.</p><p>Local identity and business API available. Local catalogue publishing and inventory APIs available. Local opt-in order requests are available. Offline tender declarations are available; live payments are disabled.</p><p><a href="/merchant/personal">Start Personal Commerce</a> · <a href="/merchant">Business management console</a> · <a href="/merchant/design">Merchant storefront editor</a> · <a href="/merchant/orders">Order inbox</a> · <a href="/track-order">Track order</a> · <a href="/merchant/finance">Finance records</a></p><a href="/api/v1/health">API health</a></section></main></html>'''
 
-def create_app(config):
+def create_app(config, *, media_replica=None):
+    if media_replica is not None:
+        from .media_custody import MediaReplica
+        if not isinstance(media_replica,MediaReplica): raise ValueError('Explicit media replica required')
+        media_replica.assert_config(config)
     if restore_quarantined(config.database): raise ValueError("Offline restore is quarantined; serving blocked")
     def app(environ,start_response):
         request_id=uuid.uuid4().hex
@@ -51,7 +55,7 @@ def create_app(config):
         if result is None: result=pcom_storefront_dispatch(config,environ,path,method)
         if result is None: result=dispatch(config,environ,path,method)
         if result is None: result=catalogue_dispatch(config,environ,path,method)
-        if result is None: result=media_dispatch(config,environ,path,method)
+        if result is None: result=media_dispatch(config,environ,path,method,replica=media_replica)
         if result is None: result=inventory_dispatch(config,environ,path,method)
         if result is None: result=storefront_dispatch(config,environ,path,method)
         if result is None: result=qr_dispatch(config,environ,path,method)
