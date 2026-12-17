@@ -36,14 +36,19 @@ def checked_quote(c,b,d):
     need(set(d)=={'version','lines','mode'},'invalid_checkout_quote')
     mode=d['mode'];need(isinstance(mode,str) and mode in MODES,'invalid_fulfilment')
     s=published(c,b);k=s['id'];gate(c,b,feature='orders');need(enabled(c,b,k),'ordering_disabled',409)
-    cfg=settings(c,b);need(cfg[mode],'checkout_mode_disabled',409)
+    need(settings(c,b)[mode],'checkout_mode_disabled',409)
     estimate=quote(s,{k:d[k] for k in ('version','lines')});quantity_guard(c,b,k,estimate['lines'])
     kinds={e['id']:e['kind'] for e in s['entries']};need(all(kinds[l['entry_id']]=='product' for l in estimate['lines']),'product_checkout_only',409)
     need(len(estimate['totals'])==1,'mixed_currency_order',409)
+    return s,estimate,checkout_terms(c,b,mode,estimate)
+
+def checkout_terms(c,b,mode,estimate):
+    need(isinstance(mode,str) and mode in MODES,'invalid_fulfilment')
+    cfg=settings(c,b);need(cfg[mode],'checkout_mode_disabled',409)
     total=estimate['totals'][0];fee=cfg['delivery_fee_minor'] if mode=='delivery' else 0
     need(not fee or cfg['delivery_currency']==total['currency'],'delivery_currency_mismatch',409)
     need(total['amount_minor']+fee<=10**14,'checkout_amount_limit',409)
-    return s,estimate,{'settings_revision':cfg['revision'],'mode':mode,'payment_method':MODES[mode],'currency':total['currency'],'amount_minor':total['amount_minor']+fee,'merchandise_subtotal_minor':total['amount_minor'],'delivery_fee_minor':fee,'tax_calculated':False,'live_payment_enabled':False}
+    return {'settings_revision':cfg['revision'],'mode':mode,'payment_method':MODES[mode],'currency':total['currency'],'amount_minor':total['amount_minor']+fee,'merchandise_subtotal_minor':total['amount_minor'],'delivery_fee_minor':fee,'tax_calculated':False,'live_payment_enabled':False}
 
 def progress(c,b,o,state,actor):
     r=c.execute('SELECT revision FROM pcom_fulfilment_progress WHERE business_id=? AND order_id=?',(b,o)).fetchone();rev=r[0]+1 if r else 1;t=now()

@@ -269,3 +269,6 @@ Generic booking rules support explicit IANA local timezone (version-2 JSON) whil
 
 ## IPT-05 Final-I
 Optional made-to-order policy is frozen in estimates; no tracked stock mixing. Owner-issued branch preparation grants are separate and reset on membership changes. Immutable same-branch capacity membership; append weighted revisions only when idle. See docs/IPT05-FINAL-I-OPERATIONS.md.
+
+## IPT-05 Final-II
+Use bounded multi-line negotiated quote documents; exact line totals and remainder arithmetic. Service contract lines are merchant-managed, never implicit bookings or stock. Product-only personal storefront quote checkout requires separate current fee consent and creates submitted order atomically; preserve private checkout custody. See docs/IPT05-FINAL-II-CONTRACTS.md.

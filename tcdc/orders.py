@@ -102,12 +102,18 @@ class Orders:
     def allocate(self,c,r,u,branch):
         # At acceptance only, decrement tracked stock atomically. Untracked products are merchant-confirmed.
         b,k=r['business_id'],r['catalogue_id']; inv=Inventory(self.path); t=now(); allocations=[]
-        for l in json.loads(r['snapshot'])['lines']:
+        estimate=json.loads(r['snapshot'])
+        for l in estimate['lines']:
             sku=(l['variant_sku'] or '').casefold(); item=c.execute('SELECT * FROM inventory_items WHERE business_id=? AND catalogue_id=? AND entry_id=? AND variant_key=?',(b,k,l['entry_id'],sku)).fetchone()
             live=c.execute('SELECT e.kind,p.details FROM catalogue_entries e LEFT JOIN product_details p ON p.business_id=e.business_id AND p.catalogue_id=e.catalogue_id AND p.entry_id=e.id WHERE e.business_id=? AND e.catalogue_id=? AND e.id=?',(b,k,l['entry_id'])).fetchone()
             if not live:raise Fault(409,'entry_unavailable')
             from .products import production_policy
             production=production_policy((json.loads(live['details']) if live['details'] else {}).get('production'))
+            if l.get('service_contract'):
+                if live['kind']!='service' or item or production:raise Fault(409,'service_contract_changed')
+                if variant_map(json.loads(live['details']) if live['details'] else None).get(sku)!=canonical(l['options']):raise Fault(409,'variant_changed')
+                continue
+            if estimate.get('quotation') and live['kind']!='product':raise Fault(409,'contract_product_changed')
             if production!=l.get('production'):raise Fault(409,'production_terms_changed')
             if production:
                 if live['kind']!='product' or item:raise Fault(409,'production_stock_conflict')

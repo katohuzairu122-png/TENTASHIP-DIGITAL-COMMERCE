@@ -13,6 +13,7 @@ from .licensing import gate
 
 GUEST_ORDER=re.compile(r'/api/v1/public/orders/('+ID+r')/amend')
 CANCEL=re.compile(r'/api/v1/businesses/('+ID+r')/orders/('+ID+r')/compensate')
+QUOTE_CHECKOUT=re.compile(r'/api/v1/public/requests/('+ID+r')/conversion/checkout')
 GUEST_REQUEST=re.compile(r'/api/v1/public/requests/('+ID+r')/conversion')
 CONVERT=re.compile(r'/api/v1/businesses/('+ID+r')/commercial-requests/('+ID+r')/convert')
 REVOKE_CONSENT=re.compile(r'/api/v1/public/requests/('+ID+r')/conversion/revoke')
@@ -66,44 +67,18 @@ class Transactions:
                 require(stock['on_hand']+n<=MAX_STOCK,'stock_limit',409)
                 c.execute('UPDATE inventory_stock SET on_hand=on_hand+?,revision=revision+1 WHERE business_id=? AND branch_id=? AND item_id=?',(n,b,branch,i)); self.inv.event(c,u,b,branch,i,'order_cancel',n,stock['on_hand']+n,'order '+o+' '+reason)
             audit(c,b,u,'orders.returned_delivery_compensate' if returned else 'orders.compensate',o); return self.orders.view(c,self.orders.change(c,r,u,'cancelled',r['branch_id']))
-    def quote_conversion_estimate(self,c,r):
+    def quote_conversion_estimate(self,c,r,*,checkout=False):
         require(r['kind']=='quote' and r['state']=='accepted','quote_not_accepted',409)
         b,k=r['business_id'],r['catalogue_id'];gate(c,b,feature='orders');gate(c,b,feature='commercial_requests')
         require_capability(c,b,'orders');require_capability(c,b,'requests');require(enabled(c,b,k),'ordering_disabled',409)
         from .pcom_checkout import requires_checkout
-        require(not requires_checkout(c,b,k),'explicit_checkout_required',409)
+        require(requires_checkout(c,b,k)==checkout,'explicit_checkout_required' if not checkout else 'checkout_not_required',409)
         require(c.execute("SELECT 1 FROM request_modes WHERE business_id=? AND catalogue_id=? AND kind='quote' AND enabled=1",(b,k)).fetchone(),'mode_disabled',409)
         offer=json.loads(r['offer']);require(offer['expires_at']>now(),'offer_expired',409)
         ctx=context(c,r['destination_kind'],r['destination_id']);require(ctx['business_id']==b and ctx['catalogue_id']==k and ctx['branch_id'] in (None,r['branch_id']),'context_changed',409)
         s=snapshot(self.cfg,r['destination_kind'],r['destination_id']);require(s['version']==r['publication_version'],'publication_changed',409)
-        p=json.loads(r['payload']);entry=next((x for x in s['entries'] if x['id']==p['entry_id']),None)
-        require(entry and entry['kind']=='product' and 1<=p['quantity']<=1000000,'quote_requires_manual_review',409)
-        variants=(entry.get('details') or {}).get('variants',[]);sku=p.get('variant_sku')
-        v=next((v for v in variants if v['sku']==sku),None)
-        require((bool(v) and p.get('options')==v['options']) if variants else sku is None,'quote_requires_manual_review',409)
-        # The explicitly accepted negotiated amount is authoritative, not current retail pricing.
-        # Preserve the exact accepted total. Remainder minor units are allocated
-        # deterministically, without creating duplicate stock lines.
-        n=p['quantity'];amount=offer['amount_minor'];currency=offer['currency']
-        if n>100:
-            item=c.execute('SELECT id FROM inventory_items WHERE business_id=? AND catalogue_id=? AND entry_id=? AND variant_key=?',(b,k,p['entry_id'],(sku or '').casefold())).fetchone()
-            require(item and r['branch_id'] and c.execute('SELECT 1 FROM inventory_stock WHERE business_id=? AND branch_id=? AND item_id=?',(b,r['branch_id'],item['id'])).fetchone(),'wholesale_stock_tracking_required',409)
-        base_minor,remainder=divmod(amount,n)
-        from .products import CURRENCIES
-        from .operations import quantity_guard
-        line={'entry_id':p['entry_id'],'variant_sku':sku,'quantity':n,'name':entry['name'],'options':v['options'] if v else {},'currency':currency,'unit_amount_minor':base_minor,'subtotal_minor':amount}
-        from .products import production_policy
-        production=production_policy((entry.get('details') or {}).get('production'))
-        if production:
-            require(n<=production['max_quantity'],'production_quantity_limit',409)
-            line['production']=production
-        if remainder:
-            line['unit_price_remainder_minor']=remainder
-            line['unit_price_allocation']='first_units_plus_one_minor'
-        quantity_guard(c,b,k,[line])
-        est={'version':s['version'],'lines':[line],'totals':[{'currency':currency,'amount_minor':amount,'minor_unit_digits':CURRENCIES[currency]}],'status':'estimate_only','order_created':False,'stock_reserved':False,'tax_and_fulfilment_included':False,
-             'quotation':{'request_id':r['id'],'accepted_offer':offer,'requirements':p['requirements'],'pricing_basis':'accepted_negotiated_offer'}}
-        return est,s
+        from .contracts import estimate
+        return estimate(c,r,s,json.loads(r['payload']),offer),s
     def conversion_estimate(self,c,r):
         require(r['kind']=='product' and r['state']=='confirmed','reservation_not_confirmed',409); b=r['business_id']; k=r['catalogue_id']; branch=r['branch_id']; gate(c,b,feature='orders'); gate(c,b,feature='commercial_requests'); require_capability(c,b,'requests'); require(enabled(c,b,k),'ordering_disabled',409)
         from .pcom_checkout import requires_checkout
@@ -172,6 +147,49 @@ class Transactions:
         c.execute('UPDATE reservation_conversions SET order_id=? WHERE request_id=?',(o,rid))
         self.requests.change(c,r,u,'completed');audit(c,b,u,'quotation.convert',rid)
         return self.orders.view(c,order)
+    def quote_checkout(self,rid,secret,d):
+        # Merchant already issued the accepted offer. Guest separately accepts
+        # current fulfilment/payment terms and submits the order; merchant must
+        # still accept the submitted order before any stock is allocated.
+        from .pcom_checkout import checkout_terms,clean,progress,view
+        require(isinstance(d,dict),'invalid_checkout')
+        preview=set(d)=={'mode'}
+        require(preview or set(d)=={'mode','expected_revision','consent','customer_name','customer_phone','delivery_destination'},'invalid_checkout')
+        with write(self.path) as c:
+            r=self.requests.get(c,rid);guest_auth(r,secret);b=r['business_id']
+            old=c.execute('SELECT * FROM reservation_conversions WHERE business_id=? AND request_id=?',(b,rid)).fetchone()
+            fp=digest(dump(['quote-checkout',rid,d])) if not preview else None
+            if old:
+                require(old['order_id'],'conversion_consent_already_recorded',409)
+                order=self.orders.get(c,old['order_id'])
+                from .pcom_checkout import checkout_row
+                require(checkout_row(c,b,order['id']),'conversion_already_completed',409)
+                if not preview:require(hmac.compare_digest(order['payload_hash'],fp),'idempotency_conflict',409)
+                return self.orders.view(c,order)|{'status':'converted','checkout':view(c,order)}
+            require_capability(c,b,'publication')
+            est,s=self.quote_conversion_estimate(c,r,checkout=True)
+            require(r['destination_kind']=='store' and not any(l.get('service_contract') for l in est['lines']),'product_checkout_only',409)
+            terms=checkout_terms(c,b,d['mode'],est)
+            if preview:return {'status':'preview','request_revision':r['revision'],'offer_expires_at':json.loads(r['offer'])['expires_at'],'estimate':est,'checkout':terms}
+            revision(r,d)
+            consent=d['consent'];require(isinstance(consent,dict) and set(consent)=={'settings_revision','payment_method','currency','amount_minor','accepted'} and consent['accepted'] is True and type(consent['amount_minor']) is int and type(consent['settings_revision']) is int,'explicit_consent_required')
+            require(all(consent[k]==terms[k] for k in ('settings_revision','payment_method','currency','amount_minor')),'checkout_terms_changed',409)
+            name=clean(d['customer_name'],100,'invalid_customer_name');phone=clean(d['customer_phone'],20,'invalid_customer_phone')
+            require(re.fullmatch(r'\+[1-9][0-9]{7,14}',phone),'invalid_customer_phone')
+            mode=terms['mode'];address=clean(d['delivery_destination'],240,'invalid_delivery_destination',mode=='collection')
+            require((mode=='collection' and not address) or (mode=='delivery' and bool(address)),'invalid_delivery_destination')
+            require(not c.execute('SELECT 1 FROM commerce_orders WHERE request_hash=?',(r['request_hash'],)).fetchone(),'tracking_key_conflict',409)
+            require(c.execute("SELECT COUNT(*) FROM commerce_orders WHERE business_id=? AND state='submitted'",(b,)).fetchone()[0]<500,'inbox_capacity',409)
+            o=uid();t=now()
+            c.execute("""INSERT INTO commerce_orders(id,business_id,catalogue_id,branch_id,destination_kind,destination_id,publication_version,request_hash,payload_hash,snapshot,context_label,state,created_at,updated_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,'submitted',?,?)""",(o,b,r['catalogue_id'],r['branch_id'],r['destination_kind'],r['destination_id'],s['version'],r['request_hash'],fp,dump(est),'Accepted quotation checkout',t,t))
+            c.execute('INSERT INTO pcom_checkout_orders VALUES (?,?,?,?,?,?,?,?,?,?,?)',(b,o,terms['settings_revision'],mode,terms['payment_method'],terms['currency'],terms['amount_minor'],name,phone,address,t))
+            c.execute('INSERT INTO order_fulfilment VALUES (?,?,?,?,?)',(b,o,mode,1,t));progress(c,b,o,'pending',None)
+            c.execute('INSERT INTO reservation_conversions VALUES (?,?,?,?,?,?)',(b,rid,r['revision'],dump(est),o,t))
+            order=self.orders.get(c,o);self.orders.event(c,order,None,'submitted')
+            self.requests.event(c,r,None,{'conversion_authorized':True,'total':est['totals'][0],'checkout':terms})
+            self.requests.change(c,r,None,'completed')
+            return self.orders.view(c,order)|{'status':'converted','checkout':view(c,order)}
     def counter(self,rid,secret,d):
         require(set(d)=={'expected_revision','amount_minor','currency','terms'},'invalid_counteroffer')
         with write(self.path) as c:
@@ -184,7 +202,7 @@ class Transactions:
             dr=received-v['declared_received_minor']; df=refunded-v['declared_refunded_minor']; return {'order_id':o,'currency':v['currency'],'receipt_difference_minor':dr,'refund_difference_minor':df,'matches_declarations':dr==df==0,'provider_verified':False,'source':'merchant_supplied_external_totals','money_moved':False}
 
 def dispatch(cfg,e,path,method):
-    matches=[(p,p.fullmatch(path)) for p in (GUEST_ORDER,CANCEL,GUEST_REQUEST,REVOKE_CONSENT,CONVERT,COUNTER,RECONCILE)]; match=next(((p,m) for p,m in matches if m),None)
+    matches=[(p,p.fullmatch(path)) for p in (GUEST_ORDER,CANCEL,GUEST_REQUEST,QUOTE_CHECKOUT,REVOKE_CONSENT,CONVERT,COUNTER,RECONCILE)]; match=next(((p,m) for p,m in matches if m),None)
     if not match:return None
     p,m=match; allowed=('GET','POST') if p==GUEST_REQUEST else ('POST',)
     if method not in allowed:return '405 Method Not Allowed',{'error':'method_not_allowed'},[('Allow',', '.join(allowed))]
@@ -193,6 +211,8 @@ def dispatch(cfg,e,path,method):
         d=body(e) if method=='POST' else None
         if p==GUEST_ORDER:v=svc.amend(m[1],bearer,d)
         elif p==GUEST_REQUEST:v=svc.authorize(m[1],bearer,d)
+        elif p==QUOTE_CHECKOUT:
+            Identity(cfg.database).limit('quote-checkout:'+e.get('REMOTE_ADDR','unknown'),30);v=svc.quote_checkout(m[1],bearer,d)
         elif p==REVOKE_CONSENT:v=svc.revoke_consent(m[1],bearer,d)
         elif p==COUNTER:v=svc.counter(m[1],bearer,d)
         else:
