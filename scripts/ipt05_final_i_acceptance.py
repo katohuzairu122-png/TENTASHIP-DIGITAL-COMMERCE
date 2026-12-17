@@ -119,6 +119,14 @@ def run(cfg):
     denied('capacity_resource_busy',lambda:cap.revise(u,b,group['id'],{'expected_revision':3,'capacity':2,'weights':{ids[1]:1,remote:1}}))
     req.merchant(u,b,local['id'],{'action':'cancel','expected_revision':2})
     check(confirm(remote_booking)['state']=='confirmed','remote capacity released')
+    discovered={r['id']:r for r in req.discover('store',k)['resources']}
+    check(discovered[remote]['max_capacity_units']==2 and discovered[ids[1]]['max_capacity_units']==1,'public capacity limits')
+    check('weights' not in discovered[remote] and 'group_id' not in discovered[remote],'private group metadata omitted')
+    denied('capacity_group_required',lambda:variable(ids[1],2))
+    outsider=ident.register('final-iv-outsider@example.test',pw,'owner')['id']
+    foreign_business=ident.create_business(outsider,'Unrelated synthetic merchant')['id']
+    denied('forbidden',lambda:cap.revise(outsider,b,group['id'],{'expected_revision':3,'capacity':2,'weights':{ids[0]:1,remote:1}}))
+    denied('not_found',lambda:cap.revise(outsider,foreign_business,group['id'],{'expected_revision':3,'capacity':2,'weights':{ids[0]:1,remote:1}}))
     check(assess(cfg)['invariants_pass'],'integrity')
     return {'block':'IPT-05 Final-I','status':'PASS','production_lead_days':5,'delegated_transitions':2,'weighted_peak':3,'capacity_revisions':2,'production_ready':False}
 
