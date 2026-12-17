@@ -142,7 +142,9 @@ def run(cfg):
             call('privacy-cases/'+privacy['id'],reviewer,{'state':'in_review','expected_revision':1,'reason':'Synthetic'})
             call('privacy-cases',tokens['incident_responder'],expected=403)
             call('policy-drafts',reviewer,{'kind':'privacy'},403)
-            draft=call('policy-drafts',operator,{'kind':'privacy','region':'GLOBAL','content':'Synthetic IPT04FG policy draft','expected_revision':0})
+            with connect(cfg.database) as c:
+                prior=c.execute("SELECT COALESCE(MAX(version),0) FROM policy_drafts WHERE kind='privacy' AND region='GLOBAL'").fetchone()[0]
+            draft=call('policy-drafts',operator,{'kind':'privacy','region':'GLOBAL','content':'Synthetic IPT04FG policy draft','expected_revision':prior})
             review={'disposition':'reviewed_not_approved','content_sha256':draft['content_sha256']}
             call('policy-drafts/'+draft['id']+'/reviews',operator,review,403)
             clock.return_value+=60
