@@ -23,6 +23,19 @@ class ServiceTests(unittest.TestCase):
     def confirm(self,r):return self.req.merchant(self.u,self.b,r['id'],{'action':'confirm','expected_revision':r['revision']})
     def change(self,**kw):return self.svc.configure(self.t,self.b,self.r,self.data|{'expected_revision':1}|kw)
     def queue(self,action,**kw):return self.svc.queue(self.t,self.b,self.r,{'action':action}|kw)
+    def test_shared_capacity_padded_and_walkin(self):
+        from tcdc.shared_capacity import Capacity
+        self.ready();other=self.req.resources(self.u,self.b,{'catalogue_id':self.k,'branch_id':self.branch,'kind':'appointment','label':'Second resource'})['id']
+        self.svc.configure(self.t,self.b,other,self.data)
+        Capacity(self.cfg.database).groups(self.u,self.b,{'branch_id':self.branch,'label':'Shared operator','capacity':1,'resource_ids':[self.r,other]})
+        self.confirm(self.submit())
+        def second(at):
+            return self.req.submit('store',self.k,{'request_token':secrets.token_hex(32),'version':self.cat.public(self.k)['version'],'kind':'appointment','branch_id':self.branch,'details':{'resource_id':other,'starts_at':at,'ends_at':at+1800}},'synthetic')[0]
+        self.fail('shared_capacity_conflict',second,self.start+1800)
+        self.assertEqual(self.confirm(second(self.start+2700))['state'],'confirmed')
+        waiting=self.svc.queue(self.t,self.b,other,{'action':'enqueue'})['items'][0]
+        with patch('tcdc.pcom_services.now',return_value=self.start-600):
+            self.fail('shared_capacity_conflict',self.svc.queue,self.t,self.b,other,{'action':'start','id':waiting['id'],'expected_revision':1})
     def test_local_windows_and_closed_dates(self):
         self.ready();d=datetime.fromtimestamp(self.start,zone('Africa/Kampala'));self.change(closed_dates=[d.date().isoformat()]);self.fail('outside_service_window',self.submit)
     def test_duration_and_public_discovery(self):
