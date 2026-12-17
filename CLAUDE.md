@@ -275,3 +275,6 @@ Use bounded multi-line negotiated quote documents; exact line totals and remaind
 
 ## IPT-05 Final-III
 Append 0033 geographic zone revision/consent, owner-attested failed-delivery reconciliation, private mobile-service custody. No geocoding/provider refunds, no private data in public records. See docs/IPT05-FINAL-III-RESOLUTION.md.
+
+## IPT-05 Final-IV
+Variable booking demand uses immutable request payload. Latest append-only capacity weights define active membership; owner may revise across branches within one business only while affected resources are idle. Preserve base membership history; no migration edits or production activation. See docs/IPT05-FINAL-IV-CAPACITY.md.

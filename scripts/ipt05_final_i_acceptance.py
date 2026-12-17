@@ -108,6 +108,17 @@ def run(cfg):
     check(Operations(path).calendar(u,b,ids[0],later,later+1800)['shared_capacity']['peak_occupied']==2,'variable peak')
     req.merchant(u,b,heavy['id'],{'action':'cancel','expected_revision':2})
     check(confirm(light)['state']=='confirmed','capacity released')
+    req.merchant(u,b,light['id'],{'action':'cancel','expected_revision':2})
+    remote=req.resources(u,b,{'catalogue_id':k,'branch_id':other_branch,'kind':'appointment','label':'Remote resource'})['id']
+    revised=cap.revise(u,b,group['id'],{'expected_revision':2,'capacity':2,'weights':{ids[0]:1,remote:1}})
+    check(set(revised['resource_ids'])=={ids[0],remote},'cross branch membership')
+    local=variable(ids[0],2)
+    remote_booking=req.submit('store',k,{'version':version,'request_token':secrets.token_hex(32),'kind':'appointment','branch_id':other_branch,'details':{'resource_id':remote,'starts_at':later,'ends_at':later+1800}},'guest')[0]
+    check(confirm(local)['state']=='confirmed','local demand')
+    check(confirm(remote_booking)=='shared_capacity_conflict','cross branch contention')
+    denied('capacity_resource_busy',lambda:cap.revise(u,b,group['id'],{'expected_revision':3,'capacity':2,'weights':{ids[1]:1,remote:1}}))
+    req.merchant(u,b,local['id'],{'action':'cancel','expected_revision':2})
+    check(confirm(remote_booking)['state']=='confirmed','remote capacity released')
     check(assess(cfg)['invariants_pass'],'integrity')
     return {'block':'IPT-05 Final-I','status':'PASS','production_lead_days':5,'delegated_transitions':2,'weighted_peak':3,'capacity_revisions':2,'production_ready':False}
 
