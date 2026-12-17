@@ -13,6 +13,8 @@ from .app import create_app
 from .staging import checked_config, status
 from .db import restore_quarantined
 from .release import schema_ready
+from .environment import validate_settings
+from .monitoring import RuntimeMetrics
 
 MAX_BODY = 1_048_576
 FORWARDED = ('HTTP_FORWARDED', 'HTTP_X_REAL_IP', 'HTTP_X_ORIGINAL_URL',
@@ -26,7 +28,7 @@ def response(environ, start, code, payload):
     return [b'' if environ.get('REQUEST_METHOD') == 'HEAD' else body]
 
 
-def bounded_app(cfg):
+def bounded_app(cfg, *, metrics=None):
     domain = create_app(cfg)
 
     def app(env, start):
@@ -53,20 +55,20 @@ def bounded_app(cfg):
             if env['PATH_INFO'] == '/health/live':
                 return response(env, start, '200 OK', {'status': 'alive'})
             try:
-                ready = schema_ready(cfg.database) and not restore_quarantined(cfg.database)
+                ready = checked_config(cfg.root,cfg.port).database == cfg.database
             except Exception:
                 ready = False
             return response(env, start, '200 OK' if ready else '503 Service Unavailable',
                             {'status': 'ready' if ready else 'unavailable'})
         # Quarantined or inaccessible recovery material must never reach a domain route.
         try:
-            unavailable = not cfg.database.is_file() or restore_quarantined(cfg.database)
+            unavailable = checked_config(cfg.root,cfg.port,verify_schema=False).database != cfg.database
         except Exception:
             unavailable = True
         if unavailable:
             return response(env, start, '503 Service Unavailable', {'error': 'runtime_unavailable'})
         return domain(env, start)
-    return app
+    return metrics.wrap(app) if metrics is not None else app
 
 
 def options(port, workers):
@@ -84,10 +86,9 @@ def options(port, workers):
 
 
 def serve(workspace, port, workers):
-    if os.environ.get('TCDC_ENV', 'staging') != 'staging':
+    if os.environ.get('TCDC_ENV') != 'staging':
         raise ValueError('Runtime accepts only explicit synthetic staging mode')
-    if os.environ.get('GUNICORN_CMD_ARGS'):
-        raise ValueError('External Gunicorn arguments prohibited')
+    validate_settings('staging')
     if os.environ.get('TCDC_HOST', '127.0.0.1') != '127.0.0.1':
         raise ValueError('Non-loopback binding prohibited')
     settings = options(port, workers)
@@ -96,6 +97,15 @@ def serve(workspace, port, workers):
         raise ValueError('Workspace integrity check failed')
     from gunicorn.app.base import BaseApplication
 
+    worker_metrics={}
+
+    def worker_exit(server,worker):
+        metrics=worker_metrics.get('current')
+        if metrics is not None:
+            worker.log.info('TCDC aggregate runtime %s',json.dumps(metrics.snapshot(),sort_keys=True))
+
+    settings['worker_exit']=worker_exit
+
     class Rehearsal(BaseApplication):
         def load_config(self):
             for name, value in settings.items():
@@ -103,7 +113,8 @@ def serve(workspace, port, workers):
 
         def load(self):
             # Check on each worker startup, without a migration or a shared DB.
-            return bounded_app(checked_config(workspace, port))
+            worker_metrics['current']=RuntimeMetrics()
+            return bounded_app(checked_config(workspace, port),metrics=worker_metrics['current'])
 
     Rehearsal().run()
 

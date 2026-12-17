@@ -1,29 +1,33 @@
 """Explicit disposable PostgreSQL application adapter. Never selected from a DSN.
 All cooperative writes use the same transaction lock as the schema rehearsal.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from contextlib import contextmanager
 import sqlite3
 from . import pg_rehearsal as pg
 from .config import Config
+from .pg_pool import PgPool
 
 @dataclass(frozen=True)
 class PgTarget:
     schema: str = 'tcdc_ipt02_runtime'
+    pool: PgPool | None = field(default=None, repr=False, compare=False)
     def __post_init__(self):
-        if self.schema not in ('tcdc_ipt02_runtime','tcdc_ipt02_copy'):
+        if self.pool is not None and not isinstance(self.pool, PgPool): raise ValueError('Explicit rehearsal pool required')
+        if self.schema not in ('tcdc_ipt02_runtime','tcdc_ipt02_copy','tcdc_ipt03_pool','tcdc_ipt03_jobs'):
             raise ValueError('Unapproved runtime schema')
 
 @dataclass(frozen=True)
 class PgTestConfig(Config):
     schema: str = 'tcdc_ipt02_runtime'
+    pool: PgPool | None = field(default=None, repr=False, compare=False)
     def __post_init__(self):
         super().__post_init__()
         if self.environment != 'test': raise ValueError('PostgreSQL runtime is test-only')
-        PgTarget(self.schema)
+        PgTarget(self.schema, self.pool)
     @property
-    def database(self): return PgTarget(self.schema)
+    def database(self): return PgTarget(self.schema, self.pool)
 
 
 def bind(statement):
@@ -75,22 +79,32 @@ class Cursor:
 
 class Connection:
     dialect='postgresql'
-    def __init__(self,raw,target):self.raw=raw;self.target=target;self.active=False;self.write=False
+    def __init__(self,raw,target):self.raw=raw;self.target=target;self.active=False;self.write=False;self.released=False
+    def require_lease(self):
+        if self.released:raise RuntimeError('Database context has ended')
     def begin(self,write=False):
+        self.require_lease()
         if self.active:raise ValueError('Nested application transaction')
         self.raw.execute('BEGIN ISOLATION LEVEL READ COMMITTED READ WRITE' if write else 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')
         self.active=True;self.write=write
         try:
             pg.select_schema(self.raw,self.target.schema)
+            if self.target.pool is not None:
+                self.raw.execute('SET LOCAL statement_timeout = 5000')
+                self.raw.execute('SET LOCAL lock_timeout = 2000')
+                self.raw.execute('SET LOCAL idle_in_transaction_session_timeout = 10000')
             if write:self.raw.execute('SELECT pg_advisory_xact_lock(%s)',(pg.LOCK_KEY,))
         except BaseException:self.rollback();raise
     def commit(self):
+        self.require_lease()
         if self.active:self.raw.execute('COMMIT');self.active=False;self.write=False
     def rollback(self):
+        self.require_lease()
         if self.active:
             try:self.raw.execute('ROLLBACK')
             finally:self.active=False;self.write=False
     def execute(self,statement,args=()):
+        self.require_lease()
         import psycopg
         if statement in ('BEGIN','BEGIN IMMEDIATE'):
             self.begin(statement=='BEGIN IMMEDIATE');return None
@@ -116,10 +130,13 @@ class Connection:
 @contextmanager
 def connect(target):
     if not isinstance(target,PgTarget):raise ValueError('Explicit PostgreSQL test target required')
-    with pg.connect() as raw:
+    source = target.pool.lease() if target.pool is not None else pg.connect()
+    with source as raw:
         c=Connection(raw,target)
         try:yield c
-        finally:c.rollback()
+        finally:
+            try:c.rollback()
+            finally:c.released=True
 
 def ready(target):
     with connect(target) as c:
