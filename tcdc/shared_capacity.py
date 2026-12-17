@@ -47,6 +47,7 @@ def peak(intervals,lo,hi):
 
 def guard(c,b,r,lo,hi):
     g=group_for(c,b,r)
+    if g and g['revision']:require(lo>=g['effective_at'],'capacity_revision_boundary',409)
     if g:require(peak(occupancy(c,b,g['id'],lo,hi),lo,hi)+g['weights'][r]<=g['capacity'],'shared_capacity_conflict',409)
 
 class Capacity:

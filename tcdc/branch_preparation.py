@@ -19,6 +19,7 @@ class BranchPreparation:
                 old=c.execute('SELECT 1 FROM branch_preparation_grants WHERE business_id=? AND user_id=? AND branch_id=?',(b,user,branch)).fetchone()
                 require(bool(old)==d['expected_enabled'],'stale_grant',409)
                 if d['enabled'] and not old:
+                    require(c.execute('SELECT COUNT(*) FROM branch_preparation_grants WHERE business_id=?',(b,)).fetchone()[0]<100,'staff_grant_limit',409)
                     c.execute('INSERT INTO branch_preparation_grants VALUES (?,?,?,?,?)',(b,user,branch,owner,now()));audit(c,b,owner,'staff.preparation.grant',user)
                 elif not d['enabled'] and old:
                     c.execute('DELETE FROM branch_preparation_grants WHERE business_id=? AND user_id=?',(b,user));audit(c,b,owner,'staff.preparation.revoke',user)
