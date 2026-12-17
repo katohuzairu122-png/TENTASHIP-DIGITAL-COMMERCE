@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       TCDC_ENV: test
@@ -27,18 +27,19 @@ jobs:
           python -m pip install -r requirements.txt playwright==1.51.0
           python -m playwright install --with-deps chromium
       - name: Resolve installed browser
+        id: browser_setup
         run: python -c "from playwright.sync_api import sync_playwright; import os; p=sync_playwright().start(); open(os.environ['GITHUB_ENV'],'a').write('CHROMIUM_PATH='+p.chromium.executable_path+'\n'); p.stop()"
       - name: Merchant workspace
         run: python scripts/pcom_b03_final_browser.py
       - name: Customer checkout
-        if: always() && !cancelled()
+        if: always() && !cancelled() && steps.browser_setup.outcome == 'success'
         run: python scripts/pcom_b05_browser.py
       - name: Service booking
-        if: always() && !cancelled()
+        if: always() && !cancelled() && steps.browser_setup.outcome == 'success'
         run: python scripts/pcom_b06_browser.py
       - name: Booking alerts
-        if: always() && !cancelled()
+        if: always() && !cancelled() && steps.browser_setup.outcome == 'success'
         run: python scripts/pcom_b07_browser.py
       - name: Public discovery and administration
-        if: always() && !cancelled()
+        if: always() && !cancelled() && steps.browser_setup.outcome == 'success'
         run: python scripts/com_mvp_release_browser.py
