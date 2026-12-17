@@ -31,9 +31,21 @@ def observe(c):
         if r['currency']!=total['currency'] or r['amount_minor']!=total['amount_minor']+expected or (expected and fee['currency']!=r['currency']):
             findings['checkout_terms_mismatch']+=1
         if r['received']>r['amount_minor']:findings['checkout_receipts_exceed_due']+=1
+    findings['allocation_event_mismatch']=0
+    for r in c.execute('SELECT business_id,allocations FROM order_allocation_receipts'):
+        for a in json.loads(r['allocations']):
+            e=c.execute('SELECT quantity_delta,action FROM inventory_events WHERE business_id=? AND branch_id=? AND item_id=? AND seq=?',(r['business_id'],a['branch_id'],a['item_id'],a['event_seq'])).fetchone()
+            if not e or e['quantity_delta']!=-a['quantity'] or e['action'] not in ('order_accept','consume'):findings['allocation_event_mismatch']+=1
+    findings['converted_snapshot_mismatch']=0
+    for r in c.execute('SELECT v.estimate,o.snapshot FROM reservation_conversions v JOIN commerce_orders o ON o.business_id=v.business_id AND o.id=v.order_id'):
+        if json.loads(r['estimate'])!=json.loads(r['snapshot']):findings['converted_snapshot_mismatch']+=1
     return findings
 
 def assess(config):
+    if config.environment not in ('test','staging'):raise ValueError('Synthetic environment required')
+    if config.environment=='staging':
+        from .staging import checked_config
+        checked_config(config.root)
     with connect(config.database) as c:
         c.execute('BEGIN')
         violations=observe(c)

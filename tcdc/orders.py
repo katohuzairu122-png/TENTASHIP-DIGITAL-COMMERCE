@@ -99,6 +99,7 @@ class Orders:
         for l in json.loads(r['snapshot'])['lines']:
             sku=(l['variant_sku'] or '').casefold(); item=c.execute('SELECT * FROM inventory_items WHERE business_id=? AND catalogue_id=? AND entry_id=? AND variant_key=?',(b,k,l['entry_id'],sku)).fetchone()
             if not item:
+                if l['quantity']>100:raise Fault(409,'wholesale_stock_tracking_required')
                 # Deleted or changed entries are not silently accepted; live availability is merchant responsibility for untracked entries.
                 entry=c.execute('SELECT e.id,p.details FROM catalogue_entries e LEFT JOIN product_details p ON p.business_id=e.business_id AND p.catalogue_id=e.catalogue_id AND p.entry_id=e.id WHERE e.business_id=? AND e.catalogue_id=? AND e.id=?',(b,k,l['entry_id'])).fetchone()
                 if not entry:raise Fault(409,'entry_unavailable')
