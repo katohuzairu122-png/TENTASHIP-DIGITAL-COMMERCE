@@ -1,0 +1,3 @@
+# MVP production workflow
+
+Use the existing published product, made-to-order policy, customer order, merchant acceptance and preparation/fulfilment states. Merchant order lists expose the existing non-guaranteed production estimate and a made-to-order filter. No separate work-order engine or migration. Manual private material records remain deferred from this increment; do not publish raw materials as saleable catalogue entries merely to track them. Customer checkout, finance, and fulfilment authority are unchanged. Browser and hosted acceptance are required before declaring release readiness.
