@@ -67,6 +67,8 @@ class Licensing:
         operator=name_value(operator); reason=name_value(reason)
         if type(expected_revision) is not int or expected_revision<0 or action not in ('issue','renew','suspend','resume','terminate','change_plan'): raise Fault(400,'invalid_licence_action')
         with write(self.path) as c:
+            from .institutional_authority import legacy_operator
+            legacy_operator(c,operator)
             if not c.execute('SELECT 1 FROM businesses WHERE id=?',(b,)).fetchone(): raise Fault(404,'not_found')
             row=current(c,b); t=now(); rev=row['revision'] if row else 0
             if rev!=expected_revision: raise Fault(409,'stale_revision')

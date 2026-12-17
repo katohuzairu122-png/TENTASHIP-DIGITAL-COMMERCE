@@ -25,7 +25,7 @@ def authenticated(c,token):
     return active_session(c,token)['id']
 
 class GlobalOps:
-    def __init__(self,cfg):self.cfg=cfg;self.path=cfg.database
+    def __init__(self,cfg, *, institutional_mfa=None):self.cfg=cfg;self.path=cfg.database;self.institutional_mfa=institutional_mfa
     def preferences(self,token,b,body=None):
         with write(self.path) if body is not None else connect(self.path) as c:
             if body is None:c.execute('BEGIN')
@@ -47,7 +47,7 @@ class GlobalOps:
     def policies(self,token,body=None):
         with write(self.path) if body is not None else connect(self.path) as c:
             if body is None:c.execute('BEGIN')
-            actor=Platform(self.cfg).actor(c,token,body is not None,'policies.write' if body is not None else 'policies.read')['id']
+            actor=Platform(self.cfg,institutional_mfa=self.institutional_mfa).actor(c,token,body is not None,'policies.write' if body is not None else 'policies.read')['id']
             if body is None:return {'items':[dict(r) for r in c.execute('SELECT id,kind,region,version,content,content_sha256,created_at FROM policy_drafts '+('ORDER BY created_at DESC,version DESC,id DESC' if getattr(c,'dialect',None)=='postgresql' else 'ORDER BY created_at DESC,rowid DESC')+' LIMIT 100')],'status':'draft_only','legal_review':False}
             kind=body.get('kind'); region=body.get('region');content=body.get('content')
             if kind not in ('terms','privacy','retention','regulatory') or region not in (*REGIONS,'GLOBAL'):raise Fault(400,'invalid_policy_scope')
@@ -59,7 +59,7 @@ class GlobalOps:
 
 ROUTE=re.compile(r'/api/v1/businesses/([a-f0-9]{32})/(regional|data-inventory)')
 PUBLIC=re.compile(r'/api/v1/global/locales/([a-z]{2})')
-def dispatch(cfg,e,path,method):
+def dispatch(cfg,e,path,method, *, institutional_mfa=None):
     m=ROUTE.fullmatch(path); p=PUBLIC.fullmatch(path); policy=path=='/api/v1/platform/policy-drafts'
     if not(m or p or policy):return None
     allowed=('GET',) if p or (m and m[2]=='data-inventory') else ('GET','POST')
@@ -67,7 +67,7 @@ def dispatch(cfg,e,path,method):
     try:
         auth=e.get('HTTP_AUTHORIZATION','');token=auth[7:] if auth.startswith('Bearer ') else None;body=None
         if method=='POST': body=read_json(e,32768,length_error='invalid_json')
-        s=GlobalOps(cfg)
+        s=GlobalOps(cfg,institutional_mfa=institutional_mfa)
         data=registry(p[1]) if p else s.policies(token,body) if policy else s.data_inventory(token,m[1]) if m[2]=='data-inventory' else s.preferences(token,m[1],body)
         return '200 OK',data,[]
     except Fault as ex:return f'{ex.status} '+{400:'Bad Request',401:'Unauthorized',403:'Forbidden',404:'Not Found',409:'Conflict',415:'Unsupported Media Type'}[ex.status],{'error':ex.code},[]

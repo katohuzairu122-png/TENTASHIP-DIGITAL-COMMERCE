@@ -242,3 +242,6 @@ Append-only migration 0028; preserve baseline history and extension pins. Named 
 
 ## IPT-04D/E — synthetic institutional MFA
 Use explicit test-only AES-GCM custody, operator-authorized single-use setup, durable TOTP replay fencing and isolated self-scoped institutional sessions. No legacy platform authorization or production activation. Preserve historical SQL; append 0029. See docs/IPT04DE-INSTITUTIONAL-MFA.md.
+
+## IPT-04F/G — named institutional authority
+Explicit synthetic one-way named MFA authority mode; transactional named actor resolution, closed permissions, stable account attribution, no legacy fallback. Existing synthetic workspaces retain old mode before transition. No production or deployment authority. See docs/IPT04FG-INSTITUTIONAL-AUTHORITY.md.

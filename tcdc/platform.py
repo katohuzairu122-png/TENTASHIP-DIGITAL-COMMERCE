@@ -4,6 +4,7 @@ from .db import connect
 from .identity import Fault, now, uid, digest, write, name_value, Identity
 from .licensing import effective
 from .http_json import read_json
+from .institutional_authority import named_mode, named_actor, legacy_allowed
 
 
 DELEGATIONS={"incident_responder":frozenset(("incidents.read","incidents.write")),"privacy_reviewer":frozenset(("privacy.read","privacy.write","policies.read","policy_review.write")),"audit_reviewer":frozenset(("audit.read",))}
@@ -24,12 +25,18 @@ def revision(value):
     return value
 
 class Platform:
-    def __init__(self,config): self.cfg=config; self.path=config.database
+    def __init__(self,config, *, institutional_mfa=None):
+        self.cfg=config; self.path=config.database; self.institutional_mfa=institutional_mfa
+        if institutional_mfa is not None:
+            from .institutional_mfa import InstitutionalMFA
+            if not isinstance(institutional_mfa,InstitutionalMFA):raise ValueError('Explicit institutional MFA service required')
+            institutional_mfa.assert_config(config)
     def provision(self,label,role,minutes,profile=None):
         if role not in ('operator','auditor') or type(minutes) is not int or not 1<=minutes<=480: raise Fault(400,'invalid_credential_terms')
         if profile is not None and (not isinstance(profile,str) or profile not in DELEGATIONS or role!='auditor'): raise Fault(400,'invalid_delegation')
         label=name_value(label); key='tcdc_admin_'+secrets.token_urlsafe(32); ident=uid(); t=now()
         with write(self.path) as c:
+            legacy_allowed(c)
             c.execute('INSERT INTO platform_credentials VALUES (?,?,?,?,?,NULL,?)',(ident,label,role,digest(key),t+minutes*60,t));audit(c,'local_os','credential.issue',ident,'Local credential provisioned')
             if profile is not None:
                 c.execute('INSERT INTO platform_delegations VALUES (?,?)',(ident,profile));audit(c,'local_os','credential.delegate',ident,profile)
@@ -43,6 +50,7 @@ class Platform:
         if type(minutes) is not int or not 1<=minutes<=480: raise Fault(400,'invalid_credential_terms')
         key='tcdc_admin_'+secrets.token_urlsafe(32); new=uid(); t=now()
         with write(self.path) as c:
+            legacy_allowed(c)
             row=c.execute('SELECT label,role FROM platform_credentials WHERE id=? AND revoked_at IS NULL AND expires_at>?',(ident,t)).fetchone()
             if not row: raise Fault(404,'not_found')
             c.execute('UPDATE platform_credentials SET revoked_at=? WHERE id=?',(t,ident))
@@ -52,6 +60,10 @@ class Platform:
             audit(c,'local_os','credential.rotate',ident,'Replacement credential '+new)
         return {'id':new,'access_token':key,'expires_at':t+minutes*60,'role':row['role']}
     def actor(self,c,token,mutate=False,scope=None):
+        from .institutional_identity import guard
+        guard(c)
+        if named_mode(c):
+            return named_actor(c,self.institutional_mfa,token,scope,mutate)
         if not isinstance(token,str) or not re.fullmatch(r'tcdc_admin_[A-Za-z0-9_-]{43}',token): raise Fault(401,'platform_authentication_required')
         row=c.execute('SELECT id,label,role FROM platform_credentials WHERE token_hash=? AND revoked_at IS NULL AND expires_at>?',(digest(token),now())).fetchone()
         if not row: raise Fault(401,'platform_authentication_required')
@@ -112,12 +124,12 @@ class Platform:
             raise Fault(404,'not_found')
 
 ROUTE=re.compile(r'/api/v1/platform/(overview|controls|businesses|incidents|audit)(?:/([a-f0-9]{32}))?')
-def dispatch(cfg,e,path,method):
+def dispatch(cfg,e,path,method, *, institutional_mfa=None):
     m=ROUTE.fullmatch(path)
     if not m:return None
     resource,target=m.groups(); allowed=('GET',) if target is None and resource in ('overview','audit','businesses') else ('GET','POST') if target is None and resource in ('controls','incidents') else ('POST',) if target and resource in ('businesses','incidents') else ()
     if method not in allowed:return '405 Method Not Allowed',{'error':'method_not_allowed'},[('Allow',', '.join(allowed))]
-    p=Platform(cfg)
+    p=Platform(cfg,institutional_mfa=institutional_mfa)
     try:
         auth=e.get('HTTP_AUTHORIZATION',''); token=auth[7:] if auth.startswith('Bearer ') else None
         if method=='GET':return '200 OK',p.read(token,resource),[]

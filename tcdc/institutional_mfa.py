@@ -1,4 +1,4 @@
-"""Synthetic named institutional MFA. No platform authorization in this increment."""
+"""Synthetic named institutional MFA and explicit workspace authority transition."""
 import base64
 import hmac
 import re
@@ -55,6 +55,9 @@ class InstitutionalMFA:
         if (cfg.environment!='test' or cfg.root.resolve()!=self.cfg.root.resolve()
                 or cfg.database!=self.path or getattr(cfg.database,'pool',None) is not getattr(self.path,'pool',None)):
             raise ValueError('Institutional MFA workspace mismatch')
+    def activate_authority(self,token):
+        from .institutional_authority import activate
+        return activate(self,token)
     def authorize(self,account):
         """Trusted local operator grants first enrollment. Never resets confirmed factor."""
         token=secrets.token_urlsafe(32)
@@ -124,8 +127,10 @@ class InstitutionalMFA:
             c.execute('DELETE FROM institutional_sessions WHERE account_id=?',(a['id'],))
             c.execute('INSERT INTO institutional_sessions VALUES (?,?,?,?,?)',(digest(token),a['id'],a['revision'],t,t+SESSION_SECONDS))
             auth_event(c,a['id'],'session.issue')
+            from .institutional_authority import named_mode
+            enabled=named_mode(c)
         return {'access_token':token,'token_type':'Bearer','expires_at':t+SESSION_SECONDS,
-                'scope':'institutional.session.self','platform_authority':False}
+                'scope':'institutional.session.self','platform_authority':enabled}
     def _session(self,c,token):
         guard(c)
         if not isinstance(token,str) or not re.fullmatch(r'tcdc_inst_[A-Za-z0-9_-]{43}',token):
@@ -137,8 +142,11 @@ class InstitutionalMFA:
     def status(self,token):
         with connect(self.path) as c:
             c.execute('BEGIN');r=self._session(c,token)
+            from .institutional_authority import named_mode,SCOPES
+            enabled=named_mode(c)
             return {**{k:r[k] for k in ('id','email','label','role','expires_at')},
-                    'mfa_authenticated':True,'scope':'institutional.session.self','platform_authority':False}
+                    'mfa_authenticated':True,'scope':'institutional.session.self','platform_authority':enabled,
+                    'permissions':sorted(SCOPES[r['role']]) if enabled else []}
     def logout(self,token):
         with write(self.path) as c:
             r=self._session(c,token)
