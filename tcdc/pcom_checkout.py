@@ -154,7 +154,7 @@ class Checkout:
             if d is None:c.execute('BEGIN')
             u=session(c,t)['id'];Identity.membership(c,b,u,('owner','manager'));r=self.orders.get(c,o);need(r['business_id']==b,'not_found',404);v=view(c,r,True)
             if d is not None:
-                need(set(d) in ({'state','expected_revision'},{'state','expected_revision','reason_code'}) and isinstance(d['state'],str) and type(d['expected_revision']) is int,'invalid_fulfilment_transition')
+                need(set(d) in ({'state','expected_revision'},{'state','expected_revision','reason_code'},{'state','expected_revision','zone_destination_verified'}) and isinstance(d['state'],str) and type(d['expected_revision']) is int,'invalid_fulfilment_transition')
                 f=v['fulfilment'];need(f['revision']==d['expected_revision'],'stale_revision',409);need(r['state']=='ready','order_not_ready',409)
                 if d['state']=='delivery_failed':
                     need(v['mode']=='delivery' and f['state']=='dispatched','fulfilment_transition_not_allowed',409)
@@ -166,6 +166,9 @@ class Checkout:
                     audit(c,b,u,'pcom.fulfilment.delivery_failed',o)
                     return view(c,r,True)
                 need('reason_code' not in d,'invalid_fulfilment_transition')
+                zoned=d['state']=='dispatched' and bool(v.get('delivery_zone'))
+                need((d.get('zone_destination_verified') is True) if zoned else 'zone_destination_verified' not in d,'zone_destination_verification_required',409)
+                if zoned:audit(c,b,u,'pcom.delivery.zone_verified',o)
                 choices={'pending':{'ready'},'ready':{'dispatched'} if v['mode']=='delivery' else {'completed'},'dispatched':{'completed'}}
                 need(d['state'] in choices.get(f['state'],set()),'fulfilment_transition_not_allowed',409)
                 progress(c,b,o,d['state'],u);audit(c,b,u,'pcom.fulfilment.'+d['state'],o)

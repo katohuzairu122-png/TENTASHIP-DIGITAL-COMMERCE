@@ -1,12 +1,26 @@
 """Owner-attested failed delivery resolution. Records external refund declarations, never executes them."""
 import json,hmac,re
 from .identity import Identity,write,now,uid,digest,audit
+from .db import connect
 from .identity_security import session
 from .requests import require,number,string,dump
 from .orders import Orders
 from .finance import Finance
 from .inventory import Inventory,MAX_STOCK
 from .pcom_checkout import checkout_row
+
+def preview(cfg,token,b,o):
+    with connect(cfg.database) as c:
+        c.execute('BEGIN');u=session(c,token)['id'];Identity.membership(c,b,u,('owner',))
+        r=Orders(cfg).get(c,o);require(r['business_id']==b,'not_found',404)
+        old=c.execute('SELECT evidence FROM order_return_resolutions WHERE business_id=? AND order_id=?',(b,o)).fetchone()
+        if old:return {'return_resolved':True,'evidence':json.loads(old[0]),'finance':Finance(cfg).view(c,r)}
+        f=c.execute('SELECT state,revision FROM pcom_fulfilment_progress WHERE business_id=? AND order_id=?',(b,o)).fetchone()
+        x=checkout_row(c,b,o)
+        require(r['state']=='ready' and x and x['mode']=='delivery' and f and f['state']=='ready' and c.execute('SELECT 1 FROM pcom_delivery_failures WHERE business_id=? AND order_id=? AND revision=?',(b,o,f['revision'])).fetchone(),'returned_delivery_required',409)
+        a=c.execute('SELECT allocations FROM order_allocation_receipts WHERE business_id=? AND order_id=?',(b,o)).fetchone();require(a,'allocation_evidence_missing',409)
+        v=Finance(cfg).view(c,r)
+        return {'return_resolved':False,'expected_revision':r['revision'],'expected_fulfilment_revision':f['revision'],'allocations':json.loads(a[0]),'refund_minor':v['net_declared_minor'],'currency':v['currency'],'external_refund_required':v['net_declared_minor']>0}
 
 def resolve(cfg,token,b,o,d):
     require(isinstance(d,dict) and set(d)=={'expected_revision','expected_fulfilment_revision','dispositions','refund_minor','currency','refund_completed','goods_accounted_for','reason','request_key'},'invalid_return_resolution')

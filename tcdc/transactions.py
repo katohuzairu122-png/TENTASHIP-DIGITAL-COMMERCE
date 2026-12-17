@@ -207,7 +207,7 @@ class Transactions:
 def dispatch(cfg,e,path,method):
     matches=[(p,p.fullmatch(path)) for p in (GUEST_ORDER,CANCEL,GUEST_REQUEST,QUOTE_CHECKOUT,REVOKE_CONSENT,CONVERT,COUNTER,RECONCILE,RETURN_RESOLVE)]; match=next(((p,m) for p,m in matches if m),None)
     if not match:return None
-    p,m=match; allowed=('GET','POST') if p==GUEST_REQUEST else ('POST',)
+    p,m=match; allowed=('GET','POST') if p in (GUEST_REQUEST,RETURN_RESOLVE) else ('POST',)
     if method not in allowed:return '405 Method Not Allowed',{'error':'method_not_allowed'},[('Allow',', '.join(allowed))]
     svc=Transactions(cfg); auth=e.get('HTTP_AUTHORIZATION',''); bearer=auth[7:] if auth.startswith('Bearer ') else ''
     try:
@@ -217,8 +217,8 @@ def dispatch(cfg,e,path,method):
         elif p==QUOTE_CHECKOUT:
             Identity(cfg.database).limit('quote-checkout:'+e.get('REMOTE_ADDR','unknown'),30);v=svc.quote_checkout(m[1],bearer,d)
         elif p==RETURN_RESOLVE:
-            from .return_resolution import resolve
-            v=resolve(cfg,bearer,*m.groups(),d)
+            from .return_resolution import resolve,preview
+            v=preview(cfg,bearer,*m.groups()) if method=='GET' else resolve(cfg,bearer,*m.groups(),d)
         elif p==REVOKE_CONSENT:v=svc.revoke_consent(m[1],bearer,d)
         elif p==COUNTER:v=svc.counter(m[1],bearer,d)
         else:
