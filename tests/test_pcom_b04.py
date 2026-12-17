@@ -60,7 +60,7 @@ class StorefrontTests(unittest.TestCase):
         d=self.configure();self.review();self.cat.change_item(self.u,self.b,self.k,'entries',self.e,{'name':'<script>bad</script>'});self.publish();status,headers,body=self.http(d['path']);self.assertEqual(status,200);self.assertIn('&lt;script&gt;bad&lt;/script&gt;',body);self.assertNotIn('<script>bad</script>',body);self.assertIn(d['path']+'/item/'+self.e,body);self.assertNotIn(self.oe,body);self.assertNotIn('one@example.test',body);self.assertIn('/commerce/store/'+self.k,body);self.assertEqual(headers['Cache-Control'],'no-store')
     def test_upgrade_and_immutable_alias(self):
         old=self.cfg.root/'old';old.mkdir();[shutil.copy(x,old) for x in [f for f in sorted(MIGRATIONS.glob('*.sql')) if int(f.name.split('_')[0])<=23]];db=self.cfg.root/'old.sqlite';migrate(db,old);i=Identity(db);u=i.register('old@example.test','password-12345','old')['id'];b=i.create_business(u,'Existing')['id'];migrate(db);migrate(db)
-        with connect(db) as c:self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],31);self.assertEqual(c.execute('SELECT name FROM businesses WHERE id=?',(b,)).fetchone()[0],'Existing');self.assertFalse(c.execute('PRAGMA foreign_key_check').fetchall())
+        with connect(db) as c:self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],32);self.assertEqual(c.execute('SELECT name FROM businesses WHERE id=?',(b,)).fetchone()[0],'Existing');self.assertFalse(c.execute('PRAGMA foreign_key_check').fetchall())
         self.configure();import sqlite3
         with connect(self.cfg.database) as c:
             with self.assertRaises(sqlite3.IntegrityError):c.execute('DELETE FROM pcom_storefront_aliases')
