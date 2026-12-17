@@ -3,16 +3,19 @@ CREATE TABLE delivery_zone_revisions (
  zones TEXT COLLATE "C" NOT NULL CHECK(json_valid(zones)), actor_id TEXT COLLATE "C" NOT NULL REFERENCES users(id), created_at BIGINT NOT NULL,
  PRIMARY KEY(business_id,revision)
 );
+
 CREATE TABLE checkout_zone_agreements (
  business_id TEXT COLLATE "C" NOT NULL, order_id TEXT COLLATE "C" NOT NULL, zone_code TEXT COLLATE "C" NOT NULL, zone_revision BIGINT NOT NULL,
  PRIMARY KEY(business_id,order_id), FOREIGN KEY(business_id,order_id) REFERENCES pcom_checkout_orders(business_id,order_id),
  FOREIGN KEY(business_id,zone_revision) REFERENCES delivery_zone_revisions(business_id,revision)
 );
+
 CREATE TABLE order_return_resolutions (
  business_id TEXT COLLATE "C" NOT NULL, order_id TEXT COLLATE "C" NOT NULL, actor_id TEXT COLLATE "C" NOT NULL REFERENCES users(id),
  evidence TEXT COLLATE "C" NOT NULL CHECK(json_valid(evidence)), fingerprint TEXT COLLATE "C" NOT NULL, created_at BIGINT NOT NULL,
  PRIMARY KEY(business_id,order_id), FOREIGN KEY(business_id,order_id) REFERENCES commerce_orders(business_id,id)
 );
+
 CREATE TABLE mobile_service_destinations (
  business_id TEXT COLLATE "C" NOT NULL, request_id TEXT COLLATE "C" NOT NULL, destination TEXT COLLATE "C" NOT NULL, phone TEXT COLLATE "C" NOT NULL, created_at BIGINT NOT NULL,
  PRIMARY KEY(business_id,request_id), FOREIGN KEY(business_id,request_id) REFERENCES commercial_requests(business_id,id)
