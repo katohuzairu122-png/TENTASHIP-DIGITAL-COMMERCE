@@ -36,6 +36,7 @@ def checked_quote(c,b,d):
     need(set(d)=={'version','lines','mode'},'invalid_checkout_quote')
     mode=d['mode'];need(isinstance(mode,str) and mode in MODES,'invalid_fulfilment')
     s=published(c,b);k=s['id'];gate(c,b,feature='orders');need(enabled(c,b,k),'ordering_disabled',409)
+    need(settings(c,b)[mode],'checkout_mode_disabled',409)
     estimate=quote(s,{k:d[k] for k in ('version','lines')});quantity_guard(c,b,k,estimate['lines'])
     kinds={e['id']:e['kind'] for e in s['entries']};need(all(kinds[l['entry_id']]=='product' for l in estimate['lines']),'product_checkout_only',409)
     need(len(estimate['totals'])==1,'mixed_currency_order',409)

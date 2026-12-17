@@ -166,6 +166,7 @@ class Transactions:
                 require(checkout_row(c,b,order['id']),'conversion_already_completed',409)
                 if not preview:require(hmac.compare_digest(order['payload_hash'],fp),'idempotency_conflict',409)
                 return self.orders.view(c,order)|{'status':'converted','checkout':view(c,order)}
+            require_capability(c,b,'publication')
             est,s=self.quote_conversion_estimate(c,r,checkout=True)
             require(r['destination_kind']=='store' and not any(l.get('service_contract') for l in est['lines']),'product_checkout_only',409)
             terms=checkout_terms(c,b,d['mode'],est)

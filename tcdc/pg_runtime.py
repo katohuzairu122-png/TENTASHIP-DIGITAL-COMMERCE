@@ -15,7 +15,7 @@ class PgTarget:
     pool: PgPool | None = field(default=None, repr=False, compare=False)
     def __post_init__(self):
         if self.pool is not None and not isinstance(self.pool, PgPool): raise ValueError('Explicit rehearsal pool required')
-        if self.schema not in ('tcdc_ipt02_runtime','tcdc_ipt02_copy','tcdc_ipt03_pool','tcdc_ipt03_jobs','tcdc_ipt05_reservations','tcdc_ipt05_stock_calendar','tcdc_ipt05_booking_quote','tcdc_ipt05_shared_capacity','tcdc_ipt05_delivery','tcdc_ipt05_integrated','tcdc_ipt05_final','tcdc_ipt05_final_i'):
+        if self.schema not in ('tcdc_ipt02_runtime','tcdc_ipt02_copy','tcdc_ipt03_pool','tcdc_ipt03_jobs','tcdc_ipt05_reservations','tcdc_ipt05_stock_calendar','tcdc_ipt05_booking_quote','tcdc_ipt05_shared_capacity','tcdc_ipt05_delivery','tcdc_ipt05_integrated','tcdc_ipt05_final','tcdc_ipt05_final_i','tcdc_ipt05_final_ii'):
             raise ValueError('Unapproved runtime schema')
 
 @dataclass(frozen=True)
