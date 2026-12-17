@@ -1,0 +1,27 @@
+name: TCDC CF06A D1 runtime acceptance
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  d1-runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install isolated local runtime
+        run: npm install --no-save --package-lock=false --ignore-scripts miniflare@4.20250404.0
+      - name: Verify migration source and actual local D1 bindings
+        run: |
+          python scripts/ipt01_source_guard.py
+          node --test cloudflare/rehearsal/d1-runtime.test.mjs
