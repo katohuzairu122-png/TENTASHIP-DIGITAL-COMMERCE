@@ -96,7 +96,11 @@ class Requests:
                 service=public_rule(c,b,resource,s)
                 if service:payload={'label':service['service_name'],'service_id':service['service_id'],'service_mode':service['mode'],'timezone':service['timezone'],'service_rule_revision':service['revision']}
             else:
-                require(set(x)=={'entry_id','quantity','requirements'}); e=entries.get(ref(x['entry_id'])); require(e,'not_found',404); payload={'entry_id':e['id'],'name':e['name'],'quantity':number(x['quantity'],1,1000000),'requirements':string(x['requirements'],1000)}
+                require(set(x) in ({'entry_id','quantity','requirements'},{'entry_id','quantity','requirements','variant_sku'})); e=entries.get(ref(x['entry_id'])); require(e,'not_found',404); payload={'entry_id':e['id'],'name':e['name'],'quantity':number(x['quantity'],1,1000000),'requirements':string(x['requirements'],1000)}
+                if 'variant_sku' in x:
+                    sku=x['variant_sku'];variants=(e.get('details') or {}).get('variants',[]);v=next((v for v in variants if v['sku']==sku),None)
+                    require(sku is None or isinstance(sku,str),'invalid_variant');require(bool(v) if variants else sku is None,'invalid_variant')
+                    payload.update(variant_sku=sku,options=v['options'] if v else {})
             from .operations import quantity_guard,booking_guard
             if mode in ('product','quote'): quantity_guard(c,b,k,[payload])
             else: booking_guard(c,b,resource,start,end)

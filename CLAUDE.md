@@ -254,3 +254,6 @@ Current variant identity validated even for untracked order lines. Use existing 
 
 ## IPT-05D/E — booking and quote
 Guest-proposed booking replacement is approved atomically, preserving immutable old allocation. No-show is an explicit cancelled outcome without fee. Accepted quote conversion requires explicit guest consent and exact published product estimate, creates submitted order only. Cross-resource capacity and negotiated price policy remain pending. See docs/IPT05DE-BOOKING-QUOTE.md.
+
+## IPT-05D/E completion increment
+Append 0030 immutable capacity groups; use half-open peak occupancy across existing resource allocations and walk-ins inside the existing write boundary. Accepted negotiated product quote is authoritative, with exact integer unit reconciliation and explicit consent. No checkout bypass, production activation or automatic capacity reconfiguration. See docs/IPT05DE-COMPLETION.md.
