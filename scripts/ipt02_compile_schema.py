@@ -1,5 +1,5 @@
 """Reproduce the reviewed PostgreSQL v1 schema from immutable SQLite history.
-Not a general SQL translator. Only the 27 pinned source migrations are supported.
+Not a general SQL translator. Only pinned baseline and reviewed append-only migrations are supported.
 """
 import hashlib
 import json
@@ -70,8 +70,10 @@ def convert(statement):
 def compile_schema(root=ROOT):
     manifest = json.loads((root/'docs/IPT01-IMPORT-MANIFEST.json').read_text())['source_files']
     files = sorted((root/'migrations').glob('*.sql'))
-    if len(files) != 27:
-        raise ValueError('Expected immutable 27-file baseline')
+    extensions = json.loads((root/'docs/IPT-MIGRATION-EXTENSIONS.json').read_text())
+    manifest = {**manifest, **{'migrations/'+k:v for k,v in extensions.items()}}
+    if len(files) != 27+len(extensions) or [int(p.name[:4]) for p in files]!=list(range(1,len(files)+1)):
+        raise ValueError('Expected immutable baseline plus sequential pinned extensions')
     result = {}
     for index, path in enumerate(files, 1):
         raw = path.read_bytes()
@@ -96,4 +98,4 @@ if __name__ == '__main__':
                 raise SystemExit('PostgreSQL schema differs: '+name)
         else:
             path.write_bytes(content.encode())
-    print('PASS 27 source-pinned PostgreSQL migration counterparts')
+    print(f'PASS {len(compiled)} source-pinned PostgreSQL migration counterparts')

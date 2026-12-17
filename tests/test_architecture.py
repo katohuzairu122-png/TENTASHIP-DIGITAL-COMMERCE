@@ -11,7 +11,7 @@ class ArchitectureTests(unittest.TestCase):
     def setUp(self):
         tmp=tempfile.TemporaryDirectory();self.addCleanup(tmp.cleanup);self.root=Path(tmp.name);self.workspace=self.root/'staging'
     def test_portability_inventory(self):
-        result=inventory();self.assertFalse(result['ratified']);self.assertFalse(result['production_supported']);self.assertEqual(len(result['migration_manifest']),27)
+        result=inventory();self.assertFalse(result['ratified']);self.assertFalse(result['production_supported']);self.assertEqual(len(result['migration_manifest']),28)
         for rule in ['sqlite_driver','sqlite_writer_lock','sqlite_pragma','sqlite_triggers','reference_server']:
             self.assertGreater(result['static_review'][rule]['count'],0)
     def test_fresh_workspace(self):
@@ -35,7 +35,7 @@ class ArchitectureTests(unittest.TestCase):
         initialize(self.workspace);db=self.workspace/'tcdc.sqlite3'
         with connect(db) as c:c.execute("DELETE FROM schema_migrations WHERE version=(SELECT MAX(version) FROM schema_migrations)")
         with self.assertRaises(ValueError):status(self.workspace)
-        with connect(db) as c:self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],26)
+        with connect(db) as c:self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],27)
     def test_tampered_environment_blocked(self):
         initialize(self.workspace);p=self.workspace/MARKER;data=json.loads(p.read_text());data['environment']='production';p.write_text(json.dumps(data))
         with self.assertRaises(ValueError):status(self.workspace)

@@ -71,9 +71,14 @@ class ServiceTests(unittest.TestCase):
         with connect(cfg.database) as c:
             for name in ('pcom_alert_order','pcom_alert_request','pcom_alert_fulfilment'):c.execute('DROP TRIGGER '+name)
             for name in ('pcom_alert_reads','pcom_alerts','pcom_entitlement_events','pcom_entitlements'):c.execute('DROP TABLE '+name)
+            # Reverse only empty extension tables in this synthetic historic fixture.
+            for table in ('institutional_identity_events','institutional_accounts','merchant_security_events'):
+                self.assertEqual(c.execute('SELECT COUNT(*) FROM '+table).fetchone()[0],0)
+                c.execute('DROP TABLE '+table)
+            c.execute("DELETE FROM schema_migrations WHERE version='0028_institutional_identity.sql'")
             c.execute("DELETE FROM schema_migrations WHERE version='0027_pcom_operations.sql'")
             c.execute('DROP TABLE pcom_service_allocations');c.execute('DROP TABLE pcom_walkins');c.execute('DROP TABLE pcom_service_rules');c.execute("DELETE FROM schema_migrations WHERE version='0026_pcom_services.sql'")
             before=dict(c.execute('SELECT * FROM commercial_requests WHERE id=?',(a['id'],)).fetchone())
         migrate(cfg.database);migrate(cfg.database)
         with connect(cfg.database) as c:
-            self.assertEqual(dict(c.execute('SELECT * FROM commercial_requests WHERE id=?',(a['id'],)).fetchone()),before);self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],27);self.assertFalse(c.execute('PRAGMA foreign_key_check').fetchall())
+            self.assertEqual(dict(c.execute('SELECT * FROM commercial_requests WHERE id=?',(a['id'],)).fetchone()),before);self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],28);self.assertFalse(c.execute('PRAGMA foreign_key_check').fetchall())

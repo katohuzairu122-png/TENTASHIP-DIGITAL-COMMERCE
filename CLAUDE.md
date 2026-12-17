@@ -236,3 +236,6 @@ Audit actual main tree, not just stacked PR merge status. Preserve cumulative B�
 
 ## IPT-04 — identity security and institutional MFA
 Preserve existing tenant and guest commerce identity boundaries. First increment hardens shared bearer validation, local issuance and credential separation; RFC 6238 primitive is not active MFA. Durable named identities, encrypted seed custody, atomic replay fence, recovery and least-privilege institutional sessions require subsequent IPT-04 implementation and acceptance. No provider/email activation, production access or migration history edits. See docs/IPT04-IDENTITY-SECURITY.md.
+
+## IPT-04B/C — named identity enrollment
+Append-only migration 0028; preserve baseline history and extension pins. Named institutional identities remain test-only pending MFA; no session or role authority granted by enrollment. Recovery and lifecycle audit must omit credentials. See docs/IPT04BC-NAMED-IDENTITIES.md.
