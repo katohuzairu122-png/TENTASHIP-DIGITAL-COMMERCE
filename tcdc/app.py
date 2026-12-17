@@ -1,4 +1,5 @@
 from .institutional_identity_api import dispatch as institutional_dispatch
+from .discovery import dispatch as discovery_dispatch
 from .pcom_operations import dispatch as pcom_operations_dispatch
 from .pcom_services import dispatch as pcom_services_dispatch
 from .pcom_checkout import dispatch as pcom_checkout_dispatch
@@ -56,6 +57,7 @@ def create_app(config, *, media_replica=None, institutional_mfa=None):
         if result is None: result=institutional_dispatch(config,environ,path,method)
         if result is None: result=security_dispatch(config,environ,path,method)
         if result is None: result=pcom_operations_dispatch(config,environ,path,method)
+        if result is None: result=discovery_dispatch(config,environ,path,method)
         if result is None: result=pcom_identity_dispatch(config,environ,path,method)
         if result is None: result=pcom_dispatch(config,environ,path,method)
         if result is None: result=pcom_services_dispatch(config,environ,path,method)
@@ -133,8 +135,10 @@ def create_app(config, *, media_replica=None, institutional_mfa=None):
             filename='platform.js' if path.endswith('.js') else 'platform.html'
             content_type='text/javascript; charset=utf-8' if filename.endswith('.js') else 'text/html; charset=utf-8'
             data=(Path(__file__).parent/'static'/filename).read_text(encoding='utf-8')
-        elif path=='/':
-            data=HTML; content_type='text/html; charset=utf-8'
+        elif path in ('/','/discover','/assets/discovery.js'):
+            filename='discovery.js' if path.endswith('.js') else 'discovery.html'
+            content_type='text/javascript; charset=utf-8' if filename.endswith('.js') else 'text/html; charset=utf-8'
+            data=(Path(__file__).parent/'static'/filename).read_text(encoding='utf-8')
         elif path=='/api/v1/health': data={'service':'TCDC','status':'ok'}
         elif path=='/api/v1/ready':
             ready=schema_ready(config.database)
