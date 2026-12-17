@@ -52,14 +52,16 @@ class Orders:
         r=c.execute('SELECT * FROM commerce_orders WHERE id=?',(o,)).fetchone()
         if not r: raise Fault(404,'not_found')
         return r
-    def view(self,c,r):
+    def summary(self,c,r):
         out=serialize(r)
         policies=[l['production'] for l in out['estimate']['lines'] if l.get('production')]
         if policies:
             accepted=c.execute("SELECT created_at FROM commerce_order_events WHERE business_id=? AND order_id=? AND state='accepted' ORDER BY seq LIMIT 1",(r['business_id'],r['id'])).fetchone()
             days=max(p['lead_time_days'] for p in policies)
             out['production']={'estimated_lead_time_days':days,'estimated_ready_at':accepted[0]+days*86400 if accepted else None,'guaranteed':False}
-        return out|{'history':[dict(x) for x in c.execute('SELECT state,created_at FROM commerce_order_events WHERE order_id=? ORDER BY seq',(r['id'],))]}
+        return out
+    def view(self,c,r):
+        return self.summary(c,r)|{'history':[dict(x) for x in c.execute('SELECT state,created_at FROM commerce_order_events WHERE order_id=? ORDER BY seq',(r['id'],))]}
     def submit(self,kind,key,d,ip):
         if set(d)!={'request_token','version','lines'}: raise Fault(400,'invalid_order')
         secret=token(d['request_token']); basket={'version':d['version'],'lines':d['lines']}; fingerprint=digest(json.dumps([kind,key,basket],sort_keys=True,separators=(',',':'),ensure_ascii=True))
@@ -138,7 +140,7 @@ class Orders:
             if data is None: c.execute('BEGIN')
             m=Identity.membership(c,b,u,('owner','manager'))
             if not o:
-                return {'items':[serialize(r) for r in c.execute('SELECT * FROM commerce_orders WHERE business_id=? ORDER BY created_at DESC,id DESC LIMIT 100',(b,))], 'limit':100}
+                return {'items':[self.summary(c,r) for r in c.execute('SELECT * FROM commerce_orders WHERE business_id=? ORDER BY created_at DESC,id DESC LIMIT 100',(b,))], 'limit':100}
             r=self.get(c,o)
             if r['business_id']!=b: raise Fault(404,'not_found')
             if data is None: return self.view(c,r)

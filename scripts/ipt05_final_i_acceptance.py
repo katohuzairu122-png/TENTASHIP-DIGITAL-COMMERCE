@@ -39,6 +39,8 @@ def run(cfg):
     details(m,policy)
     o=orders.merchant(u,b,o['id'],{'state':'accepted','expected_revision':1,'branch_id':branch})
     check(o['production']['estimated_ready_at']>=now()+5*86400-2 and not o['production']['guaranteed'],'accepted lead time')
+    listed=next(x for x in orders.merchant(u,b)['items'] if x['id']==o['id'])
+    check(listed['production']==o['production'] and 'history' not in listed,'production summary in existing merchant inbox')
     check(inv.read(u,b,branch,item)['on_hand']==10,'untracked production does not deduct stock')
     with connect(path) as c:check(json.loads(c.execute('SELECT allocations FROM order_allocation_receipts WHERE order_id=?',(o['id'],)).fetchone()[0])==[],'no false stock allocation')
     # Staff are explicitly delegated, never implicitly authorized.
