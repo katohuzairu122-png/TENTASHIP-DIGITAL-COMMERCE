@@ -60,6 +60,13 @@ class StorefrontTests(unittest.TestCase):
         self.assertEqual(self.http(d['path']+'/item/'+self.e)[0],200)
         self.assertEqual(self.http('/api/v1/businesses/'+self.b+'/pcom/storefront/qr',token=self.t)[0],200)
         self.assertEqual(self.http('/api/v1/businesses/'+self.b+'/pcom/storefront/qr',token=self.vt)[0],404)
+    def test_quotation_entry_link(self):
+        d=self.configure();self.review();self.publish()
+        from tcdc.requests import Requests
+        Requests(self.cfg).settings(self.u,self.b,self.k,{'kind':'quote','enabled':True})
+        status,_,body=self.http(d['path']);self.assertEqual(status,200)
+        self.assertIn('Request a quotation',body)
+        self.assertIn('/requests/store/'+self.k,body)
     def test_alias_stability_and_no_takeover(self):
         a=self.configure();self.review();self.publish();b=self.configure('new-shop',1);self.assertEqual(a['path'],b['path']);self.assertEqual(b['revision'],2)
         for alias in (a['alias_path'],b['alias_path']):

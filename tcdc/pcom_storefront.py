@@ -112,6 +112,14 @@ def dispatch(cfg,e,path,method):
                 if offers:
                     link='<p><a class="primary" href="/requests/store/'+snap['id']+'">Request a service appointment</a></p>' if booking else ''
                     html=html.replace('</main>','<section class="panel" aria-label="Service options"><h2>Service options</h2><ul>'+''.join(offers)+'</ul>'+link+'<p>Confirm time and handover details privately with the merchant. No payment taken.</p></section></main>')
+            if permitted(c,b,'commercial_requests'):
+                modes={x[0] for x in c.execute('SELECT kind FROM request_modes WHERE business_id=? AND catalogue_id=? AND enabled=1',(b,snap['id']))}
+                links=[]
+                if 'quote' in modes and allowed(c,b,'requests'):links.append('Request a quotation')
+                if 'product' in modes and allowed(c,b,'requests'):links.append('Reserve a product')
+                if 'appointment' in modes and allowed(c,b,'appointments'):links.append('Book a service')
+                if modes.intersection({'table','room'}) and allowed(c,b,'requests'):links.append('Request a booking')
+                if links:html=html.replace('</main>','<section class="panel"><h2>Customer requests</h2><p>'+ ' · '.join('<a href="/requests/store/'+snap['id']+'">'+label+'</a>' for label in links)+'</p><p>Merchant confirmation required. No payment taken.</p></section></main>')
             if enabled(c,b,snap['id']) and (opts['collection'] or opts['delivery']):
                 html=html.replace('<p class="note">Ordering and online payments are not enabled. Ask the business about availability and purchases.</p>','<p><a class="primary" href="'+canonical(b)+'/checkout">Guest checkout</a></p><p class="note">Local cash order requests only. Merchant acceptance required. Online payments disabled.</p>')
         html=html.replace('</main>','<section class="panel" aria-label="Customer navigation"><h2>Explore more</h2><p><a href="/discover">Find other businesses</a> · <a href="/track-order">Track an order</a> · <a href="/track-request">Track a request</a></p></section></main>')
