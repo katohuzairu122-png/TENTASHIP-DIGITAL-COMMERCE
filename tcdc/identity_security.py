@@ -1,21 +1,22 @@
 """Local synthetic identity lifecycle. No mail delivery, production trust or MFA claims."""
 import secrets
+import re
 from .db import connect
-from .identity import Identity, Fault, digest, now, uid, write, audit, email_value, password_value, hash_password
+from .identity import Identity, Fault, digest, now, uid, write, audit, email_value, password_value, hash_password, active_session
 
 
 def token_hash(token):
-    if not isinstance(token,str) or not 32<=len(token)<=128 or not token.isascii():
+    if not isinstance(token,str) or not re.fullmatch(r'[A-Za-z0-9_-]{43}',token):
         raise Fault(400,'invalid_challenge')
     return digest(token)
 
 
 def session(c,token):
-    if not isinstance(token,str) or not token.isascii() or not 32<=len(token)<=128:
-        raise Fault(401,'authentication_required')
-    r=c.execute('SELECT u.id,u.email,s.expires_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?',(digest(token),now())).fetchone()
-    if not r: raise Fault(401,'authentication_required')
-    return r
+    return active_session(c,token)
+
+
+def security_event(c,user,action):
+    c.execute('INSERT INTO merchant_security_events VALUES (?,?,?,?)',(uid(),user,action,now()))
 
 
 def verified(c,u):
@@ -28,28 +29,31 @@ class IdentitySecurity:
         """Trusted OS operator delivers token manually to a synthetic test identity."""
         e=email_value(email)
         if purpose not in ('verify','recover'): raise Fault(400,'invalid_purpose')
-        t=now(); key=secrets.token_urlsafe(32)
+        key=secrets.token_urlsafe(32)
         with write(self.path) as c:
+            t=now()
             u=c.execute('SELECT id FROM users WHERE email=?',(e,)).fetchone()
             if not u: raise Fault(404,'not_found')
             if purpose=='recover' and not verified(c,u['id']): raise Fault(409,'verification_required')
             c.execute('UPDATE identity_challenges SET consumed_at=? WHERE user_id=? AND purpose=? AND consumed_at IS NULL',(t,u['id'],purpose))
             c.execute('INSERT INTO identity_challenges VALUES (?,?,?,?,NULL)',(digest(key),u['id'],purpose,t+900))
+            security_event(c,u['id'],'challenge.'+purpose+'.issue')
         return {'challenge':key,'expires_at':t+900,'delivery':'local_operator_only'}
     def confirm(self,token,purpose,ip,password=None):
         Identity(self.path).limit('identity-confirm:'+ip,30)
         key=token_hash(token)
         if purpose not in ('verify','recover'): raise Fault(400,'invalid_purpose')
-        ph=None
-        if purpose=='recover':
-            with connect(self.path) as c:
-                if not c.execute('SELECT 1 FROM identity_challenges WHERE token_hash=? AND purpose=? AND consumed_at IS NULL AND expires_at>?',(key,purpose,now())).fetchone(): raise Fault(400,'invalid_challenge')
-            ph=hash_password(password_value(password))
+        with connect(self.path) as c:
+            candidate=c.execute('SELECT user_id FROM identity_challenges WHERE token_hash=? AND purpose=? AND consumed_at IS NULL AND expires_at>?',(key,purpose,now())).fetchone()
+        if not candidate:raise Fault(400,'invalid_challenge')
+        Identity(self.path).limit('identity-confirm-user:'+candidate['user_id'],10)
+        ph=hash_password(password_value(password)) if purpose=='recover' else None
         with write(self.path) as c:
             t=now(); r=c.execute('SELECT user_id FROM identity_challenges WHERE token_hash=? AND purpose=? AND consumed_at IS NULL AND expires_at>?',(key,purpose,t)).fetchone()
             if not r: raise Fault(400,'invalid_challenge')
             u=r['user_id']
-            c.execute('UPDATE identity_challenges SET consumed_at=? WHERE user_id=? AND purpose=? AND consumed_at IS NULL',(t,u,purpose))
+            if c.execute('UPDATE identity_challenges SET consumed_at=? WHERE user_id=? AND purpose=? AND consumed_at IS NULL',(t,u,purpose)).rowcount!=1:
+                raise Fault(400,'invalid_challenge')
             if purpose=='verify':
                 c.execute("INSERT INTO identity_verifications VALUES (?,?,'local_operator_challenge') ON CONFLICT(user_id) DO NOTHING",(u,t))
             else:
@@ -57,6 +61,7 @@ class IdentitySecurity:
                 c.execute('UPDATE users SET password_hash=? WHERE id=?',(ph,u))
                 c.execute('DELETE FROM sessions WHERE user_id=?',(u,))
                 c.execute('UPDATE identity_challenges SET consumed_at=? WHERE user_id=? AND consumed_at IS NULL',(t,u))
+            security_event(c,u,'challenge.'+purpose+'.confirm')
         return {'status':'confirmed','purpose':purpose,'production_email_verified':False}
     def status(self,token):
         with connect(self.path) as c:
@@ -66,10 +71,12 @@ class IdentitySecurity:
         new=secrets.token_urlsafe(32)
         with write(self.path) as c:
             u=session(c,token); c.execute('DELETE FROM sessions WHERE token_hash=?',(digest(token),)); c.execute('INSERT INTO sessions VALUES (?,?,?)',(digest(new),u['id'],u['expires_at']))
+            security_event(c,u['id'],'session.rotate')
         return {'access_token':new,'token_type':'Bearer','expires_at':u['expires_at']}
     def revoke_all(self,token):
         with write(self.path) as c:
             u=session(c,token); c.execute('DELETE FROM sessions WHERE user_id=?',(u['id'],)); c.execute("UPDATE identity_challenges SET consumed_at=? WHERE user_id=? AND purpose='recover' AND consumed_at IS NULL",(now(),u['id']))
+            security_event(c,u['id'],'sessions.revoke_all')
         return {'status':'revoked'}
     def invite(self,token,b,email,role,branch):
         e=email_value(email)

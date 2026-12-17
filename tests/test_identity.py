@@ -77,4 +77,4 @@ class IdentityTests(unittest.TestCase):
         from tcdc.db import MIGRATIONS
         p=self.c.root/'prior'; p.mkdir(); shutil.copy(MIGRATIONS/'0001_foundation.sql',p)
         old=self.c.root/'old.sqlite3'; migrate(old,p); migrate(old)
-        with connect(old) as c: self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],27)
+        with connect(old) as c: self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],29)

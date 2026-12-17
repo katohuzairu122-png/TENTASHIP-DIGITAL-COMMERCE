@@ -18,7 +18,9 @@ LOCK_KEY = 84196202
 def migration_manifest():
     source = json.loads((ROOT/'docs/IPT01-IMPORT-MANIFEST.json').read_text())['source_files']
     files = sorted(PG_MIGRATIONS.glob('*.sql'))
-    if len(files) != 27 or [int(p.name[:4]) for p in files] != list(range(1,28)):
+    extensions=json.loads((ROOT/'docs/IPT-MIGRATION-EXTENSIONS.json').read_text())
+    source={**source,**{'migrations/'+k:v for k,v in extensions.items()}}
+    if len(files) != 27+len(extensions) or [int(p.name[:4]) for p in files] != list(range(1,len(files)+1)):
         raise ValueError('Invalid PostgreSQL migration sequence')
     pinned = json.loads((PG_MIGRATIONS/'manifest.json').read_text())
     if set(pinned) != {f.name for f in files}:

@@ -72,6 +72,13 @@ def rehearse(cfg,source,destination):
             c.execute('DELETE FROM sessions');c.execute('UPDATE platform_credentials SET revoked_at=COALESCE(revoked_at,unixepoch())');
             if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='integration_keys'").fetchone():c.execute('UPDATE integration_keys SET revoked_at=COALESCE(revoked_at,unixepoch())')
             c.execute('UPDATE identity_challenges SET consumed_at=COALESCE(consumed_at,unixepoch())')
+            if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='institutional_accounts'").fetchone():
+                if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='institutional_mfa_factors'").fetchone():
+                    c.execute('DELETE FROM institutional_sessions')
+                    c.execute('DELETE FROM institutional_mfa_factors')
+                for ident,rev in c.execute("SELECT id,revision FROM institutional_accounts WHERE state<>'disabled'").fetchall():
+                    c.execute("UPDATE institutional_accounts SET state='disabled',password_hash=NULL,enrollment_hash=NULL,enrollment_expires_at=NULL,revision=revision+1 WHERE id=?",(ident,))
+                    c.execute("INSERT INTO institutional_identity_events VALUES (?,?, 'offline_restore','account.disable',?,unixepoch())",(secrets.token_hex(16),ident,rev+1))
             c.execute("UPDATE staff_invitations SET state='revoked',closed_at=unixepoch() WHERE state='pending'")
             # The order/request hash is both a tracking credential and replay key.
             # Preserve conversion links by rotating identical hashes together.

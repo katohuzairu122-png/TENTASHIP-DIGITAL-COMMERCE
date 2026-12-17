@@ -7,7 +7,7 @@ from .platform import Platform,audit,revision
 from .catalogue_api import body as parse_body
 
 class Governance:
-    def __init__(self,cfg):self.cfg=cfg;self.path=cfg.database;self.p=Platform(cfg)
+    def __init__(self,cfg, *, institutional_mfa=None):self.cfg=cfg;self.path=cfg.database;self.p=Platform(cfg,institutional_mfa=institutional_mfa)
     def cases(self,token,b=None,body=None,target=None):
         with write(self.path) if body is not None else connect(self.path) as c:
             if body is None:c.execute('BEGIN')
@@ -80,14 +80,14 @@ P=re.compile(r'/api/v1/platform/privacy-cases(?:/([a-f0-9]{32}))?')
 R=re.compile(r'/api/v1/platform/policy-drafts/([a-f0-9]{32})/reviews')
 I=re.compile(r'/api/v1/platform/incidents/([a-f0-9]{32})/updates')
 A=re.compile(r'/api/v1/platform/audit-page/([0-9]{1,19})')
-def dispatch(cfg,e,path,method):
+def dispatch(cfg,e,path,method, *, institutional_mfa=None):
     b=B.fullmatch(path);p=P.fullmatch(path);r=R.fullmatch(path);i=I.fullmatch(path);a=A.fullmatch(path)
     if not(b or p or r or i or a):return None
     allowed=('GET',) if a or (p and not p[1]) else ('POST',) if (b and b[2]) or (p and p[1]) else ('GET','POST')
     if method not in allowed:return '405 Method Not Allowed',{'error':'method_not_allowed'},[('Allow',', '.join(allowed))]
     try:
         auth=e.get('HTTP_AUTHORIZATION','');token=auth[7:] if auth.startswith('Bearer ') else None
-        data=parse_body(e) if method=='POST' else None;s=Governance(cfg)
+        data=parse_body(e) if method=='POST' else None;s=Governance(cfg,institutional_mfa=institutional_mfa)
         result=s.cases(token,b[1],data,b[2]) if b else s.cases(token,None,data,p[1]) if p else s.reviews(token,r[1],data) if r else s.incident(token,i[1],data) if i else s.audit_page(token,int(a[1]))
         return '200 OK',result,[]
     except Fault as ex:return f'{ex.status} '+{400:'Bad Request',401:'Unauthorized',403:'Forbidden',404:'Not Found',409:'Conflict',415:'Unsupported Media Type'}[ex.status],{'error':ex.code},[]

@@ -43,6 +43,11 @@ def main():
             n=int(m[1]);seen.add(n)
             if n<=27 and f.relative_to(ROOT).as_posix() not in old:errors.append(f'{f.name}: inserted historical migration')
     if seen!=set(range(1,len(actual)+1)):errors.append('Migration sequence contains gaps')
+    extensions=json.loads((ROOT/'docs/IPT-MIGRATION-EXTENSIONS.json').read_text())
+    if set(extensions)!={p.name for p in actual if int(p.name[:4])>27}:errors.append('Extension migration manifest differs')
+    for name,digest in extensions.items():
+        p=ROOT/'migrations'/name
+        if not p.is_file() or hashlib.sha256(p.read_bytes()).hexdigest()!=digest:errors.append('Extension migration checksum differs')
     if errors:raise SystemExit('\n'.join(errors))
     print(f'PASS {len(files)} tracked files; heuristic secret and runtime artifact checks')
     print(f'PASS {len(old)} immutable baseline migrations; {len(actual)} sequential migrations')

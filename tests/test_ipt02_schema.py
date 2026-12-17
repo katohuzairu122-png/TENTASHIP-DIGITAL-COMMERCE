@@ -7,9 +7,9 @@ from tcdc.pg_rehearsal import PG_MIGRATIONS,migration_manifest,source_tables,fin
 
 class PgFoundationTests(unittest.TestCase):
     def test_compiled_history(self):
-        result=compile_schema();self.assertEqual(len(result),27)
+        result=compile_schema();self.assertEqual(len(result),29)
         for name,sql in result.items():self.assertEqual((PG_MIGRATIONS/name).read_bytes(),sql.encode())
-        self.assertEqual(len(migration_manifest()),27)
+        self.assertEqual(len(migration_manifest()),29)
         self.assertIn('IS DISTINCT FROM',result['0007_qr.sql'])
         self.assertIn('GREATEST',result['0027_pcom_operations.sql'])
         self.assertIn('tcdc_nocase(name)',result['0003_catalogue.sql'])
@@ -22,7 +22,7 @@ class PgFoundationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp)/'db';migrate(p)
             with connect(p) as c:
-                tables=source_tables(c);self.assertEqual(len(tables),81)
+                tables=source_tables(c);self.assertEqual(len(tables),87)
                 for t in tables:
                     for fk in c.execute('PRAGMA foreign_key_list('+identifier(t)+')'):self.assertLess(tables.index(fk[2]),tables.index(t))
     def test_fingerprint_preserves_exact_type_and_bytes(self):

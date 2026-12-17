@@ -25,5 +25,7 @@
   "0024_pcom_storefront.sql": "0f9f2b0bdeb34d41bd1035b765903fb597687e676f1eba6abad34b35b88de5be",
   "0025_pcom_checkout.sql": "7c2c14aaedbbefe53bdb1493ff5f8381f05394edba0387a3cab3d00cff68015b",
   "0026_pcom_services.sql": "5aa4fb808a4eb906a686f11bb832145a083504096556105067e6354080edad3f",
-  "0027_pcom_operations.sql": "f4d4580be1eb5d5d7d3d0183bb79f41aaf6bf01f2902497716d8f3ff6b5e01c2"
+  "0027_pcom_operations.sql": "f4d4580be1eb5d5d7d3d0183bb79f41aaf6bf01f2902497716d8f3ff6b5e01c2",
+  "0028_institutional_identity.sql": "b739a5110c1ae13bfd125ee2f145c21cfa5d912e1f02fda51dda773c1a24f791",
+  "0029_institutional_mfa.sql": "afbf503631aecfd139b37dfd475e14be79fbef2cffa2af11abf09f5fdf44b95b"
 }

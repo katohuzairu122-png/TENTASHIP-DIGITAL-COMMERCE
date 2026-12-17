@@ -233,3 +233,15 @@ Use explicit local aggregate observation; no customer identifiers or payloads, e
 
 ## IPT-03G — consolidated infrastructure acceptance
 Audit actual main tree, not just stacked PR merge status. Preserve cumulative B–F source and all historical migrations. Run portable real loopback SQLite and consolidated disposable pooled PostgreSQL acceptance plus inherited CI. No production/provider activation, spend, browser certification or closure of RB-01–13. See docs/IPT03G-OPERATIONAL-ACCEPTANCE.md.
+
+## IPT-04 — identity security and institutional MFA
+Preserve existing tenant and guest commerce identity boundaries. First increment hardens shared bearer validation, local issuance and credential separation; RFC 6238 primitive is not active MFA. Durable named identities, encrypted seed custody, atomic replay fence, recovery and least-privilege institutional sessions require subsequent IPT-04 implementation and acceptance. No provider/email activation, production access or migration history edits. See docs/IPT04-IDENTITY-SECURITY.md.
+
+## IPT-04B/C — named identity enrollment
+Append-only migration 0028; preserve baseline history and extension pins. Named institutional identities remain test-only pending MFA; no session or role authority granted by enrollment. Recovery and lifecycle audit must omit credentials. See docs/IPT04BC-NAMED-IDENTITIES.md.
+
+## IPT-04D/E — synthetic institutional MFA
+Use explicit test-only AES-GCM custody, operator-authorized single-use setup, durable TOTP replay fencing and isolated self-scoped institutional sessions. No legacy platform authorization or production activation. Preserve historical SQL; append 0029. See docs/IPT04DE-INSTITUTIONAL-MFA.md.
+
+## IPT-04F/G — named institutional authority
+Explicit synthetic one-way named MFA authority mode; transactional named actor resolution, closed permissions, stable account attribution, no legacy fallback. Existing synthetic workspaces retain old mode before transition. No production or deployment authority. See docs/IPT04FG-INSTITUTIONAL-AUTHORITY.md.

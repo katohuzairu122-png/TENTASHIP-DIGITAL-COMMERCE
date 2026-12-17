@@ -67,6 +67,14 @@ jobs:
         run: python scripts/ipt03f_monitoring_acceptance.py
       - name: Consolidated IPT-03G PostgreSQL infrastructure acceptance
         run: python scripts/ipt03g_postgres_acceptance.py
+      - name: IPT-04 identity boundary and recovery race
+        run: python scripts/ipt04_identity_acceptance.py
+      - name: IPT-04B/C named identity and recovery acceptance
+        run: python scripts/ipt04bc_acceptance.py
+      - name: IPT-04D/E encrypted MFA and replay fence acceptance
+        run: python scripts/ipt04de_acceptance.py
+      - name: IPT-04F/G named MFA authorization and integrated security acceptance
+        run: python scripts/ipt04fg_acceptance.py
       - name: Stop disposable cluster
         if: always()
         shell: bash

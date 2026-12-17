@@ -12,6 +12,8 @@ class Subscriptions:
         if type(strict) is not bool or type(revision) is not int or revision<0: raise Fault(400,'invalid_policy')
         operator=name_value(operator); reason=name_value(reason)
         with write(self.path) as c:
+            from .institutional_authority import legacy_operator
+            legacy_operator(c,operator)
             if enforcement(c)['revision']!=revision: raise Fault(409,'stale_revision')
             c.execute('UPDATE licence_policy SET strict=?,revision=revision+1 WHERE id=1',(int(strict),))
             from .platform import audit as platform_audit
@@ -26,6 +28,8 @@ class Subscriptions:
         if not isinstance(reference,str) or not re.fullmatch(r'SIM-[A-Za-z0-9_-]{1,64}',reference): raise Fault(400,'synthetic_reference_required')
         operator=name_value(operator); reason=name_value(reason)
         with write(self.path) as c:
+            from .institutional_authority import legacy_operator
+            legacy_operator(c,operator)
             old=c.execute('SELECT * FROM subscription_rehearsals WHERE business_id=? AND reference=?',(b,reference)).fetchone()
             if old:
                 if (old['licence_revision'],old['currency'],old['expected_minor'],old['observed_minor'])!=(revision,currency,expected,observed): raise Fault(409,'idempotency_conflict')
