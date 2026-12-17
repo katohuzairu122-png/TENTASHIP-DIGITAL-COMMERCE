@@ -2,14 +2,16 @@
 import json
 import time
 import uuid
+import re
 from .db import connect
-from .identity import write
+from .identity import write, active_session, Fault
 
 
 class Jobs:
     MAX_ATTEMPTS = 3
     MAX_SWEEP = 32
     KIND = 'foundation.noop'
+    EXPIRY = 'inventory.expire_branch'
 
     def __init__(self, path, clock=time.time):
         self.path, self.clock = path, clock
@@ -32,6 +34,51 @@ class Jobs:
             c.execute("INSERT INTO jobs(id,kind,payload,state,available_at,created_at) VALUES(?,?,?,'queued',?,?)",
                       (key,kind,body,now,now))
         return key
+
+    def enqueue_expiry(self,token,business,branch,limit=100):
+        from .inventory import Inventory
+        if type(limit) is not int or not 1<=limit<=100:
+            raise Fault(400,'invalid_limit')
+        if not all(isinstance(x,str) and re.fullmatch(r'[a-f0-9]{32}',x) for x in (business,branch)):
+            raise Fault(400,'invalid_reference')
+        with write(self.path) as c:
+            self._guard(c)
+            actor=active_session(c,token)['id']
+            Inventory(self.path).auth(c,actor,business,branch,True)
+            payload=json.dumps({'actor':actor,'business':business,'branch':branch,'limit':limit},sort_keys=True,separators=(',',':'))
+            row=c.execute("SELECT id FROM jobs WHERE kind=? AND payload=? AND state IN ('queued','running') ORDER BY created_at,id LIMIT 1",(self.EXPIRY,payload)).fetchone()
+            if row:return {'job_id':row[0],'deduplicated':True}
+            if c.execute("SELECT COUNT(*) FROM jobs WHERE kind=? AND state IN ('queued','running')",(self.EXPIRY,)).fetchone()[0]>=1000:
+                raise Fault(409,'expiry_queue_capacity')
+            key=uuid.uuid4().hex;t=int(self.clock())
+            c.execute("INSERT INTO jobs(id,kind,payload,state,available_at,created_at) VALUES(?,?,?,'queued',?,?)",(key,self.EXPIRY,payload,t,t))
+            return {'job_id':key,'deduplicated':False}
+
+    def execute_expiry(self,job):
+        # Do not trust the caller's job payload. Read the current lease and stored
+        # authorization; effect and successful completion commit together.
+        from .inventory import Inventory
+        class LeaseLost(Exception):pass
+        try:
+            with write(self.path) as c:
+                self._guard(c);t=int(self.clock())
+                row=c.execute("SELECT kind,payload FROM jobs WHERE id=? AND state='running' AND lease_token=? AND lease_until>?",(job['id'],job['lease_token'],t)).fetchone()
+                if not row:return 'lease_lost'
+                if row['kind']!=self.EXPIRY:raise ValueError('Invalid expiry job')
+                if len(row['payload'].encode('utf-8'))>4096:raise ValueError('Invalid expiry payload')
+                data=json.loads(row['payload'],parse_constant=self._invalid_constant)
+                if not isinstance(data,dict) or set(data)!={'actor','business','branch','limit'} or not all(isinstance(data[k],str) and re.fullmatch(r'[a-f0-9]{32}',data[k]) for k in ('actor','business','branch')) or type(data['limit']) is not int or not 1<=data['limit']<=100:
+                    raise ValueError('Invalid expiry payload')
+                # Authorization is rechecked after acquiring the write boundary.
+                # Actor is the requesting merchant, not an invented system user.
+                Inventory(self.path).sweep_branch_in_transaction(c,data['actor'],data['business'],data['branch'],data['limit'],t=t,reason='authorized expiry job '+job['id'])
+                done=int(self.clock())
+                if c.execute("UPDATE jobs SET state='done',available_at=?,lease_until=NULL,lease_token=NULL,last_error=NULL WHERE id=? AND state='running' AND lease_token=? AND lease_until>?",(done,job['id'],job['lease_token'],done)).rowcount!=1:
+                    raise LeaseLost()
+            return 'completed'
+        except LeaseLost:return 'lease_lost'
+        except (Fault,ValueError,RecursionError):
+            return 'failed' if self.finish(job,False) else 'lease_lost'
 
     def claim(self, lease_seconds=30):
         if type(lease_seconds) is not int or not 1 <= lease_seconds <= 300:
@@ -64,10 +111,11 @@ class Jobs:
             now = int(self.clock())
             # The caller's attempts/kind/payload are not authoritative. Only the
             # matching unexpired lease can change state, exactly once.
-            row = c.execute("""SELECT attempts FROM jobs WHERE id=? AND state='running'
+            row = c.execute("""SELECT attempts,kind FROM jobs WHERE id=? AND state='running'
                 AND lease_token=? AND lease_until>?""",(job['id'],job['lease_token'],now)).fetchone()
             if row is None:
                 return False
+            if success and row['kind']!=self.KIND:return False  # effectful completion only inside handler transaction
             attempts = row['attempts']
             state = 'done' if success else ('dead' if attempts>=self.MAX_ATTEMPTS else 'queued')
             r = c.execute("""UPDATE jobs SET state=?,available_at=?,lease_until=NULL,lease_token=NULL,last_error=?
@@ -80,8 +128,8 @@ class Jobs:
         job = self.claim(lease_seconds)
         if job is None:
             return 'idle'
-        # Only an internal no-op is approved. Future effectful handlers require
-        # a transactional effect ledger/outbox and independent authorization.
+        if job['kind']==self.EXPIRY:return self.execute_expiry(job)
+        # No external effectful handlers. Expiry uses atomic DB effect/completion.
         success = job['kind'] == self.KIND
         if success:
             try:
@@ -127,7 +175,7 @@ class Jobs:
         with connect(self.path) as c:
             c.execute('BEGIN')
             self._guard(c)
-            return [{'id':r['id'],'kind':self.KIND if r['kind']==self.KIND else 'unapproved',
+            return [{'id':r['id'],'kind':r['kind'] if r['kind'] in (self.KIND,self.EXPIRY) else 'unapproved',
                      'attempts':r['attempts'],'created_at':r['created_at'],
                      'reason':r['last_error'] if r['last_error'] in ('attempt limit','handler failed') else 'unknown'}
                     for r in c.execute("""SELECT id,kind,attempts,created_at,last_error FROM jobs

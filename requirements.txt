@@ -1,3 +1,4 @@
 qrcode==8.2
 Pillow==12.3.0
 cryptography==51.0.1
+tzdata==2026.6

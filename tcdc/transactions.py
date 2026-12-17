@@ -15,6 +15,7 @@ GUEST_ORDER=re.compile(r'/api/v1/public/orders/('+ID+r')/amend')
 CANCEL=re.compile(r'/api/v1/businesses/('+ID+r')/orders/('+ID+r')/compensate')
 GUEST_REQUEST=re.compile(r'/api/v1/public/requests/('+ID+r')/conversion')
 CONVERT=re.compile(r'/api/v1/businesses/('+ID+r')/commercial-requests/('+ID+r')/convert')
+REVOKE_CONSENT=re.compile(r'/api/v1/public/requests/('+ID+r')/conversion/revoke')
 COUNTER=re.compile(r'/api/v1/public/requests/('+ID+r')/counteroffer')
 RECONCILE=re.compile(r'/api/v1/businesses/('+ID+r')/orders/('+ID+r')/reconcile')
 
@@ -70,12 +71,27 @@ class Transactions:
         with write(self.path) as c:
             r=self.requests.get(c,rid); guest_auth(r,secret); old=c.execute('SELECT * FROM reservation_conversions WHERE request_id=?',(rid,)).fetchone()
             if old and old['order_id']: return {'status':'converted','order_id':old['order_id'],'estimate':json.loads(old['estimate'])}
+            if old and r['state']=='confirmed' and old['request_revision']!=r['revision']:
+                require(d is None,'consent_revoked',409)
+                return {'status':'revoked','request_revision':r['revision'],'hold_released':False}
             est,h,s=self.conversion_estimate(c,r); total=est['totals'][0]
             if d is not None:
                 require(set(d)=={'expected_revision','amount_minor','currency'},'invalid_consent'); revision(r,d); require(type(d['amount_minor']) is int and d['amount_minor']==total['amount_minor'] and d['currency']==total['currency'],'price_changed',409)
                 if not old: c.execute('INSERT INTO reservation_conversions VALUES (?,?,?,?,NULL,?)',(r['business_id'],rid,r['revision'],dump(est),now())); self.requests.event(c,r,None,{'conversion_authorized':True,'total':total})
                 else: require(old['request_revision']==r['revision'] and old['estimate']==dump(est),'consent_stale',409)
             return {'status':'authorized' if d is not None or old else 'preview','request_revision':r['revision'],'estimate':est,'hold_expires_at':h['expires_at']}
+    def revoke_consent(self,rid,secret,d):
+        require(set(d)=={'expected_revision'},'invalid_consent_revocation')
+        with write(self.path) as c:
+            r=self.requests.get(c,rid);guest_auth(r,secret);revision(r,d)
+            require(r['kind']=='product' and r['state']=='confirmed','reservation_not_confirmed',409)
+            a=c.execute('SELECT request_revision,order_id FROM reservation_conversions WHERE business_id=? AND request_id=?',(r['business_id'],rid)).fetchone()
+            require(a and not a['order_id'],'consent_not_revocable',409)
+            require(a['request_revision']==r['revision'],'consent_revoked',409)
+            # Preserve the immutable original consent. A new revision permanently fences it.
+            c.execute('UPDATE commercial_requests SET revision=revision+1,updated_at=? WHERE id=?',(now(),rid))
+            new=self.requests.get(c,rid);self.requests.event(c,new,None,{'conversion_consent_revoked':True,'consent_revision':a['request_revision']})
+            return {'status':'revoked','request_revision':new['revision'],'hold_released':False}
     def convert(self,u,b,rid,d):
         require(set(d)=={'expected_revision'},'invalid_conversion')
         with write(self.path) as c:
@@ -84,7 +100,7 @@ class Transactions:
             if a['order_id']: return self.orders.view(c,self.orders.get(c,a['order_id']))
             from .pcom_checkout import requires_checkout
             require(not requires_checkout(c,b,r['catalogue_id']),'explicit_checkout_required',409)
-            revision(r,d); est,h,s=self.conversion_estimate(c,r); require(a['request_revision']==r['revision'] and a['estimate']==dump(est),'consent_stale',409)
+            revision(r,d); require(a['request_revision']==r['revision'],'consent_revoked',409); est,h,s=self.conversion_estimate(c,r); require(a['estimate']==dump(est),'consent_stale',409)
             require(not c.execute('SELECT 1 FROM commerce_orders WHERE request_hash=?',(r['request_hash'],)).fetchone(),'tracking_key_conflict',409)
             branch,i,n=r['branch_id'],h['item_id'],h['quantity']; t=now(); tz=self.inv.auth(c,u,b,branch,True); stock=self.inv.stock(c,b,branch,i); require(is_open(json.loads(stock['schedule']),tz,t),'outside_availability',409); require(stock['on_hand']>=self.inv.held(c,b,branch,i,t),'insufficient_stock',409)
             o=uid(); c.execute("INSERT INTO commerce_orders(id,business_id,catalogue_id,branch_id,destination_kind,destination_id,publication_version,request_hash,payload_hash,snapshot,context_label,state,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,'submitted',?,?)",(o,b,r['catalogue_id'],branch,r['destination_kind'],r['destination_id'],s['version'],r['request_hash'],digest('conversion:'+rid),dump(est),s.get('qr_context',''),t,t)); order=self.orders.get(c,o); self.orders.event(c,order,None,'submitted')
@@ -101,7 +117,7 @@ class Transactions:
             dr=received-v['declared_received_minor']; df=refunded-v['declared_refunded_minor']; return {'order_id':o,'currency':v['currency'],'receipt_difference_minor':dr,'refund_difference_minor':df,'matches_declarations':dr==df==0,'provider_verified':False,'source':'merchant_supplied_external_totals','money_moved':False}
 
 def dispatch(cfg,e,path,method):
-    matches=[(p,p.fullmatch(path)) for p in (GUEST_ORDER,CANCEL,GUEST_REQUEST,CONVERT,COUNTER,RECONCILE)]; match=next(((p,m) for p,m in matches if m),None)
+    matches=[(p,p.fullmatch(path)) for p in (GUEST_ORDER,CANCEL,GUEST_REQUEST,REVOKE_CONSENT,CONVERT,COUNTER,RECONCILE)]; match=next(((p,m) for p,m in matches if m),None)
     if not match:return None
     p,m=match; allowed=('GET','POST') if p==GUEST_REQUEST else ('POST',)
     if method not in allowed:return '405 Method Not Allowed',{'error':'method_not_allowed'},[('Allow',', '.join(allowed))]
@@ -110,6 +126,7 @@ def dispatch(cfg,e,path,method):
         d=body(e) if method=='POST' else None
         if p==GUEST_ORDER:v=svc.amend(m[1],bearer,d)
         elif p==GUEST_REQUEST:v=svc.authorize(m[1],bearer,d)
+        elif p==REVOKE_CONSENT:v=svc.revoke_consent(m[1],bearer,d)
         elif p==COUNTER:v=svc.counter(m[1],bearer,d)
         else:
             u=Identity(cfg.database).authenticate(bearer)['id']; fn={CANCEL:svc.compensate,CONVERT:svc.convert,RECONCILE:svc.reconcile}[p]; v=fn(u,*m.groups(),d)
