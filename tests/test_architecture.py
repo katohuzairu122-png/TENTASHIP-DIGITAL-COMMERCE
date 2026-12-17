@@ -35,7 +35,7 @@ class ArchitectureTests(unittest.TestCase):
         initialize(self.workspace);db=self.workspace/'tcdc.sqlite3'
         with connect(db) as c:c.execute("DELETE FROM schema_migrations WHERE version=(SELECT MAX(version) FROM schema_migrations)")
         with self.assertRaises(ValueError):status(self.workspace)
-        with connect(db) as c:self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],26)
+        with connect(db) as c:self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],27)
     def test_tampered_environment_blocked(self):
         initialize(self.workspace);p=self.workspace/MARKER;data=json.loads(p.read_text());data['environment']='production';p.write_text(json.dumps(data))
         with self.assertRaises(ValueError):status(self.workspace)
