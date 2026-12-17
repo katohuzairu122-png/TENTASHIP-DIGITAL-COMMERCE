@@ -36,6 +36,7 @@ class Transactions:
             r=self.orders.get(c,o); guest_auth(r,secret); revision(r,d); require(r['state']=='submitted','order_locked',409)
             from .pcom_checkout import checkout_row
             require(not checkout_row(c,r['business_id'],o),'checkout_terms_locked',409)
+            require(not c.execute('SELECT 1 FROM reservation_conversions WHERE order_id=?',(o,)).fetchone(),'conversion_terms_locked',409)
             b=r['business_id']; ctx=context(c,r['destination_kind'],r['destination_id']); require(ctx['business_id']==b and ctx['catalogue_id']==r['catalogue_id'] and (ctx['branch_id'] is None or ctx['branch_id']==r['branch_id']),'context_changed',409)
             gate(c,b,feature='orders'); require(enabled(c,b,r['catalogue_id']),'ordering_disabled',409)
             s=snapshot(self.cfg,r['destination_kind'],r['destination_id']); estimate=quote(s,{'version':d['version'],'lines':d['lines']}); require(len(estimate['totals'])==1,'mixed_currency_order',409)
@@ -55,6 +56,22 @@ class Transactions:
                 require(stock['on_hand']+n<=MAX_STOCK,'stock_limit',409)
                 c.execute('UPDATE inventory_stock SET on_hand=on_hand+?,revision=revision+1 WHERE business_id=? AND branch_id=? AND item_id=?',(n,b,branch,i)); self.inv.event(c,u,b,branch,i,'order_cancel',n,stock['on_hand']+n,'order '+o+' '+reason)
             audit(c,b,u,'orders.compensate',o); return self.orders.view(c,self.orders.change(c,r,u,'cancelled',r['branch_id']))
+    def quote_conversion_estimate(self,c,r):
+        require(r['kind']=='quote' and r['state']=='accepted','quote_not_accepted',409)
+        b,k=r['business_id'],r['catalogue_id'];gate(c,b,feature='orders');gate(c,b,feature='commercial_requests')
+        require_capability(c,b,'orders');require_capability(c,b,'requests');require(enabled(c,b,k),'ordering_disabled',409)
+        from .pcom_checkout import requires_checkout
+        require(not requires_checkout(c,b,k),'explicit_checkout_required',409)
+        offer=json.loads(r['offer']);require(offer['expires_at']>now(),'offer_expired',409)
+        ctx=context(c,r['destination_kind'],r['destination_id']);require(ctx['business_id']==b and ctx['catalogue_id']==k and ctx['branch_id'] in (None,r['branch_id']),'context_changed',409)
+        s=snapshot(self.cfg,r['destination_kind'],r['destination_id']);require(s['version']==r['publication_version'],'publication_changed',409)
+        p=json.loads(r['payload']);entry=next((x for x in s['entries'] if x['id']==p['entry_id']),None)
+        require(entry and entry['kind']=='product' and not (entry.get('details') or {}).get('variants') and 1<=p['quantity']<=100,'quote_requires_manual_review',409)
+        est=quote(s,{'version':s['version'],'lines':[{'entry_id':p['entry_id'],'variant_sku':None,'quantity':p['quantity']}]})
+        from .operations import quantity_guard
+        quantity_guard(c,b,k,est['lines'])
+        total=est['totals'][0];require(total['currency']==offer['currency'] and total['amount_minor']==offer['amount_minor'],'quote_requires_manual_review',409)
+        return est,s
     def conversion_estimate(self,c,r):
         require(r['kind']=='product' and r['state']=='confirmed','reservation_not_confirmed',409); b=r['business_id']; k=r['catalogue_id']; branch=r['branch_id']; gate(c,b,feature='orders'); gate(c,b,feature='commercial_requests'); require_capability(c,b,'requests'); require(enabled(c,b,k),'ordering_disabled',409)
         from .pcom_checkout import requires_checkout
@@ -71,20 +88,24 @@ class Transactions:
         with write(self.path) as c:
             r=self.requests.get(c,rid); guest_auth(r,secret); old=c.execute('SELECT * FROM reservation_conversions WHERE request_id=?',(rid,)).fetchone()
             if old and old['order_id']: return {'status':'converted','order_id':old['order_id'],'estimate':json.loads(old['estimate'])}
-            if old and r['state']=='confirmed' and old['request_revision']!=r['revision']:
+            if old and r['state'] in ('confirmed','accepted') and old['request_revision']!=r['revision']:
                 require(d is None,'consent_revoked',409)
                 return {'status':'revoked','request_revision':r['revision'],'hold_released':False}
-            est,h,s=self.conversion_estimate(c,r); total=est['totals'][0]
+            if r['kind']=='quote':
+                est,s=self.quote_conversion_estimate(c,r);expires=json.loads(r['offer'])['expires_at']
+            else:
+                est,h,s=self.conversion_estimate(c,r);expires=h['expires_at']
+            total=est['totals'][0]
             if d is not None:
                 require(set(d)=={'expected_revision','amount_minor','currency'},'invalid_consent'); revision(r,d); require(type(d['amount_minor']) is int and d['amount_minor']==total['amount_minor'] and d['currency']==total['currency'],'price_changed',409)
                 if not old: c.execute('INSERT INTO reservation_conversions VALUES (?,?,?,?,NULL,?)',(r['business_id'],rid,r['revision'],dump(est),now())); self.requests.event(c,r,None,{'conversion_authorized':True,'total':total})
                 else: require(old['request_revision']==r['revision'] and old['estimate']==dump(est),'consent_stale',409)
-            return {'status':'authorized' if d is not None or old else 'preview','request_revision':r['revision'],'estimate':est,'hold_expires_at':h['expires_at']}
+            return {'status':'authorized' if d is not None or old else 'preview','request_revision':r['revision'],'estimate':est,'hold_expires_at':expires if r['kind']=='product' else None,'offer_expires_at':expires if r['kind']=='quote' else None}
     def revoke_consent(self,rid,secret,d):
         require(set(d)=={'expected_revision'},'invalid_consent_revocation')
         with write(self.path) as c:
             r=self.requests.get(c,rid);guest_auth(r,secret);revision(r,d)
-            require(r['kind']=='product' and r['state']=='confirmed','reservation_not_confirmed',409)
+            require((r['kind']=='product' and r['state']=='confirmed') or (r['kind']=='quote' and r['state']=='accepted'),'consent_not_revocable',409)
             a=c.execute('SELECT request_revision,order_id FROM reservation_conversions WHERE business_id=? AND request_id=?',(r['business_id'],rid)).fetchone()
             require(a and not a['order_id'],'consent_not_revocable',409)
             require(a['request_revision']==r['revision'],'consent_revoked',409)
@@ -100,11 +121,25 @@ class Transactions:
             if a['order_id']: return self.orders.view(c,self.orders.get(c,a['order_id']))
             from .pcom_checkout import requires_checkout
             require(not requires_checkout(c,b,r['catalogue_id']),'explicit_checkout_required',409)
-            revision(r,d); require(a['request_revision']==r['revision'],'consent_revoked',409); est,h,s=self.conversion_estimate(c,r); require(a['estimate']==dump(est),'consent_stale',409)
+            revision(r,d); require(a['request_revision']==r['revision'],'consent_revoked',409)
+            if r['kind']=='quote':return self.convert_quote(c,u,r,a)
+            est,h,s=self.conversion_estimate(c,r); require(a['estimate']==dump(est),'consent_stale',409)
             require(not c.execute('SELECT 1 FROM commerce_orders WHERE request_hash=?',(r['request_hash'],)).fetchone(),'tracking_key_conflict',409)
             branch,i,n=r['branch_id'],h['item_id'],h['quantity']; t=now(); tz=self.inv.auth(c,u,b,branch,True); stock=self.inv.stock(c,b,branch,i); require(is_open(json.loads(stock['schedule']),tz,t),'outside_availability',409); require(stock['on_hand']>=self.inv.held(c,b,branch,i,t),'insufficient_stock',409)
             o=uid(); c.execute("INSERT INTO commerce_orders(id,business_id,catalogue_id,branch_id,destination_kind,destination_id,publication_version,request_hash,payload_hash,snapshot,context_label,state,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,'submitted',?,?)",(o,b,r['catalogue_id'],branch,r['destination_kind'],r['destination_id'],s['version'],r['request_hash'],digest('conversion:'+rid),dump(est),s.get('qr_context',''),t,t)); order=self.orders.get(c,o); self.orders.event(c,order,None,'submitted')
             c.execute("UPDATE inventory_reservations SET state='consumed' WHERE id=?",(h['id'],)); c.execute('UPDATE inventory_stock SET on_hand=on_hand-?,revision=revision+1 WHERE business_id=? AND branch_id=? AND item_id=?',(n,b,branch,i)); seq=self.inv.event(c,u,b,branch,i,'consume',-n,stock['on_hand']-n,'order '+o,h['id'],t); c.execute('INSERT INTO order_allocation_receipts VALUES (?,?,?,?)',(b,o,dump([{'branch_id':branch,'item_id':i,'quantity':n,'event_seq':seq}]),t)); c.execute('UPDATE reservation_conversions SET order_id=? WHERE request_id=?',(o,rid)); self.requests.change(c,r,u,'completed'); audit(c,b,u,'reservation.convert',rid); return self.orders.view(c,self.orders.change(c,order,u,'accepted',branch))
+    def convert_quote(self,c,u,r,a):
+        est,s=self.quote_conversion_estimate(c,r);require(a['estimate']==dump(est),'consent_stale',409)
+        b,k,rid=r['business_id'],r['catalogue_id'],r['id']
+        require(not c.execute('SELECT 1 FROM commerce_orders WHERE request_hash=?',(r['request_hash'],)).fetchone(),'tracking_key_conflict',409)
+        require(c.execute("SELECT COUNT(*) FROM commerce_orders WHERE business_id=? AND state='submitted'",(b,)).fetchone()[0]<500,'inbox_capacity',409)
+        o=uid();t=now()
+        c.execute("""INSERT INTO commerce_orders(id,business_id,catalogue_id,branch_id,destination_kind,destination_id,publication_version,request_hash,payload_hash,snapshot,context_label,state,created_at,updated_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,'submitted',?,?)""",(o,b,k,r['branch_id'],r['destination_kind'],r['destination_id'],s['version'],r['request_hash'],digest('quote-conversion:'+rid),dump(est),s.get('qr_context',''),t,t))
+        order=self.orders.get(c,o);self.orders.event(c,order,None,'submitted')
+        c.execute('UPDATE reservation_conversions SET order_id=? WHERE request_id=?',(o,rid))
+        self.requests.change(c,r,u,'completed');audit(c,b,u,'quotation.convert',rid)
+        return self.orders.view(c,order)
     def counter(self,rid,secret,d):
         require(set(d)=={'expected_revision','amount_minor','currency','terms'},'invalid_counteroffer')
         with write(self.path) as c:

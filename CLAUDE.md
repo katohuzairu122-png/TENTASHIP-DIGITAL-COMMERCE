@@ -251,3 +251,6 @@ Preserve immutable conversion consent and use request-revision fencing for guest
 
 ## IPT-05B/C — stock and calendar
 Current variant identity validated even for untracked order lines. Use existing private resource calendar over booking/occupancy records, read-only bounded window; no slot promise or additional staff privileges. See docs/IPT05BC-STOCK-CALENDAR.md.
+
+## IPT-05D/E — booking and quote
+Guest-proposed booking replacement is approved atomically, preserving immutable old allocation. No-show is an explicit cancelled outcome without fee. Accepted quote conversion requires explicit guest consent and exact published product estimate, creates submitted order only. Cross-resource capacity and negotiated price policy remain pending. See docs/IPT05DE-BOOKING-QUOTE.md.

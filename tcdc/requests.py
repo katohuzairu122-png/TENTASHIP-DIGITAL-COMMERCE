@@ -72,7 +72,8 @@ class Requests:
         out={k:r[k] for k in ('id','catalogue_id','branch_id','kind','state','revision','created_at','updated_at','resource_id','starts_at','ends_at')}; out['payload']=json.loads(r['payload']); out['offer']=json.loads(r['offer']) if r['offer'] else None; out['payment_taken']=False
         if r['hold_id']:
             h=c.execute('SELECT state,expires_at FROM inventory_reservations WHERE id=?',(r['hold_id'],)).fetchone(); out['hold']={'state':'expired' if h['state']=='held' and h['expires_at']<=now() else h['state'],'expires_at':h['expires_at']}
-        out['history']=[dict(x)|{'details':json.loads(x['details'])} for x in c.execute('SELECT state,details,created_at FROM commercial_request_events WHERE request_id=? ORDER BY seq',(r['id'],))]; return out
+        out['history']=[dict(x)|{'details':{k:v for k,v in json.loads(x['details']).items() if k!='replacement_key_hash'}} for x in c.execute('SELECT state,details,created_at FROM commercial_request_events WHERE request_id=? ORDER BY seq',(r['id'],))]
+        return out
     def event(self,c,r,u,details=None): c.execute('INSERT INTO commercial_request_events(business_id,request_id,actor_id,state,details,created_at) VALUES (?,?,?,?,?,?)',(r['business_id'],r['id'],u,r['state'],dump(details or {}),now()))
     def submit(self,kind,key,d,ip):
         require(set(d)=={'request_token','version','kind','branch_id','details'} and d['kind'] in KINDS and type(d['version']) is int and isinstance(d['details'],dict)); secret=token(d['request_token']); branch=ref(d['branch_id']); mode=d['kind']; x=d['details']; fp=digest(dump([kind,key,{k:v for k,v in d.items() if k!='request_token'}])); Identity(self.path).limit('commercial-request:'+ip,30)
@@ -103,6 +104,46 @@ class Requests:
             rid=uid(); t=now(); c.execute("INSERT INTO commercial_requests(id,business_id,catalogue_id,branch_id,kind,destination_kind,destination_id,publication_version,request_hash,payload_hash,payload,state,created_at,updated_at,resource_id,starts_at,ends_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,'submitted',?,?,?,?,?)",(rid,b,k,branch,mode,kind,key,s['version'],secret,fp,dump(payload),t,t,resource,start,end)); r=self.get(c,rid); self.event(c,r,None); return self.view(c,r),True
     def change(self,c,r,u,state,offer=None,hold=None):
         c.execute('UPDATE commercial_requests SET state=?,revision=revision+1,updated_at=?,offer=COALESCE(?,offer),hold_id=COALESCE(?,hold_id) WHERE id=?',(state,now(),dump(offer) if offer else None,hold,r['id'])); new=self.get(c,r['id']); self.event(c,new,u,{'offer':offer} if offer else {}); return self.view(c,new)
+    def propose_reschedule(self,c,r,d):
+        require(r['kind'] in BOOKINGS and r['state']=='confirmed' and r['starts_at']>now(),'reschedule_unavailable',409)
+        require(set(d)=={'action','expected_revision','starts_at','ends_at','replacement_token'})
+        t=now();start=number(d['starts_at'],t+60,t+90*86400);end=number(d['ends_at'],start+60,min(start+7*86400,t+90*86400))
+        require((start,end)!=(r['starts_at'],r['ends_at']),'unchanged_booking',409)
+        key=token(d['replacement_token']);require(key!=r['request_hash'],'new_tracking_key_required',409)
+        require(not c.execute('SELECT 1 FROM commercial_requests WHERE request_hash=?',(key,)).fetchone(),'tracking_key_conflict',409)
+        c.execute('UPDATE commercial_requests SET revision=revision+1,updated_at=? WHERE id=?',(t,r['id']))
+        new=self.get(c,r['id'])
+        self.event(c,new,None,{'reschedule_proposed':True,'proposal_revision':new['revision'],'starts_at':start,'ends_at':end,'replacement_key_hash':key})
+        return self.view(c,new)
+    def approve_reschedule(self,c,r,u):
+        t=now();b=r['business_id'];k=r['catalogue_id'];rid=r['id']
+        require(r['kind'] in BOOKINGS and r['state']=='confirmed' and r['starts_at']>t,'reschedule_unavailable',409)
+        last=c.execute('SELECT details FROM commercial_request_events WHERE request_id=? ORDER BY seq DESC LIMIT 1',(rid,)).fetchone()
+        p=json.loads(last[0]) if last else {}
+        require(p.get('reschedule_proposed') is True and p.get('proposal_revision')==r['revision'],'reschedule_proposal_required',409)
+        start=number(p['starts_at'],t+60,t+90*86400);end=number(p['ends_at'],start+60,min(start+7*86400,t+90*86400));key=p['replacement_key_hash']
+        from .licensing import gate
+        gate(c,b,feature='commercial_requests');require_capability(c,b,request_capability(r['kind']))
+        ctx=context(c,r['destination_kind'],r['destination_id']);require(ctx['business_id']==b and ctx['catalogue_id']==k and ctx['branch_id'] in (None,r['branch_id']),'context_changed',409)
+        require(c.execute('SELECT 1 FROM request_modes WHERE business_id=? AND catalogue_id=? AND kind=? AND enabled=1',(b,k,r['kind'])).fetchone(),'mode_disabled',409)
+        snap=snapshot(self.cfg,r['destination_kind'],r['destination_id']);require(snap['version']==r['publication_version'],'publication_changed',409)
+        from .pcom_services import require_published_service,allocate
+        from .operations import booking_guard
+        require_published_service(c,b,r['resource_id'],snap,json.loads(r['payload']))
+        require(not c.execute('SELECT 1 FROM commercial_requests WHERE request_hash=?',(key,)).fetchone(),'tracking_key_conflict',409)
+        # Cancel old allocation only within the same transaction as replacement.
+        # Any failed conflict check rolls back the original booking's cancellation.
+        replacement=uid()
+        c.execute("UPDATE commercial_requests SET state='cancelled',revision=revision+1,updated_at=? WHERE id=?",(t,rid))
+        self.event(c,self.get(c,rid),u,{'rescheduled_to':replacement})
+        booking_guard(c,b,r['resource_id'],start,end)
+        require(not c.execute("SELECT 1 FROM commercial_requests WHERE business_id=? AND resource_id=? AND state IN ('confirmed','completed') AND starts_at<? AND ends_at>?",(b,r['resource_id'],end,start)).fetchone(),'booking_conflict',409)
+        c.execute("""INSERT INTO commercial_requests(id,business_id,catalogue_id,branch_id,kind,destination_kind,destination_id,publication_version,request_hash,payload_hash,payload,state,created_at,updated_at,resource_id,starts_at,ends_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,'submitted',?,?,?,?,?)""",(replacement,b,k,r['branch_id'],r['kind'],r['destination_kind'],r['destination_id'],r['publication_version'],key,digest('reschedule:'+rid+':'+str(r['revision'])),r['payload'],t,t,r['resource_id'],start,end))
+        self.event(c,self.get(c,replacement),None,{'rescheduled_from':rid})
+        allocate(c,b,replacement,r['resource_id'],start,end)
+        self.change(c,self.get(c,replacement),u,'confirmed')
+        return self.view(c,self.get(c,rid))
     def merchant(self,u,b,rid=None,d=None):
         with write(self.path) if d is not None else connect(self.path) as c:
             if d is None: c.execute('BEGIN')
@@ -112,6 +153,12 @@ class Requests:
             if d is None: return self.view(c,r)
             require(set(d)<= {'action','expected_revision','offer','ttl_seconds'} and isinstance(d.get('action'),str) and type(d.get('expected_revision')) is int); require(r['revision']==d['expected_revision'],'stale_revision',409); a=d['action']; st=r['state']; mode=r['kind']; t=now()
             require(set(d)==({'action','expected_revision','offer'} if a=='offer' else {'action','expected_revision','ttl_seconds'} if a=='confirm' and mode=='product' else {'action','expected_revision'}))
+            if a=='approve_reschedule':return self.approve_reschedule(c,r,u)
+            if a=='no_show':
+                require(mode in BOOKINGS and st=='confirmed' and t>=r['ends_at'],'no_show_unavailable',409)
+                c.execute("UPDATE commercial_requests SET state='cancelled',revision=revision+1,updated_at=? WHERE id=?",(t,rid))
+                new=self.get(c,rid);self.event(c,new,u,{'outcome':'no_show','fee_charged':False})
+                return self.view(c,new)
             if a=='reject' and st=='submitted': return self.change(c,r,u,'rejected')
             if a in ('confirm','offer'):
                 require_capability(c,b,request_capability(mode))
@@ -151,7 +198,9 @@ class Requests:
             if d is None:c.execute('BEGIN')
             r=self.get(c,rid); require(hmac.compare_digest(r['request_hash'],hashed),'not_found',404)
             if d is None:return self.view(c,r)
-            require(set(d)=={'action','expected_revision'} and type(d['expected_revision']) is int); require(r['revision']==d['expected_revision'],'stale_revision',409)
+            require(type(d.get('expected_revision')) is int); require(r['revision']==d['expected_revision'],'stale_revision',409)
+            if d.get('action')=='propose_reschedule':return self.propose_reschedule(c,r,d)
+            require(set(d)=={'action','expected_revision'})
             if d['action']=='cancel' and r['state'] in ('submitted','offered'): return self.change(c,r,None,'cancelled')
             if d['action']=='accept' and r['state']=='offered' and r['kind']=='quote':
                 require_capability(c,r['business_id'],'requests')
