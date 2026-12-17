@@ -32,7 +32,7 @@ def observe(c):
         if z:fee=z
         expected=fee['amount_minor'] if fee and r['mode']=='delivery' else 0
         if (z and (r['mode']!='delivery' or not zr or zr['revision']!=z['revision'])) or (r['mode']=='delivery' and zr and json.loads(zr['zones']) and not z):findings['checkout_terms_mismatch']+=1
-        if r['currency']!=total['currency'] or r['amount_minor']!=total['amount_minor']+expected or (expected and fee['currency']!=r['currency']):
+        if r['currency']!=total['currency'] or r['amount_minor']!=total['amount_minor']+expected or ((z or expected) and fee['currency']!=r['currency']):
             findings['checkout_terms_mismatch']+=1
         if r['received']>r['amount_minor']:findings['checkout_receipts_exceed_due']+=1
     findings['allocation_event_mismatch']=0

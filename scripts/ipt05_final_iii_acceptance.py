@@ -108,6 +108,14 @@ def run(cfg):
         new=c.execute("SELECT id FROM commercial_requests WHERE business_id=? AND resource_id=? AND state='confirmed'",(b,resource)).fetchone()[0]
     check(private(cfg,t,b,new)==mobile,'reschedule private custody')
     denied('not_found',lambda:private(cfg,t,b,rid))
+    check(private(cfg,mt,b,new)==mobile,'manager private custody')
+    outsider=ident.register('final-iii-outsider@example.test',pw,'owner')['id']
+    ot=ident.login('final-iii-outsider@example.test',pw,'owner')['access_token']
+    other=ident.create_business(outsider,'Synthetic unrelated merchant')['id']
+    denied('forbidden',lambda:private(cfg,ot,b,new))
+    denied('not_found',lambda:private(cfg,ot,other,new))
+    denied('forbidden',lambda:preview(cfg,ot,b,oid))
+    denied('not_found',lambda:preview(cfg,ot,other,oid))
     check(assess(cfg)['invariants_pass'],'aggregate integrity')
     return {'block':'IPT-05 Final-III','status':'PASS','accepted_zone_total_minor':3600,'refund_declared_minor':3600,'restocked_units':1,'damaged_units':1,'missing_units':1,'private_mobile_reschedule':'PASS','production_ready':False}
 
