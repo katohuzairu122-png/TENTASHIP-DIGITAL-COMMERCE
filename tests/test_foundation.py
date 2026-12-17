@@ -20,7 +20,7 @@ class FoundationTests(unittest.TestCase):
         return *result,body
     def test_migration_repeat(self):
         migrate(self.c.database)
-        with connect(self.c.database) as c: self.assertEqual(c.execute('SELECT count(*) FROM schema_migrations').fetchone()[0],28)
+        with connect(self.c.database) as c: self.assertEqual(c.execute('SELECT count(*) FROM schema_migrations').fetchone()[0],29)
     def test_migration_drift(self):
         p=self.root/'migration'; shutil.copytree(MIGRATIONS,p); f=p/'0001_foundation.sql'; f.write_text(f.read_text()+'\n')
         with self.assertRaises(ValueError): migrate(self.c.database,p)
