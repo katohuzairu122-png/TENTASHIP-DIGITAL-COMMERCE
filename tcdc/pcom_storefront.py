@@ -114,6 +114,7 @@ def dispatch(cfg,e,path,method):
                     html=html.replace('</main>','<section class="panel" aria-label="Service options"><h2>Service options</h2><ul>'+''.join(offers)+'</ul>'+link+'<p>Confirm time and handover details privately with the merchant. No payment taken.</p></section></main>')
             if enabled(c,b,snap['id']) and (opts['collection'] or opts['delivery']):
                 html=html.replace('<p class="note">Ordering and online payments are not enabled. Ask the business about availability and purchases.</p>','<p><a class="primary" href="'+canonical(b)+'/checkout">Guest checkout</a></p><p class="note">Local cash order requests only. Merchant acceptance required. Online payments disabled.</p>')
+        html=html.replace('</main>','<section class="panel" aria-label="Customer navigation"><h2>Explore more</h2><p><a href="/discover">Find other businesses</a> · <a href="/track-order">Track an order</a> · <a href="/track-request">Track a request</a></p></section></main>')
         return '200 OK',html,[]
     except Fault as ex:
         return f'{ex.status} '+{400:'Bad Request',401:'Unauthorized',403:'Forbidden',404:'Not Found',409:'Conflict',415:'Unsupported Media Type',429:'Too Many Requests'}[ex.status],{'error':ex.code},[]
