@@ -11,7 +11,7 @@ from .environment import pg_secret
 
 ROOT = Path(__file__).resolve().parent.parent
 PG_MIGRATIONS = ROOT / 'postgres_migrations'
-SCHEMAS = frozenset(('tcdc_ipt02_fresh', 'tcdc_ipt02_copy', 'tcdc_ipt02_rollback', 'tcdc_ipt02_runtime', 'tcdc_ipt03_pool', 'tcdc_ipt03_jobs', 'tcdc_ipt05_reservations','tcdc_ipt05_stock_calendar','tcdc_ipt05_booking_quote','tcdc_ipt05_shared_capacity','tcdc_ipt05_delivery','tcdc_ipt05_integrated','tcdc_ipt05_final','tcdc_ipt05_final_i','tcdc_ipt05_final_ii'))
+SCHEMAS = frozenset(('tcdc_ipt02_fresh', 'tcdc_ipt02_copy', 'tcdc_ipt02_rollback', 'tcdc_ipt02_runtime', 'tcdc_ipt03_pool', 'tcdc_ipt03_jobs', 'tcdc_ipt05_reservations','tcdc_ipt05_stock_calendar','tcdc_ipt05_booking_quote','tcdc_ipt05_shared_capacity','tcdc_ipt05_delivery','tcdc_ipt05_integrated','tcdc_ipt05_final','tcdc_ipt05_final_i','tcdc_ipt05_final_ii','tcdc_ipt05_final_iii'))
 LOCK_KEY = 84196202
 
 
