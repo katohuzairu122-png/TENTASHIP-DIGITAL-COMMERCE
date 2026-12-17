@@ -1,6 +1,6 @@
 """Provisional regional configuration, minimal locale catalogues and policy draft register."""
 import json,re,hashlib
-from .identity import Identity,Fault,write,now,uid,audit as tenant_audit
+from .identity import Identity,Fault,write,now,uid,audit as tenant_audit, active_session
 from .platform import Platform,audit,revision
 from .db import connect
 from .http_json import read_json
@@ -22,10 +22,7 @@ def registry(locale):
     return {'locale':locale,'direction':'rtl' if locale=='ar' else 'ltr','labels':LABELS[locale], 'locales':list(LABELS),'regions':list(REGIONS),'currencies':CURRENCIES,'translation_status':'provisional_unreviewed','transaction_currency_unchanged':True}
 
 def authenticated(c,token):
-    if not isinstance(token,str) or not token or len(token)>128:raise Fault(401,'authentication_required')
-    row=c.execute('SELECT user_id FROM sessions WHERE token_hash=? AND expires_at>?',(hashlib.sha256(token.encode()).hexdigest(),now())).fetchone()
-    if not row:raise Fault(401,'authentication_required')
-    return row[0]
+    return active_session(c,token)['id']
 
 class GlobalOps:
     def __init__(self,cfg):self.cfg=cfg;self.path=cfg.database

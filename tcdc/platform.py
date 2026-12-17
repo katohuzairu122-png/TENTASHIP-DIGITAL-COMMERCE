@@ -52,7 +52,7 @@ class Platform:
             audit(c,'local_os','credential.rotate',ident,'Replacement credential '+new)
         return {'id':new,'access_token':key,'expires_at':t+minutes*60,'role':row['role']}
     def actor(self,c,token,mutate=False,scope=None):
-        if not isinstance(token,str) or not token.startswith('tcdc_admin_') or len(token)>100: raise Fault(401,'platform_authentication_required')
+        if not isinstance(token,str) or not re.fullmatch(r'tcdc_admin_[A-Za-z0-9_-]{43}',token): raise Fault(401,'platform_authentication_required')
         row=c.execute('SELECT id,label,role FROM platform_credentials WHERE token_hash=? AND revoked_at IS NULL AND expires_at>?',(digest(token),now())).fetchone()
         if not row: raise Fault(401,'platform_authentication_required')
         delegation=c.execute('SELECT profile FROM platform_delegations WHERE credential_id=?',(row['id'],)).fetchone()

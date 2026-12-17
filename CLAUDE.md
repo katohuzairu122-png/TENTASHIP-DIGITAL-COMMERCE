@@ -233,3 +233,6 @@ Use explicit local aggregate observation; no customer identifiers or payloads, e
 
 ## IPT-03G — consolidated infrastructure acceptance
 Audit actual main tree, not just stacked PR merge status. Preserve cumulative B–F source and all historical migrations. Run portable real loopback SQLite and consolidated disposable pooled PostgreSQL acceptance plus inherited CI. No production/provider activation, spend, browser certification or closure of RB-01–13. See docs/IPT03G-OPERATIONAL-ACCEPTANCE.md.
+
+## IPT-04 — identity security and institutional MFA
+Preserve existing tenant and guest commerce identity boundaries. First increment hardens shared bearer validation, local issuance and credential separation; RFC 6238 primitive is not active MFA. Durable named identities, encrypted seed custody, atomic replay fence, recovery and least-privilege institutional sessions require subsequent IPT-04 implementation and acceptance. No provider/email activation, production access or migration history edits. See docs/IPT04-IDENTITY-SECURITY.md.
