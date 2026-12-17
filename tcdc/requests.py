@@ -15,7 +15,7 @@ BOOKINGS=KINDS[1:4]
 def require(ok,code='invalid_request',status=400):
     if not ok: raise Fault(status,code)
 def string(v,n=120):
-    require(isinstance(v,str) and 0<len(v.strip())<=n and all(ord(x)>=32 and ord(x)!=127 for x in v),'invalid_text'); return v.strip()
+    require(isinstance(v,str) and 0<len(v.strip())<=n and all(ord(x)>=32 and ord(x)!=127 and not 0xD800<=ord(x)<=0xDFFF for x in v),'invalid_text'); return v.strip()
 def number(v,lo,hi):
     require(type(v) is int and lo<=v<=hi,'invalid_number'); return v
 def ref(v):
@@ -96,6 +96,10 @@ class Requests:
                 require_published_service(c,b,resource,s)
                 service=public_rule(c,b,resource,s)
                 if service:payload={'label':service['service_name'],'service_id':service['service_id'],'service_mode':service['mode'],'timezone':service['timezone'],'service_rule_revision':service['revision']}
+            elif mode=='quote' and 'lines' in x:
+                from .contracts import request_lines
+                require(set(x)=={'lines','requirements'},'invalid_contract')
+                payload={'lines':request_lines(entries,x['lines']),'requirements':string(x['requirements'],1000)}
             else:
                 require(set(x) in ({'entry_id','quantity','requirements'},{'entry_id','quantity','requirements','variant_sku'})); e=entries.get(ref(x['entry_id'])); require(e,'not_found',404); payload={'entry_id':e['id'],'name':e['name'],'quantity':number(x['quantity'],1,1000000),'requirements':string(x['requirements'],1000)}
                 if 'variant_sku' in x:
@@ -103,7 +107,9 @@ class Requests:
                     require(sku is None or isinstance(sku,str),'invalid_variant');require(bool(v) if variants else sku is None,'invalid_variant')
                     payload.update(variant_sku=sku,options=v['options'] if v else {})
             from .operations import quantity_guard,booking_guard
-            if mode in ('product','quote'): quantity_guard(c,b,k,[payload])
+            if mode in ('product','quote'):
+                from .contracts import payload_lines
+                quantity_guard(c,b,k,payload_lines(payload))
             else: booking_guard(c,b,resource,start,end)
             require(c.execute("SELECT COUNT(*) FROM commercial_requests WHERE business_id=? AND state='submitted'",(b,)).fetchone()[0]<500,'inbox_capacity',409)
             rid=uid(); t=now(); c.execute("INSERT INTO commercial_requests(id,business_id,catalogue_id,branch_id,kind,destination_kind,destination_id,publication_version,request_hash,payload_hash,payload,state,created_at,updated_at,resource_id,starts_at,ends_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,'submitted',?,?,?,?,?)",(rid,b,k,branch,mode,kind,key,s['version'],secret,fp,dump(payload),t,t,resource,start,end)); r=self.get(c,rid); self.event(c,r,None); return self.view(c,r),True
@@ -178,10 +184,16 @@ class Requests:
                     require_published_service(c,b,r['resource_id'],snap,json.loads(r['payload']))
             if a in ('confirm','offer'):
                 from .operations import quantity_guard,booking_guard
-                if mode in ('product','quote'): quantity_guard(c,b,r['catalogue_id'],[json.loads(r['payload'])])
+                if mode in ('product','quote'):
+                    from .contracts import payload_lines
+                    quantity_guard(c,b,r['catalogue_id'],payload_lines(json.loads(r['payload'])))
                 else: booking_guard(c,b,r['resource_id'],r['starts_at'],r['ends_at'])
             if a=='offer' and mode=='quote' and st in ('submitted','offered'):
-                o=d.get('offer'); require(isinstance(o,dict) and set(o)=={'amount_minor','currency','terms','expires_at'}); require(isinstance(o['currency'],str) and o['currency'] in CURRENCIES,'invalid_currency'); offer={'amount_minor':number(o['amount_minor'],1,10**12),'currency':o['currency'],'terms':string(o['terms'],1000),'expires_at':number(o['expires_at'],t+60,t+30*86400)}; return self.change(c,r,u,'offered',offer)
+                o=d.get('offer'); p=json.loads(r['payload']); require(isinstance(o,dict) and set(o)==({'amount_minor','currency','terms','expires_at','line_amounts_minor'} if 'lines' in p else {'amount_minor','currency','terms','expires_at'})); require(isinstance(o['currency'],str) and o['currency'] in CURRENCIES,'invalid_currency'); offer={'amount_minor':number(o['amount_minor'],1,10**12),'currency':o['currency'],'terms':string(o['terms'],1000),'expires_at':number(o['expires_at'],t+60,t+30*86400)}
+                if 'lines' in p:
+                    from .contracts import offer_amounts
+                    offer['line_amounts_minor']=offer_amounts(p,o)
+                return self.change(c,r,u,'offered',offer)
             if a=='confirm' and st=='submitted' and mode in BOOKINGS:
                 require(r['starts_at']>t,'booking_elapsed',409); require(not c.execute("SELECT 1 FROM commercial_requests WHERE business_id=? AND resource_id=? AND state='confirmed' AND starts_at<? AND ends_at>?",(b,r['resource_id'],r['ends_at'],r['starts_at'])).fetchone(),'booking_conflict',409); from .pcom_services import allocate
                 allocate(c,b,rid,r['resource_id'],r['starts_at'],r['ends_at']);return self.change(c,r,u,'confirmed')

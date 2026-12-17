@@ -66,44 +66,18 @@ class Transactions:
                 require(stock['on_hand']+n<=MAX_STOCK,'stock_limit',409)
                 c.execute('UPDATE inventory_stock SET on_hand=on_hand+?,revision=revision+1 WHERE business_id=? AND branch_id=? AND item_id=?',(n,b,branch,i)); self.inv.event(c,u,b,branch,i,'order_cancel',n,stock['on_hand']+n,'order '+o+' '+reason)
             audit(c,b,u,'orders.returned_delivery_compensate' if returned else 'orders.compensate',o); return self.orders.view(c,self.orders.change(c,r,u,'cancelled',r['branch_id']))
-    def quote_conversion_estimate(self,c,r):
+    def quote_conversion_estimate(self,c,r,*,checkout=False):
         require(r['kind']=='quote' and r['state']=='accepted','quote_not_accepted',409)
         b,k=r['business_id'],r['catalogue_id'];gate(c,b,feature='orders');gate(c,b,feature='commercial_requests')
         require_capability(c,b,'orders');require_capability(c,b,'requests');require(enabled(c,b,k),'ordering_disabled',409)
         from .pcom_checkout import requires_checkout
-        require(not requires_checkout(c,b,k),'explicit_checkout_required',409)
+        require(requires_checkout(c,b,k)==checkout,'explicit_checkout_required' if not checkout else 'checkout_not_required',409)
         require(c.execute("SELECT 1 FROM request_modes WHERE business_id=? AND catalogue_id=? AND kind='quote' AND enabled=1",(b,k)).fetchone(),'mode_disabled',409)
         offer=json.loads(r['offer']);require(offer['expires_at']>now(),'offer_expired',409)
         ctx=context(c,r['destination_kind'],r['destination_id']);require(ctx['business_id']==b and ctx['catalogue_id']==k and ctx['branch_id'] in (None,r['branch_id']),'context_changed',409)
         s=snapshot(self.cfg,r['destination_kind'],r['destination_id']);require(s['version']==r['publication_version'],'publication_changed',409)
-        p=json.loads(r['payload']);entry=next((x for x in s['entries'] if x['id']==p['entry_id']),None)
-        require(entry and entry['kind']=='product' and 1<=p['quantity']<=1000000,'quote_requires_manual_review',409)
-        variants=(entry.get('details') or {}).get('variants',[]);sku=p.get('variant_sku')
-        v=next((v for v in variants if v['sku']==sku),None)
-        require((bool(v) and p.get('options')==v['options']) if variants else sku is None,'quote_requires_manual_review',409)
-        # The explicitly accepted negotiated amount is authoritative, not current retail pricing.
-        # Preserve the exact accepted total. Remainder minor units are allocated
-        # deterministically, without creating duplicate stock lines.
-        n=p['quantity'];amount=offer['amount_minor'];currency=offer['currency']
-        if n>100:
-            item=c.execute('SELECT id FROM inventory_items WHERE business_id=? AND catalogue_id=? AND entry_id=? AND variant_key=?',(b,k,p['entry_id'],(sku or '').casefold())).fetchone()
-            require(item and r['branch_id'] and c.execute('SELECT 1 FROM inventory_stock WHERE business_id=? AND branch_id=? AND item_id=?',(b,r['branch_id'],item['id'])).fetchone(),'wholesale_stock_tracking_required',409)
-        base_minor,remainder=divmod(amount,n)
-        from .products import CURRENCIES
-        from .operations import quantity_guard
-        line={'entry_id':p['entry_id'],'variant_sku':sku,'quantity':n,'name':entry['name'],'options':v['options'] if v else {},'currency':currency,'unit_amount_minor':base_minor,'subtotal_minor':amount}
-        from .products import production_policy
-        production=production_policy((entry.get('details') or {}).get('production'))
-        if production:
-            require(n<=production['max_quantity'],'production_quantity_limit',409)
-            line['production']=production
-        if remainder:
-            line['unit_price_remainder_minor']=remainder
-            line['unit_price_allocation']='first_units_plus_one_minor'
-        quantity_guard(c,b,k,[line])
-        est={'version':s['version'],'lines':[line],'totals':[{'currency':currency,'amount_minor':amount,'minor_unit_digits':CURRENCIES[currency]}],'status':'estimate_only','order_created':False,'stock_reserved':False,'tax_and_fulfilment_included':False,
-             'quotation':{'request_id':r['id'],'accepted_offer':offer,'requirements':p['requirements'],'pricing_basis':'accepted_negotiated_offer'}}
-        return est,s
+        from .contracts import estimate
+        return estimate(c,r,s,json.loads(r['payload']),offer),s
     def conversion_estimate(self,c,r):
         require(r['kind']=='product' and r['state']=='confirmed','reservation_not_confirmed',409); b=r['business_id']; k=r['catalogue_id']; branch=r['branch_id']; gate(c,b,feature='orders'); gate(c,b,feature='commercial_requests'); require_capability(c,b,'requests'); require(enabled(c,b,k),'ordering_disabled',409)
         from .pcom_checkout import requires_checkout

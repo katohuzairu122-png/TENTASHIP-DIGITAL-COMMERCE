@@ -108,6 +108,10 @@ class Orders:
             if not live:raise Fault(409,'entry_unavailable')
             from .products import production_policy
             production=production_policy((json.loads(live['details']) if live['details'] else {}).get('production'))
+            if l.get('service_contract'):
+                if live['kind']!='service' or item or production:raise Fault(409,'service_contract_changed')
+                if variant_map(json.loads(live['details']) if live['details'] else None).get(sku)!=canonical(l['options']):raise Fault(409,'variant_changed')
+                continue
             if production!=l.get('production'):raise Fault(409,'production_terms_changed')
             if production:
                 if live['kind']!='product' or item:raise Fault(409,'production_stock_conflict')
