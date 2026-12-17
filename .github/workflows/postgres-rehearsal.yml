@@ -69,6 +69,8 @@ jobs:
         run: python scripts/ipt03g_postgres_acceptance.py
       - name: IPT-04 identity boundary and recovery race
         run: python scripts/ipt04_identity_acceptance.py
+      - name: IPT-04B/C named identity and recovery acceptance
+        run: python scripts/ipt04bc_acceptance.py
       - name: Stop disposable cluster
         if: always()
         shell: bash

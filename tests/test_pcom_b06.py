@@ -76,4 +76,4 @@ class ServiceTests(unittest.TestCase):
             before=dict(c.execute('SELECT * FROM commercial_requests WHERE id=?',(a['id'],)).fetchone())
         migrate(cfg.database);migrate(cfg.database)
         with connect(cfg.database) as c:
-            self.assertEqual(dict(c.execute('SELECT * FROM commercial_requests WHERE id=?',(a['id'],)).fetchone()),before);self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],27);self.assertFalse(c.execute('PRAGMA foreign_key_check').fetchall())
+            self.assertEqual(dict(c.execute('SELECT * FROM commercial_requests WHERE id=?',(a['id'],)).fetchone()),before);self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],28);self.assertFalse(c.execute('PRAGMA foreign_key_check').fetchall())
