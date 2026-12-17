@@ -86,16 +86,20 @@ class Requests:
             gate(c,b,feature="commercial_requests")
             require_capability(c,b,request_capability(mode))
             require(c.execute('SELECT 1 FROM request_modes WHERE business_id=? AND catalogue_id=? AND kind=? AND enabled=1',(b,k,mode)).fetchone(),'mode_disabled',409)
-            s=snapshot(self.cfg,kind,key); require(s['version']==d['version'],'publication_changed',409); entries={e['id']:e for e in s['entries']}; resource=start=end=None
+            s=snapshot(self.cfg,kind,key); require(s['version']==d['version'],'publication_changed',409); entries={e['id']:e for e in s['entries']}; resource=start=end=None;private_destination=None
             if mode=='product':
                 require(set(x)=={'entry_id','variant_sku','quantity'}); e=entries.get(ref(x['entry_id'])); require(e and e['kind']=='product','not_found',404); require(not (e.get('details') or {}).get('production'),'made_to_order_not_reservable',409); sku=x['variant_sku']; require(sku is None or isinstance(sku,str)); vs=(e.get('details') or {}).get('variants',[]); v=next((v for v in vs if v['sku']==sku),None); require((bool(v) if vs else sku is None),'invalid_variant'); payload={'entry_id':e['id'],'name':e['name'],'variant_sku':sku,'options':v['options'] if v else {},'quantity':number(x['quantity'],1,100)}
             elif mode in BOOKINGS:
-                require(set(x)=={'resource_id','starts_at','ends_at'}); resource=ref(x['resource_id']); t=now(); start=number(x['starts_at'],t+60,t+90*86400); end=number(x['ends_at'],start+60,min(start+7*86400,t+90*86400)); qrkind=c.execute('SELECT kind FROM qr_destinations WHERE id=?',(key,)).fetchone()[0] if kind=='q' else None; require(qrkind not in ('product','collection'),'scope_not_allowed',409)
+                require(set(x)-{'mobile_destination'}=={'resource_id','starts_at','ends_at'}); resource=ref(x['resource_id']); t=now(); start=number(x['starts_at'],t+60,t+90*86400); end=number(x['ends_at'],start+60,min(start+7*86400,t+90*86400)); qrkind=c.execute('SELECT kind FROM qr_destinations WHERE id=?',(key,)).fetchone()[0] if kind=='q' else None; require(qrkind not in ('product','collection'),'scope_not_allowed',409)
                 r=c.execute('SELECT label FROM booking_resources WHERE business_id=? AND catalogue_id=? AND branch_id=? AND kind=? AND id=?',(b,k,branch,mode,resource)).fetchone(); require(r,'not_found',404); payload={'label':r['label']}
                 from .pcom_services import require_published_service,public_rule
                 require_published_service(c,b,resource,s)
                 service=public_rule(c,b,resource,s)
                 if service:payload={'label':service['service_name'],'service_id':service['service_id'],'service_mode':service['mode'],'timezone':service['timezone'],'service_rule_revision':service['revision']}
+                if service and service['mode']=='mobile':
+                    from .mobile_destinations import validate
+                    private_destination=validate(x.get('mobile_destination'))
+                else:require('mobile_destination' not in x,'mobile_destination_not_applicable')
             elif mode=='quote' and 'lines' in x:
                 from .contracts import request_lines
                 require(set(x)=={'lines','requirements'},'invalid_contract')
@@ -112,7 +116,11 @@ class Requests:
                 quantity_guard(c,b,k,payload_lines(payload))
             else: booking_guard(c,b,resource,start,end)
             require(c.execute("SELECT COUNT(*) FROM commercial_requests WHERE business_id=? AND state='submitted'",(b,)).fetchone()[0]<500,'inbox_capacity',409)
-            rid=uid(); t=now(); c.execute("INSERT INTO commercial_requests(id,business_id,catalogue_id,branch_id,kind,destination_kind,destination_id,publication_version,request_hash,payload_hash,payload,state,created_at,updated_at,resource_id,starts_at,ends_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,'submitted',?,?,?,?,?)",(rid,b,k,branch,mode,kind,key,s['version'],secret,fp,dump(payload),t,t,resource,start,end)); r=self.get(c,rid); self.event(c,r,None); return self.view(c,r),True
+            rid=uid(); t=now(); c.execute("INSERT INTO commercial_requests(id,business_id,catalogue_id,branch_id,kind,destination_kind,destination_id,publication_version,request_hash,payload_hash,payload,state,created_at,updated_at,resource_id,starts_at,ends_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,'submitted',?,?,?,?,?)",(rid,b,k,branch,mode,kind,key,s['version'],secret,fp,dump(payload),t,t,resource,start,end)); r=self.get(c,rid)
+            if private_destination:
+                from .mobile_destinations import store
+                store(c,b,rid,private_destination)
+            self.event(c,r,None); return self.view(c,r),True
     def change(self,c,r,u,state,offer=None,hold=None):
         c.execute('UPDATE commercial_requests SET state=?,revision=revision+1,updated_at=?,offer=COALESCE(?,offer),hold_id=COALESCE(?,hold_id) WHERE id=?',(state,now(),dump(offer) if offer else None,hold,r['id'])); new=self.get(c,r['id']); self.event(c,new,u,{'offer':offer} if offer else {}); return self.view(c,new)
     def propose_reschedule(self,c,r,d):
@@ -151,6 +159,9 @@ class Requests:
         require(not c.execute("SELECT 1 FROM commercial_requests WHERE business_id=? AND resource_id=? AND state IN ('confirmed','completed') AND starts_at<? AND ends_at>?",(b,r['resource_id'],end,start)).fetchone(),'booking_conflict',409)
         c.execute("""INSERT INTO commercial_requests(id,business_id,catalogue_id,branch_id,kind,destination_kind,destination_id,publication_version,request_hash,payload_hash,payload,state,created_at,updated_at,resource_id,starts_at,ends_at)
             VALUES (?,?,?,?,?,?,?,?,?,?,?,'submitted',?,?,?,?,?)""",(replacement,b,k,r['branch_id'],r['kind'],r['destination_kind'],r['destination_id'],r['publication_version'],key,digest('reschedule:'+rid+':'+str(r['revision'])),r['payload'],t,t,r['resource_id'],start,end))
+        from .mobile_destinations import confirm,get,store
+        confirm(c,r);private=get(c,b,rid)
+        if private:store(c,b,replacement,(private['destination'],private['phone']))
         self.event(c,self.get(c,replacement),None,{'rescheduled_from':rid})
         allocate(c,b,replacement,r['resource_id'],start,end)
         self.change(c,self.get(c,replacement),u,'confirmed')
@@ -195,6 +206,8 @@ class Requests:
                     offer['line_amounts_minor']=offer_amounts(p,o)
                 return self.change(c,r,u,'offered',offer)
             if a=='confirm' and st=='submitted' and mode in BOOKINGS:
+                from .mobile_destinations import confirm
+                confirm(c,r)
                 require(r['starts_at']>t,'booking_elapsed',409); require(not c.execute("SELECT 1 FROM commercial_requests WHERE business_id=? AND resource_id=? AND state='confirmed' AND starts_at<? AND ends_at>?",(b,r['resource_id'],r['ends_at'],r['starts_at'])).fetchone(),'booking_conflict',409); from .pcom_services import allocate
                 allocate(c,b,rid,r['resource_id'],r['starts_at'],r['ends_at']);return self.change(c,r,u,'confirmed')
             if a=='confirm' and st=='submitted' and mode=='product':
@@ -230,6 +243,13 @@ SETTINGS=re.compile(r'/api/v1/businesses/('+ID+r')/catalogues/('+ID+r')/request-
 RESOURCE=re.compile(r'/api/v1/businesses/('+ID+r')/booking-resources')
 MERCHANT=re.compile(r'/api/v1/businesses/('+ID+r')/commercial-requests(?:/('+ID+r'))?')
 def dispatch(cfg,e,path,method):
+    private=re.fullmatch(r'/api/v1/businesses/('+ID+r')/commercial-requests/('+ID+r')/mobile-destination',path)
+    if private:
+        if method!='GET':return '405 Method Not Allowed',{'error':'method_not_allowed'},[('Allow','GET')]
+        from .mobile_destinations import private as disclose
+        a=e.get('HTTP_AUTHORIZATION','')
+        try:return '200 OK',disclose(cfg,a[7:] if a.startswith('Bearer ') else '',*private.groups()),[]
+        except Fault as ex:return f'{ex.status} '+{400:'Bad Request',401:'Unauthorized',403:'Forbidden',404:'Not Found',409:'Conflict'}[ex.status],{'error':ex.code},[]
     p,g,s,r,m=[pattern.fullmatch(path) for pattern in (PUBLIC,GUEST,SETTINGS,RESOURCE,MERCHANT)]
     if not any((p,g,s,r,m)):return None
     allowed=('GET','PUT') if s else ('GET',) if m and not m[2] else ('GET','POST')

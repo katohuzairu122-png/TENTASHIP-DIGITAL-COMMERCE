@@ -19,7 +19,7 @@ class ServiceTests(unittest.TestCase):
     def ready(self,mode='hybrid',before=5,after=10):
         self.review();self.configure();self.entry=self.cat.entry(self.u,self.b,self.k,{'name':'Synthetic service','kind':'service'})['id'];self.publish();self.branch=self.i.create_branch(self.u,self.b,'Private operational location','UTC')['id'];self.req=Requests(self.cfg);self.req.settings(self.u,self.b,self.k,{'kind':'appointment','enabled':True});self.r=self.req.resources(self.u,self.b,{'catalogue_id':self.k,'branch_id':self.branch,'kind':'appointment','label':'Private resource'})['id'];self.svc=Services(self.cfg);self.data={'entry_id':self.entry,'timezone':'Africa/Kampala','mode':mode,'duration':30,'buffer_before':before,'buffer_after':after,'windows':[{'day':d,'start_minute':0,'end_minute':1440} for d in range(7)],'closed_dates':[],'expected_revision':0};self.svc.configure(self.t,self.b,self.r,self.data);self.start=(now()//60+180)*60
     def submit(self,start=None):
-        start=start or self.start;return self.req.submit('store',self.k,{'request_token':secrets.token_hex(32),'version':self.cat.public(self.k)['version'],'kind':'appointment','branch_id':self.branch,'details':{'resource_id':self.r,'starts_at':start,'ends_at':start+1800}},'synthetic')[0]
+        start=start or self.start;return self.req.submit('store',self.k,{'request_token':secrets.token_hex(32),'version':self.cat.public(self.k)['version'],'kind':'appointment','branch_id':self.branch,'details':{'resource_id':self.r,'starts_at':start,'ends_at':start+1800,**({'mobile_destination':{'destination':'Synthetic private location','phone':'+256700000001'}} if self.data['mode']=='mobile' else {})}},'synthetic')[0]
     def confirm(self,r):return self.req.merchant(self.u,self.b,r['id'],{'action':'confirm','expected_revision':r['revision']})
     def change(self,**kw):return self.svc.configure(self.t,self.b,self.r,self.data|{'expected_revision':1}|kw)
     def queue(self,action,**kw):return self.svc.queue(self.t,self.b,self.r,{'action':action}|kw)
@@ -84,6 +84,10 @@ class ServiceTests(unittest.TestCase):
         with connect(cfg.database) as c:
             for name in ('pcom_alert_order','pcom_alert_request','pcom_alert_fulfilment'):c.execute('DROP TRIGGER '+name)
             for name in ('pcom_alert_reads','pcom_alerts','pcom_entitlement_events','pcom_entitlements'):c.execute('DROP TABLE '+name)
+            for table in ('checkout_zone_agreements','delivery_zone_revisions','order_return_resolutions','mobile_service_destinations'):
+                self.assertEqual(c.execute('SELECT COUNT(*) FROM '+table).fetchone()[0],0)
+                c.execute('DROP TABLE '+table)
+            c.execute("DELETE FROM schema_migrations WHERE version='0033_commercial_resolution.sql'")
             c.execute('DROP TRIGGER branch_preparation_grants_membership_reset')
             for table in ('branch_preparation_grants','booking_capacity_revisions'):
                 self.assertEqual(c.execute('SELECT COUNT(*) FROM '+table).fetchone()[0],0)
@@ -111,4 +115,4 @@ class ServiceTests(unittest.TestCase):
             before=dict(c.execute('SELECT * FROM commercial_requests WHERE id=?',(a['id'],)).fetchone())
         migrate(cfg.database);migrate(cfg.database)
         with connect(cfg.database) as c:
-            self.assertEqual(dict(c.execute('SELECT * FROM commercial_requests WHERE id=?',(a['id'],)).fetchone()),before);self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],32);self.assertFalse(c.execute('PRAGMA foreign_key_check').fetchall())
+            self.assertEqual(dict(c.execute('SELECT * FROM commercial_requests WHERE id=?',(a['id'],)).fetchone()),before);self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],33);self.assertFalse(c.execute('PRAGMA foreign_key_check').fetchall())

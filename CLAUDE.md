@@ -272,3 +272,6 @@ Optional made-to-order policy is frozen in estimates; no tracked stock mixing. O
 
 ## IPT-05 Final-II
 Use bounded multi-line negotiated quote documents; exact line totals and remainder arithmetic. Service contract lines are merchant-managed, never implicit bookings or stock. Product-only personal storefront quote checkout requires separate current fee consent and creates submitted order atomically; preserve private checkout custody. See docs/IPT05-FINAL-II-CONTRACTS.md.
+
+## IPT-05 Final-III
+Append 0033 geographic zone revision/consent, owner-attested failed-delivery reconciliation, private mobile-service custody. No geocoding/provider refunds, no private data in public records. See docs/IPT05-FINAL-III-RESOLUTION.md.
