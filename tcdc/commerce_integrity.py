@@ -21,13 +21,17 @@ def observe(c):
     findings={key:c.execute(sql).fetchone()[0] for key,sql in SQL.items()}
     findings['checkout_terms_mismatch']=0
     findings['checkout_receipts_exceed_due']=0
-    rows=c.execute("""SELECT x.amount_minor,x.currency,x.mode,x.settings_revision,x.business_id,o.snapshot,
+    rows=c.execute("""SELECT x.amount_minor,x.currency,x.mode,x.settings_revision,x.business_id,x.order_id,o.snapshot,
         COALESCE((SELECT SUM(f.amount_minor) FROM order_finance_events f WHERE f.business_id=x.business_id AND f.order_id=x.order_id AND f.event_kind='offline_receipt'),0) AS received
         FROM pcom_checkout_orders x JOIN commerce_orders o ON o.business_id=x.business_id AND o.id=x.order_id""")
     for r in rows:
         total=json.loads(r['snapshot'])['totals'][0]
         fee=c.execute('SELECT currency,amount_minor FROM pcom_delivery_fee_rules WHERE business_id=? AND revision<=? ORDER BY revision DESC LIMIT 1',(r['business_id'],r['settings_revision'])).fetchone()
+        from .delivery_zones import agreement,revision_at
+        z=agreement(c,r['business_id'],r['order_id']);zr=revision_at(c,r['business_id'],r['settings_revision'])
+        if z:fee=z
         expected=fee['amount_minor'] if fee and r['mode']=='delivery' else 0
+        if (z and (r['mode']!='delivery' or not zr or zr['revision']!=z['revision'])) or (r['mode']=='delivery' and zr and json.loads(zr['zones']) and not z):findings['checkout_terms_mismatch']+=1
         if r['currency']!=total['currency'] or r['amount_minor']!=total['amount_minor']+expected or (expected and fee['currency']!=r['currency']):
             findings['checkout_terms_mismatch']+=1
         if r['received']>r['amount_minor']:findings['checkout_receipts_exceed_due']+=1
