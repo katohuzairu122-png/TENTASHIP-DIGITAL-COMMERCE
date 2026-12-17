@@ -62,6 +62,7 @@ class Transactions:
         require_capability(c,b,'orders');require_capability(c,b,'requests');require(enabled(c,b,k),'ordering_disabled',409)
         from .pcom_checkout import requires_checkout
         require(not requires_checkout(c,b,k),'explicit_checkout_required',409)
+        require(c.execute("SELECT 1 FROM request_modes WHERE business_id=? AND catalogue_id=? AND kind='quote' AND enabled=1",(b,k)).fetchone(),'mode_disabled',409)
         offer=json.loads(r['offer']);require(offer['expires_at']>now(),'offer_expired',409)
         ctx=context(c,r['destination_kind'],r['destination_id']);require(ctx['business_id']==b and ctx['catalogue_id']==k and ctx['branch_id'] in (None,r['branch_id']),'context_changed',409)
         s=snapshot(self.cfg,r['destination_kind'],r['destination_id']);require(s['version']==r['publication_version'],'publication_changed',409)
@@ -71,6 +72,7 @@ class Transactions:
         from .operations import quantity_guard
         quantity_guard(c,b,k,est['lines'])
         total=est['totals'][0];require(total['currency']==offer['currency'] and total['amount_minor']==offer['amount_minor'],'quote_requires_manual_review',409)
+        est['quotation']={'request_id':r['id'],'accepted_offer':offer,'requirements':p['requirements']}
         return est,s
     def conversion_estimate(self,c,r):
         require(r['kind']=='product' and r['state']=='confirmed','reservation_not_confirmed',409); b=r['business_id']; k=r['catalogue_id']; branch=r['branch_id']; gate(c,b,feature='orders'); gate(c,b,feature='commercial_requests'); require_capability(c,b,'requests'); require(enabled(c,b,k),'ordering_disabled',409)
