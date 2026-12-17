@@ -19,7 +19,7 @@ def group_for(c,b,r):
     return config(c,b,g) if g else None
 
 def occupancy(c,b,g,lo,hi):
-    bookings=c.execute("""SELECT COALESCE(a.occupied_from,q.starts_at),COALESCE(a.occupied_until,q.ends_at),q.resource_id
+    bookings=c.execute("""SELECT COALESCE(a.occupied_from,q.starts_at),COALESCE(a.occupied_until,q.ends_at),q.resource_id,q.payload
         FROM booking_capacity_members m JOIN commercial_requests q ON q.business_id=m.business_id AND q.resource_id=m.resource_id
         LEFT JOIN pcom_service_allocations a ON a.business_id=q.business_id AND a.request_id=q.id
         WHERE m.business_id=? AND m.group_id=? AND q.state IN ('confirmed','completed')
@@ -32,7 +32,7 @@ def occupancy(c,b,g,lo,hi):
     revisions=[(x['effective_at'],json.loads(x['weights'])) for x in c.execute('SELECT effective_at,weights FROM booking_capacity_revisions WHERE business_id=? AND group_id=? ORDER BY revision DESC',(b,g))]
     def weight(start,resource):
         return next((weights[resource] for at,weights in revisions if at<=start),1)
-    return [(x[0],x[1],weight(x[0],x[2])) for x in bookings]+[(x[0],hi if x[2]=='serving' else x[1],weight(x[0],x[3])) for x in walks]
+    return [(x[0],x[1],weight(x[0],x[2])*number(json.loads(x[3]).get('capacity_units',1),1,20)) for x in bookings]+[(x[0],hi if x[2]=='serving' else x[1],weight(x[0],x[3])) for x in walks]
 
 def peak(intervals,lo,hi):
     points=[]
@@ -45,10 +45,12 @@ def peak(intervals,lo,hi):
         count+=delta;maximum=max(maximum,count)
     return maximum
 
-def guard(c,b,r,lo,hi):
+def guard(c,b,r,lo,hi,units=1):
+    units=number(units,1,20)
     g=group_for(c,b,r)
+    require(g or units==1,'capacity_group_required',409)
     if g and g['revision']:require(lo>=g['effective_at'],'capacity_revision_boundary',409)
-    if g:require(peak(occupancy(c,b,g['id'],lo,hi),lo,hi)+g['weights'][r]<=g['capacity'],'shared_capacity_conflict',409)
+    if g:require(peak(occupancy(c,b,g['id'],lo,hi),lo,hi)+g['weights'][r]*units<=g['capacity'],'shared_capacity_conflict',409)
 
 class Capacity:
     def __init__(self,path):self.path=path

@@ -47,7 +47,7 @@ def interval(r,start,end,walk=False):
         need(d.date().isoformat() not in closed and any(w['day']==d.weekday() and w['start_minute']<=minute<w['end_minute'] for w in windows),'outside_service_window',409)
     return lo,hi
 
-def conflict(c,b,r,lo,hi):
+def conflict(c,b,r,lo,hi,units=1):
     # Existing bookings without an allocation retain their original occupied interval.
     booked=c.execute("""SELECT 1 FROM commercial_requests q LEFT JOIN pcom_service_allocations a ON a.business_id=q.business_id AND a.request_id=q.id
       WHERE q.business_id=? AND q.resource_id=? AND q.state IN ('confirmed','completed') AND COALESCE(a.occupied_from,q.starts_at)<? AND COALESCE(a.occupied_until,q.ends_at)>? LIMIT 1""",(b,r,hi,lo)).fetchone()
@@ -56,18 +56,18 @@ def conflict(c,b,r,lo,hi):
     walking=c.execute("SELECT 1 FROM pcom_walkins WHERE business_id=? AND resource_id=? AND ((state='serving' AND occupied_from<?) OR (state='completed' AND occupied_from<? AND occupied_until>?)) LIMIT 1",(b,r,hi,hi,lo)).fetchone()
     need(not booked and not walking,'booking_conflict',409)
     from .shared_capacity import guard as shared_guard
-    shared_guard(c,b,r,lo,hi)
+    shared_guard(c,b,r,lo,hi,units)
 
-def guard(c,b,r,start,end):
+def guard(c,b,r,start,end,units=1):
     x=rule(c,b,r)
     if x:
-        lo,hi=interval(x,start,end);conflict(c,b,r,lo,hi)
+        lo,hi=interval(x,start,end);conflict(c,b,r,lo,hi,units)
     return x
 
-def allocate(c,b,rid,resource,start,end):
+def allocate(c,b,rid,resource,start,end,units=1):
     x=rule(c,b,resource)
     if x:
-        lo,hi=interval(x,start,end);conflict(c,b,resource,lo,hi)
+        lo,hi=interval(x,start,end);conflict(c,b,resource,lo,hi,units)
         c.execute('INSERT INTO pcom_service_allocations VALUES (?,?,?,?,?,?)',(b,rid,resource,lo,hi,x['revision']))
 
 def public_rule(c,b,r,snapshot):

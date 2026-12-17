@@ -96,6 +96,18 @@ def run(cfg):
     req.merchant(u,b,winner['id'],{'action':'cancel','expected_revision':2});req.merchant(u,b,small['id'],{'action':'cancel','expected_revision':2})
     check(cap.revise(u,b,group['id'],revision|{'expected_revision':1,'capacity':2,'weights':{r:1 for r in ids}})['revision']==2,'idle reconfiguration')
     with connect(path) as c:check(c.execute('SELECT capacity FROM booking_capacity_groups WHERE id=?',(group['id'],)).fetchone()[0]==2,'immutable original group')
+    # Variable booking demand is immutable in the request payload and multiplied by resource weight.
+    later=start+7200
+    def variable(resource,units):
+        return req.submit('store',k,{'version':version,'request_token':secrets.token_hex(32),'kind':'appointment','branch_id':branch,'details':{'resource_id':resource,'starts_at':later,'ends_at':later+1800,'capacity_units':units}},'guest')[0]
+    denied('shared_capacity_conflict',lambda:variable(ids[0],3))
+    heavy=variable(ids[0],2);light=variable(ids[1],1)
+    check(heavy['payload']['capacity_units']==2,'immutable demand')
+    check(confirm(heavy)['state']=='confirmed','variable demand confirmed')
+    check(confirm(light)=='shared_capacity_conflict','variable demand blocks competing booking')
+    check(Operations(path).calendar(u,b,ids[0],later,later+1800)['shared_capacity']['peak_occupied']==2,'variable peak')
+    req.merchant(u,b,heavy['id'],{'action':'cancel','expected_revision':2})
+    check(confirm(light)['state']=='confirmed','capacity released')
     check(assess(cfg)['invariants_pass'],'integrity')
     return {'block':'IPT-05 Final-I','status':'PASS','production_lead_days':5,'delegated_transitions':2,'weighted_peak':3,'capacity_revisions':2,'production_ready':False}
 
