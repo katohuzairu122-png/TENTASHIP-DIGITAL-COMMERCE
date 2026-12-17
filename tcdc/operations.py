@@ -50,11 +50,11 @@ def generic_schedule(raw):
     tz=d.get('timezone','UTC');zone(tz)
     return normalize_windows(d['windows']),dates(d['closed_dates']),tz
 
-def booking_guard(c,b,resource,start,end):
+def booking_guard(c,b,resource,start,end,units=1):
     from .pcom_services import guard,zone
-    if guard(c,b,resource,start,end):return
+    if guard(c,b,resource,start,end,units):return
     from .shared_capacity import guard as shared_guard
-    shared_guard(c,b,resource,start,end)
+    shared_guard(c,b,resource,start,end,units)
     r=c.execute('SELECT * FROM industry_booking_rules WHERE business_id=? AND resource_id=?',(b,resource)).fetchone()
     if not r:return
     need(r['min_minutes']*60<=end-start<=r['max_minutes']*60,'booking_duration_restricted',409)

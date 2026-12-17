@@ -1,0 +1,3 @@
+# IPT-05 Final-IV — variable booking demand increment
+
+Optional integer `capacity_units` (1–20) on booking details multiplies the configured resource weight. Omitted demand remains one. Demand above one requires an existing capacity group. Existing exclusive resource occupancy, half-open intervals, serialized writes and service buffers remain authoritative. Demand is stored in the request payload and carried through rescheduling; walk-ins retain one unit. No migration or production activation. Cross-branch pools, membership changes, browser controls and independent acceptance remain pending. Existing acceptance script covers competing demand, calendar peak and release on cancellation.

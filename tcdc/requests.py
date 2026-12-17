@@ -90,7 +90,7 @@ class Requests:
             if mode=='product':
                 require(set(x)=={'entry_id','variant_sku','quantity'}); e=entries.get(ref(x['entry_id'])); require(e and e['kind']=='product','not_found',404); require(not (e.get('details') or {}).get('production'),'made_to_order_not_reservable',409); sku=x['variant_sku']; require(sku is None or isinstance(sku,str)); vs=(e.get('details') or {}).get('variants',[]); v=next((v for v in vs if v['sku']==sku),None); require((bool(v) if vs else sku is None),'invalid_variant'); payload={'entry_id':e['id'],'name':e['name'],'variant_sku':sku,'options':v['options'] if v else {},'quantity':number(x['quantity'],1,100)}
             elif mode in BOOKINGS:
-                require(set(x)-{'mobile_destination'}=={'resource_id','starts_at','ends_at'}); resource=ref(x['resource_id']); t=now(); start=number(x['starts_at'],t+60,t+90*86400); end=number(x['ends_at'],start+60,min(start+7*86400,t+90*86400)); qrkind=c.execute('SELECT kind FROM qr_destinations WHERE id=?',(key,)).fetchone()[0] if kind=='q' else None; require(qrkind not in ('product','collection'),'scope_not_allowed',409)
+                require(set(x)-{'mobile_destination','capacity_units'}=={'resource_id','starts_at','ends_at'}); resource=ref(x['resource_id']); t=now(); start=number(x['starts_at'],t+60,t+90*86400); end=number(x['ends_at'],start+60,min(start+7*86400,t+90*86400)); qrkind=c.execute('SELECT kind FROM qr_destinations WHERE id=?',(key,)).fetchone()[0] if kind=='q' else None; require(qrkind not in ('product','collection'),'scope_not_allowed',409)
                 r=c.execute('SELECT label FROM booking_resources WHERE business_id=? AND catalogue_id=? AND branch_id=? AND kind=? AND id=?',(b,k,branch,mode,resource)).fetchone(); require(r,'not_found',404); payload={'label':r['label']}
                 from .pcom_services import require_published_service,public_rule
                 require_published_service(c,b,resource,s)
@@ -100,6 +100,7 @@ class Requests:
                     from .mobile_destinations import validate
                     private_destination=validate(x.get('mobile_destination'))
                 else:require('mobile_destination' not in x,'mobile_destination_not_applicable')
+                if 'capacity_units' in x:payload['capacity_units']=number(x['capacity_units'],1,20)
             elif mode=='quote' and 'lines' in x:
                 from .contracts import request_lines
                 require(set(x)=={'lines','requirements'},'invalid_contract')
@@ -114,7 +115,7 @@ class Requests:
             if mode in ('product','quote'):
                 from .contracts import payload_lines
                 quantity_guard(c,b,k,payload_lines(payload))
-            else: booking_guard(c,b,resource,start,end)
+            else: booking_guard(c,b,resource,start,end,payload.get('capacity_units',1))
             require(c.execute("SELECT COUNT(*) FROM commercial_requests WHERE business_id=? AND state='submitted'",(b,)).fetchone()[0]<500,'inbox_capacity',409)
             rid=uid(); t=now(); c.execute("INSERT INTO commercial_requests(id,business_id,catalogue_id,branch_id,kind,destination_kind,destination_id,publication_version,request_hash,payload_hash,payload,state,created_at,updated_at,resource_id,starts_at,ends_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,'submitted',?,?,?,?,?)",(rid,b,k,branch,mode,kind,key,s['version'],secret,fp,dump(payload),t,t,resource,start,end)); r=self.get(c,rid)
             if private_destination:
@@ -155,7 +156,7 @@ class Requests:
         replacement=uid()
         c.execute("UPDATE commercial_requests SET state='cancelled',revision=revision+1,updated_at=? WHERE id=?",(t,rid))
         self.event(c,self.get(c,rid),u,{'rescheduled_to':replacement})
-        booking_guard(c,b,r['resource_id'],start,end)
+        booking_guard(c,b,r['resource_id'],start,end,json.loads(r['payload']).get('capacity_units',1))
         require(not c.execute("SELECT 1 FROM commercial_requests WHERE business_id=? AND resource_id=? AND state IN ('confirmed','completed') AND starts_at<? AND ends_at>?",(b,r['resource_id'],end,start)).fetchone(),'booking_conflict',409)
         c.execute("""INSERT INTO commercial_requests(id,business_id,catalogue_id,branch_id,kind,destination_kind,destination_id,publication_version,request_hash,payload_hash,payload,state,created_at,updated_at,resource_id,starts_at,ends_at)
             VALUES (?,?,?,?,?,?,?,?,?,?,?,'submitted',?,?,?,?,?)""",(replacement,b,k,r['branch_id'],r['kind'],r['destination_kind'],r['destination_id'],r['publication_version'],key,digest('reschedule:'+rid+':'+str(r['revision'])),r['payload'],t,t,r['resource_id'],start,end))
@@ -163,7 +164,7 @@ class Requests:
         confirm(c,r);private=get(c,b,rid)
         if private:store(c,b,replacement,(private['destination'],private['phone']))
         self.event(c,self.get(c,replacement),None,{'rescheduled_from':rid})
-        allocate(c,b,replacement,r['resource_id'],start,end)
+        allocate(c,b,replacement,r['resource_id'],start,end,json.loads(r['payload']).get('capacity_units',1))
         self.change(c,self.get(c,replacement),u,'confirmed')
         return self.view(c,self.get(c,rid))
     def merchant(self,u,b,rid=None,d=None):
@@ -198,7 +199,7 @@ class Requests:
                 if mode in ('product','quote'):
                     from .contracts import payload_lines
                     quantity_guard(c,b,r['catalogue_id'],payload_lines(json.loads(r['payload'])))
-                else: booking_guard(c,b,r['resource_id'],r['starts_at'],r['ends_at'])
+                else: booking_guard(c,b,r['resource_id'],r['starts_at'],r['ends_at'],json.loads(r['payload']).get('capacity_units',1))
             if a=='offer' and mode=='quote' and st in ('submitted','offered'):
                 o=d.get('offer'); p=json.loads(r['payload']); require(isinstance(o,dict) and set(o)==({'amount_minor','currency','terms','expires_at','line_amounts_minor'} if 'lines' in p else {'amount_minor','currency','terms','expires_at'})); require(isinstance(o['currency'],str) and o['currency'] in CURRENCIES,'invalid_currency'); offer={'amount_minor':number(o['amount_minor'],1,10**12),'currency':o['currency'],'terms':string(o['terms'],1000),'expires_at':number(o['expires_at'],t+60,t+30*86400)}
                 if 'lines' in p:
@@ -209,7 +210,7 @@ class Requests:
                 from .mobile_destinations import confirm
                 confirm(c,r)
                 require(r['starts_at']>t,'booking_elapsed',409); require(not c.execute("SELECT 1 FROM commercial_requests WHERE business_id=? AND resource_id=? AND state='confirmed' AND starts_at<? AND ends_at>?",(b,r['resource_id'],r['ends_at'],r['starts_at'])).fetchone(),'booking_conflict',409); from .pcom_services import allocate
-                allocate(c,b,rid,r['resource_id'],r['starts_at'],r['ends_at']);return self.change(c,r,u,'confirmed')
+                allocate(c,b,rid,r['resource_id'],r['starts_at'],r['ends_at'],json.loads(r['payload']).get('capacity_units',1));return self.change(c,r,u,'confirmed')
             if a=='confirm' and st=='submitted' and mode=='product':
                 p=json.loads(r['payload']); branch=r['branch_id']; item=c.execute('SELECT * FROM inventory_items WHERE business_id=? AND catalogue_id=? AND entry_id=? AND variant_key=?',(b,r['catalogue_id'],p['entry_id'],(p['variant_sku'] or '').casefold())).fetchone(); require(item and item['variant_options']==canonical(p['options']),'tracked_variant_required',409); inv=Inventory(self.path); tz=inv.auth(c,u,b,branch,True); stock=inv.stock(c,b,branch,item['id']); require(is_open(json.loads(stock['schedule']),tz,t),'outside_availability',409); require(p['quantity']<=stock['on_hand']-inv.held(c,b,branch,item['id'],t),'insufficient_stock',409); ttl=number(d.get('ttl_seconds'),60,3600); h=uid(); c.execute("INSERT INTO inventory_reservations VALUES (?,?,?,?,?,?,'held',?,?)",(h,b,branch,item['id'],'commercial:'+rid,p['quantity'],t,t+ttl)); c.execute('UPDATE inventory_stock SET revision=revision+1 WHERE business_id=? AND branch_id=? AND item_id=?',(b,branch,item['id'])); inv.event(c,u,b,branch,item['id'],'reserve',0,stock['on_hand'],'commercial reservation',h,t); return self.change(c,r,u,'confirmed',hold=h)
             if a=='cancel' and st=='confirmed' and mode=='product':
