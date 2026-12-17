@@ -1,6 +1,6 @@
 """TOTP calculation/verification primitive for the future institutional factor lifecycle.
 
-No enrollment, seed persistence, login integration or production authorization.
+Primitive only; institutional_mfa owns enrollment, encrypted custody and session issuance. No production authorization.
 RFC 6238: 30-second counter, HMAC-SHA1 default, 6 digits; explicit test vectors.
 The caller MUST atomically persist the returned counter as a replay fence before
 issuing any session. Never use this helper alone as an authentication decision.
@@ -13,7 +13,7 @@ import secrets
 
 
 def new_seed():
-    # Raw 160-bit seed; no logging or database storage in this increment.
+    # Raw 160-bit seed; callers must encrypt before persistent storage.
     return secrets.token_bytes(20)
 
 

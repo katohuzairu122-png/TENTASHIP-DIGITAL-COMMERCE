@@ -67,6 +67,6 @@ class RequestTests(unittest.TestCase):
             with self.assertRaises(sqlite3.IntegrityError):c.execute('DELETE FROM commercial_request_events')
     def test_upgrade(self):
         p=self.cfg.root/'previous';p.mkdir();[shutil.copy(f,p) for f in sorted(MIGRATIONS.glob('000[1-8]*'))];db=self.cfg.root/'old.sqlite';migrate(db,p);u=Identity(db).register('old@test.example','password-12345','local')['id'];migrate(db)
-        with connect(db) as c:self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],28);self.assertEqual(c.execute('SELECT id FROM users').fetchone()[0],u)
+        with connect(db) as c:self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],29);self.assertEqual(c.execute('SELECT id FROM users').fetchone()[0],u)
     def test_http(self):
         self.enable('product');url='/api/v1/public/commerce/store/'+self.k+'/requests';code,_,raw=base.CommerceTests.request(self,url);self.assertEqual(code,200);self.assertIn('product',json.loads(raw)['modes']);code,_,raw=base.CommerceTests.request(self,url,'POST',self.p());self.assertEqual(code,201);rid=json.loads(raw)['id'];self.assertEqual(base.CommerceTests.request(self,'/api/v1/public/requests/'+rid)[0],404)

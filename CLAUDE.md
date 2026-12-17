@@ -239,3 +239,6 @@ Preserve existing tenant and guest commerce identity boundaries. First increment
 
 ## IPT-04B/C — named identity enrollment
 Append-only migration 0028; preserve baseline history and extension pins. Named institutional identities remain test-only pending MFA; no session or role authority granted by enrollment. Recovery and lifecycle audit must omit credentials. See docs/IPT04BC-NAMED-IDENTITIES.md.
+
+## IPT-04D/E — synthetic institutional MFA
+Use explicit test-only AES-GCM custody, operator-authorized single-use setup, durable TOTP replay fencing and isolated self-scoped institutional sessions. No legacy platform authorization or production activation. Preserve historical SQL; append 0029. See docs/IPT04DE-INSTITUTIONAL-MFA.md.

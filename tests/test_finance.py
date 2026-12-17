@@ -63,7 +63,7 @@ class FinanceTests(unittest.TestCase):
                 with self.assertRaises(sqlite3.IntegrityError):c.execute(sql)
     def test_upgrade(self):
         p=self.cfg.root/'prev';p.mkdir();[shutil.copy(f,p) for f in sorted(MIGRATIONS.glob('000[1-9]*'))];db=self.cfg.root/'old.sqlite';migrate(db,p);u=Identity(db).register('old@test.example','password-12345','test')['id'];migrate(db)
-        with connect(db) as c:self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],28);self.assertEqual(c.execute('SELECT id FROM users').fetchone()[0],u)
+        with connect(db) as c:self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],29);self.assertEqual(c.execute('SELECT id FROM users').fetchone()[0],u)
     def test_http(self):
         self.init();auth=self.ident.login('owner@example.test','password-12345','local')['access_token'];m='/api/v1/businesses/'+self.b+'/orders/'+self.o+'/finance';p='/api/v1/public/orders/'+self.o+'/finance'
         def req(url,token=None,data=None):
