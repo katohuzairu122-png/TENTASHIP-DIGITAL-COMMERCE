@@ -33,6 +33,40 @@ class StorefrontTests(unittest.TestCase):
         self.assertFalse(self.s.merchant(self.t,self.b)['configured']);d=self.configure();self.assertFalse(d['public']);self.assertEqual(d['items'],[])
         for path in (d['path'],d['alias_path'],d['path']+'/item/'+self.e):self.assertEqual(self.http(path)[0],404)
         self.fail('pcom_publication_disabled',self.publish);self.review();self.publish();self.assertTrue(self.s.merchant(self.t,self.b)['public']);self.assertEqual(self.http(d['path'])[0],200)
+    def test_mvp_discovery(self):
+        d=self.configure();endpoint='/api/v1/businesses/'+self.b+'/pcom/discovery'
+        public='/api/v1/public/discovery'
+        self.assertEqual(self.http('/')[0],200)
+        self.assertIn('Discover. Shop. Connect.',self.http('/')[2])
+        self.assertEqual(json.loads(self.http(public)[2])['items'],[])
+        self.assertEqual(self.http(endpoint,'PUT',{'enabled':True,'expected_revision':None},self.vt)[0],404)
+        status,_,raw=self.http(endpoint,'PUT',{'enabled':True,'expected_revision':None},self.t)
+        self.assertEqual(status,200);rev=json.loads(raw)['revision']
+        self.assertEqual(json.loads(self.http(public)[2])['items'],[])
+        self.review();self.publish()
+        status,_,raw=self.http(public);self.assertEqual(status,200)
+        items=json.loads(raw)['items'];self.assertEqual(len(items),1)
+        self.assertEqual(items[0]['path'],d['path']);self.assertEqual(items[0]['operating_model'],'home')
+        self.assertNotIn('one@example.test',raw);self.assertNotIn('private_label',raw)
+        self.assertEqual(self.http(endpoint,'PUT',{'enabled':False,'expected_revision':None},self.t)[0],409)
+        self.cat.withdraw(self.u,self.b,self.k)
+        self.assertEqual(json.loads(self.http(public)[2])['items'],[])
+    def test_customer_entry_routes_without_discovery_opt_in(self):
+        d=self.configure();self.review();self.publish()
+        self.assertEqual(json.loads(self.http('/api/v1/public/discovery')[2])['items'],[])
+        status,_,body=self.http(d['path']);self.assertEqual(status,200)
+        self.assertIn('/discover',body);self.assertIn('/track-order',body);self.assertIn('/track-request',body)
+        self.assertEqual(self.http(d['alias_path'])[1]['Location'],d['path'])
+        self.assertEqual(self.http(d['path']+'/item/'+self.e)[0],200)
+        self.assertEqual(self.http('/api/v1/businesses/'+self.b+'/pcom/storefront/qr',token=self.t)[0],200)
+        self.assertEqual(self.http('/api/v1/businesses/'+self.b+'/pcom/storefront/qr',token=self.vt)[0],404)
+    def test_quotation_entry_link(self):
+        d=self.configure();self.review();self.publish()
+        from tcdc.requests import Requests
+        Requests(self.cfg).settings(self.u,self.b,self.k,{'kind':'quote','enabled':True})
+        status,_,body=self.http(d['path']);self.assertEqual(status,200)
+        self.assertIn('Request a quotation',body)
+        self.assertIn('/requests/store/'+self.k,body)
     def test_alias_stability_and_no_takeover(self):
         a=self.configure();self.review();self.publish();b=self.configure('new-shop',1);self.assertEqual(a['path'],b['path']);self.assertEqual(b['revision'],2)
         for alias in (a['alias_path'],b['alias_path']):

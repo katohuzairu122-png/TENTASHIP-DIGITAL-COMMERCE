@@ -63,7 +63,7 @@ def revision(d):
     return n
 
 class PCOM:
-    def __init__(self,cfg): self.cfg=cfg; self.path=cfg.database
+    def __init__(self,cfg, *, institutional_mfa=None): self.cfg=cfg; self.path=cfg.database; self.institutional_mfa=institutional_mfa
     def merchant(self,token,b,d=None):
         with write(self.path) if d is not None else connect(self.path) as c:
             if d is None: c.execute('BEGIN')
@@ -96,7 +96,7 @@ class PCOM:
         from .platform import Platform, audit as platform_audit
         with write(self.path) if d is not None else connect(self.path) as c:
             if d is None: c.execute('BEGIN')
-            actor=Platform(self.cfg).actor(c,token,mutate=True,scope='pcom.write')['id']
+            actor=Platform(self.cfg,institutional_mfa=self.institutional_mfa).actor(c,token,mutate=True,scope='pcom.write')['id']
             r=profile(c,b)
             if r is None: raise Fault(404,'not_found')
             if d is None: return view(c,b)
@@ -115,13 +115,13 @@ class PCOM:
 
 MERCHANT=re.compile(r'/api/v1/businesses/([a-f0-9]{32})/pcom')
 INSTITUTION=re.compile(r'/api/v1/platform/pcom/([a-f0-9]{32})')
-def dispatch(cfg,e,path,method):
+def dispatch(cfg,e,path,method, *, institutional_mfa=None):
     m=MERCHANT.fullmatch(path); p=INSTITUTION.fullmatch(path)
     if not (m or p): return None
     if method not in ('GET','PUT'): return '405 Method Not Allowed',{'error':'method_not_allowed'},[('Allow','GET, PUT')]
     a=e.get('HTTP_AUTHORIZATION',''); token=a[7:] if a.startswith('Bearer ') else ''
     try:
-        svc=PCOM(cfg); result=(svc.merchant if m else svc.institutional)(token,(m or p)[1],read_json(e) if method=='PUT' else None)
+        svc=PCOM(cfg,institutional_mfa=institutional_mfa); result=(svc.merchant if m else svc.institutional)(token,(m or p)[1],read_json(e) if method=='PUT' else None)
         return '200 OK',result,[]
     except Fault as ex:
         return f'{ex.status} '+{400:'Bad Request',401:'Unauthorized',403:'Forbidden',404:'Not Found',409:'Conflict',415:'Unsupported Media Type',429:'Too Many Requests'}[ex.status],{'error':ex.code},[]

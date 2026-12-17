@@ -1,0 +1,3 @@
+# COM-MVP-06 — MVP readiness
+
+Institutional operators can inspect and record existing synthetic commerce review decisions from the platform console. Named MFA operators receive the narrowly scoped existing PCOM review permission; delegated and auditor roles do not. No actual identity evidence collection or legal verification is introduced. Review decisions retain server prerequisites, audit and revision checks. The synthetic DOM contract is updated for storefront setup and quotation navigation. Launch remains NO-GO until all PRs are integrated, actual browser journeys pass, public HTTPS origin and production runtime are authorized, and real verification, privacy and operational controls are accepted. No migrations or deployment.

@@ -78,6 +78,8 @@ class Requests:
         if r['hold_id']:
             h=c.execute('SELECT state,expires_at FROM inventory_reservations WHERE id=?',(r['hold_id'],)).fetchone(); out['hold']={'state':'expired' if h['state']=='held' and h['expires_at']<=now() else h['state'],'expires_at':h['expires_at']}
         out['history']=[dict(x)|{'details':{k:v for k,v in json.loads(x['details']).items() if k!='replacement_key_hash'}} for x in c.execute('SELECT state,details,created_at FROM commercial_request_events WHERE request_id=? ORDER BY seq',(r['id'],))]
+        conversion=c.execute('SELECT request_revision,order_id FROM reservation_conversions WHERE business_id=? AND request_id=?',(r['business_id'],r['id'])).fetchone()
+        if conversion:out['conversion']={'status':'converted' if conversion['order_id'] else 'authorized' if conversion['request_revision']==r['revision'] else 'revoked','order_id':conversion['order_id']}
         return out
     def event(self,c,r,u,details=None): c.execute('INSERT INTO commercial_request_events(business_id,request_id,actor_id,state,details,created_at) VALUES (?,?,?,?,?,?)',(r['business_id'],r['id'],u,r['state'],dump(details or {}),now()))
     def submit(self,kind,key,d,ip):

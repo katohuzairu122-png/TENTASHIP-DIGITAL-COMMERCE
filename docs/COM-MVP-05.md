@@ -1,0 +1,3 @@
+# COM-MVP-05 — Transaction integration
+
+Connect published storefront request modes, a merchant quotation inbox, customer acceptance and explicit conversion authorization, existing merchant conversion, and offline receipt recording inside the existing order workspace. Existing bookings and checkout fulfilment controls remain authoritative. No automatic payment or new financial ledger. Accepted quotations requiring explicit PCOM checkout still need the existing advanced quote-checkout route; no bypass. Guest tracking keys remain private. Synthetic storefront link acceptance added; full browser journeys and latest hosted validation remain required. No migration.
