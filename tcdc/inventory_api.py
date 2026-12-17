@@ -6,6 +6,17 @@ from .inventory import Inventory
 ROUTE=re.compile(r'/api/v1/businesses/([a-f0-9]{32})/branches/([a-f0-9]{32})/inventory(?:/([a-f0-9]{32})(?:/(reconcile|reservations|history|expire)(?:/([a-f0-9]{32})/(release|consume))?)?)?')
 PHRASES={400:'Bad Request',401:'Unauthorized',403:'Forbidden',404:'Not Found',409:'Conflict',415:'Unsupported Media Type',429:'Too Many Requests'}
 def dispatch(config,e,path,method):
+    queued=re.fullmatch(r'/api/v1/businesses/([a-f0-9]{32})/branches/([a-f0-9]{32})/inventory/expiry-jobs',path)
+    if queued:
+        if method!='POST':return '405 Method Not Allowed',{'error':'method_not_allowed'},[('Allow','POST')]
+        try:
+            if config.environment not in ('test','staging'):raise Fault(403,'expiry_worker_unavailable')
+            from .jobs import Jobs
+            a=e.get('HTTP_AUTHORIZATION','');d=body(e)
+            if set(d)-{'limit'}:raise Fault(400,'invalid_request')
+            result=Jobs(config.database).enqueue_expiry(a[7:] if a.startswith('Bearer ') else None,*queued.groups(),d.get('limit',100))
+            return '202 Accepted',result,[]
+        except Fault as ex:return f'{ex.status} {PHRASES[ex.status]}',{'error':ex.code},[]
     sweep=re.fullmatch(r'/api/v1/businesses/([a-f0-9]{32})/branches/([a-f0-9]{32})/inventory/sweep',path)
     if sweep:
         if method!='POST': return '405 Method Not Allowed',{'error':'method_not_allowed'},[('Allow','POST')]

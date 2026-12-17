@@ -121,17 +121,23 @@ class Inventory:
             self.auth(c,u,b,branch,True); r=self.stock(c,b,branch,i); n=self.expire(c,u,b,branch,i,now(),r)
             if n: c.execute('UPDATE inventory_stock SET revision=revision+1 WHERE business_id=? AND branch_id=? AND item_id=?',(b,branch,i))
             return {'expired':n}
-    def sweep_branch(self,u,b,branch,limit=100):
+    def sweep_branch_in_transaction(self,c,u,b,branch,limit=100,*,t=None,reason='branch reservation reconciliation'):
         limit=integer(limit,1,100)
+        self.auth(c,u,b,branch,True)
+        t=now() if t is None else t
+        rows=c.execute("SELECT id,item_id FROM inventory_reservations WHERE business_id=? AND branch_id=? AND state='held' AND expires_at<=? ORDER BY expires_at,id LIMIT ?",(b,branch,t,limit+1)).fetchall()
+        touched=set()
+        for x in rows[:limit]:
+            i=x['item_id'];r=self.stock(c,b,branch,i)
+            if c.execute("UPDATE inventory_reservations SET state='expired' WHERE id=? AND business_id=? AND branch_id=? AND state='held' AND expires_at<=?",(x['id'],b,branch,t)).rowcount!=1:
+                raise Fault(409,'reservation_changed')
+            self.event(c,u,b,branch,i,'expire',0,r['on_hand'],reason,x['id'],t);touched.add(i)
+        for i in touched:
+            c.execute('UPDATE inventory_stock SET revision=revision+1 WHERE business_id=? AND branch_id=? AND item_id=?',(b,branch,i))
+        return {'expired':min(len(rows),limit),'more':len(rows)>limit,'stock_records_updated':len(touched)}
+    def sweep_branch(self,u,b,branch,limit=100):
         with write(self.path) as c:
-            self.auth(c,u,b,branch,True); t=now()
-            rows=c.execute("SELECT id,item_id FROM inventory_reservations WHERE business_id=? AND branch_id=? AND state='held' AND expires_at<=? ORDER BY expires_at,id LIMIT ?",(b,branch,t,limit+1)).fetchall()
-            touched=set()
-            for x in rows[:limit]:
-                i=x['item_id']; r=self.stock(c,b,branch,i)
-                c.execute("UPDATE inventory_reservations SET state='expired' WHERE id=? AND business_id=? AND branch_id=?",(x['id'],b,branch)); self.event(c,u,b,branch,i,'expire',0,r['on_hand'],'branch reservation reconciliation',x['id'],t); touched.add(i)
-            for i in touched: c.execute('UPDATE inventory_stock SET revision=revision+1 WHERE business_id=? AND branch_id=? AND item_id=?',(b,branch,i))
-            return {'expired':min(len(rows),limit),'more':len(rows)>limit,'stock_records_updated':len(touched)}
+            return self.sweep_branch_in_transaction(c,u,b,branch,limit)
     def history(self,u,b,branch,i):
         with connect(self.path) as c:
             c.execute('BEGIN'); self.auth(c,u,b,branch,True); self.stock(c,b,branch,i)

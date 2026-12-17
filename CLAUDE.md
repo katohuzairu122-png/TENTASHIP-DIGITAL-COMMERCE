@@ -245,3 +245,6 @@ Use explicit test-only AES-GCM custody, operator-authorized single-use setup, du
 
 ## IPT-04F/G — named institutional authority
 Explicit synthetic one-way named MFA authority mode; transactional named actor resolution, closed permissions, stable account attribution, no legacy fallback. Existing synthetic workspaces retain old mode before transition. No production or deployment authority. See docs/IPT04FG-INSTITUTIONAL-AUTHORITY.md.
+
+## IPT-05A — reservation integrity
+Preserve immutable conversion consent and use request-revision fencing for guest withdrawal. Bounded merchant-authorized expiry jobs recheck scope and commit effects with lease completion; no external effects, scheduling or production activation. See docs/IPT05A-RESERVATION-INTEGRITY.md.
