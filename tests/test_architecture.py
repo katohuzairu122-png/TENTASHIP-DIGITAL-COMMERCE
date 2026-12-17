@@ -11,7 +11,7 @@ class ArchitectureTests(unittest.TestCase):
     def setUp(self):
         tmp=tempfile.TemporaryDirectory();self.addCleanup(tmp.cleanup);self.root=Path(tmp.name);self.workspace=self.root/'staging'
     def test_portability_inventory(self):
-        result=inventory();self.assertFalse(result['ratified']);self.assertFalse(result['production_supported']);self.assertEqual(len(result['migration_manifest']),27)
+        result=inventory();self.assertFalse(result['ratified']);self.assertFalse(result['production_supported']);self.assertEqual(len(result['migration_manifest']),28)
         for rule in ['sqlite_driver','sqlite_writer_lock','sqlite_pragma','sqlite_triggers','reference_server']:
             self.assertGreater(result['static_review'][rule]['count'],0)
     def test_fresh_workspace(self):

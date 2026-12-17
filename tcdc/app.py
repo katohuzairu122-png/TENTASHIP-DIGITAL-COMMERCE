@@ -1,3 +1,4 @@
+from .institutional_identity_api import dispatch as institutional_dispatch
 from .pcom_operations import dispatch as pcom_operations_dispatch
 from .pcom_services import dispatch as pcom_services_dispatch
 from .pcom_checkout import dispatch as pcom_checkout_dispatch
@@ -46,7 +47,8 @@ def create_app(config, *, media_replica=None):
         request_id=uuid.uuid4().hex
         path=environ.get('PATH_INFO',''); method=environ.get('REQUEST_METHOD','GET')
         status='200 OK'; content_type='application/json; charset=utf-8'; extra=[]
-        result=security_dispatch(config,environ,path,method)
+        result=institutional_dispatch(config,environ,path,method)
+        if result is None: result=security_dispatch(config,environ,path,method)
         if result is None: result=pcom_operations_dispatch(config,environ,path,method)
         if result is None: result=pcom_identity_dispatch(config,environ,path,method)
         if result is None: result=pcom_dispatch(config,environ,path,method)
