@@ -49,6 +49,17 @@ def observe(c):
         if est.get('quotation',{}).get('pricing_basis')!='accepted_negotiated_offer':continue
         from .contracts import allocation_valid
         if not allocation_valid(est):findings['negotiated_price_allocation_mismatch']+=1
+    findings['return_resolution_mismatch']=0
+    for r in c.execute('SELECT x.business_id,x.order_id,x.evidence,o.state FROM order_return_resolutions x JOIN commerce_orders o ON o.business_id=x.business_id AND o.id=x.order_id'):
+        ev=json.loads(r['evidence']);valid=r['state']=='cancelled'
+        for a in ev['dispositions']:
+            if a['restock']:
+                row=c.execute('SELECT quantity_delta,action FROM inventory_events WHERE business_id=? AND branch_id=? AND item_id=? AND seq=?',(r['business_id'],a['branch_id'],a['item_id'],a['restock_seq'])).fetchone()
+                valid=valid and bool(row and row['quantity_delta']==a['restock'] and row['action']=='order_cancel')
+        if ev['refund_minor']:
+            row=c.execute('SELECT amount_minor,event_kind,currency FROM order_finance_events WHERE business_id=? AND order_id=? AND id=?',(r['business_id'],r['order_id'],ev['refund_event_id'])).fetchone()
+            valid=valid and bool(row and row['amount_minor']==ev['refund_minor'] and row['event_kind']=='offline_refund' and row['currency']==ev['currency'])
+        if not valid:findings['return_resolution_mismatch']+=1
     return findings
 
 def assess(config):

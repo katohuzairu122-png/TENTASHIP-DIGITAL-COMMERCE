@@ -18,6 +18,7 @@ GUEST_REQUEST=re.compile(r'/api/v1/public/requests/('+ID+r')/conversion')
 CONVERT=re.compile(r'/api/v1/businesses/('+ID+r')/commercial-requests/('+ID+r')/convert')
 REVOKE_CONSENT=re.compile(r'/api/v1/public/requests/('+ID+r')/conversion/revoke')
 COUNTER=re.compile(r'/api/v1/public/requests/('+ID+r')/counteroffer')
+RETURN_RESOLVE=re.compile(r'/api/v1/businesses/('+ID+r')/orders/('+ID+r')/return-resolution')
 RECONCILE=re.compile(r'/api/v1/businesses/('+ID+r')/orders/('+ID+r')/reconcile')
 
 def guest_auth(r,secret):
@@ -204,7 +205,7 @@ class Transactions:
             dr=received-v['declared_received_minor']; df=refunded-v['declared_refunded_minor']; return {'order_id':o,'currency':v['currency'],'receipt_difference_minor':dr,'refund_difference_minor':df,'matches_declarations':dr==df==0,'provider_verified':False,'source':'merchant_supplied_external_totals','money_moved':False}
 
 def dispatch(cfg,e,path,method):
-    matches=[(p,p.fullmatch(path)) for p in (GUEST_ORDER,CANCEL,GUEST_REQUEST,QUOTE_CHECKOUT,REVOKE_CONSENT,CONVERT,COUNTER,RECONCILE)]; match=next(((p,m) for p,m in matches if m),None)
+    matches=[(p,p.fullmatch(path)) for p in (GUEST_ORDER,CANCEL,GUEST_REQUEST,QUOTE_CHECKOUT,REVOKE_CONSENT,CONVERT,COUNTER,RECONCILE,RETURN_RESOLVE)]; match=next(((p,m) for p,m in matches if m),None)
     if not match:return None
     p,m=match; allowed=('GET','POST') if p==GUEST_REQUEST else ('POST',)
     if method not in allowed:return '405 Method Not Allowed',{'error':'method_not_allowed'},[('Allow',', '.join(allowed))]
@@ -215,9 +216,12 @@ def dispatch(cfg,e,path,method):
         elif p==GUEST_REQUEST:v=svc.authorize(m[1],bearer,d)
         elif p==QUOTE_CHECKOUT:
             Identity(cfg.database).limit('quote-checkout:'+e.get('REMOTE_ADDR','unknown'),30);v=svc.quote_checkout(m[1],bearer,d)
+        elif p==RETURN_RESOLVE:
+            from .return_resolution import resolve
+            v=resolve(cfg,bearer,*m.groups(),d)
         elif p==REVOKE_CONSENT:v=svc.revoke_consent(m[1],bearer,d)
         elif p==COUNTER:v=svc.counter(m[1],bearer,d)
         else:
             u=Identity(cfg.database).authenticate(bearer)['id']; fn={CANCEL:svc.compensate,CONVERT:svc.convert,RECONCILE:svc.reconcile}[p]; v=fn(u,*m.groups(),d)
         return '200 OK',v,[]
-    except Fault as ex:return f'{ex.status} '+{400:'Bad Request',401:'Unauthorized',403:'Forbidden',404:'Not Found',409:'Conflict',415:'Unsupported Media Type',429:'Too Many Requests'}[ex.status],{'error':ex.code},[]
+    except Fault as ex:return f'{ex.status} '+{400:'Bad Request',401:'Unauthorized',403:'Forbidden',404:'Not Found',409:'Conflict',415:'Unsupported Media Type',429:'Too Many Requests',503:'Service Unavailable'}[ex.status],{'error':ex.code},[]
