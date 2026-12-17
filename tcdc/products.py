@@ -58,8 +58,14 @@ def media(v):
         seen.add(url); result.append({'kind':kind,'url':url,'alt':text(m.get('alt',''),200,kind=='video')})
     return result
 
+def production_policy(value):
+    if value is None:return None
+    obj(value,('mode','lead_time_days','max_quantity'))
+    if set(value)!={'mode','lead_time_days','max_quantity'} or value['mode']!='made_to_order':fail('invalid_production_policy')
+    return {'mode':'made_to_order','lead_time_days':integer(value['lead_time_days'],1,365),'max_quantity':integer(value['max_quantity'],1,100)}
+
 def normalize(data):
-    obj(data,('description','sku','specifications','attributes','variants','media','price'))
+    obj(data,('description','sku','specifications','attributes','variants','media','price','production'))
     p=price(data.get('price')); variants=[]; codes=set(); combinations=set()
     for v in arr(data.get('variants',[]),30):
         obj(v,('sku','options','amount_minor'))
@@ -76,6 +82,8 @@ def normalize(data):
     sku=text(data.get('sku',''),64,True)
     if sku and sku.casefold() in codes: fail('duplicate_variant')
     result={'description':text(data.get('description',''),3000,True),'sku':sku,'specifications':pairs(data.get('specifications',{})), 'attributes':pairs(data.get('attributes',{})), 'variants':variants,'media':media(data.get('media',[])),'price':p}
+    production=production_policy(data.get('production'))
+    if production:result['production']=production
     if len(json.dumps(result,ensure_ascii=True))>16000: fail('details_too_large')
     return result
 
@@ -99,6 +107,9 @@ class Products:
             if data['expected_revision']!=r['revision']: raise Fault(409,'stale_revision')
             obj(data,('expected_revision','details')); d=normalize(data.get('details'))
             from .inventory import protect_details
+            if d.get('production'):
+                row=c.execute('SELECT kind FROM catalogue_entries WHERE business_id=? AND catalogue_id=? AND id=?',(b,k,e)).fetchone()
+                if row['kind']!='product':raise Fault(409,'production_product_required')
             protect_details(c,b,k,e,d)
             from .media import validate_refs
             validate_refs(c,b,k,e,d)

@@ -17,6 +17,7 @@ def variant_map(details):
 
 def protect_details(c,b,k,e,details):
     mapping=variant_map(details)
+    if details.get('production') and c.execute('SELECT 1 FROM inventory_items WHERE business_id=? AND catalogue_id=? AND entry_id=?',(b,k,e)).fetchone():raise Fault(409,'production_stock_conflict')
     for r in c.execute('SELECT variant_key,variant_options FROM inventory_items WHERE business_id=? AND catalogue_id=? AND entry_id=?',(b,k,e)):
         if mapping.get(r['variant_key'])!=r['variant_options']: raise Fault(409,'inventory_identity_in_use')
 
@@ -71,7 +72,9 @@ class Inventory:
             row=c.execute('SELECT e.kind,k.status,d.details FROM catalogue_entries e JOIN catalogues k ON k.business_id=e.business_id AND k.id=e.catalogue_id LEFT JOIN product_details d ON d.business_id=e.business_id AND d.catalogue_id=e.catalogue_id AND d.entry_id=e.id WHERE e.business_id=? AND e.catalogue_id=? AND e.id=?',(b,k,e)).fetchone()
             if not row: raise Fault(404,'not_found')
             if row['kind']!='product' or row['status']=='archived': raise Fault(409,'product_not_stockable')
-            mapping=variant_map(json.loads(row['details']) if row['details'] else None)
+            details=json.loads(row['details']) if row['details'] else {}
+            if details.get('production'):raise Fault(409,'production_stock_conflict')
+            mapping=variant_map(details)
             if sku not in mapping: raise Fault(400,'invalid_variant')
             existing=c.execute('SELECT id FROM inventory_items WHERE business_id=? AND catalogue_id=? AND entry_id=? AND variant_key=?',(b,k,e,sku)).fetchone()
             i=existing['id'] if existing else uid()

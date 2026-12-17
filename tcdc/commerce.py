@@ -32,7 +32,13 @@ def quote(s,d):
             for tier in p['bulk']:
                 if n>=tier['min_quantity']: unit=tier['unit_amount_minor']
         cur=p['currency']; subtotal=unit*n; totals[cur]=totals.get(cur,0)+subtotal
-        lines.append({**l,'name':e['name'],'options':v['options'] if v else {},'currency':cur,'unit_amount_minor':unit,'subtotal_minor':subtotal})
+        line={**l,'name':e['name'],'options':v['options'] if v else {},'currency':cur,'unit_amount_minor':unit,'subtotal_minor':subtotal}
+        from .products import production_policy
+        production=production_policy(detail.get('production'))
+        if production:
+            if e['kind']!='product' or n>production['max_quantity']:raise Fault(409,'production_quantity_limit')
+            line['production']=production
+        lines.append(line)
     return {'version':s['version'],'lines':lines,'totals':[{'currency':c,'amount_minor':v,'minor_unit_digits':CURRENCIES[c]} for c,v in sorted(totals.items())],'status':'estimate_only','order_created':False,'stock_reserved':False,'tax_and_fulfilment_included':False}
 
 def render(s,kind,key,ordering=False,quantity_rules=None,checkout=None):
@@ -42,6 +48,8 @@ def render(s,kind,key,ordering=False,quantity_rules=None,checkout=None):
     for e in s['entries']:
         rule=quantity_rules.get(e['id']); rule_text=(f'<p>Minimum {rule[0]} units per variant; multiples of {rule[1]}.</p>' if rule else '')
         d=e.get('details') or {}; p=d.get('price'); variants=d.get('variants',[])
+        production=d.get('production')
+        if production:rule_text+=f'<p>Made to order: estimated {production["lead_time_days"]} calendar days from merchant acceptance; maximum {production["max_quantity"]} units per variant. Not a stock reservation.</p>'
         desc=d.get('description','') if design['show_descriptions'] else ''; specs=d.get('specifications',{}); attrs=d.get('attributes',{})
         info={'entry_id':e['id'],'name':e['name'],'kind':e['kind'],'category_id':e['category_id'] or '','description':desc,'specifications':specs,'attributes':attrs,'price':money(p) if show else 'Not displayed','variants':[{'sku':v['sku'],'options':v['options']} for v in variants]}
         opt=''.join('<option value="'+esc(v['sku'])+'">'+esc(', '.join(f'{k}: {x}' for k,x in v['options'].items()))+'</option>' for v in variants)

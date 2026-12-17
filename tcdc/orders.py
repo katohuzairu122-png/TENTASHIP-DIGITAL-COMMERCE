@@ -53,7 +53,13 @@ class Orders:
         if not r: raise Fault(404,'not_found')
         return r
     def view(self,c,r):
-        return serialize(r)|{'history':[dict(x) for x in c.execute('SELECT state,created_at FROM commerce_order_events WHERE order_id=? ORDER BY seq',(r['id'],))]}
+        out=serialize(r)
+        policies=[l['production'] for l in out['estimate']['lines'] if l.get('production')]
+        if policies:
+            accepted=c.execute("SELECT created_at FROM commerce_order_events WHERE business_id=? AND order_id=? AND state='accepted' ORDER BY seq LIMIT 1",(r['business_id'],r['id'])).fetchone()
+            days=max(p['lead_time_days'] for p in policies)
+            out['production']={'estimated_lead_time_days':days,'estimated_ready_at':accepted[0]+days*86400 if accepted else None,'guaranteed':False}
+        return out|{'history':[dict(x) for x in c.execute('SELECT state,created_at FROM commerce_order_events WHERE order_id=? ORDER BY seq',(r['id'],))]}
     def submit(self,kind,key,d,ip):
         if set(d)!={'request_token','version','lines'}: raise Fault(400,'invalid_order')
         secret=token(d['request_token']); basket={'version':d['version'],'lines':d['lines']}; fingerprint=digest(json.dumps([kind,key,basket],sort_keys=True,separators=(',',':'),ensure_ascii=True))
@@ -98,6 +104,14 @@ class Orders:
         b,k=r['business_id'],r['catalogue_id']; inv=Inventory(self.path); t=now(); allocations=[]
         for l in json.loads(r['snapshot'])['lines']:
             sku=(l['variant_sku'] or '').casefold(); item=c.execute('SELECT * FROM inventory_items WHERE business_id=? AND catalogue_id=? AND entry_id=? AND variant_key=?',(b,k,l['entry_id'],sku)).fetchone()
+            live=c.execute('SELECT e.kind,p.details FROM catalogue_entries e LEFT JOIN product_details p ON p.business_id=e.business_id AND p.catalogue_id=e.catalogue_id AND p.entry_id=e.id WHERE e.business_id=? AND e.catalogue_id=? AND e.id=?',(b,k,l['entry_id'])).fetchone()
+            if not live:raise Fault(409,'entry_unavailable')
+            from .products import production_policy
+            production=production_policy((json.loads(live['details']) if live['details'] else {}).get('production'))
+            if production!=l.get('production'):raise Fault(409,'production_terms_changed')
+            if production:
+                if live['kind']!='product' or item:raise Fault(409,'production_stock_conflict')
+                if l['quantity']>production['max_quantity']:raise Fault(409,'production_quantity_limit')
             if not item:
                 if l['quantity']>100:raise Fault(409,'wholesale_stock_tracking_required')
                 # Deleted or changed entries are not silently accepted; live availability is merchant responsibility for untracked entries.
