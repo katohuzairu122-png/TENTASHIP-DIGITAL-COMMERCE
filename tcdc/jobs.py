@@ -111,10 +111,11 @@ class Jobs:
             now = int(self.clock())
             # The caller's attempts/kind/payload are not authoritative. Only the
             # matching unexpired lease can change state, exactly once.
-            row = c.execute("""SELECT attempts FROM jobs WHERE id=? AND state='running'
+            row = c.execute("""SELECT attempts,kind FROM jobs WHERE id=? AND state='running'
                 AND lease_token=? AND lease_until>?""",(job['id'],job['lease_token'],now)).fetchone()
             if row is None:
                 return False
+            if success and row['kind']!=self.KIND:return False  # effectful completion only inside handler transaction
             attempts = row['attempts']
             state = 'done' if success else ('dead' if attempts>=self.MAX_ATTEMPTS else 'queued')
             r = c.execute("""UPDATE jobs SET state=?,available_at=?,lease_until=NULL,lease_token=NULL,last_error=?
