@@ -1,0 +1,16 @@
+**
+!Dockerfile
+!requirements.txt
+!requirements-runtime-rehearsal.txt
+!tcdc/
+!tcdc/**
+!migrations/
+!migrations/**
+!postgres_migrations/
+!postgres_migrations/**
+!docs/
+!docs/IPT01-IMPORT-MANIFEST.json
+!docs/IPT-MIGRATION-EXTENSIONS.json
+**/__pycache__/
+**/*.pyc
+**/.env*
