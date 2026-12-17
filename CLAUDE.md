@@ -266,3 +266,6 @@ Tracked wholesale quote conversion, UTC generic closure dates, owner-confirmed f
 
 ## IPT-05 final outstanding resolution
 Generic booking rules support explicit IANA local timezone (version-2 JSON) while retaining inherited UTC formats. Negotiated quotation remainder allocation keeps one stock line and exact consent total. Unratified scope exclusions and release gates remain open; see docs/IPT05-FINAL-RESOLUTION.md.
+
+## IPT-05 Final-I
+Optional made-to-order policy is frozen in estimates; no tracked stock mixing. Owner-issued branch preparation grants are separate and reset on membership changes. Immutable same-branch capacity membership; append weighted revisions only when idle. See docs/IPT05-FINAL-I-OPERATIONS.md.

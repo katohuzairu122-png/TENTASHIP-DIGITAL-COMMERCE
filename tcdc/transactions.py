@@ -92,6 +92,11 @@ class Transactions:
         from .products import CURRENCIES
         from .operations import quantity_guard
         line={'entry_id':p['entry_id'],'variant_sku':sku,'quantity':n,'name':entry['name'],'options':v['options'] if v else {},'currency':currency,'unit_amount_minor':base_minor,'subtotal_minor':amount}
+        from .products import production_policy
+        production=production_policy((entry.get('details') or {}).get('production'))
+        if production:
+            require(n<=production['max_quantity'],'production_quantity_limit',409)
+            line['production']=production
         if remainder:
             line['unit_price_remainder_minor']=remainder
             line['unit_price_allocation']='first_units_plus_one_minor'
