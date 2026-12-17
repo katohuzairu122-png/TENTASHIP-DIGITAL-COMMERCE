@@ -24,7 +24,7 @@ def verified_bytes(data, digest):
 
 class MediaReplica:
     """Explicit synthetic read-through replica, never a source of authorization."""
-    def __init__(self, config):
+    def __init__(self, config, *, r2_objects=None, workspace_id=None):
         if config.environment != 'test':
             raise ValueError('Object replica is synthetic-test only')
         from .pg_runtime import PgTarget
@@ -37,7 +37,18 @@ class MediaReplica:
         self.root = root.resolve()
         if not self.root.is_dir():
             raise ValueError('Existing synthetic workspace required')
-        self.objects = LocalPrivateObjects(self.root / ('private-media-' + self.namespace))
+        if r2_objects is None:
+            if workspace_id is not None:
+                raise ValueError('Unexpected external replica namespace')
+            self.objects = LocalPrivateObjects(self.root / ('private-media-' + self.namespace))
+        else:
+            from .r2_storage import R2PrivateObjects
+            if not isinstance(r2_objects, R2PrivateObjects):
+                raise ValueError('Explicit R2 adapter required')
+            if not isinstance(workspace_id, str) or not IDENTIFIER.fullmatch(workspace_id):
+                raise ValueError('Explicit isolated replica namespace required')
+            self.namespace = 'r2:' + workspace_id + ':' + self.namespace
+            self.objects = r2_objects
 
     def assert_config(self, config):
         if (config.environment != 'test' or config.root.resolve() != self.root
@@ -56,7 +67,10 @@ class MediaReplica:
             copy = self.objects.get(key)
         except KeyError:
             self.objects.put_if_absent(key, authoritative)
-            copy = self.objects.get(key)
+            try:
+                copy = self.objects.get(key)
+            except KeyError:
+                raise ObjectUnavailable('Private storage unavailable') from None
         return verified_bytes(copy, digest)
 
 
