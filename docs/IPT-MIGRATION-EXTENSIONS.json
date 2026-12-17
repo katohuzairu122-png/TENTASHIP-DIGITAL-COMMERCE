@@ -2,5 +2,6 @@
   "0028_institutional_identity.sql": "75d950bafcff1ac8f046c2b333ca329caf476cdcd050d3d5291d5a56e26efc9f",
   "0029_institutional_mfa.sql": "6b75ca66b6f96096d53285ae5115095ec7adb305ca99bf06fd37ef978931d14b",
   "0030_shared_capacity.sql": "9f245d2d74cd160ec52dfb71e87261c18279038dd0ebd6a3ae6cacb4b63c63de",
-  "0031_delivery_controls.sql": "0e8a2a3765a9ec85076534cdd7a79a29447ddb04ad1e30a03b38bb0cc2b6a889"
+  "0031_delivery_controls.sql": "0e8a2a3765a9ec85076534cdd7a79a29447ddb04ad1e30a03b38bb0cc2b6a889",
+  "0032_branch_operations.sql": "fcd4ab465c789ce7663c2486c511113581db02cec328ef08123f79d2be27b2a0"
 }

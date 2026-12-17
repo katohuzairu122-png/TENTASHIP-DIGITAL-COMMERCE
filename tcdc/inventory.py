@@ -17,7 +17,7 @@ def variant_map(details):
 
 def protect_details(c,b,k,e,details):
     mapping=variant_map(details)
-    if details.get('production') and c.execute('SELECT 1 FROM inventory_items WHERE business_id=? AND catalogue_id=? AND entry_id=?',(b,k,e)).fetchone():raise Fault(409,'production_stock_conflict')
+    if (details or {}).get('production') and c.execute('SELECT 1 FROM inventory_items WHERE business_id=? AND catalogue_id=? AND entry_id=?',(b,k,e)).fetchone():raise Fault(409,'production_stock_conflict')
     for r in c.execute('SELECT variant_key,variant_options FROM inventory_items WHERE business_id=? AND catalogue_id=? AND entry_id=?',(b,k,e)):
         if mapping.get(r['variant_key'])!=r['variant_options']: raise Fault(409,'inventory_identity_in_use')
 

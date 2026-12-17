@@ -152,6 +152,9 @@ class Orders:
             return self.view(c,self.change(c,r,u,target,branch))
 
 def dispatch(cfg,e,path,method):
+    from .branch_preparation import dispatch as preparation_dispatch
+    delegated=preparation_dispatch(cfg,e,path,method)
+    if delegated is not None:return delegated
     p=PUBLIC.fullmatch(path); t=TRACK.fullmatch(path); m=PRIVATE.fullmatch(path); s=SETTINGS.fullmatch(path)
     if not any((p,t,m,s)): return None
     allowed=('POST',) if p or (t and t[2]) or (m and path.endswith('/transition')) else ('GET','PUT') if s else ('GET',)
