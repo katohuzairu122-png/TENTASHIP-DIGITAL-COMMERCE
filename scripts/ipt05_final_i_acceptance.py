@@ -125,7 +125,7 @@ def run(cfg):
     denied('capacity_group_required',lambda:variable(ids[1],2))
     outsider=ident.register('final-iv-outsider@example.test',pw,'owner')['id']
     foreign_business=ident.create_business(outsider,'Unrelated synthetic merchant')['id']
-    denied('forbidden',lambda:cap.revise(outsider,b,group['id'],{'expected_revision':3,'capacity':2,'weights':{ids[0]:1,remote:1}}))
+    denied('not_found',lambda:cap.revise(outsider,b,group['id'],{'expected_revision':3,'capacity':2,'weights':{ids[0]:1,remote:1}}))
     denied('not_found',lambda:cap.revise(outsider,foreign_business,group['id'],{'expected_revision':3,'capacity':2,'weights':{ids[0]:1,remote:1}}))
     check(assess(cfg)['invariants_pass'],'integrity')
     return {'block':'IPT-05 Final-I','status':'PASS','production_lead_days':5,'delegated_transitions':2,'weighted_peak':3,'capacity_revisions':2,'production_ready':False}
