@@ -35,7 +35,8 @@ class PgPool:
         self._idle = deque()
         self._total = self._leased = self._waiting = 0
         self._closed = False
-        self._counts = dict(created=0, reused=0, discarded=0, rejected=0, peak=0)
+        self._counts = dict(created=0, reused=0, discarded=0, rejected=0, peak=0,
+                            completed_leases=0, lease_ms=0, acquisition_ms=0)
 
     def _owner(self):
         if os.getpid() != self._pid:
@@ -127,7 +128,7 @@ class PgPool:
                 raise PoolUnavailable('Pool closed')
         return raw
 
-    def _release(self, raw, reusable):
+    def _release(self, raw, reusable, lease_ms, acquisition_ms):
         # Always reset session state before reuse. Any uncertain state is discarded.
         if reusable:
             try:
@@ -142,6 +143,9 @@ class PgPool:
             except Exception:
                 reusable = False
         with self._cv:
+            self._counts['completed_leases'] += 1
+            self._counts['lease_ms'] += lease_ms
+            self._counts['acquisition_ms'] += acquisition_ms
             self._leased -= 1
             if reusable and not self._closed:
                 self._idle.append((raw, monotonic()))
@@ -153,13 +157,16 @@ class PgPool:
 
     @contextmanager
     def lease(self):
+        requested = monotonic()
         raw = self._acquire()
+        granted = monotonic()
         reusable = False
         try:
             yield raw
             reusable = True
         finally:
-            self._release(raw, reusable)
+            self._release(raw, reusable, int((monotonic()-granted)*1000),
+                          int((granted-requested)*1000))
 
     def snapshot(self):
         self._owner()

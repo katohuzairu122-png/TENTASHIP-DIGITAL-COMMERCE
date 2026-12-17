@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import signal
 from threading import Event
-from time import monotonic
+from time import monotonic, process_time
 
 from .jobs import Jobs
 from .release import schema_ready
@@ -55,6 +55,7 @@ class Worker:
     def run(self):
         counts=dict(cycles=0,claimed=0,completed=0,failed=0,lease_lost=0,idle=0)
         began=monotonic()
+        cpu=process_time()
         deadline=began+self.limits.runtime_seconds
         consecutive_idle=0
         reason='limit'
@@ -80,7 +81,7 @@ class Worker:
                 consecutive_idle=0
         if self.stop.is_set():
             reason='stopped'
-        return dict(counts,reason=reason,elapsed_ms=int((monotonic()-began)*1000))
+        return dict(counts,reason=reason,elapsed_ms=int((monotonic()-began)*1000),cpu_ms=int((process_time()-cpu)*1000))
 
 
 def main():
