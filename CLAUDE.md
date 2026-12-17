@@ -257,3 +257,6 @@ Guest-proposed booking replacement is approved atomically, preserving immutable 
 
 ## IPT-05D/E completion increment
 Append 0030 immutable capacity groups; use half-open peak occupancy across existing resource allocations and walk-ins inside the existing write boundary. Accepted negotiated product quote is authoritative, with exact integer unit reconciliation and explicit consent. No checkout bypass, production activation or automatic capacity reconfiguration. See docs/IPT05DE-COMPLETION.md.
+
+## IPT-05F — delivery and notifications
+Append 0031; revisioned flat fees, immutable accepted checkout total, merchandise subtotal retained, offline finance cap includes fee. Failed delivery returns to ready for explicit retry without stock/refund mutation. Durable local alerts only, unread filter and superseded reminder suppression. See docs/IPT05F-FULFILMENT-NOTIFICATIONS.md.

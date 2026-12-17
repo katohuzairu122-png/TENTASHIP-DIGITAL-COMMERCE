@@ -54,7 +54,7 @@ def render(s,kind,key,ordering=False,quantity_rules=None,checkout=None):
     mode_controls=''
     if checkout:
         endpoint='/api/v1/public/pcom/storefront/'+checkout['business_id']+'/quote'
-        modes=''.join('<option value="'+m+'">'+label+'</option>' for m,label in [('collection','Cash on collection'),('delivery','Cash on delivery (no additional fee)')] if checkout[m])
+        modes=''.join('<option value="'+m+'">'+label+'</option>' for m,label in [('collection','Cash on collection'),('delivery','Cash on delivery (fee shown in estimate)')] if checkout[m])
         mode_controls='<label for="checkout-mode">Fulfilment and payment</label><select id="checkout-mode">'+modes+'</select><p>Local demonstration only. No tax calculation, live payment or Mobile Money. Collection handover details must be agreed with the merchant.</p>'
         fields='<label for="customer-name">Customer name</label><input id="customer-name" maxlength="100" autocomplete="name"><label for="customer-phone">Contact phone (international format)</label><input id="customer-phone" type="tel" maxlength="20" autocomplete="tel"><label for="delivery-destination">Delivery destination (leave blank for collection)</label><input id="delivery-destination" maxlength="240" autocomplete="off"><label><input id="checkout-consent" type="checkbox"> I agree to the displayed local amount, selected payment and fulfilment method.</label>'
         order_controls=order_controls.replace('<button id="submit-order"',fields+'<button id="submit-order"')
