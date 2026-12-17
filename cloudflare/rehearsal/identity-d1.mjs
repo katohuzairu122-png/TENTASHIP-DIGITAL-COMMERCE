@@ -58,3 +58,5 @@ export async function createLegacyBusiness(db,token,name){
   if(results[3].results.length!==1)throw Error('authentication_or_onboarding_required');
   return results[3].results[0];
 }
+
+export {limit as limitRequests,origin as trustedOrigin};

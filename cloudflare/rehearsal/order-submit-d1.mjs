@@ -1,0 +1,119 @@
+// Local-only guest order submission and cash-on-collection checkout.
+import {createHash} from 'node:crypto';
+import {GUARD,AUTH,atomic,hashToken,randomId,requireId} from './commercial-d1.mjs';
+import {limitRequests,trustedOrigin} from './identity-d1.mjs';
+const sha=v=>createHash('sha256').update(v).digest('hex');
+const digits={USD:2,EUR:2,GBP:2,KWD:3,UGX:0,AED:2,SAR:2,QAR:2,JPY:0,INR:2,BDT:2,KES:2};
+function need(ok,code){if(!ok)throw Error(code);}
+function exact(v,keys){return v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).sort().join(',')===keys;}
+function int(n,min,max){return Number.isSafeInteger(n)&&n>=min&&n<=max;}
+function canon(v){if(Array.isArray(v))return '['+v.map(canon).join(',')+']';if(v&&typeof v==='object')return '{'+Object.keys(v).sort().map(k=>canon(k)+':'+canon(v[k])).join(',')+'}';return JSON.stringify(v).replace(/[\u007f-\uffff]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));}
+function tracking(v){need(typeof v==='string'&&/^[a-f0-9]{64}$/.test(v),'invalid_request_token');return sha(v);}
+function clean(v,n){need(typeof v==='string'&&[...v].length<=n&&v.trim()&&!/[\x00-\x1f\x7f\ud800-\udfff]/u.test(v),'invalid_customer_details');return v.trim();}
+function basket(d){
+  need(int(d.version,1,1e9)&&Array.isArray(d.lines)&&d.lines.length>=1&&d.lines.length<=50,'invalid_basket');
+  const seen=new Set();
+  for(const l of d.lines){
+    need(exact(l,'entry_id,quantity,variant_sku')&&l.variant_sku===null&&int(l.quantity,1,100),'unsupported_order_line');
+    requireId(l.entry_id);need(!seen.has(l.entry_id),'duplicate_line');seen.add(l.entry_id);
+  }
+  return {version:d.version,lines:d.lines};
+}
+function estimate(snapshot,order){
+  need(snapshot.storefront?.show_prices!==false&&Array.isArray(snapshot.entries),'prices_not_displayed');
+  let currency=null,total=0;
+  const lines=order.lines.map(l=>{
+    const e=snapshot.entries.find(x=>x.id===l.entry_id),d=e?.details,p=d?.price;
+    need(e?.kind==='product'&&p&&!(d.variants?.length)&&!d.production,'unsupported_order_line');
+    need(Object.hasOwn(digits,p.currency)&&int(p.amount_minor,0,1e12),'invalid_price');
+    let unit=p.discount_minor??p.amount_minor;
+    need(int(unit,0,p.amount_minor),'invalid_price');
+    for(const tier of p.bulk??[]){need(int(tier.min_quantity,2,1e6)&&int(tier.unit_amount_minor,0,1e12),'invalid_price');if(l.quantity>=tier.min_quantity)unit=tier.unit_amount_minor;}
+    need(currency===null||currency===p.currency,'mixed_currency_order');currency=p.currency;
+    const subtotal=unit*l.quantity;total+=subtotal;need(int(total,0,1e14),'order_amount_limit');
+    return {...l,name:e.name,options:{},currency,unit_amount_minor:unit,subtotal_minor:subtotal};
+  });
+  return {version:order.version,lines,totals:[{currency,amount_minor:total,minor_unit_digits:digits[currency]}],status:'estimate_only',order_created:false,stock_reserved:false,tax_and_fulfilment_included:false};
+}
+const POLICY="EXISTS(SELECT 1 FROM platform_controls p WHERE p.id=1 AND p.orders_paused=0) AND NOT EXISTS(SELECT 1 FROM business_governance g WHERE g.business_id=c.business_id AND g.state='paused') AND EXISTS(SELECT 1 FROM licence_policy p WHERE p.id=1 AND (EXISTS(SELECT 1 FROM commercial_licences l WHERE l.business_id=c.business_id AND l.status='active' AND l.starts_at<=unixepoch() AND l.expires_at>unixepoch()) OR (p.strict=0 AND NOT EXISTS(SELECT 1 FROM commercial_licences l WHERE l.business_id=c.business_id)))) AND NOT EXISTS(SELECT 1 FROM pcom_profiles p WHERE p.business_id=c.business_id AND (p.orders=0 OR p.publication=0)) AND NOT EXISTS(SELECT 1 FROM pcom_entitlements e WHERE e.business_id=c.business_id AND e.tier='display') AND EXISTS(SELECT 1 FROM order_settings s WHERE s.business_id=c.business_id AND s.catalogue_id=c.id AND s.enabled=1) AND (SELECT COUNT(*) FROM commerce_orders o WHERE o.business_id=c.business_id AND o.state='submitted')<500";
+const QUANTITY="NOT EXISTS(SELECT 1 FROM json_each(?,'$.lines') l JOIN industry_quantity_rules q ON q.business_id=c.business_id AND q.catalogue_id=c.id AND q.entry_id=json_extract(l.value,'$.entry_id') WHERE json_extract(l.value,'$.quantity')<q.minimum OR json_extract(l.value,'$.quantity')%q.multiple<>0)";
+async function existing(db,hash,fp){
+  const row=await db.prepare("SELECT id,business_id,catalogue_id,state,revision,payload_hash,snapshot FROM commerce_orders WHERE request_hash=? AND "+GUARD).bind(hash).first();
+  if(!row)return null;
+  need(row.payload_hash===fp,'idempotency_conflict');
+  const {payload_hash,snapshot,...safe}=row;
+  return {...safe,estimate:JSON.parse(snapshot),created:false,payment_taken:false};
+}
+async function submit(db,key,d,ip,checkout){
+  requireId(key);
+  need(exact(d,checkout?'consent,customer_name,customer_phone,delivery_destination,lines,mode,request_token,version':'lines,request_token,version'),'invalid_order');
+  const hash=tracking(d.request_token),order=basket(d);
+  let name,phone;
+  if(checkout){
+    need(d.mode==='collection'&&d.delivery_destination===''&&exact(d.consent,'accepted,amount_minor,currency,payment_method,settings_revision')&&d.consent.accepted===true&&d.consent.payment_method==='cash_on_collection'&&int(d.consent.settings_revision,1,1e9)&&int(d.consent.amount_minor,0,1e14),'explicit_collection_consent_required');
+    name=clean(d.customer_name,100);phone=clean(d.customer_phone,20);need(/^\+[1-9][0-9]{7,14}$/.test(phone),'invalid_customer_phone');
+  }
+  const {request_token,...payload}=d;
+  const fp=sha(canon(checkout?['pcom_checkout',key,payload]:['store',key,order]));
+  await limitRequests(db,'order-submit:'+trustedOrigin(ip),30);
+  const old=await existing(db,hash,fp);if(old)return old;
+  // Read immutable publication then verify its version and exact bytes again
+  // inside the write transaction. No price or total from caller is trusted.
+  const source=checkout?
+    "SELECT c.id,c.business_id,c.public_version,v.snapshot FROM pcom_storefronts s JOIN catalogues c ON c.business_id=s.business_id AND c.id=s.catalogue_id JOIN catalogue_versions v ON v.business_id=c.business_id AND v.catalogue_id=c.id AND v.version=c.public_version WHERE s.business_id=? AND c.status='published'":
+    "SELECT c.id,c.business_id,c.public_version,v.snapshot FROM catalogues c JOIN catalogue_versions v ON v.business_id=c.business_id AND v.catalogue_id=c.id AND v.version=c.public_version WHERE c.id=? AND c.status='published'";
+  const pub=await db.prepare(source+' AND '+GUARD).bind(key).first();
+  need(pub&&pub.public_version===order.version,'publication_changed');
+  const est=estimate(JSON.parse(pub.snapshot),order),doc=JSON.stringify(est),total=est.totals[0],o=randomId(),event=randomId();
+  if(checkout)need(d.consent.currency===total.currency&&d.consent.amount_minor===total.amount_minor,'checkout_terms_changed');
+  const modeGuard=checkout?
+    "EXISTS(SELECT 1 FROM pcom_storefronts s JOIN pcom_checkout_settings x ON x.business_id=s.business_id WHERE s.business_id=c.business_id AND s.catalogue_id=c.id AND x.collection=1 AND x.revision=?)":
+    "NOT EXISTS(SELECT 1 FROM pcom_storefronts s WHERE s.business_id=c.business_id AND s.catalogue_id=c.id)";
+  const args=[o,order.version,hash,fp,doc,checkout?'Personal storefront checkout':'',pub.business_id,pub.id,order.version,pub.snapshot,doc,...(checkout?[d.consent.settings_revision]:[])];
+  const statements=[db.prepare("INSERT INTO commerce_orders(id,business_id,catalogue_id,branch_id,destination_kind,destination_id,publication_version,request_hash,payload_hash,snapshot,context_label,state,created_at,updated_at) SELECT ?,c.business_id,c.id,NULL,'store',c.id,?,?,?,?,?,'submitted',unixepoch(),unixepoch() FROM catalogues c JOIN catalogue_versions v ON v.business_id=c.business_id AND v.catalogue_id=c.id AND v.version=c.public_version WHERE c.business_id=? AND c.id=? AND c.status='published' AND c.public_version=? AND v.snapshot=? AND "+GUARD+" AND "+POLICY+" AND "+QUANTITY+" AND "+modeGuard+" ON CONFLICT(request_hash) DO NOTHING").bind(...args)];
+  if(checkout)statements.push(
+    db.prepare("INSERT INTO pcom_checkout_orders SELECT business_id,id,?,'collection','cash_on_collection',?,?,?,?, '',created_at FROM commerce_orders WHERE id=? AND business_id=?").bind(d.consent.settings_revision,total.currency,total.amount_minor,name,phone,o,pub.business_id),
+    db.prepare("INSERT INTO order_fulfilment SELECT business_id,id,'collection',1,created_at FROM commerce_orders WHERE id=? AND business_id=?").bind(o,pub.business_id),
+    db.prepare("INSERT INTO pcom_fulfilment_progress SELECT business_id,id,'pending',1,created_at FROM commerce_orders WHERE id=? AND business_id=?").bind(o,pub.business_id),
+    db.prepare("INSERT INTO pcom_fulfilment_events SELECT ?,business_id,id,1,'pending',NULL,created_at FROM commerce_orders WHERE id=? AND business_id=?").bind(event,o,pub.business_id)
+  );
+  statements.push(db.prepare("INSERT INTO commerce_order_events(business_id,order_id,actor_id,state,created_at) SELECT business_id,id,NULL,'submitted',created_at FROM commerce_orders WHERE id=? AND business_id=?").bind(o,pub.business_id));
+  await atomic(db,statements);
+  const row=await existing(db,hash,fp);need(row,'order_unavailable_or_terms_changed');
+  return {...row,created:row.id===o};
+}
+export const submitStoreOrder=(db,catalogue,d,ip)=>submit(db,catalogue,d,ip,false);
+export const submitCollectionCheckout=(db,business,d,ip)=>submit(db,business,d,ip,true);
+// Collection-only merchant transitions: no delivery or zone bypass. The
+// checkout consent remains immutable. Progress history and order history
+// are recorded in the same batch as their respective state changes.
+export async function advanceCollectionOrder(db,token,business,order,target,expected){
+  requireId(business);requireId(order);need(int(expected,1,1e9),'invalid_revision');
+  const choices={in_progress:'accepted',ready:'in_progress',fulfilled:'ready',rejected:'submitted',cancelled:'submitted'};
+  need(Object.hasOwn(choices,target),'invalid_transition');
+  const hash=await hashToken(token),audit=randomId(),event=randomId(),cancel=['rejected','cancelled'].includes(target);
+  const witness="EXISTS(SELECT 1 FROM identity_audit a WHERE a.id=? AND a.business_id=? AND a.target_id=?)";
+  const stmts=[
+    db.prepare("INSERT INTO identity_audit SELECT ?,o.business_id,a.user_id,?,o.id,unixepoch() FROM commerce_orders o JOIN pcom_checkout_orders x ON x.business_id=o.business_id AND x.order_id=o.id JOIN pcom_fulfilment_progress f ON f.business_id=o.business_id AND f.order_id=o.id JOIN ("+AUTH+") a WHERE o.business_id=? AND o.id=? AND o.revision=? AND o.state=? AND x.mode='collection' AND (?<>'fulfilled' OR f.state='completed')").bind(audit,'order.'+target,business,hash,business,order,expected,choices[target],target),
+    db.prepare("UPDATE commerce_orders SET state=?,revision=revision+1,updated_at=unixepoch() WHERE business_id=? AND id=? AND revision=? AND "+witness).bind(target,business,order,expected,audit,business,order)
+  ];
+  if(cancel)stmts.push(
+    db.prepare("UPDATE pcom_fulfilment_progress SET state='cancelled',revision=revision+1,updated_at=unixepoch() WHERE business_id=? AND order_id=? AND "+witness).bind(business,order,audit,business,order),
+    db.prepare("INSERT INTO pcom_fulfilment_events SELECT ?,f.business_id,f.order_id,f.revision,f.state,a.actor_id,f.updated_at FROM pcom_fulfilment_progress f JOIN identity_audit a ON a.business_id=f.business_id AND a.target_id=f.order_id WHERE a.id=? AND f.business_id=? AND f.order_id=?").bind(event,audit,business,order)
+  );
+  stmts.push(db.prepare("INSERT INTO commerce_order_events(business_id,order_id,actor_id,state,created_at) SELECT o.business_id,o.id,a.actor_id,o.state,a.created_at FROM commerce_orders o JOIN identity_audit a ON a.business_id=o.business_id AND a.target_id=o.id WHERE a.id=? AND o.business_id=? AND o.id=?").bind(audit,business,order),
+    db.prepare("SELECT id,state,revision FROM commerce_orders WHERE business_id=? AND id=? AND "+witness).bind(business,order,audit,business,order));
+  const r=await atomic(db,stmts);need(r.at(-1).results.length===1,'order_unavailable_or_stale');return r.at(-1).results[0];
+}
+export async function advanceCollectionProgress(db,token,business,order,target,expected){
+  requireId(business);requireId(order);need(int(expected,1,1e9)&&['ready','completed'].includes(target),'invalid_transition');
+  const hash=await hashToken(token),audit=randomId(),event=randomId(),from=target==='ready'?'pending':'ready';
+  const witness="EXISTS(SELECT 1 FROM identity_audit a WHERE a.id=? AND a.business_id=? AND a.target_id=?)";
+  const r=await atomic(db,[
+    db.prepare("INSERT INTO identity_audit SELECT ?,f.business_id,a.user_id,?,f.order_id,unixepoch() FROM pcom_fulfilment_progress f JOIN commerce_orders o ON o.business_id=f.business_id AND o.id=f.order_id JOIN pcom_checkout_orders x ON x.business_id=f.business_id AND x.order_id=f.order_id JOIN ("+AUTH+") a WHERE f.business_id=? AND f.order_id=? AND f.revision=? AND f.state=? AND o.state='ready' AND x.mode='collection'").bind(audit,'pcom.fulfilment.'+target,business,hash,business,order,expected,from),
+    db.prepare("UPDATE pcom_fulfilment_progress SET state=?,revision=revision+1,updated_at=unixepoch() WHERE business_id=? AND order_id=? AND revision=? AND "+witness).bind(target,business,order,expected,audit,business,order),
+    db.prepare("INSERT INTO pcom_fulfilment_events SELECT ?,f.business_id,f.order_id,f.revision,f.state,a.actor_id,f.updated_at FROM pcom_fulfilment_progress f JOIN identity_audit a ON a.business_id=f.business_id AND a.target_id=f.order_id WHERE a.id=? AND f.business_id=? AND f.order_id=?").bind(event,audit,business,order),
+    db.prepare("SELECT order_id,state,revision FROM pcom_fulfilment_progress WHERE business_id=? AND order_id=? AND "+witness).bind(business,order,audit,business,order)
+  ]);
+  need(r[3].results.length===1,'fulfilment_unavailable_or_stale');return r[3].results[0];
+}
