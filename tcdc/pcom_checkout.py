@@ -1,6 +1,7 @@
 """B05: synthetic guest checkout; no provider calls, tax computation or money custody."""
 import hmac,json,re
-from .db import connect
+from .db import connect,table_exists
+from .products import CURRENCIES
 from .identity import Identity,Fault,write,uid,now,digest,audit
 from .identity_security import session
 from .orders import Orders,token,enabled,ID
@@ -28,7 +29,8 @@ def requires_checkout(c,b,k):
 
 def settings(c,b):
     r=c.execute('SELECT * FROM pcom_checkout_settings WHERE business_id=?',(b,)).fetchone()
-    return {'revision':r['revision'] if r else 0,'collection':bool(r and r['collection']),'delivery':bool(r and r['delivery']),'delivery_fee_minor':0,'live_payment_enabled':False,'mobile_money_enabled':False,'scope':'synthetic_local_only'}
+    fee=c.execute('SELECT currency,amount_minor FROM pcom_delivery_fee_rules WHERE business_id=? ORDER BY revision DESC LIMIT 1',(b,)).fetchone() if table_exists(c,'pcom_delivery_fee_rules') else None
+    return {'delivery_currency':fee['currency'] if fee else None,'revision':r['revision'] if r else 0,'collection':bool(r and r['collection']),'delivery':bool(r and r['delivery']),'delivery_fee_minor':fee['amount_minor'] if fee else 0,'live_payment_enabled':False,'mobile_money_enabled':False,'scope':'synthetic_local_only'}
 
 def checked_quote(c,b,d):
     need(set(d)=={'version','lines','mode'},'invalid_checkout_quote')
@@ -38,7 +40,10 @@ def checked_quote(c,b,d):
     estimate=quote(s,{k:d[k] for k in ('version','lines')});quantity_guard(c,b,k,estimate['lines'])
     kinds={e['id']:e['kind'] for e in s['entries']};need(all(kinds[l['entry_id']]=='product' for l in estimate['lines']),'product_checkout_only',409)
     need(len(estimate['totals'])==1,'mixed_currency_order',409)
-    total=estimate['totals'][0];return s,estimate,{'settings_revision':cfg['revision'],'mode':mode,'payment_method':MODES[mode],'currency':total['currency'],'amount_minor':total['amount_minor'],'delivery_fee_minor':0,'tax_calculated':False,'live_payment_enabled':False}
+    total=estimate['totals'][0];fee=cfg['delivery_fee_minor'] if mode=='delivery' else 0
+    need(not fee or cfg['delivery_currency']==total['currency'],'delivery_currency_mismatch',409)
+    need(total['amount_minor']+fee<=10**14,'checkout_amount_limit',409)
+    return s,estimate,{'settings_revision':cfg['revision'],'mode':mode,'payment_method':MODES[mode],'currency':total['currency'],'amount_minor':total['amount_minor']+fee,'merchandise_subtotal_minor':total['amount_minor'],'delivery_fee_minor':fee,'tax_calculated':False,'live_payment_enabled':False}
 
 def progress(c,b,o,state,actor):
     r=c.execute('SELECT revision FROM pcom_fulfilment_progress WHERE business_id=? AND order_id=?',(b,o)).fetchone();rev=r[0]+1 if r else 1;t=now()
@@ -57,7 +62,10 @@ def view(c,r,private=False):
     f=c.execute('SELECT state,revision,updated_at FROM pcom_fulfilment_progress WHERE business_id=? AND order_id=?',(b,o)).fetchone()
     received,refunded=c.execute("SELECT COALESCE(SUM(CASE WHEN event_kind='offline_receipt' THEN amount_minor ELSE 0 END),0),COALESCE(SUM(CASE WHEN event_kind='offline_refund' THEN amount_minor ELSE 0 END),0) FROM order_finance_events WHERE business_id=? AND order_id=?",(b,o)).fetchone()
     v={k:x[k] for k in ('mode','payment_method','currency','amount_minor','consent_at','settings_revision')}
-    v.update(order_id=o,order_state=r['state'],order_revision=r['revision'],fulfilment=dict(f),payment_status='unrecorded' if not received else 'refunded_declared' if refunded==received else 'partially_refunded_declared' if refunded else 'received_declared' if received==x['amount_minor'] else 'partial_receipt_declared',declared_received_minor=received,declared_refunded_minor=refunded,provider_verified=False,live_payment_enabled=False,delivery_fee_minor=0,tax_calculated=False)
+    subtotal=json.loads(r['snapshot'])['totals'][0]['amount_minor'];fee=x['amount_minor']-subtotal
+    need(0<=fee and (x['mode']=='delivery' or fee==0),'checkout_integrity_failure',503)
+    failures=[dict(a) for a in c.execute('SELECT revision,reason_code,created_at FROM pcom_delivery_failures WHERE business_id=? AND order_id=? ORDER BY revision DESC LIMIT 100',(b,o))] if table_exists(c,'pcom_delivery_failures') else []
+    v.update(merchandise_subtotal_minor=subtotal,delivery_attempt_failures=failures if private else [{'revision':a['revision'],'created_at':a['created_at']} for a in failures],order_id=o,order_state=r['state'],order_revision=r['revision'],fulfilment=dict(f),payment_status='unrecorded' if not received else 'refunded_declared' if refunded==received else 'partially_refunded_declared' if refunded else 'received_declared' if received==x['amount_minor'] else 'partial_receipt_declared',declared_received_minor=received,declared_refunded_minor=refunded,provider_verified=False,live_payment_enabled=False,delivery_fee_minor=fee,tax_calculated=False)
     if private:v.update({k:x[k] for k in ('customer_name','customer_phone','delivery_destination')})
     return v
 
@@ -74,9 +82,13 @@ class Checkout:
             need(c.execute('SELECT 1 FROM pcom_storefronts WHERE business_id=?',(b,)).fetchone(),'storefront_not_configured',404)
             old=settings(c,b)
             if d is not None:
-                need(set(d)=={'collection','delivery','expected_revision'} and all(type(d[k]) is bool for k in ('collection','delivery')) and type(d['expected_revision']) is int,'invalid_checkout_settings')
+                need(set(d) in ({'collection','delivery','expected_revision'},{'collection','delivery','expected_revision','delivery_fee_minor','delivery_currency'}) and all(type(d[k]) is bool for k in ('collection','delivery')) and type(d['expected_revision']) is int,'invalid_checkout_settings')
                 need(d['expected_revision']==old['revision'],'stale_revision',409)
                 if d['collection'] or d['delivery']:gate(c,b,feature='orders')
+                if 'delivery_fee_minor' in d:
+                    fee=d['delivery_fee_minor'];currency=d['delivery_currency']
+                    need(type(fee) is int and 0<=fee<=10**12 and ((fee==0 and currency is None) or (fee>0 and isinstance(currency,str) and currency in CURRENCIES)),'invalid_delivery_fee')
+                    c.execute('INSERT INTO pcom_delivery_fee_rules VALUES (?,?,?,?,?)',(b,old['revision']+1,currency,fee,now()))
                 c.execute('INSERT INTO pcom_checkout_settings VALUES (?,?,?,?,?) ON CONFLICT(business_id) DO UPDATE SET revision=excluded.revision,collection=excluded.collection,delivery=excluded.delivery,updated_at=excluded.updated_at',(b,old['revision']+1,int(d['collection']),int(d['delivery']),now()));audit(c,b,u,'pcom.checkout.configure',b)
             return settings(c,b)
     def quote(self,b,d,ip):
@@ -119,8 +131,18 @@ class Checkout:
             if d is None:c.execute('BEGIN')
             u=session(c,t)['id'];Identity.membership(c,b,u,('owner','manager'));r=self.orders.get(c,o);need(r['business_id']==b,'not_found',404);v=view(c,r,True)
             if d is not None:
-                need(set(d)=={'state','expected_revision'} and isinstance(d['state'],str) and type(d['expected_revision']) is int,'invalid_fulfilment_transition')
+                need(set(d) in ({'state','expected_revision'},{'state','expected_revision','reason_code'}) and isinstance(d['state'],str) and type(d['expected_revision']) is int,'invalid_fulfilment_transition')
                 f=v['fulfilment'];need(f['revision']==d['expected_revision'],'stale_revision',409);need(r['state']=='ready','order_not_ready',409)
+                if d['state']=='delivery_failed':
+                    need(v['mode']=='delivery' and f['state']=='dispatched','fulfilment_transition_not_allowed',409)
+                    reason=d.get('reason_code');need(isinstance(reason,str) and reason in ('recipient_unavailable','address_unreachable','transport_issue','other'),'invalid_delivery_failure_reason')
+                    rev=f['revision']+1;t=now()
+                    c.execute('INSERT INTO pcom_delivery_failures VALUES (?,?,?,?,?,?)',(b,o,rev,reason,u,t))
+                    progress(c,b,o,'ready',u)
+                    c.execute('INSERT INTO pcom_alerts VALUES (?,?,?,?,?,?,?,?)',(uid(),'delivery-failed:'+o+':'+str(rev),b,'fulfilment',o,'delivery_failed',t,t))
+                    audit(c,b,u,'pcom.fulfilment.delivery_failed',o)
+                    return view(c,r,True)
+                need('reason_code' not in d,'invalid_fulfilment_transition')
                 choices={'pending':{'ready'},'ready':{'dispatched'} if v['mode']=='delivery' else {'completed'},'dispatched':{'completed'}}
                 need(d['state'] in choices.get(f['state'],set()),'fulfilment_transition_not_allowed',409)
                 progress(c,b,o,d['state'],u);audit(c,b,u,'pcom.fulfilment.'+d['state'],o)

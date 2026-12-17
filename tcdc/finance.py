@@ -1,7 +1,7 @@
 """Offline tender declarations only; no provider, card handling, tax invoices or money movement."""
 import json,re,hmac
 from .identity import Identity,Fault,write,uid,now,digest,audit
-from .db import connect
+from .db import connect,table_exists
 from .orders import Orders, token, ID
 from .catalogue_api import body
 
@@ -14,9 +14,13 @@ class Finance:
     def __init__(self,cfg): self.cfg=cfg; self.path=cfg.database
     def view(self,c,r):
         totals=json.loads(r['snapshot'])['totals']; total=totals[0]; amount=total['amount_minor']; b,o=r['business_id'],r['id']
+        checkout=c.execute('SELECT amount_minor,currency,mode FROM pcom_checkout_orders WHERE business_id=? AND order_id=?',(b,o)).fetchone() if table_exists(c,'pcom_checkout_orders') else None
+        due=checkout['amount_minor'] if checkout else amount
+        if due<amount or (checkout and (checkout['currency']!=total['currency'] or (checkout['mode']!='delivery' and due!=amount))):raise Fault(503,'checkout_integrity_failure')
+        fee=due-amount
         events=[dict(x) for x in c.execute('SELECT id,event_kind,amount_minor,currency,created_at FROM order_finance_events WHERE business_id=? AND order_id=? '+('ORDER BY created_at,id' if getattr(c,'dialect',None)=='postgresql' else 'ORDER BY rowid'),(b,o))]
         received=sum(e['amount_minor'] for e in events if e['event_kind']=='offline_receipt'); refunded=sum(e['amount_minor'] for e in events if e['event_kind']=='offline_refund'); f=c.execute('SELECT mode,revision FROM order_fulfilment WHERE business_id=? AND order_id=?',(b,o)).fetchone()
-        return {'order_id':o,'order_state':r['state'],'order_revision':r['revision'],'currency':total['currency'],'minor_unit_digits':total['minor_unit_digits'],'subtotal_minor':amount,'declared_received_minor':received,'declared_refunded_minor':refunded,'net_declared_minor':received-refunded,'unrecorded_subtotal_minor':max(0,amount-received),'fulfilment':dict(f) if f else {'mode':None,'revision':0},'events':events,'live_payment_enabled':False,'tax_calculated':False,'delivery_charge_calculated':False,'document_type':'offline_tender_declaration_not_tax_invoice'}
+        return {'order_id':o,'order_state':r['state'],'order_revision':r['revision'],'currency':total['currency'],'minor_unit_digits':total['minor_unit_digits'],'subtotal_minor':amount,'delivery_fee_minor':fee,'amount_due_minor':due,'unrecorded_amount_due_minor':max(0,due-received),'declared_received_minor':received,'declared_refunded_minor':refunded,'net_declared_minor':received-refunded,'unrecorded_subtotal_minor':max(0,amount-received),'fulfilment':dict(f) if f else {'mode':None,'revision':0},'events':events,'live_payment_enabled':False,'tax_calculated':False,'delivery_charge_calculated':bool(checkout and checkout['mode']=='delivery'),'document_type':'offline_tender_declaration_not_tax_invoice'}
     def merchant(self,u,b,o,data=None):
         with write(self.path) if data is not None else connect(self.path) as c:
             if data is None:c.execute('BEGIN')
@@ -42,9 +46,12 @@ class Finance:
             if r['state'] not in ACTIVE:raise Fault(409,'order_not_accepted')
             # Refunds are declarations of externally completed refunds; fulfilled orders only. No stock restoration.
             if action=='offline_refund' and r['state']!='fulfilled':raise Fault(409,'refund_requires_fulfilled')
-            cap=v['subtotal_minor']-v['declared_received_minor'] if action=='offline_receipt' else v['net_declared_minor']
+            cap=v['amount_due_minor']-v['declared_received_minor'] if action=='offline_receipt' else v['net_declared_minor']
             if data['amount_minor']>cap:raise Fault(409,'amount_exceeds_balance')
-            c.execute('INSERT INTO order_finance_events VALUES (?,?,?,?,?,?,?,?,?,?)',(uid(),b,o,u,action,data['amount_minor'],data['currency'],data['request_key'],fp,now()));audit(c,b,u,'finance.'+action,o)
+            ident=uid();t=now()
+            c.execute('INSERT INTO order_finance_events VALUES (?,?,?,?,?,?,?,?,?,?)',(ident,b,o,u,action,data['amount_minor'],data['currency'],data['request_key'],fp,t));audit(c,b,u,'finance.'+action,o)
+            if table_exists(c,'pcom_alerts') and c.execute('SELECT 1 FROM pcom_profiles WHERE business_id=?',(b,)).fetchone():
+                c.execute('INSERT INTO pcom_alerts VALUES (?,?,?,?,?,?,?,?)',(uid(),'finance:'+ident,b,'order',o,action+'_declared',t,t))
             return self.view(c,r)
     def guest(self,o,secret):
         try:hashed=token(secret)
@@ -63,4 +70,4 @@ def dispatch(cfg,e,path,method):
     try:
         if p:return '200 OK',svc.guest(p[1],bearer),[]
         u=Identity(cfg.database).authenticate(bearer)['id'];return '200 OK',svc.merchant(u,*m.groups(),body(e) if method=='POST' else None),[]
-    except Fault as ex:return f'{ex.status} '+{400:'Bad Request',401:'Unauthorized',403:'Forbidden',404:'Not Found',409:'Conflict',415:'Unsupported Media Type',429:'Too Many Requests'}[ex.status],{'error':ex.code},[]
+    except Fault as ex:return f'{ex.status} '+{400:'Bad Request',401:'Unauthorized',403:'Forbidden',404:'Not Found',409:'Conflict',415:'Unsupported Media Type',429:'Too Many Requests',503:'Service Unavailable'}[ex.status],{'error':ex.code},[]
