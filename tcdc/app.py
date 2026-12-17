@@ -59,7 +59,7 @@ def create_app(config, *, media_replica=None, institutional_mfa=None):
         if result is None: result=pcom_operations_dispatch(config,environ,path,method)
         if result is None: result=discovery_dispatch(config,environ,path,method)
         if result is None: result=pcom_identity_dispatch(config,environ,path,method)
-        if result is None: result=pcom_dispatch(config,environ,path,method)
+        if result is None: result=pcom_dispatch(config,environ,path,method,institutional_mfa=institutional_mfa)
         if result is None: result=pcom_services_dispatch(config,environ,path,method)
         if result is None: result=pcom_checkout_dispatch(config,environ,path,method)
         if result is None: result=pcom_storefront_dispatch(config,environ,path,method)

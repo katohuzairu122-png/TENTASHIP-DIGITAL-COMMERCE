@@ -12,7 +12,7 @@ PREFIX='institutional:'
 READ=frozenset(('overview.read','controls.read','businesses.read','incidents.read','audit.read','privacy.read','policies.read'))
 WRITE=frozenset(('controls.write','businesses.write','incidents.write','privacy.write','policies.write','policy_review.write'))
 SCOPES={
- 'operator':READ|WRITE,
+ 'operator':READ|WRITE|frozenset(('pcom.write',)),
  'auditor':READ,
  'incident_responder':frozenset(('incidents.read','incidents.write')),
  'privacy_reviewer':frozenset(('privacy.read','privacy.write','policies.read','policy_review.write')),
@@ -44,7 +44,7 @@ def named_actor(c,service,token,scope,mutate=False):
         if ex.status==401:raise Fault(401,'platform_authentication_required') from None
         raise
     allowed=SCOPES.get(r['role'],frozenset())
-    if scope not in allowed or (mutate and scope not in WRITE):
+    if scope not in allowed or (mutate and scope not in WRITE|frozenset(('pcom.write',))):
         raise Fault(403,'platform_forbidden')
     return {'id':PREFIX+r['id'],'account_id':r['id'],'label':r['label'],'role':r['role'],
             'authentication':'named_mfa','permissions':sorted(allowed)}
