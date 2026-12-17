@@ -106,6 +106,6 @@ class NamedIdentityTests(unittest.TestCase):
         user=Identity(db).register('old@example.test',self.p,'local')['id']
         migrate(db)
         with connect(db) as c:
-            self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],29)
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],30)
             self.assertEqual(c.execute('SELECT id FROM users').fetchone()[0],user)
             self.assertEqual(c.execute('SELECT COUNT(*) FROM institutional_accounts').fetchone()[0],0)
