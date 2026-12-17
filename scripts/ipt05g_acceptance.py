@@ -47,7 +47,8 @@ def run(cfg):
     tx.compensate(u,b,order['id'],{'expected_revision':2,'reason':'Synthetic cancellation'})
     check(inv.read(u,b,branch,item)['on_hand']==1000,'exact wholesale compensation')
     q2,key2=accepted(e,1,250,187501)
-    denied('quote_requires_manual_review',lambda:tx.authorize(q2['id'],key2))
+    remainder=tx.authorize(q2['id'],key2)['estimate']['lines'][0]
+    check(remainder['unit_amount_minor']==750 and remainder['unit_price_remainder_minor']==1 and remainder['subtotal_minor']==187501,'exact wholesale remainder')
     q3,key3=accepted(e,1,1250,937500)
     tx.authorize(q3['id'],key3,{'expected_revision':3,'amount_minor':937500,'currency':'UGX'})
     o3=tx.convert(u,b,q3['id'],{'expected_revision':3})

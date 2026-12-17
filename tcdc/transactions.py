@@ -82,15 +82,19 @@ class Transactions:
         v=next((v for v in variants if v['sku']==sku),None)
         require((bool(v) and p.get('options')==v['options']) if variants else sku is None,'quote_requires_manual_review',409)
         # The explicitly accepted negotiated amount is authoritative, not current retail pricing.
-        # Integer unit prices must reconcile exactly; never round or split the accepted total.
+        # Preserve the exact accepted total. Remainder minor units are allocated
+        # deterministically, without creating duplicate stock lines.
         n=p['quantity'];amount=offer['amount_minor'];currency=offer['currency']
         if n>100:
             item=c.execute('SELECT id FROM inventory_items WHERE business_id=? AND catalogue_id=? AND entry_id=? AND variant_key=?',(b,k,p['entry_id'],(sku or '').casefold())).fetchone()
             require(item and r['branch_id'] and c.execute('SELECT 1 FROM inventory_stock WHERE business_id=? AND branch_id=? AND item_id=?',(b,r['branch_id'],item['id'])).fetchone(),'wholesale_stock_tracking_required',409)
-        require(amount%n==0,'quote_requires_manual_review',409)
+        base_minor,remainder=divmod(amount,n)
         from .products import CURRENCIES
         from .operations import quantity_guard
-        line={'entry_id':p['entry_id'],'variant_sku':sku,'quantity':n,'name':entry['name'],'options':v['options'] if v else {},'currency':currency,'unit_amount_minor':amount//n,'subtotal_minor':amount}
+        line={'entry_id':p['entry_id'],'variant_sku':sku,'quantity':n,'name':entry['name'],'options':v['options'] if v else {},'currency':currency,'unit_amount_minor':base_minor,'subtotal_minor':amount}
+        if remainder:
+            line['unit_price_remainder_minor']=remainder
+            line['unit_price_allocation']='first_units_plus_one_minor'
         quantity_guard(c,b,k,[line])
         est={'version':s['version'],'lines':[line],'totals':[{'currency':currency,'amount_minor':amount,'minor_unit_digits':CURRENCIES[currency]}],'status':'estimate_only','order_created':False,'stock_reserved':False,'tax_and_fulfilment_included':False,
              'quotation':{'request_id':r['id'],'accepted_offer':offer,'requirements':p['requirements'],'pricing_basis':'accepted_negotiated_offer'}}

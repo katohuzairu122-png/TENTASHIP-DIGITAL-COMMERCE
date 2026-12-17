@@ -51,4 +51,6 @@ jobs:
           python -m unittest discover -s tests -p test_ipt05f_delivery.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s tests -p test_ipt05g_commerce.py -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p test_ipt05_final.py -v
           exit $LASTEXITCODE

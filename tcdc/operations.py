@@ -38,28 +38,46 @@ def normalize_windows(windows):
     return clean
 
 def generic_schedule(raw):
-    # Legacy rows are weekly-window arrays. Extended rows retain the same table
-    # and revision, with an explicitly versioned JSON document.
-    d=json.loads(raw)
-    if isinstance(d,list):return d,[]
-    need(isinstance(d,dict) and set(d)=={'version','windows','closed_dates'} and d['version']==1,'booking_rule_invalid',409)
-    return d['windows'],d['closed_dates']
+    # Preserve inherited UTC array and version-1 closure documents.
+    from .pcom_services import dates,zone
+    try:d=json.loads(raw)
+    except (ValueError,TypeError):raise Fault(409,'booking_rule_invalid')
+    if isinstance(d,list):return normalize_windows(d),[],'UTC'
+    need(isinstance(d,dict),'booking_rule_invalid',409)
+    v=d.get('version')
+    need((v==1 and set(d)=={'version','windows','closed_dates'}) or
+         (v==2 and set(d)=={'version','windows','closed_dates','timezone'}),'booking_rule_invalid',409)
+    tz=d.get('timezone','UTC');zone(tz)
+    return normalize_windows(d['windows']),dates(d['closed_dates']),tz
 
 def booking_guard(c,b,resource,start,end):
-    from .pcom_services import guard
+    from .pcom_services import guard,zone
     if guard(c,b,resource,start,end):return
     from .shared_capacity import guard as shared_guard
     shared_guard(c,b,resource,start,end)
     r=c.execute('SELECT * FROM industry_booking_rules WHERE business_id=? AND resource_id=?',(b,resource)).fetchone()
     if not r:return
     need(r['min_minutes']*60<=end-start<=r['max_minutes']*60,'booking_duration_restricted',409)
-    windows,closed=generic_schedule(r['windows']); cursor=start
-    # Iterate at most 8 UTC days for the inherited seven-day booking limit.
-    while cursor<end:
-        d=datetime.fromtimestamp(cursor,timezone.utc); midnight=int(d.replace(hour=0,minute=0,second=0,microsecond=0).timestamp()); day=d.weekday()
+    windows,closed,tzname=generic_schedule(r['windows'])
+    if tzname=='UTC':
+        # Preserve existing second-granularity UTC behavior.
+        cursor=start
+        while cursor<end:
+            d=datetime.fromtimestamp(cursor,timezone.utc);midnight=int(d.replace(hour=0,minute=0,second=0,microsecond=0).timestamp());day=d.weekday()
+            need(d.date().isoformat() not in closed,'booking_closed_date',409)
+            matches=[midnight+w['end_minute']*60 for w in windows if w['day']==day and midnight+w['start_minute']*60<=cursor<midnight+w['end_minute']*60]
+            need(bool(matches),'outside_booking_window',409);cursor=min(end,max(matches))
+        return
+    # Same conservative DST policy as PCOM: reject ambiguous local minutes
+    # and any offset transition inside an occupied interval.
+    need(start%60==0 and end%60==0,'booking_minute_alignment_required',409)
+    need(0<end-start<=7*86400,'booking_duration_restricted',409)
+    tz=zone(tzname);offset=datetime.fromtimestamp(start,tz).utcoffset()
+    for t in range(start,end,60):
+        d=datetime.fromtimestamp(t,tz);minute=d.hour*60+d.minute
+        need(d.utcoffset()==offset and d.replace(fold=0).utcoffset()==d.replace(fold=1).utcoffset(),'ambiguous_service_time',409)
         need(d.date().isoformat() not in closed,'booking_closed_date',409)
-        matches=[midnight+w['end_minute']*60 for w in windows if w['day']==day and midnight+w['start_minute']*60<=cursor<midnight+w['end_minute']*60]
-        need(bool(matches),'outside_booking_window',409); cursor=min(end,max(matches))
+        need(any(w['day']==d.weekday() and w['start_minute']<=minute<w['end_minute'] for w in windows),'outside_booking_window',409)
 
 class Operations:
     def __init__(self,path): self.path=path
@@ -81,13 +99,14 @@ class Operations:
             if d is not None:
                 from .pcom_services import rule as service_rule
                 need(not service_rule(c,b,resource),'personal_service_rule_authoritative',409)
-                need(set(d) in ({'expected_revision','windows','min_minutes','max_minutes'},{'expected_revision','windows','min_minutes','max_minutes','closed_dates'})); rev=revision(d,r); lo=integer(d['min_minutes'],1,10080); hi=integer(d['max_minutes'],lo,10080); windows=normalize_windows(d['windows'])
-                from .pcom_services import dates
+                need({'expected_revision','windows','min_minutes','max_minutes'}<=set(d)<= {'expected_revision','windows','min_minutes','max_minutes','closed_dates','timezone'}); rev=revision(d,r); lo=integer(d['min_minutes'],1,10080); hi=integer(d['max_minutes'],lo,10080); windows=normalize_windows(d['windows'])
+                from .pcom_services import dates,zone
+                tz=d.get('timezone',generic_schedule(r['windows'])[2] if r else 'UTC');zone(tz)
                 closed=dates(d['closed_dates']) if 'closed_dates' in d else generic_schedule(r['windows'])[1] if r else []
-                stored={'version':1,'windows':windows,'closed_dates':closed} if closed else windows
+                stored=({'version':2,'windows':windows,'closed_dates':closed,'timezone':tz} if tz!='UTC' else {'version':1,'windows':windows,'closed_dates':closed} if closed else windows)
                 c.execute('INSERT INTO industry_booking_rules VALUES (?,?,?,?,?,?) ON CONFLICT(business_id,resource_id) DO UPDATE SET revision=excluded.revision,windows=excluded.windows,min_minutes=excluded.min_minutes,max_minutes=excluded.max_minutes',(b,resource,rev,json.dumps(stored),lo,hi)); audit(c,b,u,'industry.booking_rule',resource)
                 r=c.execute('SELECT * FROM industry_booking_rules WHERE business_id=? AND resource_id=?',(b,resource)).fetchone()
-            return {'configured':bool(r),'revision':r['revision'] if r else 0,'windows':generic_schedule(r['windows'])[0] if r else [],'closed_dates':generic_schedule(r['windows'])[1] if r else [],'min_minutes':r['min_minutes'] if r else 1,'max_minutes':r['max_minutes'] if r else 10080,'timezone':'UTC'}
+            return {'configured':bool(r),'revision':r['revision'] if r else 0,'windows':generic_schedule(r['windows'])[0] if r else [],'closed_dates':generic_schedule(r['windows'])[1] if r else [],'min_minutes':r['min_minutes'] if r else 1,'max_minutes':r['max_minutes'] if r else 10080,'timezone':generic_schedule(r['windows'])[2] if r else 'UTC'}
     def barcode(self,u,b,code,d=None):
         need(isinstance(code,str) and re.fullmatch(r'[0-9]{8,14}',code),'invalid_barcode')
         with write(self.path) as c:
@@ -111,7 +130,7 @@ class Operations:
             from .pcom_services import rule,rule_view
             service=rule(c,b,resource)
             old=c.execute('SELECT * FROM industry_booking_rules WHERE business_id=? AND resource_id=?',(b,resource)).fetchone()
-            schedule=rule_view(service) if service else {'configured':bool(old),'timezone':'UTC','windows':generic_schedule(old['windows'])[0] if old else [],'min_minutes':old['min_minutes'] if old else None,'max_minutes':old['max_minutes'] if old else None,'closed_dates':generic_schedule(old['windows'])[1] if old else [],'revision':old['revision'] if old else 0}
+            schedule=rule_view(service) if service else {'configured':bool(old),'timezone':generic_schedule(old['windows'])[2] if old else 'UTC','windows':generic_schedule(old['windows'])[0] if old else [],'min_minutes':old['min_minutes'] if old else None,'max_minutes':old['max_minutes'] if old else None,'closed_dates':generic_schedule(old['windows'])[1] if old else [],'revision':old['revision'] if old else 0}
             rows=c.execute("""SELECT q.id,q.state,q.revision,q.starts_at,q.ends_at,
                 COALESCE(a.occupied_from,q.starts_at) AS occupied_from,COALESCE(a.occupied_until,q.ends_at) AS occupied_until
                 FROM commercial_requests q LEFT JOIN pcom_service_allocations a ON a.business_id=q.business_id AND a.request_id=q.id
@@ -154,7 +173,7 @@ def dispatch(cfg,e,path,method):
             auth=e.get('HTTP_AUTHORIZATION','');u=Identity(cfg.database).authenticate(auth[7:] if auth.startswith('Bearer ') else None)['id'];d=body(e)
             need(set(d)=={'starts_at','ends_at'},'invalid_calendar_range')
             return '200 OK',Operations(cfg.database).calendar(u,*cal.groups(),d['starts_at'],d['ends_at']),[]
-        except Fault as ex:return f'{ex.status} '+{400:'Bad Request',401:'Unauthorized',403:'Forbidden',404:'Not Found',415:'Unsupported Media Type',429:'Too Many Requests'}[ex.status],{'error':ex.code},[]
+        except Fault as ex:return f'{ex.status} '+{400:'Bad Request',401:'Unauthorized',403:'Forbidden',404:'Not Found',409:'Conflict',415:'Unsupported Media Type',429:'Too Many Requests'}[ex.status],{'error':ex.code},[]
     for i,p in enumerate(ROUTES):
         m=p.fullmatch(path)
         if not m:continue

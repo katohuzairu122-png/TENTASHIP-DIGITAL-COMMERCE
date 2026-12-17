@@ -75,7 +75,9 @@ def run(cfg):
     orders.merchant(u,b,o['id'],{'state':'accepted','expected_revision':1})
     check(inv.read(u,b,branch,i)['on_hand']==before-2,'ordinary allocation')
     bad,badkey=accepted(1999)
-    denied('quote_requires_manual_review',lambda:tx.authorize(bad['id'],badkey))
+    line=tx.authorize(bad['id'],badkey)['estimate']['lines'][0]
+    check(line['unit_amount_minor']==999 and line['unit_price_remainder_minor']==1 and line['subtotal_minor']==1999,'exact negotiated remainder')
+    denied('guest_consent_required',lambda:tx.convert(u,b,bad['id'],{'expected_revision':3}))
     revoked,rkey=accepted()
     tx.authorize(revoked['id'],rkey,{'expected_revision':3,'amount_minor':2000,'currency':'UGX'})
     tx.revoke_consent(revoked['id'],rkey,{'expected_revision':3})
