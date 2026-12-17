@@ -91,4 +91,4 @@ class InventoryTests(unittest.TestCase):
         with connect(db) as c:
             c.execute('INSERT INTO catalogues(id,business_id,name,industry) VALUES (?,?,?,?)',('a'*32,b,'Menu','retail')); c.execute('INSERT INTO catalogue_entries VALUES (?,?,?,?,?,?)',('b'*32,b,'a'*32,'product','Coffee',None))
         migrate(db); d=Inventory(db).create(u,b,branch,{'catalogue_id':'a'*32,'entry_id':'b'*32,'on_hand':5}); self.assertEqual(d['available'],5)
-        with connect(db) as c: self.assertEqual(c.execute('SELECT count(*) FROM schema_migrations').fetchone()[0],30)
+        with connect(db) as c: self.assertEqual(c.execute('SELECT count(*) FROM schema_migrations').fetchone()[0],31)
