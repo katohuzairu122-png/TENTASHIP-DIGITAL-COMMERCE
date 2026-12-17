@@ -3,7 +3,7 @@ import json,re,hmac
 from .identity import Identity,Fault,write,uid,now,digest,audit
 from .db import connect
 from .commerce import snapshot,quote
-from .inventory import Inventory,is_open,canonical
+from .inventory import Inventory,is_open,canonical,variant_map
 from .catalogue_api import body
 
 ID=r'[a-f0-9]{32}'
@@ -100,7 +100,9 @@ class Orders:
             sku=(l['variant_sku'] or '').casefold(); item=c.execute('SELECT * FROM inventory_items WHERE business_id=? AND catalogue_id=? AND entry_id=? AND variant_key=?',(b,k,l['entry_id'],sku)).fetchone()
             if not item:
                 # Deleted or changed entries are not silently accepted; live availability is merchant responsibility for untracked entries.
-                if not c.execute('SELECT 1 FROM catalogue_entries WHERE business_id=? AND catalogue_id=? AND id=?',(b,k,l['entry_id'])).fetchone(): raise Fault(409,'entry_unavailable')
+                entry=c.execute('SELECT e.id,p.details FROM catalogue_entries e LEFT JOIN product_details p ON p.business_id=e.business_id AND p.catalogue_id=e.catalogue_id AND p.entry_id=e.id WHERE e.business_id=? AND e.catalogue_id=? AND e.id=?',(b,k,l['entry_id'])).fetchone()
+                if not entry:raise Fault(409,'entry_unavailable')
+                if variant_map(json.loads(entry['details']) if entry['details'] else None).get(sku)!=canonical(l['options']):raise Fault(409,'variant_changed')
                 continue
             if not branch: raise Fault(409,'branch_required')
             if item['variant_options']!=canonical(l['options']): raise Fault(409,'variant_changed')

@@ -248,3 +248,6 @@ Explicit synthetic one-way named MFA authority mode; transactional named actor r
 
 ## IPT-05A — reservation integrity
 Preserve immutable conversion consent and use request-revision fencing for guest withdrawal. Bounded merchant-authorized expiry jobs recheck scope and commit effects with lease completion; no external effects, scheduling or production activation. See docs/IPT05A-RESERVATION-INTEGRITY.md.
+
+## IPT-05B/C — stock and calendar
+Current variant identity validated even for untracked order lines. Use existing private resource calendar over booking/occupancy records, read-only bounded window; no slot promise or additional staff privileges. See docs/IPT05BC-STOCK-CALENDAR.md.

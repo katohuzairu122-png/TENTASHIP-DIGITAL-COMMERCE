@@ -87,6 +87,31 @@ class Operations:
             need(r,'not_found',404)
             entry=c.execute('SELECT e.name,p.details FROM catalogue_entries e LEFT JOIN product_details p ON p.business_id=e.business_id AND p.catalogue_id=e.catalogue_id AND p.entry_id=e.id WHERE e.business_id=? AND e.catalogue_id=? AND e.id=?',(b,r['catalogue_id'],r['entry_id'])).fetchone(); mapping=variant_map(json.loads(entry['details']) if entry and entry['details'] else None); need(entry and mapping.get(r['variant_key'])==r['variant_options'],'barcode_variant_changed',409)
             return {'code':code,'catalogue_id':r['catalogue_id'],'entry_id':r['entry_id'],'name':entry['name'],'variant_key':r['variant_key'],'options':json.loads(r['variant_options']),'revision':r['revision']}
+    def calendar(self,u,b,resource,start,end):
+        # Private read-only snapshot; not a promise of future availability.
+        need(type(start) is int and type(end) is int and 0<=start<end<=4102444800 and end-start<=31*86400,'invalid_calendar_range')
+        with connect(self.path) as c:
+            c.execute('BEGIN');self.auth(c,u,b)
+            res=c.execute('SELECT id,branch_id,kind FROM booking_resources WHERE business_id=? AND id=?',(b,resource)).fetchone()
+            need(res,'not_found',404)
+            from .pcom_services import rule,rule_view
+            service=rule(c,b,resource)
+            old=c.execute('SELECT * FROM industry_booking_rules WHERE business_id=? AND resource_id=?',(b,resource)).fetchone()
+            schedule=rule_view(service) if service else {'configured':bool(old),'timezone':'UTC','windows':json.loads(old['windows']) if old else [],'min_minutes':old['min_minutes'] if old else None,'max_minutes':old['max_minutes'] if old else None,'closed_dates':[],'revision':old['revision'] if old else 0}
+            rows=c.execute("""SELECT q.id,q.state,q.revision,q.starts_at,q.ends_at,
+                COALESCE(a.occupied_from,q.starts_at) AS occupied_from,COALESCE(a.occupied_until,q.ends_at) AS occupied_until
+                FROM commercial_requests q LEFT JOIN pcom_service_allocations a ON a.business_id=q.business_id AND a.request_id=q.id
+                WHERE q.business_id=? AND q.resource_id=? AND COALESCE(a.occupied_from,q.starts_at)<? AND COALESCE(a.occupied_until,q.ends_at)>?
+                ORDER BY occupied_from,q.id LIMIT 101""",(b,resource,end,start)).fetchall()
+            walk=c.execute("""SELECT id,state,revision,starts_at,ends_at,occupied_from,occupied_until
+                FROM pcom_walkins WHERE business_id=? AND resource_id=? AND occupied_from<? AND
+                (state='serving' OR occupied_until>?) AND state IN ('serving','completed')
+                ORDER BY occupied_from,id LIMIT 101""",(b,resource,end,start)).fetchall()
+            items=[dict(x)|{'type':'booking','blocks_capacity':x['state'] in ('confirmed','completed')} for x in rows]
+            items.extend(dict(x)|{'type':'walk_in','blocks_capacity':True,'overrun_possible':x['state']=='serving'} for x in walk)
+            items.sort(key=lambda x:(x['occupied_from'],x['id']))
+            return {'resource':dict(res),'starts_at':start,'ends_at':end,'schedule':schedule,'items':items[:100],
+                    'truncated':len(items)>100,'availability_guaranteed':False,'authoritative_state':'commercial_requests_and_walkins'}
     def queue(self,u,b,branch):
         with connect(self.path) as c:
             c.execute('BEGIN'); self.auth(c,u,b); need(c.execute('SELECT 1 FROM branches WHERE business_id=? AND id=?',(b,branch)).fetchone(),'not_found',404)
@@ -97,6 +122,14 @@ class Operations:
 
 ROUTES=(re.compile(r'/api/v1/businesses/('+ID+r')/catalogues/('+ID+r')/entries/('+ID+r')/quantity-rule'),re.compile(r'/api/v1/businesses/('+ID+r')/booking-resources/('+ID+r')/booking-rule'),re.compile(r'/api/v1/businesses/('+ID+r')/barcodes/([0-9]{8,14})'),re.compile(r'/api/v1/businesses/('+ID+r')/branches/('+ID+r')/preparation-queue'))
 def dispatch(cfg,e,path,method):
+    cal=re.fullmatch(r'/api/v1/businesses/('+ID+r')/booking-resources/('+ID+r')/calendar',path)
+    if cal:
+        if method!='POST':return '405 Method Not Allowed',{'error':'method_not_allowed'},[('Allow','POST')]
+        try:
+            auth=e.get('HTTP_AUTHORIZATION','');u=Identity(cfg.database).authenticate(auth[7:] if auth.startswith('Bearer ') else None)['id'];d=body(e)
+            need(set(d)=={'starts_at','ends_at'},'invalid_calendar_range')
+            return '200 OK',Operations(cfg.database).calendar(u,*cal.groups(),d['starts_at'],d['ends_at']),[]
+        except Fault as ex:return f'{ex.status} '+{400:'Bad Request',401:'Unauthorized',403:'Forbidden',404:'Not Found',415:'Unsupported Media Type',429:'Too Many Requests'}[ex.status],{'error':ex.code},[]
     for i,p in enumerate(ROUTES):
         m=p.fullmatch(path)
         if not m:continue
