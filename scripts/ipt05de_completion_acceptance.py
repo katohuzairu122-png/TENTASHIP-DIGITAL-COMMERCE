@@ -77,7 +77,8 @@ def run(cfg):
     orders.merchant(u,b,order['id'],{'state':'accepted','expected_revision':1})
     check(inv.read(u,b,branch,i)['on_hand']==before-2,'ordinary allocation')
     q2,key2=accepted(e,1,1501)
-    denied('quote_requires_manual_review',lambda:tx.authorize(q2['id'],key2))
+    remainder=tx.authorize(q2['id'],key2)['estimate']['lines'][0]
+    check(remainder['unit_amount_minor']==750 and remainder['unit_price_remainder_minor']==1 and remainder['subtotal_minor']==1501,'exact remainder allocation')
     cat=Catalogue(path);v=cat.entry(u,b,k,{'name':'Synthetic variants','kind':'product'})['id']
     Products(path).replace(u,b,k,v,{'expected_revision':cat.detail(u,b,k)['revision'],'details':{'price':{'currency':'UGX','amount_minor':1000},'variants':[{'sku':'blue','options':{'Colour':'Blue'}}]}})
     cat.publish(u,b,k,{'expected_revision':cat.detail(u,b,k)['revision']});version=cat.public(k)['version']

@@ -263,3 +263,6 @@ Append 0031; revisioned flat fees, immutable accepted checkout total, merchandis
 
 ## IPT-05G — integrated commerce
 Tracked wholesale quote conversion, UTC generic closure dates, owner-confirmed failed-delivery return compensation and aggregate integrity checks. No migration changes, release authority or implied scope exclusions. See docs/IPT05G-INTEGRATED-COMMERCE.md.
+
+## IPT-05 final outstanding resolution
+Generic booking rules support explicit IANA local timezone (version-2 JSON) while retaining inherited UTC formats. Negotiated quotation remainder allocation keeps one stock line and exact consent total. Unratified scope exclusions and release gates remain open; see docs/IPT05-FINAL-RESOLUTION.md.

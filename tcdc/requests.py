@@ -63,7 +63,7 @@ class Requests:
                         if service['available']:resources.append(dict(r)|{'label':service['service_name'],'booking_rule':service})
                         continue
                     from .operations import generic_schedule
-                    resources.append(dict(r)|({'booking_rule':{'closed_dates':generic_schedule(rule['windows'])[1],'windows':generic_schedule(rule['windows'])[0],'min_minutes':rule['min_minutes'],'max_minutes':rule['max_minutes'],'timezone':'UTC'}} if rule else {}))
+                    resources.append(dict(r)|({'booking_rule':{'closed_dates':generic_schedule(rule['windows'])[1],'windows':generic_schedule(rule['windows'])[0],'min_minutes':rule['min_minutes'],'max_minutes':rule['max_minutes'],'timezone':generic_schedule(rule['windows'])[2]}} if rule else {}))
             branches=[dict(r) for r in c.execute('SELECT id,name FROM branches WHERE business_id=? ORDER BY name,id LIMIT 100',(b,)) if branch is None or r['id']==branch]
             rules={r['entry_id']:{'minimum':r['minimum'],'multiple':r['multiple']} for r in c.execute('SELECT entry_id,minimum,multiple FROM industry_quantity_rules WHERE business_id=? AND catalogue_id=?',(b,k))}
             return {'version':s['version'],'modes':modes,'branches':branches,'resources':resources,'entries':[{'id':e['id'],'name':e['name'],'kind':e['kind'],'variants':[v['sku'] for v in (e.get('details') or {}).get('variants',[])], 'quantity_rule':rules.get(e['id'],{'minimum':1,'multiple':1})} for e in s['entries']]}

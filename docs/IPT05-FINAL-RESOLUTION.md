@@ -1,0 +1,11 @@
+# IPT-05 final outstanding requirements — resolution increment
+
+Baseline merged PR #20, all four hosted checks passed. Existing 31 migrations per engine unchanged.
+
+## Implemented
+Generic booking schedules now accept explicit IANA timezone with local weekly windows and local closure dates, while preserving inherited UTC array and version-1 closure documents. Version-2 JSON stores timezone, windows and closures. Legacy updates preserve timezone and dates; UTC behavior retained. Non-UTC intervals must align to minutes; ambiguous DST folds and transitions inside occupied time denied conservatively. Existing PCOM service rules remain authoritative. Old binaries cannot interpret v2: rollback must use compatible binaries or pre-change backup.
+
+Accepted negotiated single-product quotations preserve exact total even when minor units are not evenly divisible. One stock line: integer base unit amount, remainder count of units charged one additional minor unit, exact subtotal. No duplicate variant lines, floating money, new fees or changes to original offer. Divisible estimates retain byte-compatible structure, preserving prior consent. Nondivisible offers require the same separate guest consent. Wholesale stock tracking and explicit checkout guard retained. New aggregate check verifies arithmetic and offer/currency lineage.
+
+## Outstanding disposition — no automatic approval
+Stock/made-to-order: untracked retail remains merchant-confirmed, wholesale tracked only. Explicit manufacturing lead-time and made-to-order inventory policy not implemented. Staff: retain current owner/manager transaction and scoped inventory permissions; no new delegation. Capacity: immutable same-branch one-unit groups remain; resizing, multi-unit or cross-branch pooling need separate rules. Quotes: service/multi-line contracts and explicit PCOM delivery checkout conversion remain manual. Delivery: flat fees; zone/distance, damaged/partial returns and financial compensation need policy. Mobile destination privacy and external notification provider remain outstanding. Representative load/soak, browser and independent certification remain gates. Owner has not approved exclusions. No new major roadmap block, no IPT-06 authorization inferred. All RB gates open. No shared migration, production deployment, real payments or external messages.

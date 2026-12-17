@@ -39,6 +39,18 @@ def observe(c):
     findings['converted_snapshot_mismatch']=0
     for r in c.execute('SELECT v.estimate,o.snapshot FROM reservation_conversions v JOIN commerce_orders o ON o.business_id=v.business_id AND o.id=v.order_id'):
         if json.loads(r['estimate'])!=json.loads(r['snapshot']):findings['converted_snapshot_mismatch']+=1
+    findings['negotiated_price_allocation_mismatch']=0
+    for r in c.execute('SELECT estimate FROM reservation_conversions'):
+        est=json.loads(r['estimate'])
+        if est.get('quotation',{}).get('pricing_basis')!='accepted_negotiated_offer':continue
+        lines=est.get('lines',[]);totals=est.get('totals',[]);offer=est['quotation']['accepted_offer']
+        valid=len(lines)==len(totals)==1
+        if valid:
+            line,total=lines[0],totals[0];n=line['quantity'];base=line['unit_amount_minor'];extra=line.get('unit_price_remainder_minor',0)
+            valid=(type(n) is int and n>0 and type(base) is int and base>=0 and type(extra) is int and 0<=extra<n and
+                   (line.get('unit_price_allocation')=='first_units_plus_one_minor' if extra else 'unit_price_allocation' not in line) and
+                   base*n+extra==line['subtotal_minor']==total['amount_minor']==offer['amount_minor'] and line['currency']==total['currency']==offer['currency'])
+        if not valid:findings['negotiated_price_allocation_mismatch']+=1
     return findings
 
 def assess(config):
