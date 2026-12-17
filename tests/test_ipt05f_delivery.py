@@ -25,5 +25,5 @@ class DeliveryTests(unittest.TestCase):
             with connect(cfg.database) as c:self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],30)
             migrate(cfg.database)
             with connect(cfg.database) as c:
-                self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],32)
+                self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],33)
                 self.assertEqual(c.execute('SELECT COUNT(*) FROM pcom_delivery_fee_rules').fetchone()[0],0)

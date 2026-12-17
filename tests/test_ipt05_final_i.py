@@ -25,6 +25,6 @@ class FinalIOperationsTests(unittest.TestCase):
             with connect(cfg.database) as c:self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],31)
             migrate(cfg.database)
             with connect(cfg.database) as c:
-                self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],32)
+                self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],33)
                 self.assertEqual(c.execute('SELECT COUNT(*) FROM branch_preparation_grants').fetchone()[0],0)
                 self.assertEqual(c.execute('SELECT COUNT(*) FROM booking_capacity_revisions').fetchone()[0],0)

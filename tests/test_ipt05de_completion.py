@@ -25,5 +25,5 @@ class CapacityQuoteTests(unittest.TestCase):
             with connect(cfg.database) as c:self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],29)
             migrate(cfg.database)
             with connect(cfg.database) as c:
-                self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],32)
+                self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],33)
                 self.assertEqual(c.execute('SELECT COUNT(*) FROM booking_capacity_groups').fetchone()[0],0)
