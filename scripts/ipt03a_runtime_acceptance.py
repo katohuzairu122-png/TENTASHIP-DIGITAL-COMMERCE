@@ -44,8 +44,26 @@ def main():
         missing = subprocess.run([sys.executable, '-m', 'tcdc.runtime', str(root/'missing')],
                                  env=env, capture_output=True, timeout=10)
         assert missing.returncode != 0 and not (root/'missing').exists()
+        # Test normal two-worker shutdown separately from quarantine injection.
         with tempfile.TemporaryFile() as output:
             proc = subprocess.Popen(cmd, env=env, stdout=output, stderr=output)
+            try:
+                deadline=time.monotonic()+20
+                while time.monotonic()<deadline:
+                    assert proc.poll() is None
+                    try:
+                        if request(port,'/health/ready')[0]==200:break
+                    except (OSError,http.client.HTTPException):pass
+                    time.sleep(.1)
+                else:raise AssertionError('two-worker runtime not ready')
+                proc.terminate()
+                assert proc.wait(timeout=20)==0,'unclean ordinary SIGTERM shutdown'
+            finally:
+                if proc.poll() is None:proc.kill();proc.wait(timeout=5)
+        # A single worker makes quarantine injection deterministic: readiness proves
+        # the sole worker completed boot before the database is quarantined.
+        with tempfile.TemporaryFile() as output:
+            proc = subprocess.Popen(cmd+['--workers','1'], env=env, stdout=output, stderr=output)
             try:
                 deadline = time.monotonic()+20
                 while time.monotonic() < deadline:

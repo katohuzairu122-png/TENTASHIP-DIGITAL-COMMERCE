@@ -224,3 +224,6 @@ The immutable database media record remains canonical; no migration edits, exter
 
 ## IPT-03D — bounded durable background worker
 Reuse jobs table and serialized write boundary. Only foundation.noop; lease fencing, authoritative attempts, bounded expiry sweep, no automatic dead-letter redrive or external effects. Explicit marked staging or pooled synthetic test only; no daemon activation. Stop at admission boundary, recover crash via expiry, preserve quarantine. No exactly-once external effect claim. See docs/IPT03D-WORKER.md.
+
+## IPT-03E — environment and synthetic credential boundaries
+Reject unknown TCDC settings, ambient PG routing and external server overrides. Explicit staging only; fixed isolated PostgreSQL test target. Exactly one synthetic secret source; owner-only no-follow POSIX file or ephemeral environment. No logs or committed values; credential change invalidates pool, no live rotation claim. External vault/KMS, service identities, production authorization and independent review remain open. See docs/IPT03E-ENVIRONMENT-SECRETS.md.

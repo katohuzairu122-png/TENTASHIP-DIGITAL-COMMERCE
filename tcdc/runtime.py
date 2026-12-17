@@ -13,6 +13,7 @@ from .app import create_app
 from .staging import checked_config, status
 from .db import restore_quarantined
 from .release import schema_ready
+from .environment import validate_settings
 
 MAX_BODY = 1_048_576
 FORWARDED = ('HTTP_FORWARDED', 'HTTP_X_REAL_IP', 'HTTP_X_ORIGINAL_URL',
@@ -53,14 +54,14 @@ def bounded_app(cfg):
             if env['PATH_INFO'] == '/health/live':
                 return response(env, start, '200 OK', {'status': 'alive'})
             try:
-                ready = schema_ready(cfg.database) and not restore_quarantined(cfg.database)
+                ready = checked_config(cfg.root,cfg.port).database == cfg.database
             except Exception:
                 ready = False
             return response(env, start, '200 OK' if ready else '503 Service Unavailable',
                             {'status': 'ready' if ready else 'unavailable'})
         # Quarantined or inaccessible recovery material must never reach a domain route.
         try:
-            unavailable = not cfg.database.is_file() or restore_quarantined(cfg.database)
+            unavailable = checked_config(cfg.root,cfg.port,verify_schema=False).database != cfg.database
         except Exception:
             unavailable = True
         if unavailable:
@@ -84,10 +85,9 @@ def options(port, workers):
 
 
 def serve(workspace, port, workers):
-    if os.environ.get('TCDC_ENV', 'staging') != 'staging':
+    if os.environ.get('TCDC_ENV') != 'staging':
         raise ValueError('Runtime accepts only explicit synthetic staging mode')
-    if os.environ.get('GUNICORN_CMD_ARGS'):
-        raise ValueError('External Gunicorn arguments prohibited')
+    validate_settings('staging')
     if os.environ.get('TCDC_HOST', '127.0.0.1') != '127.0.0.1':
         raise ValueError('Non-loopback binding prohibited')
     settings = options(port, workers)

@@ -23,7 +23,7 @@ def main():
     for rel in files:
         path=ROOT/rel
         if path.is_symlink() or not path.is_file():errors.append(f'{rel}: not a regular file');continue
-        if any(x in ('.data','.venv','venv','evidence','__pycache__') for x in rel.parts) or rel.suffix.lower() in ('.db','.sqlite','.sqlite3','.pem','.key','.pfx','.p12','.zip','.bundle','.log') or ((rel.name.startswith('.env') or rel.name.endswith('.env')) and not rel.name.endswith('.example')) or re.search(r'\.(?:sqlite3?|db)-(?:wal|shm|journal)$',rel.name):
+        if any(x in ('.data','.venv','venv','evidence','__pycache__','.secrets','secrets-private') for x in rel.parts) or rel.suffix.lower() in ('.db','.sqlite','.sqlite3','.pem','.key','.pfx','.p12','.zip','.bundle','.log','.secret','.credentials') or ((rel.name.startswith('.env') or rel.name.endswith('.env')) and not rel.name.endswith('.example')) or re.search(r'\.(?:sqlite3?|db)-(?:wal|shm|journal)$',rel.name):
             errors.append(f'{rel}: prohibited tracked material')
         raw=path.read_bytes()
         for label,pattern in patterns.items():

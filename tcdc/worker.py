@@ -12,6 +12,7 @@ from .jobs import Jobs
 from .release import schema_ready
 from .db import restore_quarantined
 from .staging import checked_config, status as staging_status
+from .environment import validate_settings
 
 
 @dataclass(frozen=True)
@@ -65,6 +66,7 @@ class Worker:
                 reason='stopped';break
             if monotonic()>=deadline:
                 reason='runtime_limit';break
+            if self.config.environment=='staging':checked_config(self.config.root,verify_schema=False)
             outcome=self.jobs.process_one(self.limits.lease_seconds)
             counts['cycles']+=1
             counts[outcome]+=1
@@ -95,6 +97,7 @@ def main():
     try:
         if os.environ.get('TCDC_ENV')!='staging' or os.environ.get('TCDC_HOST','127.0.0.1')!='127.0.0.1':
             raise ValueError('Explicit loopback staging required')
+        validate_settings('staging')
         cfg=checked_config(args.workspace)
         limits=Limits(args.max_cycles,args.max_jobs,args.idle_seconds,args.max_idle,
                       args.runtime_seconds,args.lease_seconds)

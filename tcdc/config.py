@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 import os
+from .environment import validate_settings, safe_path
 
 @dataclass(frozen=True)
 class Config:
@@ -22,7 +23,8 @@ class Config:
         env = os.getenv('TCDC_ENV', 'development')
         if env not in ('development', 'test', 'staging'):
             raise ValueError('Production and unknown environments are blocked in this package')
-        root = Path(os.getenv('TCDC_DATA_DIR', '.data')).resolve() / env
+        validate_settings(env)
+        root = safe_path(Path(os.getenv('TCDC_DATA_DIR', '.data')) / env)
         host = os.getenv('TCDC_HOST', '127.0.0.1')
         if host not in ('127.0.0.1', '::1'):
             raise ValueError('Local prototype must bind loopback only')
