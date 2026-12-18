@@ -55,7 +55,7 @@ async function submit(db,key,d,ip,checkout){
   const hash=tracking(d.request_token),order=basket(d);
   let name,phone,address='',zone=null,feeRow=null,zoneRow=null,fee=0;
   if(checkout){
-    need(d.mode===checkout&&(delivery||d.delivery_destination==='')&&(exact(d.consent,'accepted,amount_minor,currency,payment_method,settings_revision')||(delivery&&exact(d.consent,'accepted,amount_minor,currency,payment_method,settings_revision,zone_code')))&&d.consent.accepted===true&&d.consent.payment_method==='cash_on_'+checkout&&int(d.consent.settings_revision,1,1e9)&&int(d.consent.amount_minor,0,1e14),'explicit_checkout_consent_required');
+    need(d.mode===checkout&&(delivery||d.delivery_destination===''&&d.zone_code===undefined&&d.consent?.zone_code===undefined)&&(exact(d.consent,'accepted,amount_minor,currency,payment_method,settings_revision')||(delivery&&exact(d.consent,'accepted,amount_minor,currency,payment_method,settings_revision,zone_code')))&&d.consent.accepted===true&&d.consent.payment_method==='cash_on_'+checkout&&int(d.consent.settings_revision,1,1e9)&&int(d.consent.amount_minor,0,1e14),'explicit_checkout_consent_required');
     if(delivery)address=clean(d.delivery_destination,240);
     name=clean(d.customer_name,100);phone=clean(d.customer_phone,20);need(/^\+[1-9][0-9]{7,14}$/.test(phone),'invalid_customer_phone');
   }
@@ -152,3 +152,35 @@ export async function advanceCollectionProgress(db,token,business,order,target,e
 
 export const advanceCollectionOrder=(db,t,b,o,target,rev)=>advanceCheckoutOrder(db,t,b,o,target,rev,'collection');
 export const advanceDeliveryOrder=(db,t,b,o,target,rev)=>advanceCheckoutOrder(db,t,b,o,target,rev,'delivery');
+
+export async function estimateStoreOrder(db,key,d){
+ requireId(key);need(exact(d,'lines,version'),'invalid_basket');const order=basket(d);
+ const pub=await db.prepare("SELECT c.public_version,v.snapshot FROM catalogues c JOIN catalogue_versions v ON v.business_id=c.business_id AND v.catalogue_id=c.id AND v.version=c.public_version WHERE c.id=? AND c.status='published' AND "+GUARD).bind(key).first();
+ need(pub&&pub.public_version===order.version,'publication_changed');
+ const est=estimate(JSON.parse(pub.snapshot),order);
+ const valid=await db.prepare("SELECT c.id FROM catalogues c JOIN catalogue_versions v ON v.business_id=c.business_id AND v.catalogue_id=c.id AND v.version=c.public_version WHERE c.id=? AND c.status='published' AND c.public_version=? AND v.snapshot=? AND "+GUARD+" AND "+QUANTITY).bind(key,order.version,pub.snapshot,JSON.stringify(est)).first();
+ need(valid,'publication_changed');return est;
+}
+
+export async function estimatePersonalCheckout(db,business,d,ip){
+ requireId(business);need(exact(d,'lines,mode,version')||exact(d,'lines,mode,version,zone_code'),'invalid_checkout_quote');
+ need(['collection','delivery'].includes(d.mode),'invalid_fulfilment');
+ await limitRequests(db,'checkout-quote:'+trustedOrigin(ip),90);
+ const order=basket(d);
+ const pub=await db.prepare("SELECT c.id,c.public_version,v.snapshot,x.revision,x.collection,x.delivery,(SELECT z.zones FROM delivery_zone_revisions z WHERE z.business_id=c.business_id AND z.revision<=x.revision ORDER BY z.revision DESC LIMIT 1) zones,(SELECT z.revision FROM delivery_zone_revisions z WHERE z.business_id=c.business_id AND z.revision<=x.revision ORDER BY z.revision DESC LIMIT 1) zone_revision,(SELECT f.amount_minor FROM pcom_delivery_fee_rules f WHERE f.business_id=c.business_id ORDER BY revision DESC LIMIT 1) fee,(SELECT f.currency FROM pcom_delivery_fee_rules f WHERE f.business_id=c.business_id ORDER BY revision DESC LIMIT 1) fee_currency FROM pcom_storefronts s JOIN catalogues c ON c.business_id=s.business_id AND c.id=s.catalogue_id JOIN catalogue_versions v ON v.business_id=c.business_id AND v.catalogue_id=c.id AND v.version=c.public_version JOIN pcom_checkout_settings x ON x.business_id=s.business_id WHERE s.business_id=? AND c.status='published' AND "+GUARD+" AND "+POLICY).bind(business).first();
+ need(pub&&pub.public_version===order.version&&pub[d.mode]===1,'checkout_mode_disabled');
+ const est=estimate(JSON.parse(pub.snapshot),order),total=est.totals[0],zones=JSON.parse(pub.zones??'[]');
+ let fee=0,zone=null;
+ if(d.mode==='delivery'&&zones.length){
+  zone=zones.find(z=>z.code===d.zone_code);need(zone,'delivery_zone_unavailable');need(zone.currency===total.currency,'delivery_currency_mismatch');fee=zone.amount_minor;
+ }else{
+  need(d.zone_code==null,'delivery_zone_not_applicable');
+  if(d.mode==='delivery'){fee=pub.fee??0;need(!fee||pub.fee_currency===total.currency,'delivery_currency_mismatch');}
+ }
+ need(int(fee,0,1e12)&&int(total.amount_minor+fee,0,1e14),'checkout_amount_limit');
+ const valid=await db.prepare("SELECT c.id FROM pcom_storefronts s JOIN catalogues c ON c.business_id=s.business_id AND c.id=s.catalogue_id JOIN catalogue_versions v ON v.business_id=c.business_id AND v.catalogue_id=c.id AND v.version=c.public_version JOIN pcom_checkout_settings x ON x.business_id=s.business_id WHERE s.business_id=? AND c.id=? AND c.status='published' AND c.public_version=? AND v.snapshot=? AND x.revision=? AND "+GUARD+" AND "+POLICY+" AND "+QUANTITY).bind(business,pub.id,order.version,pub.snapshot,pub.revision,JSON.stringify(est)).first();
+ need(valid,'checkout_terms_changed');
+ return {...est,checkout:{settings_revision:pub.revision,mode:d.mode,payment_method:'cash_on_'+d.mode,currency:total.currency,amount_minor:total.amount_minor+fee,merchandise_subtotal_minor:total.amount_minor,delivery_fee_minor:fee,tax_calculated:false,live_payment_enabled:false,...(zone?{delivery_zone:{...zone,revision:pub.zone_revision,destination_verified:false}}:{})}};
+}
+
+export {estimate as estimatePublishedBasket};

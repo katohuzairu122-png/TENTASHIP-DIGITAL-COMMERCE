@@ -1,0 +1,62 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {Miniflare} from 'miniflare';
+import {execFileSync} from 'node:child_process';
+import {createHash,createHmac,createCipheriv,randomBytes,scryptSync} from 'node:crypto';
+import {loginInstitutional,activateNamedAuthority,logoutInstitutional} from './institutional-mfa-d1.mjs';
+import {createD1Application} from './application-d1.mjs';
+const id=n=>n.toString(16).padStart(32,'0'),sha=x=>createHash('sha256').update(x).digest('hex');
+function otp(seed){const b=Buffer.alloc(8);b.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000)));const h=createHmac('sha1',seed).update(b).digest();return String((h.readUInt32BE(h[19]&15)&0x7fffffff)%1000000).padStart(6,'0');}
+test('D1 delegated governance: authority, tenant isolation, concurrent transitions and no execution',async t=>{
+ const mf=new Miniflare({modules:true,script:'export default {fetch(){return new Response("disabled",{status:404})}}',compatibilityDate:'2025-04-01',host:'127.0.0.1',port:0,d1Databases:{DB:'governance-security'}});
+ t.after(()=>mf.dispose());const db=await mf.getD1Database('DB');
+ for(const m of JSON.parse(execFileSync('python',['cloudflare/rehearsal/split-migrations.py'],{encoding:'utf8'})))await db.batch(m.statements.map(s=>db.prepare(s)));
+ const key=randomBytes(32),ts=Math.floor(Date.now()/1000),password='synthetic-password',salt=randomBytes(16),ph=salt.toString('hex')+':'+scryptSync(password,salt,32,{N:16384,r:8,p:1}).toString('hex');
+ const roles=['operator','auditor','incident_responder','privacy_reviewer','audit_reviewer'],tokens={};
+ for(const [n,role] of roles.entries()){
+  const a=id(n+1),seed=randomBytes(20),nonce=randomBytes(12),c=createCipheriv('aes-256-gcm',key,nonce);c.setAAD(Buffer.from('TCDC:institutional:totp:v1:'+a));const raw=Buffer.concat([Buffer.from([1]),nonce,c.update(seed),c.final(),c.getAuthTag()]);
+  await db.batch([db.prepare("INSERT INTO institutional_accounts VALUES (?,?,?,?,'pending_mfa',?,NULL,NULL,1,?)").bind(a,role+'@example.invalid',role,role,ph,ts),db.prepare("INSERT INTO institutional_mfa_factors VALUES (?,'confirmed',?,NULL,NULL,?,0)").bind(a,Array.from(raw),ts)]);
+  tokens[role]=(await loginInstitutional(db,key,role+'@example.invalid',password,otp(seed),'fixture')).access_token;
+ }
+ const app=createD1Application({db,custody:key,environment:'test',origin:()=> 'fixture'});
+ const call=(path,t,d)=>app(new Request('http://127.0.0.1'+path,{method:d===undefined?'GET':'POST',headers:{Authorization:'Bearer '+t,...(d===undefined?{}:{'Content-Type':'application/json'})},...(d===undefined?{}:{body:typeof d==='string'?d:JSON.stringify(d)})}));
+ async function ok(p,t,d){const r=await call(p,t,d);assert.equal(r.status,200,await r.clone().text());assert.equal(r.headers.get('cache-control'),'no-store');return r.json();}
+ const p='/api/v1/platform/',o=tokens.operator,pr=tokens.privacy_reviewer,ir=tokens.incident_responder,ar=tokens.audit_reviewer,reader=tokens.auditor;
+ assert.equal((await call(p+'privacy-cases',pr)).status,403);
+ await activateNamedAuthority(db,key,o);
+ assert.equal((await call(p+'privacy-cases',ir)).status,403);
+ assert.equal((await call(p+'incidents',pr)).status,403);
+ assert.equal((await call(p+'controls',ar)).status,403);
+ const b=id(20),other=id(21),u=id(22),v=id(23),owner='a'.repeat(43),outsider='b'.repeat(43);
+ await db.batch([db.prepare('INSERT INTO businesses VALUES (?,?,?)').bind(b,'Merchant',ts),db.prepare('INSERT INTO businesses VALUES (?,?,?)').bind(other,'Other',ts),db.prepare('INSERT INTO users VALUES (?,?,?,?)').bind(u,'owner@example.invalid',ph,ts),db.prepare('INSERT INTO users VALUES (?,?,?,?)').bind(v,'other@example.invalid',ph,ts),db.prepare("INSERT INTO memberships VALUES (?,?,'owner',NULL)").bind(b,u),db.prepare("INSERT INTO memberships VALUES (?,?,'owner',NULL)").bind(other,v),db.prepare('INSERT INTO sessions VALUES (?,?,?)').bind(sha(owner),u,ts+3600),db.prepare('INSERT INTO sessions VALUES (?,?,?)').bind(sha(outsider),v,ts+3600)]);
+ const cases='/api/v1/businesses/'+b+'/privacy-cases';
+ assert.equal((await call(cases,outsider)).status,404);
+ const c1=await ok(cases,owner,{kind:'erasure'});assert.equal(c1.execution_enabled,false);
+ const c2=await ok(cases,owner,{kind:'access'});
+ assert.equal((await call(cases+'/'+c2.id,outsider,{state:'withdrawn',expected_revision:1})).status,409);
+ assert.equal((await ok(cases+'/'+c2.id,owner,{state:'withdrawn',expected_revision:1})).state,'withdrawn');
+ assert.equal((await call(p+'privacy-cases/'+c1.id,reader,{state:'in_review',expected_revision:1,reason:'Denied'})).status,403);
+ const race=await Promise.all([1,2].map(()=>call(p+'privacy-cases/'+c1.id,pr,{state:'in_review',expected_revision:1,reason:'Synthetic review'})));
+ assert.deepEqual(race.map(x=>x.status).sort(),[200,409]);
+ assert.equal((await ok(p+'privacy-cases/'+c1.id,pr,{state:'closed_without_action',expected_revision:2,reason:'Closed'})).execution_enabled,false);
+ assert.equal((await call(p+'privacy-cases/'+c1.id,pr,{state:'deleted',expected_revision:3,reason:'Forbidden'})).status,400);
+ const draft=await ok(p+'policy-drafts',o,{kind:'privacy',region:'GLOBAL',content:'Synthetic draft',expected_revision:0});
+ assert.equal(draft.status,'draft_only');
+ assert.equal((await call(p+'policy-drafts/'+draft.id+'/reviews',o,{disposition:'reviewed_not_approved',content_sha256:draft.content_sha256})).status,403);
+ assert.equal((await call(p+'policy-drafts/'+draft.id+'/reviews',pr,{disposition:'needs_changes',content_sha256:'0'.repeat(64)})).status,409);
+ const r=await ok(p+'policy-drafts/'+draft.id+'/reviews',pr,{disposition:'needs_changes',content_sha256:draft.content_sha256});assert.equal(r.activation_enabled,false);
+ assert.equal((await call(p+'policy-drafts/'+draft.id+'/reviews',pr,{disposition:'needs_changes',content_sha256:draft.content_sha256})).status,409);
+ const incident=await ok(p+'incidents',ir,{title:'Synthetic incident',severity:'low',reason:'Fixture'});
+ const update=p+'incidents/'+incident.id+'/updates';
+ assert.equal((await call(update,ir,{kind:'mitigation_recorded',expected_revision:1,reason:'Too early'})).status,409);
+ assert.equal((await ok(update,ir,{kind:'acknowledged',expected_revision:1,reason:'Acknowledged'})).revision,2);
+ assert.equal((await ok(update,ir,{kind:'mitigation_recorded',expected_revision:2,reason:'Mitigation'})).revision,3);
+ assert.equal((await ok(update,ir)).updates.length,2);
+ const audit=await ok(p+'audit-page/0',ar);assert.match(audit.sha256,/^[a-f0-9]{64}$/);assert.equal(audit.scope,'local_page_checksum_not_external_attestation');assert.ok(audit.items.some(x=>x.action==='privacy.closed_without_action'));
+ assert.equal((await call(p+'audit-page/0',ir)).status,403);
+ assert.equal((await call(p+'controls',o,'{"expected_revision":0,"orders_paused":true,"orders_paused":false,"requests_paused":false,"reason":"Duplicate"}')).status,400);
+ assert.equal((await call(p+'policy-drafts',o,{kind:'privacy',region:'GLOBAL',content:'x'.repeat(17000),expected_revision:1})).status,400);
+ assert.equal((await app(new Request('http://127.0.0.1/platform/governance'))).status,200);
+ await logoutInstitutional(db,key,pr);assert.equal((await call(p+'privacy-cases',pr)).status,401);
+ await db.prepare("INSERT INTO system_metadata VALUES ('restore_quarantine','1')").run();assert.equal((await call(p+'audit-page/0',ar)).status,503);assert.equal((await call(cases,owner)).status,503);
+});

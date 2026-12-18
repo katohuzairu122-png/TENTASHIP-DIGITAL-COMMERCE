@@ -1,9 +1,10 @@
+import {compensateAcceptedOrder} from './transaction-integrity-d1.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Miniflare} from 'miniflare';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {acceptTrackedOrder} from './order-allocation-d1.mjs';
+import {acceptTrackedOrder,acceptProductOrder} from './order-allocation-d1.mjs';
 const id=n=>n.toString(16).padStart(32,'0'),sha=s=>createHash('sha256').update(s).digest('hex');
 test('D1 allocation on original schema: multi-line stock receipt and concurrent rejection',async t=>{
   const mf=new Miniflare({modules:true,script:'export default {fetch(){return new Response("disabled",{status:404})}}',compatibilityDate:'2025-04-01',host:'127.0.0.1',port:0,d1Databases:{DB:'order-allocation'}});
@@ -44,4 +45,32 @@ test('D1 allocation on original schema: multi-line stock receipt and concurrent 
   for(const line of receipt){assert.equal(line.quantity,1);assert.equal(await db.prepare('SELECT quantity_delta FROM inventory_events WHERE seq=?').bind(line.event_seq).first('quantity_delta'),-1);}
   await assert.rejects(acceptTrackedOrder(db,token,b,winner.id,branch,1),/order_allocation_unavailable/);
   assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM commerce_order_events').first('n'),1);
+  const e3=id(20),o3=id(21),q=id(22),o4=id(23),untracked=JSON.stringify({lines:[{entry_id:e3,variant_sku:null,options:{},quantity:2}],totals:[{currency:'USD',amount_minor:200}]}),negotiated=JSON.stringify({...JSON.parse(untracked),quotation:{request_id:q}});
+  await db.batch([
+    db.prepare("INSERT INTO catalogue_entries VALUES (?,?,?,'product','Untracked',NULL)").bind(e3,b,k),
+    db.prepare("INSERT INTO commercial_requests(id,business_id,catalogue_id,branch_id,kind,destination_kind,destination_id,publication_version,request_hash,payload_hash,payload,state,created_at,updated_at) VALUES (?,?,?,?,'quote','store',?,1,?,?,'{}','completed',?,?)").bind(q,b,k,branch,k,sha(q),sha(q+'payload'),ts,ts),
+    ...[[o3,untracked],[o4,negotiated]].map(([o,s])=>db.prepare("INSERT INTO commerce_orders(id,business_id,catalogue_id,branch_id,destination_kind,destination_id,publication_version,request_hash,payload_hash,snapshot,context_label,state,created_at,updated_at) VALUES (?,?,?,NULL,'store',?,1,?,?,?,'store','submitted',?,?)").bind(o,b,k,k,sha(o),sha(o+'payload'),s,ts,ts))
+  ]);
+  await assert.rejects(acceptTrackedOrder(db,token,b,o3,branch,1));
+  await assert.rejects(acceptProductOrder(db,token,b,o4,branch,1));
+  await db.prepare('INSERT INTO reservation_conversions VALUES (?,?,1,?,?,?)').bind(b,q,negotiated,o4,ts).run();
+  assert.equal((await acceptProductOrder(db,token,b,o3,branch,1)).state,'accepted');
+  assert.equal((await acceptProductOrder(db,token,b,o4,branch,1)).state,'accepted');
+  assert.deepEqual(JSON.parse(await db.prepare('SELECT allocations FROM order_allocation_receipts WHERE order_id=?').bind(o4).first('allocations')),[]);
+  assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM inventory_events').first('n'),2);
+  await db.prepare("CREATE TRIGGER compensation_test_fail BEFORE UPDATE ON commerce_orders WHEN NEW.state='cancelled' BEGIN SELECT RAISE(ABORT,'test rollback'); END").run();
+  await assert.rejects(compensateAcceptedOrder(db,token,b,winner.id,{expected_revision:2,reason:'Rollback fixture'}));
+  assert.equal(await db.prepare('SELECT SUM(on_hand) n FROM inventory_stock').first('n'),0);
+  assert.equal(await db.prepare("SELECT COUNT(*) n FROM inventory_events WHERE action='order_cancel'").first('n'),0);
+  await db.prepare('DROP TRIGGER compensation_test_fail').run();
+  const compensation=await Promise.allSettled([1,2,3,4].map(()=>compensateAcceptedOrder(db,token,b,winner.id,{expected_revision:2,reason:'Unstarted cancellation'})));
+  assert.equal(compensation.filter(x=>x.status==='fulfilled').length,1,JSON.stringify(compensation.map(x=>x.reason?.message)));
+  assert.equal(await db.prepare('SELECT SUM(on_hand) n FROM inventory_stock').first('n'),2);
+  assert.equal(await db.prepare("SELECT COUNT(*) n FROM inventory_events WHERE action='order_cancel'").first('n'),2);
+  assert.equal(await db.prepare('SELECT state FROM commerce_orders WHERE id=?').bind(winner.id).first('state'),'cancelled');
+  const loser=winner.id===o1?o2:o1;
+  await acceptTrackedOrder(db,token,b,loser,branch,1);
+  await db.prepare("INSERT INTO inventory_events(business_id,branch_id,item_id,actor_id,action,quantity_delta,on_hand,reservation_id,reason,created_at) VALUES (?,?,?,?,'reconcile',0,0,NULL,'manual recount',unixepoch())").bind(b,branch,i1,u).run();
+  await assert.rejects(compensateAcceptedOrder(db,token,b,loser,{expected_revision:2,reason:'Must not overwrite recount'}),/compensation_unavailable/);
+  assert.equal(await db.prepare('SELECT SUM(on_hand) n FROM inventory_stock').first('n'),0);
 });

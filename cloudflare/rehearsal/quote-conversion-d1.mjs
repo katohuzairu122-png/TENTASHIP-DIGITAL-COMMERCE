@@ -17,17 +17,20 @@ const mode=(b,k)=>"EXISTS(SELECT 1 FROM request_modes m WHERE m.business_id="+b+
 async function replay(db,key,fp){const row=await db.prepare("SELECT id,state,revision,payload_hash FROM commercial_requests WHERE request_hash=? AND "+GUARD).bind(key).first();if(!row)return null;need(row.payload_hash===fp,'idempotency_conflict');return {id:row.id,state:row.state,revision:row.revision,created:false};}
 export async function submitQuoteRequest(db,catalogue,d,ip){
   requireId(catalogue);
+  const single=exact(d?.details,'entry_id,quantity,requirements,variant_sku');
+  const inputOriginal=d;
+  if(single){const {requirements,...line}=d.details;d={...d,details:{requirements,lines:[line]}};}
   need(exact(d,'branch_id,details,kind,request_token,version')&&d.kind==='quote'&&int(d.version,1,1e9)&&exact(d.details,'lines,requirements')&&Array.isArray(d.details.lines)&&d.details.lines.length>=1&&d.details.lines.length<=20&&typeof d.details.requirements==='string'&&d.details.requirements.trim()&&[...d.details.requirements.trim()].length<=1000&&!/[\x00-\x1f\x7f\ud800-\udfff]/u.test(d.details.requirements),'invalid_quote');
   requireId(d.branch_id);const seen=new Set();
   for(const l of d.details.lines){need(exact(l,'entry_id,quantity,variant_sku')&&l.variant_sku===null&&int(l.quantity,1,100),'unsupported_quote_line');requireId(l.entry_id);need(!seen.has(l.entry_id),'duplicate_line');seen.add(l.entry_id);}
-  const key=tracking(d.request_token),{request_token,...input}=d,fp=sha(dump(['store',catalogue,input]));
+  const key=tracking(d.request_token),{request_token,...input}=inputOriginal,fp=sha(dump(['store',catalogue,input]));
   await limitRequests(db,'commercial-request:'+trustedOrigin(ip),30);
   const old=await replay(db,key,fp);if(old)return old;
   const pub=await db.prepare("SELECT c.business_id,c.public_version,v.snapshot FROM catalogues c JOIN catalogue_versions v ON v.business_id=c.business_id AND v.catalogue_id=c.id AND v.version=c.public_version WHERE c.id=? AND c.status='published' AND "+GUARD).bind(catalogue).first();
   need(pub&&pub.public_version===d.version,'publication_changed');
   const snapshot=JSON.parse(pub.snapshot);
   const payload={requirements:d.details.requirements.trim(),lines:d.details.lines.map(l=>{const e=snapshot.entries.find(e=>e.id===l.entry_id);need(e?.kind==='product'&&!e.details?.variants?.length&&!e.details?.production,'unsupported_quote_line');return {...l,name:e.name,kind:e.kind,options:{}};})};
-  const doc=dump(payload),id=randomId();
+  const doc=dump(single?{...payload.lines[0],requirements:payload.requirements}:payload),id=randomId();
   await atomic(db,[
     db.prepare("INSERT INTO commercial_requests(id,business_id,catalogue_id,branch_id,kind,destination_kind,destination_id,publication_version,request_hash,payload_hash,payload,state,created_at,updated_at) SELECT ?,c.business_id,c.id,br.id,'quote','store',c.id,c.public_version,?,?,?,'submitted',unixepoch(),unixepoch() FROM catalogues c JOIN catalogue_versions v ON v.business_id=c.business_id AND v.catalogue_id=c.id AND v.version=c.public_version JOIN branches br ON br.business_id=c.business_id AND br.id=? WHERE c.id=? AND c.business_id=? AND c.status='published' AND c.public_version=? AND v.snapshot=? AND "+GUARD+" AND "+requestGate('c.business_id')+" AND "+capability('c.business_id')+" AND "+mode('c.business_id','c.id')+" AND "+qty('c.business_id','c.id','?')+" AND (SELECT COUNT(*) FROM commercial_requests r WHERE r.business_id=c.business_id AND r.state='submitted')<500 ON CONFLICT(request_hash) DO NOTHING").bind(id,key,fp,doc,d.branch_id,catalogue,pub.business_id,d.version,pub.snapshot,doc),
     db.prepare("INSERT INTO commercial_request_events(business_id,request_id,actor_id,state,details,created_at) SELECT business_id,id,NULL,'submitted','{}',created_at FROM commercial_requests WHERE id=? AND business_id=?").bind(id,pub.business_id)
@@ -71,4 +74,24 @@ export async function convertAuthorizedQuote(db,token,business,request,expected)
     db.prepare("SELECT o.id,o.state,o.revision FROM reservation_conversions a JOIN commerce_orders o ON o.business_id=a.business_id AND o.id=a.order_id WHERE a.business_id=? AND a.request_id=? AND EXISTS("+AUTH+")").bind(business,request,business,hash)
   ]);
   need(r[6].results.length===1,'quote_conversion_unavailable');return {...r[6].results[0],created:r[6].results[0].id===order};
+}
+
+/** Preserve immutable consent; revision advancement fences any pending conversion. */
+export async function revokeConversionConsent(db,request,secret,expected){
+  requireId(request);need(int(expected,1,1e9),'invalid_revision');
+  const key=tracking(secret);
+  const r=await atomic(db,[
+    db.prepare("UPDATE commercial_requests SET revision=revision+1,updated_at=unixepoch() WHERE id=? AND request_hash=? AND revision=? AND ((kind='quote' AND state='accepted') OR (kind='product' AND state='confirmed')) AND "+GUARD+" AND EXISTS(SELECT 1 FROM reservation_conversions c WHERE c.business_id=commercial_requests.business_id AND c.request_id=commercial_requests.id AND c.request_revision=commercial_requests.revision AND c.order_id IS NULL) RETURNING revision").bind(request,key,expected),
+    db.prepare("INSERT INTO commercial_request_events(business_id,request_id,actor_id,state,details,created_at) SELECT business_id,id,NULL,state,json_object('conversion_consent_revoked',json('true'),'consent_revision',?),updated_at FROM commercial_requests WHERE id=? AND changes()=1").bind(expected,request)
+  ]);
+  need(r[0].results.length===1,'consent_not_revocable');return {status:'revoked',request_revision:r[0].results[0].revision,hold_released:false};
+}
+
+export async function previewQuoteConversion(db,id,secret){
+ requireId(id);const h=tracking(secret),row=await db.prepare("SELECT r.revision,r.state,r.kind,c.request_revision,c.order_id,c.estimate FROM commercial_requests r LEFT JOIN reservation_conversions c ON c.business_id=r.business_id AND c.request_id=r.id WHERE r.id=? AND r.request_hash=? AND "+GUARD).bind(id,h).first();need(row,'not_found');
+ need(row.kind==='quote','quote_conversion_unavailable');
+ if(row.order_id)return {status:'converted',order_id:row.order_id,estimate:JSON.parse(row.estimate)};
+ if(row.request_revision!==null&&row.request_revision!==row.revision)return {status:'revoked',request_revision:row.revision,hold_released:false};
+ const {doc,offer}=await estimate(db,id,h,row.revision);
+ return {status:row.request_revision===null?'preview':'authorized',request_revision:row.revision,estimate:JSON.parse(doc),hold_expires_at:null,offer_expires_at:offer.expires_at};
 }

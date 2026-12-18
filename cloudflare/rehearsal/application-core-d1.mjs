@@ -1,0 +1,262 @@
+// Explicit isolated test composition. No public deployment, fallback or generic SQL endpoint.
+// Uses the existing institutional HTTP contract and D1-only command implementations.
+import {GUARD,revokeMerchantSession} from './commercial-d1.mjs';
+import {registerMerchant,loginMerchant} from './identity-d1.mjs';
+import {estimateStoreOrder,submitStoreOrder,estimatePersonalCheckout} from './order-submit-d1.mjs';
+import {merchantOrders,transitionMerchantOrder,guestOrder,guestOrderAlerts,cancelGuestOrder} from './order-http-d1.mjs';
+import {confirmInstitutionalEnrollment} from './institutional-enrollment-d1.mjs';
+import {startInstitutionalFactor,confirmInstitutionalFactor,loginInstitutional,institutionalSessionStatus,logoutInstitutional} from './institutional-mfa-d1.mjs';
+import {revokeConversionConsent} from './quote-conversion-d1.mjs';
+import {financeView,changeFinance,checkoutView,changeCheckoutProgress,submitPersonalCheckout,recoverPersonalCheckout,merchantCheckoutSettings} from './checkout-finance-http-d1.mjs';
+import {accountView,profileList,createProfile,profileView,profileLocations,addLocation} from './onboarding-d1.mjs';
+import {readCatalogue,createCatalogue,updateCatalogue,createEntry,replaceBaseDetails,publicCatalogue,publicPersonalCatalogue,storefrontView,configureStorefront,resolveAlias} from './catalogue-authoring-d1.mjs';
+import {stockView,initializeStock,reconcileStock} from './inventory-authoring-d1.mjs';
+import {overview} from './merchant-overview-d1.mjs';
+import {publishDraft} from './catalogue-stock-d1.mjs';
+import {withdrawCatalogue} from './commercial-d1.mjs';
+import {catalogueSettings,configureCheckout} from './commerce-settings-d1.mjs';
+import {requestView,submitRequestHttp,merchantRequestAction,guestRequestAction,authorizeRequestHttp,convertRequestHttp} from './request-http-d1.mjs';
+import {createGroup,linkCollection,renameEntry} from './catalogue-authoring-d1.mjs';
+import {qrView,createQR,changeQR,resolveQR} from './qr-d1.mjs';
+import {renderCommerce} from './storefront-commerce-d1.mjs';
+import {discoverStoreRequests,bookingResources} from './booking-submission-d1.mjs';
+import {requestAlerts} from './request-http-d1.mjs';
+import {previewRequestHttp} from './request-http-d1.mjs';
+import {readNamedPlatform,changeNamedPlatform} from './institutional-mfa-d1.mjs';
+import {privacyCases,policyDrafts,policyReviews,incidentUpdates,auditPage} from './delegated-governance-d1.mjs';
+import {expireBranchHolds,reserveInternal,transitionInternal,inventoryHistory,compensateAcceptedOrder} from './transaction-integrity-d1.mjs';
+import {enqueueExpiryJob} from './expiry-jobs-d1.mjs';
+const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
+const reply=(status,data,extra={})=>new Response(JSON.stringify(data),{status,headers:{...headers,...extra}});
+class HttpFault extends Error{constructor(status,code){super(code);this.status=status;}}
+function bad(code='invalid_json'){throw new HttpFault(400,code);}
+async function body(req,keys){
+  if(req.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json')throw new HttpFault(415,'json_required');
+  const reader=req.body?.getReader();if(!reader)bad();
+  let bytes=0,chunks=[];
+  try{for(;;){const {value,done}=await reader.read();if(done)break;bytes+=value.length;if(bytes>16384){await reader.cancel();bad('invalid_length');}chunks.push(value);}}finally{reader.releaseLock();}
+  if(!bytes)bad('invalid_length');
+  let raw;try{const buf=new Uint8Array(bytes);let off=0;for(const c of chunks){buf.set(c,off);off+=c.length;}raw=new TextDecoder('utf-8',{fatal:true}).decode(buf);}catch{bad();}
+  // Recursive strict JSON decoder: duplicate keys at every depth, bounded
+  // arrays/objects, safe integers only; no floating-point money.
+  const tok=/"(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"|[{}\[\]:,]|-?(?:0|[1-9][0-9]*)|true|false|null/gy;
+  let pos=0,count=0;
+  function next(){while(/[\x20\t\r\n]/.test(raw[pos]||''))pos++;tok.lastIndex=pos;const m=tok.exec(raw);if(!m)bad();pos=tok.lastIndex;return m[0];}
+  function value(v,depth=0){
+    if(depth>8||++count>2500)bad('invalid_request');
+    if(v==='{'){const out=Object.create(null);let k=next();if(k==='}')return out;
+      for(;;){if(k[0]!=='"')bad();const field=JSON.parse(k);if(Object.hasOwn(out,field)||/[\ud800-\udfff]/u.test(field)||next()!==':')bad('invalid_request');out[field]=value(next(),depth+1);const sep=next();if(sep==='}')return out;if(sep!==',')bad();k=next();}}
+    if(v==='['){const out=[];let n=next();if(n===']')return out;for(;;){if(out.length>=100)bad('invalid_request');out.push(value(n,depth+1));const sep=next();if(sep===']')return out;if(sep!==',')bad();n=next();}}
+    if(v[0]!=='"'&&!/^-?[0-9]+$/.test(v)&&!['true','false','null'].includes(v))bad();
+    const parsed=JSON.parse(v);if(typeof parsed==='string'&&/[\ud800-\udfff]/u.test(parsed)||typeof parsed==='number'&&!Number.isSafeInteger(parsed))bad();return parsed;
+  }
+  const out=value(next());if(raw.slice(pos).trim()||!out||typeof out!=='object'||Array.isArray(out))bad('invalid_request');
+  const required=keys.filter(k=>!k.endsWith('?')),allowed=keys.map(k=>k.replace(/\?$/,''));
+  if(required.some(k=>!Object.hasOwn(out,k))||Object.keys(out).some(k=>!allowed.includes(k)))bad('invalid_request');
+  return out;
+}
+const assets=Object.freeze({'/platform/governance':['governance.html','text/html; charset=utf-8'],'/assets/governance.js':['governance.js','text/javascript; charset=utf-8'],'/platform':['platform.html','text/html; charset=utf-8'],'/assets/platform.js':['platform.js','text/javascript; charset=utf-8'],'/assets/requests.js':['requests.js','text/javascript; charset=utf-8'],'/track-request':['requests.html','text/html; charset=utf-8'],'/assets/commerce.js':['commerce.js','text/javascript; charset=utf-8'],'/merchant/personal':['pcom-identity.html','text/html; charset=utf-8'],'/assets/pcom-identity.js':['pcom-identity.js','text/javascript; charset=utf-8'],'/assets/merchant.css':['merchant.css','text/css; charset=utf-8'],'/merchant/finance':['finance.html','text/html; charset=utf-8'],'/track-finance':['finance.html','text/html; charset=utf-8'],'/assets/finance.js':['finance.js','text/javascript; charset=utf-8'],'/merchant/orders':['orders.html','text/html; charset=utf-8'],'/track-order':['track.html','text/html; charset=utf-8'],'/assets/orders.js':['orders.js','text/javascript; charset=utf-8'],'/assets/track.js':['track.js','text/javascript; charset=utf-8'],'/assets/storefront.css':['storefront.css','text/css; charset=utf-8']});
+const merchantAuth={
+ '/api/v1/auth/register':['POST',['email','password'],(db,k,d,ip)=>registerMerchant(db,d.email,d.password,ip),201],
+ '/api/v1/auth/login':['POST',['email','password'],(db,k,d,ip)=>loginMerchant(db,d.email,d.password,ip)],
+ '/api/v1/auth/logout':['POST',[],async(db,k,d,ip,t)=>{await revokeMerchantSession(db,t);return {status:'logged_out'};}]
+};
+const profileFields=['account_name','phone','business_name','legal_identity','workspace','operating_model','activity','country','timezone','request_key'];
+function authoringRoute(path,method){
+ const group=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/catalogues\/([a-f0-9]{32})\/(groups|collection-entries|unlink)$/.exec(path);
+ if(group){const [,b,k,action]=group;return action==='groups'?['POST',['kind','name'],(db,key,d,ip,t)=>createGroup(db,t,b,k,d),201]:['POST',['collection_id','entry_id'],(db,key,d,ip,t)=>linkCollection(db,t,b,k,d,action==='unlink')];}
+ const entry=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/catalogues\/([a-f0-9]{32})\/entries\/([a-f0-9]{32})$/.exec(path);
+ if(entry)return ['PATCH',['name','expected_revision'],(db,key,d,ip,t)=>renameEntry(db,t,entry[1],entry[2],entry[3],d)];
+ const qr=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/qr(?:\/([a-f0-9]{32})(\/analytics)?)?$/.exec(path);
+ if(qr){const [,b,q,analytics]=qr;if(!q&&method==='POST')return ['POST',['catalogue_id','kind','label','branch_id?','target_id?'],(db,key,d,ip,t)=>createQR(db,t,b,d),201];if(q&&!analytics&&method==='PATCH')return ['PATCH',['status','expected_revision'],(db,key,d,ip,t)=>changeQR(db,t,b,q,d)];return ['GET',[],(db,key,d,ip,t)=>qrView(db,t,b,q??null,!!analytics)];}
+
+ if(path==='/api/v1/pcom/register')return ['POST',[...profileFields,'email','password'],(db,k,d,ip)=>createProfile(db,null,d,ip,true),201];
+ if(path==='/api/v1/pcom/account')return ['GET',[],(db,k,d,ip,t)=>accountView(db,t)];
+ if(path==='/api/v1/pcom/profiles')return method==='POST'?['POST',profileFields,(db,k,d,ip,t)=>createProfile(db,t,d,ip),'created']:['GET',[],(db,k,d,ip,t)=>profileList(db,t)];
+ const p=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/(pcom|pcom\/locations|pcom\/storefront|overview)$/.exec(path);
+ if(p){const [,b,kind]=p;if(kind==='overview')return ['GET',[],(db,k,d,ip,t)=>overview(db,t,b)];
+  if(kind==='pcom')return ['GET',[],(db,k,d,ip,t)=>profileView(db,t,b)];
+  if(kind==='pcom/locations')return method==='POST'?['POST',['kind','private_label','timezone'],(db,k,d,ip,t)=>addLocation(db,t,b,d),201]:['GET',[],(db,k,d,ip,t)=>profileLocations(db,t,b)];
+  return method==='PUT'?['PUT',['catalogue_id','alias','expected_revision'],(db,k,d,ip,t)=>configureStorefront(db,t,b,d)]:['GET',[],(db,k,d,ip,t)=>storefrontView(db,t,b)];
+ }
+ const c=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/catalogues(?:\/([a-f0-9]{32})(?:\/(entries|publish|unpublish|archive)(?:\/([a-f0-9]{32})\/details)?)?)?$/.exec(path);
+ if(c){const [,b,k,action,e]=c;
+  if(e&&action==='entries')return ['PUT',['expected_revision','details'],(db,key,d,ip,t)=>replaceBaseDetails(db,t,b,k,e,d)];
+  if(action==='entries')return ['POST',['name','kind','category_id?'],(db,key,d,ip,t)=>createEntry(db,t,b,k,d),201];
+  if(action==='publish')return ['POST',['expected_revision'],(db,key,d,ip,t)=>publishDraft(db,t,b,k,d.expected_revision)];
+  if(['unpublish','archive'].includes(action))return ['POST',['expected_revision?'],async(db,key,d,ip,t)=>withdrawCatalogue(db,t,b,k,d.expected_revision??(await readCatalogue(db,t,b,k)).revision,{archive:action==='archive'})];
+  if(k&&method==='PATCH')return ['PATCH',['expected_revision','name?','industry?'],(db,key,d,ip,t)=>updateCatalogue(db,t,b,k,d)];
+  if(!k&&method==='POST')return ['POST',['name','industry?'],(db,key,d,ip,t)=>createCatalogue(db,t,b,d),201];
+  return ['GET',[],(db,key,d,ip,t)=>readCatalogue(db,t,b,k??null)];
+ }
+ const stock=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/branches\/([a-f0-9]{32})\/inventory(?:\/([a-f0-9]{32})(\/reconcile)?)?$/.exec(path);
+ if(stock){const [,b,br,i,reconcile]=stock;
+  if(reconcile)return ['POST',['expected_revision','on_hand?','threshold?','reason','schedule?'],(db,key,d,ip,t)=>reconcileStock(db,t,b,br,i,d)];
+  if(!i&&method==='POST')return ['POST',['catalogue_id','entry_id','variant_sku?','on_hand?','threshold?','schedule?'],(db,key,d,ip,t)=>initializeStock(db,t,b,br,d),201];
+  return ['GET',[],(db,key,d,ip,t)=>stockView(db,t,b,br,i??null)];
+ }
+ const pub=/^\/api\/v1\/public\/catalogues\/([a-f0-9]{32})$/.exec(path);if(pub)return ['GET',[],db=>publicCatalogue(db,pub[1])];
+ return null;
+}
+function commerceRoute(path,method){
+ const expiryJob=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/branches\/([a-f0-9]{32})\/inventory\/expiry-jobs$/.exec(path);
+ if(expiryJob)return ['POST',['limit?'],(db,k,d,ip,t)=>enqueueExpiryJob(db,t,expiryJob[1],expiryJob[2],d.limit??100),202];
+ const sweep=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/branches\/([a-f0-9]{32})\/inventory\/sweep$/.exec(path);
+ if(sweep)return ['POST',['limit?'],(db,k,d,ip,t)=>expireBranchHolds(db,t,sweep[1],sweep[2],d.limit??100)];
+ const holds=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/branches\/([a-f0-9]{32})\/inventory\/([a-f0-9]{32})\/(reservations|expire|history)(?:\/([a-f0-9]{32})\/(release|consume))?$/.exec(path);
+ if(holds){const [,b,br,i,kind,rid,action]=holds;
+ if(rid&&kind!=='reservations')return null;
+ if(rid)return ['POST',[],(db,k,d,ip,t)=>transitionInternal(db,t,b,br,i,rid,action)];
+ if(kind==='history')return ['GET',[],(db,k,d,ip,t)=>inventoryHistory(db,t,b,br,i)];
+ if(kind==='expire')return ['POST',[],(db,k,d,ip,t)=>expireBranchHolds(db,t,b,br,100,i)];
+ return ['POST',['request_key','quantity','ttl_seconds?'],(db,k,d,ip,t)=>reserveInternal(db,t,b,br,i,d)];}
+ const compensate=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/orders\/([a-f0-9]{32})\/compensate$/.exec(path);
+ if(compensate)return ['POST',['expected_revision','reason','returned_to_stock?','expected_fulfilment_revision?'],async(db,k,d,ip,t)=>{await compensateAcceptedOrder(db,t,compensate[1],compensate[2],d);return merchantOrders(db,t,compensate[1],compensate[2]);}];
+ const privacy=/^\/api\/v1\/(platform|businesses\/([a-f0-9]{32}))\/privacy-cases(?:\/([a-f0-9]{32}))?$/.exec(path);
+ if(privacy){const [,area,b,id]=privacy;if(id)return ['POST',b?['expected_revision','state']:['expected_revision','state','reason'],(db,k,d,ip,t)=>privacyCases(db,k,t,b??null,id,d)];
+ if(method==='POST'&&b)return ['POST',['kind'],(db,k,d,ip,t)=>privacyCases(db,k,t,b,null,d)];
+ return ['GET',[],(db,k,d,ip,t)=>privacyCases(db,k,t,b??null,null)];}
+ const draft=/^\/api\/v1\/platform\/policy-drafts(?:\/([a-f0-9]{32})\/reviews)?$/.exec(path);
+ if(draft){const id=draft[1];return method==='POST'?['POST',id?['disposition','content_sha256']:['kind','region','content','expected_revision'],(db,k,d,ip,t)=>id?policyReviews(db,k,t,id,d):policyDrafts(db,k,t,d)]:['GET',[],(db,k,d,ip,t)=>id?policyReviews(db,k,t,id):policyDrafts(db,k,t)];}
+ const update=/^\/api\/v1\/platform\/incidents\/([a-f0-9]{32})\/updates$/.exec(path);
+ if(update)return method==='POST'?['POST',['kind','expected_revision','reason'],(db,k,d,ip,t)=>incidentUpdates(db,k,t,update[1],d)]:['GET',[],(db,k,d,ip,t)=>incidentUpdates(db,k,t,update[1])];
+ const page=/^\/api\/v1\/platform\/audit-page\/([0-9]{1,19})$/.exec(path);
+ if(page)return ['GET',[],(db,k,d,ip,t)=>auditPage(db,k,t,Number(page[1]))];
+ const platform=/^\/api\/v1\/platform\/(overview|controls|businesses|incidents|audit|pcom)(?:\/([a-f0-9]{32}))?$/.exec(path);
+ if(platform){const [,kind,target]=platform;const review=['contact_review','identity_review','eligibility_review','publication','orders','appointments','requests','expected_revision','reason'];
+ if(kind==='pcom'&&target)return method==='PUT'?['PUT',review,(db,k,d,ip,t)=>changeNamedPlatform(db,k,t,kind,target,d)]:['GET',[],(db,k,d,ip,t)=>readNamedPlatform(db,k,t,kind,target)];
+ if(method==='POST'&&((kind==='controls'&&!target)||(kind==='businesses'&&target)||kind==='incidents'))return ['POST',kind==='controls'?['expected_revision','orders_paused','requests_paused','reason']:kind==='businesses'?['state','expected_revision','reason']:target?['expected_revision','reason']:['title','severity','reason'],(db,k,d,ip,t)=>changeNamedPlatform(db,k,t,kind,target??null,d)];
+ if(!target&&kind!=='pcom')return ['GET',[],(db,k,d,ip,t)=>readNamedPlatform(db,k,t,kind)];
+ return null;}
+ const resources=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/booking-resources$/.exec(path);
+ if(resources)return method==='POST'?['POST',['catalogue_id','branch_id','kind','label'],(db,k,d,ip,t)=>bookingResources(db,t,resources[1],d),201]:['GET',[],(db,k,d,ip,t)=>bookingResources(db,t,resources[1])];
+ const alert=/^\/api\/v1\/public\/requests\/([a-f0-9]{32})\/alerts$/.exec(path);
+ if(alert)return ['GET',[],(db,k,d,ip,t)=>requestAlerts(db,t,alert[1])];
+ const config=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/catalogues\/([a-f0-9]{32})\/(ordering|request-modes)$/.exec(path);
+ if(config){const [,b,c,kind]=config;return method==='PUT'?['PUT',kind==='ordering'?['enabled']:['kind','enabled'],(db,k,d,ip,t)=>catalogueSettings(db,t,b,c,kind,d)]:['GET',[],(db,k,d,ip,t)=>catalogueSettings(db,t,b,c,kind)];}
+ const reqPublic=/^\/api\/v1\/public\/commerce\/store\/([a-f0-9]{32})\/requests$/.exec(path);
+ if(reqPublic)return method==='GET'?['GET',[],db=>discoverStoreRequests(db,reqPublic[1])]:['POST',['kind','version','branch_id','details','request_token'],(db,k,d,ip)=>submitRequestHttp(db,reqPublic[1],d,ip),'created'];
+ const reqGuest=/^\/api\/v1\/public\/requests\/([a-f0-9]{32})(\/conversion)?$/.exec(path);
+ if(reqGuest){const [,id,conversion]=reqGuest;if(conversion)return method==='GET'?['GET',[],(db,k,d,ip,t)=>previewRequestHttp(db,t,id)]:['POST',['expected_revision','amount_minor','currency'],(db,k,d,ip,t)=>authorizeRequestHttp(db,t,id,d)];
+ return method==='POST'?['POST',['action','expected_revision','starts_at?','ends_at?','replacement_token?'],(db,k,d,ip,t)=>guestRequestAction(db,t,id,d)]:['GET',[],(db,k,d,ip,t)=>requestView(db,t,null,id)];}
+ const reqMerchant=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/commercial-requests(?:\/([a-f0-9]{32})(\/convert)?)?$/.exec(path);
+ if(reqMerchant){const [,b,id,conversion]=reqMerchant;if(conversion)return ['POST',['expected_revision'],(db,k,d,ip,t)=>convertRequestHttp(db,t,b,id,d)];
+ return id&&method==='POST'?['POST',['action','expected_revision','offer?','ttl_seconds?'],(db,k,d,ip,t)=>merchantRequestAction(db,t,b,id,d)]:['GET',[],(db,k,d,ip,t)=>requestView(db,t,b,id??null)];}
+ const author=authoringRoute(path,method);if(author)return author;
+ const pc=/^\/api\/v1\/public\/pcom\/storefront\/([a-f0-9]{32})\/(quote|orders|recover)$/.exec(path);
+ if(pc){const [,b,action]=pc;return action==='quote'?['POST',['version','lines','mode','zone_code?'],(db,k,d,ip)=>estimatePersonalCheckout(db,b,d,ip)]:action==='recover'?['POST',[],(db,k,d,ip,t)=>recoverPersonalCheckout(db,b,t,ip)]:['POST',['version','lines','mode','request_token','consent','customer_name','customer_phone','delivery_destination','zone_code?'],(db,k,d,ip)=>submitPersonalCheckout(db,b,d,ip),'created'];}
+ const settings=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/checkout$/.exec(path);
+ if(settings)return method==='PUT'?['PUT',['collection','delivery','expected_revision','delivery_fee_minor?','delivery_currency?','delivery_zones?'],(db,k,d,ip,t)=>configureCheckout(db,t,settings[1],d)]:['GET',[],(db,k,d,ip,t)=>merchantCheckoutSettings(db,t,settings[1])];
+ const privateOrder=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/orders\/([a-f0-9]{32})\/(finance|pcom-checkout)$/.exec(path);
+ if(privateOrder){const [,b,o,kind]=privateOrder;
+  if(kind==='finance')return method==='POST'?['POST',['action','amount_minor?','currency?','request_key?','mode?','expected_revision?'],(db,k,d,ip,t)=>changeFinance(db,t,b,o,d)]:['GET',[],(db,k,d,ip,t)=>financeView(db,t,b,o)];
+  return method==='POST'?['POST',['state','expected_revision','reason_code?','zone_destination_verified?'],(db,k,d,ip,t)=>changeCheckoutProgress(db,t,b,o,d)]:['GET',[],(db,k,d,ip,t)=>checkoutView(db,t,b,o)];
+ }
+ const guestDetail=/^\/api\/v1\/public\/orders\/([a-f0-9]{32})\/(finance|pcom-checkout)$/.exec(path);
+ if(guestDetail)return ['GET',[],(db,k,d,ip,t)=>(guestDetail[2]==='finance'?financeView:checkoutView)(db,t,null,guestDetail[1])];
+ const merchant=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/orders(?:\/([a-f0-9]{32})(\/transition)?)?$/.exec(path);
+ if(merchant){const [,b,o,transition]=merchant;return transition?['POST',['state','expected_revision','branch_id?'],(db,k,d,ip,t)=>transitionMerchantOrder(db,t,b,o,d)]:['GET',[],(db,k,d,ip,t)=>merchantOrders(db,t,b,o??null)];}
+ const guest=/^\/api\/v1\/public\/orders\/([a-f0-9]{32})(\/cancel|\/alerts)?$/.exec(path);
+ if(guest){const [,o,action]=guest;return action==='/cancel'?['POST',['expected_revision'],(db,k,d,ip,t)=>cancelGuestOrder(db,t,o,d.expected_revision)]:['GET',[],(db,k,d,ip,t)=>action==='/alerts'?guestOrderAlerts(db,t,o):guestOrder(db,t,o)];}
+ const store=/^\/api\/v1\/public\/commerce\/store\/([a-f0-9]{32})\/(quote|orders)$/.exec(path);
+ if(store){const [,c,action]=store;return action==='quote'?['POST',['version','lines'],(db,k,d)=>estimateStoreOrder(db,c,d)]:['POST',['version','lines','request_token'],(db,k,d,ip)=>submitStoreOrder(db,c,d,ip),'created'];}
+ return null;
+}
+
+const institutional={
+ '/api/v1/institutional/enrollment/confirm':['POST',['enrollment','password'],(db,k,d,ip)=>confirmInstitutionalEnrollment(db,d.enrollment,d.password,ip)],
+ '/api/v1/institutional/mfa/start':['POST',['email','password','authorization'],(db,k,d,ip)=>startInstitutionalFactor(db,k,d.email,d.password,d.authorization,ip)],
+ '/api/v1/institutional/mfa/confirm':['POST',['email','password','confirmation','code'],(db,k,d,ip)=>confirmInstitutionalFactor(db,k,d.email,d.password,d.confirmation,d.code,ip)],
+ '/api/v1/institutional/login':['POST',['email','password','code'],(db,k,d,ip)=>loginInstitutional(db,k,d.email,d.password,d.code,ip)],
+ '/api/v1/institutional/session':['GET',[],(db,k,d,ip,t)=>institutionalSessionStatus(db,k,t)],
+ '/api/v1/institutional/logout':['POST',[],(db,k,d,ip,t)=>logoutInstitutional(db,k,t)]
+};
+// Explicitly inject trusted origin at transport boundary. Never trust request headers for IP.
+export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=null}){
+ if(environment!=='test'||typeof db?.prepare!=='function'||typeof db?.batch!=='function'||!(custody instanceof Uint8Array)||custody.length!==32||typeof origin!=='function'||typeof loadAsset!=='function'||(loadMedia!==null&&typeof loadMedia!=='function'))throw Error('isolated_test_composition_required');
+ return async req=>{
+  try{
+    const url=new URL(req.url);
+    if(!['127.0.0.1','localhost','[::1]'].includes(url.hostname))return reply(403,{error:'institutional_unavailable'});
+    if(!await db.prepare("SELECT 1 AS ok WHERE "+GUARD).first())return reply(503,{error:'storage_unavailable'});
+    const token=(req.headers.get('authorization')||'').startsWith('Bearer ')?req.headers.get('authorization').slice(7):'';
+    const ip=origin(req);if(typeof ip!=='string'||!ip||ip.length>128)return reply(403,{error:'invalid_origin'});
+    if(url.search)return reply(400,{error:'invalid_request'});
+    const media=/^\/media\/([a-f0-9]{32})$/.exec(url.pathname),privateMedia=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/images\/([a-f0-9]{32})$/.exec(url.pathname);
+    if(loadMedia&&(media||privateMedia)){
+      if(!['GET','HEAD'].includes(req.method))return reply(405,{error:'method_not_allowed'},{Allow:'GET, HEAD'});
+      const data=await loadMedia(privateMedia?privateMedia[2]:media[1],privateMedia?privateMedia[1]:null,token);
+      return new Response(req.method==='HEAD'?null:data,{status:200,headers:{...headers,'Content-Type':'image/png','Content-Security-Policy':"default-src 'none'; sandbox"}});
+    }
+    if(Object.hasOwn(assets,url.pathname)){
+      if(!['GET','HEAD'].includes(req.method))return reply(405,{error:'method_not_allowed'},{Allow:'GET, HEAD'});
+      const [file,type]=assets[url.pathname];
+      const content=await loadAsset(file);
+      return new Response(req.method==='HEAD'?null:content,{status:200,headers:{...headers,'Content-Type':type,'Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
+    }
+    const requestPage=/^\/requests\/store\/([a-f0-9]{32})$/.exec(url.pathname);
+    if(requestPage){
+      if(!['GET','HEAD'].includes(req.method))return reply(405,{error:'method_not_allowed'},{Allow:'GET, HEAD'});
+      await discoverStoreRequests(db,requestPage[1]);
+      const html=await loadAsset('requests.html');
+      return new Response(req.method==='HEAD'?null:html,{status:200,headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
+    }
+    const commerce=/^\/commerce\/store\/([a-f0-9]{32})$/.exec(url.pathname),checkout=/^\/shop\/([a-f0-9]{32})\/checkout$/.exec(url.pathname);
+    if(commerce||checkout){
+      if(!['GET','HEAD'].includes(req.method))return reply(405,{error:'method_not_allowed'},{Allow:'GET, HEAD'});
+      const html=await renderCommerce(db,checkout?'shop':'store',(checkout||commerce)[1]);
+      return new Response(req.method==='HEAD'?null:html,{status:200,headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
+    }
+    const page=/^\/(store|shop|q)\/([a-f0-9]{32})(?:\/item\/([a-f0-9]{32}))?$/.exec(url.pathname);
+    const alias=/^\/s\/([a-z0-9][a-z0-9-]{1,38}[a-z0-9])$/.exec(url.pathname);
+    if(page||alias){
+      if(!['GET','HEAD'].includes(req.method))return reply(405,{error:'method_not_allowed'},{Allow:'GET, HEAD'});
+      if(alias){const b=await resolveAlias(db,alias[1]);return new Response(null,{status:302,headers:{...headers,Location:'/shop/'+b}});}
+      const [,kind,id,item]=page;if(kind!=='shop'&&item)return reply(404,{error:'not_found'});
+      const snap=kind==='q'?await resolveQR(db,id,req.method==='GET'):kind==='shop'?await publicPersonalCatalogue(db,id):await publicCatalogue(db,id);
+      const entries=item?snap.entries.filter(e=>e.id===item):snap.entries;if(item&&!entries.length)return reply(404,{error:'not_found'});
+      const esc=x=>String(x??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+      const design=snap.storefront??{},cards=entries.map(e=>{const d=e.details??{},p=d.price,price=p&&Number.isSafeInteger(p.amount_minor)&&Number.isInteger(p.minor_unit_digits)&&p.minor_unit_digits>=0&&p.minor_unit_digits<=3?esc(p.currency)+' '+((p.discount_minor??p.amount_minor)/10**p.minor_unit_digits).toFixed(p.minor_unit_digits):'Price on request';return '<article class="item"><p class="eyebrow">'+esc(e.kind)+'</p><h3>'+esc(e.name)+'</h3>'+(design.show_prices!==false?'<p class="price">'+price+'</p>':'')+(design.show_descriptions!==false?'<p>'+esc(d.description)+'</p>':'')+'</article>';}).join('');
+      const html='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(snap.name)+'</title><link rel="stylesheet" href="/assets/storefront.css"><body><header class="hero"><div class="wrap"><h1>'+esc(snap.name)+'</h1><p>'+esc(design.tagline)+'</p><p>'+esc(snap.qr_context)+'</p></div></header><main class="wrap"><div class="items">'+cards+'</div>'+(kind!=='q'?'<p><a href="/commerce/store/'+snap.id+'">Search, compare and prepare basket</a></p>':'')+(kind==='shop'?'<p><a href="/shop/'+id+'/checkout">Guest checkout (if enabled)</a></p>':'')+'<p>No payment taken.</p></main><footer class="wrap">Tentaship Digital Commerce · Version '+esc(snap.version)+'</footer></body></html>';
+      return new Response(req.method==='HEAD'?null:html,{status:200,headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
+    }
+    const match=/^\/api\/v1\/public\/requests\/([a-f0-9]{32})\/conversion\/revoke$/.exec(url.pathname);
+    const route=Object.hasOwn(institutional,url.pathname)?institutional[url.pathname]:match?['POST',['expected_revision'],(db,k,d,ip,t)=>revokeConversionConsent(db,match[1],t,d.expected_revision)]:Object.hasOwn(merchantAuth,url.pathname)?merchantAuth[url.pathname]:commerceRoute(url.pathname,req.method);
+    if(!route)return reply(404,{error:'not_found'});
+    if(req.method!==route[0])return reply(405,{error:'method_not_allowed'},{Allow:route[0]});
+    const d=route[1].length?await body(req,route[1]):{};
+    const result=await route[2](db,custody,d,ip,token);
+    return reply(route[3]==='created'?(result.created?201:200):route[3]??200,result);
+  }catch(e){
+    if(e instanceof HttpFault)return reply(e.status,{error:e.message});
+    const code=e?.message;
+    if(code==='rate_limited_or_unavailable')return reply(429,{error:'rate_limited'});
+    if(['invalid_credentials','platform_authentication_required'].includes(code))return reply(401,{error:'invalid_credentials'});
+    if(code==='institutional_unavailable')return reply(403,{error:code});
+    if(code==='institutional_enrollment_unavailable')return reply(400,{error:'invalid_enrollment'});
+    if(['consent_not_revocable','invalid_revision','invalid_request_token'].includes(code))return reply(409,{error:'consent_not_revocable'});
+    if(['invalid_checkout_quote','invalid_fulfilment','invalid_finance_event','invalid_customer_details','invalid_customer_phone','explicit_checkout_consent_required'].includes(code))return reply(400,{error:code});
+    if(['checkout_mode_disabled','checkout_terms_changed','delivery_zone_unavailable','delivery_zone_not_applicable','delivery_currency_mismatch','checkout_amount_limit','finance_unavailable_or_balance_exceeded','fulfilment_unavailable_or_stale','delivery_unavailable_or_stale'].includes(code))return reply(409,{error:code});
+    if(['invalid_name','invalid_timezone','invalid_classification','invalid_country_code','invalid_phone','invalid_request_key','invalid_location','invalid_industry','invalid_entry_kind','invalid_product_details','unsupported_product_details','invalid_storefront_alias','unsupported_stock_configuration'].includes(code))return reply(400,{error:code});
+    if(['profile_unavailable','request_key_conflict','location_unavailable','catalogue_unavailable','publication_unavailable','storefront_unavailable','stock_unavailable','not_found_or_stale_revision'].includes(code))return reply(409,{error:code});
+    if(['invalid_settings','invalid_delivery_fee','invalid_delivery_zones','invalid_delivery_zone','invalid_request','invalid_quote','unsupported_quote_line','invalid_offer','invalid_contract_amounts','invalid_reschedule'].includes(code))return reply(400,{error:code});
+    if(['settings_unavailable','quote_unavailable','quote_offer_unavailable_or_stale','request_unavailable_or_stale','booking_unavailable_or_stale','reschedule_unavailable_or_stale','quote_conversion_unavailable','price_changed','unsupported_request_transition'].includes(code))return reply(409,{error:code});
+    if(['invalid_group_kind','duplicate_variant','invalid_schedule','invalid_qr','invalid_context','invalid_status'].includes(code))return reply(400,{error:code});
+    if(code==='qr_unavailable')return reply(409,{error:code});
+    if(['invalid_resource','invalid_controls','invalid_review'].includes(code))return reply(400,{error:code});
+    if(code==='platform_forbidden')return reply(403,{error:code});
+    if(['platform_forbidden_or_stale','review_prerequisites_required','consent_stale'].includes(code))return reply(409,{error:code});
+    if(['invalid_case','invalid_policy_scope','invalid_policy_content','invalid_update','invalid_cursor'].includes(code))return reply(400,{error:code});
+    if(code==='self_review_forbidden')return reply(403,{error:code});
+    if(['governance_stale','privacy_unavailable'].includes(code))return reply(409,{error:code});
+    if(['invalid_reservation','invalid_action'].includes(code))return reply(400,{error:code});
+    if(['reservation_unavailable','hold_unavailable_or_stale','commercial_hold_managed_by_request','compensation_unavailable_or_stale','reservation_conversion_unavailable','expiry_job_unavailable'].includes(code))return reply(409,{error:code});
+    if(code==='media_unavailable')return reply(503,{error:code});
+    if(code==='not_found')return reply(404,{error:code});
+    if(code==='authentication_required')return reply(401,{error:code});
+    if(['invalid_email','invalid_password','invalid_reference','invalid_basket','invalid_transition','invalid_order','unsupported_order_line','duplicate_line','invalid_variant','unsupported_variant_options'].includes(code))return reply(400,{error:code});
+    if(['account_unavailable','order_unavailable_or_stale','order_allocation_unavailable_or_stale','order_unavailable_or_terms_changed','publication_changed','idempotency_conflict','prices_not_displayed','mixed_currency_order','invalid_price','order_amount_limit'].includes(code))return reply(409,{error:code});
+    return reply(503,{error:'storage_unavailable'});
+  }
+ };
+}
