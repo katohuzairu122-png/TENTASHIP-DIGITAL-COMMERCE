@@ -182,3 +182,5 @@ export async function estimatePersonalCheckout(db,business,d,ip){
  need(valid,'checkout_terms_changed');
  return {...est,checkout:{settings_revision:pub.revision,mode:d.mode,payment_method:'cash_on_'+d.mode,currency:total.currency,amount_minor:total.amount_minor+fee,merchandise_subtotal_minor:total.amount_minor,delivery_fee_minor:fee,tax_calculated:false,live_payment_enabled:false,...(zone?{delivery_zone:{...zone,revision:pub.zone_revision,destination_verified:false}}:{})}};
 }
+
+export {estimate as estimatePublishedBasket};

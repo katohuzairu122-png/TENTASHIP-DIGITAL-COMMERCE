@@ -22,7 +22,7 @@ import {qrView,createQR,changeQR,resolveQR} from './qr-d1.mjs';
 import {renderCommerce} from './storefront-commerce-d1.mjs';
 import {discoverStoreRequests,bookingResources} from './booking-submission-d1.mjs';
 import {requestAlerts} from './request-http-d1.mjs';
-import {previewQuoteConversion} from './quote-conversion-d1.mjs';
+import {previewRequestHttp} from './request-http-d1.mjs';
 import {readNamedPlatform,changeNamedPlatform} from './institutional-mfa-d1.mjs';
 import {privacyCases,policyDrafts,policyReviews,incidentUpdates,auditPage} from './delegated-governance-d1.mjs';
 import {expireBranchHolds,reserveInternal,transitionInternal,inventoryHistory,compensateAcceptedOrder} from './transaction-integrity-d1.mjs';
@@ -109,7 +109,7 @@ function commerceRoute(path,method){
  if(kind==='expire')return ['POST',[],(db,k,d,ip,t)=>expireBranchHolds(db,t,b,br,100,i)];
  return ['POST',['request_key','quantity','ttl_seconds?'],(db,k,d,ip,t)=>reserveInternal(db,t,b,br,i,d)];}
  const compensate=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/orders\/([a-f0-9]{32})\/compensate$/.exec(path);
- if(compensate)return ['POST',['expected_revision','reason'],async(db,k,d,ip,t)=>{await compensateAcceptedOrder(db,t,compensate[1],compensate[2],d);return merchantOrders(db,t,compensate[1],compensate[2]);}];
+ if(compensate)return ['POST',['expected_revision','reason','returned_to_stock?','expected_fulfilment_revision?'],async(db,k,d,ip,t)=>{await compensateAcceptedOrder(db,t,compensate[1],compensate[2],d);return merchantOrders(db,t,compensate[1],compensate[2]);}];
  const privacy=/^\/api\/v1\/(platform|businesses\/([a-f0-9]{32}))\/privacy-cases(?:\/([a-f0-9]{32}))?$/.exec(path);
  if(privacy){const [,area,b,id]=privacy;if(id)return ['POST',b?['expected_revision','state']:['expected_revision','state','reason'],(db,k,d,ip,t)=>privacyCases(db,k,t,b??null,id,d)];
  if(method==='POST'&&b)return ['POST',['kind'],(db,k,d,ip,t)=>privacyCases(db,k,t,b,null,d)];
@@ -135,7 +135,7 @@ function commerceRoute(path,method){
  const reqPublic=/^\/api\/v1\/public\/commerce\/store\/([a-f0-9]{32})\/requests$/.exec(path);
  if(reqPublic)return method==='GET'?['GET',[],db=>discoverStoreRequests(db,reqPublic[1])]:['POST',['kind','version','branch_id','details','request_token'],(db,k,d,ip)=>submitRequestHttp(db,reqPublic[1],d,ip),'created'];
  const reqGuest=/^\/api\/v1\/public\/requests\/([a-f0-9]{32})(\/conversion)?$/.exec(path);
- if(reqGuest){const [,id,conversion]=reqGuest;if(conversion)return method==='GET'?['GET',[],(db,k,d,ip,t)=>previewQuoteConversion(db,id,t)]:['POST',['expected_revision','amount_minor','currency'],(db,k,d,ip,t)=>authorizeRequestHttp(db,t,id,d)];
+ if(reqGuest){const [,id,conversion]=reqGuest;if(conversion)return method==='GET'?['GET',[],(db,k,d,ip,t)=>previewRequestHttp(db,t,id)]:['POST',['expected_revision','amount_minor','currency'],(db,k,d,ip,t)=>authorizeRequestHttp(db,t,id,d)];
  return method==='POST'?['POST',['action','expected_revision','starts_at?','ends_at?','replacement_token?'],(db,k,d,ip,t)=>guestRequestAction(db,t,id,d)]:['GET',[],(db,k,d,ip,t)=>requestView(db,t,null,id)];}
  const reqMerchant=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/commercial-requests(?:\/([a-f0-9]{32})(\/convert)?)?$/.exec(path);
  if(reqMerchant){const [,b,id,conversion]=reqMerchant;if(conversion)return ['POST',['expected_revision'],(db,k,d,ip,t)=>convertRequestHttp(db,t,b,id,d)];
@@ -242,7 +242,7 @@ export function createD1Application({db,custody,environment,origin}){
     if(code==='self_review_forbidden')return reply(403,{error:code});
     if(['governance_stale','privacy_unavailable'].includes(code))return reply(409,{error:code});
     if(['invalid_reservation','invalid_action'].includes(code))return reply(400,{error:code});
-    if(['reservation_unavailable','hold_unavailable_or_stale','commercial_hold_managed_by_request','compensation_unavailable_or_stale'].includes(code))return reply(409,{error:code});
+    if(['reservation_unavailable','hold_unavailable_or_stale','commercial_hold_managed_by_request','compensation_unavailable_or_stale','reservation_conversion_unavailable'].includes(code))return reply(409,{error:code});
     if(code==='not_found')return reply(404,{error:code});
     if(code==='authentication_required')return reply(401,{error:code});
     if(['invalid_email','invalid_password','invalid_reference','invalid_basket','invalid_transition','invalid_order','unsupported_order_line','duplicate_line','invalid_variant','unsupported_variant_options'].includes(code))return reply(400,{error:code});

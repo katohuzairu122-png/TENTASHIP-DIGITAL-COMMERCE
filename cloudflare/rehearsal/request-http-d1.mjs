@@ -1,3 +1,5 @@
+import {reservationConsent,convertReservation,conversionKind} from './reservation-conversion-d1.mjs';
+import {previewQuoteConversion} from './quote-conversion-d1.mjs';
 // Existing store quotation and generic booking command routes. Unsupported
 // service, mobile and stock-reservation transitions stay explicitly excluded.
 import {createHash} from 'node:crypto';
@@ -61,8 +63,8 @@ export async function guestRequestAction(db,t,id,d){
  }else throw Error('unsupported_request_transition');
  return requestView(db,t,null,id);
 }
-export async function authorizeRequestHttp(db,t,id,d){exact(d,'amount_minor,currency,expected_revision');return authorizeQuoteConversion(db,id,t,d.expected_revision,d.amount_minor,d.currency);}
-export async function convertRequestHttp(db,t,b,id,d){exact(d,'expected_revision');return convertAuthorizedQuote(db,t,b,id,d.expected_revision);}
+export async function authorizeRequestHttp(db,t,id,d){exact(d,'amount_minor,currency,expected_revision');return (await conversionKind(db,id,t))==='product'?reservationConsent(db,id,t,d):authorizeQuoteConversion(db,id,t,d.expected_revision,d.amount_minor,d.currency);}
+export async function convertRequestHttp(db,t,b,id,d){exact(d,'expected_revision');return (await conversionKind(db,id,t,b))==='product'?convertReservation(db,t,b,id,d.expected_revision):convertAuthorizedQuote(db,t,b,id,d.expected_revision);}
 
 export async function requestAlerts(db,t,id){
  await requestView(db,t,null,id);
@@ -70,3 +72,5 @@ export async function requestAlerts(db,t,id){
  const rows=await db.prepare("SELECT a.id,a.kind,a.subject_id,a.state,a.created_at,a.due_at FROM pcom_alerts a JOIN commercial_requests r ON r.business_id=a.business_id AND r.id=a.subject_id WHERE r.id=? AND r.request_hash=? AND a.kind='request' AND a.due_at<=unixepoch() AND "+GUARD+" ORDER BY a.due_at DESC,a.id DESC LIMIT 100").bind(id,guestHash(t)).all();
  return {items:rows.results,external_delivery:false};
 }
+
+export async function previewRequestHttp(db,t,id){return (await conversionKind(db,id,t))==='product'?reservationConsent(db,id,t):previewQuoteConversion(db,id,t);}

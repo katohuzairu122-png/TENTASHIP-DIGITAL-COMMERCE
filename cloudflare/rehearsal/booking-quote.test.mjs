@@ -15,7 +15,7 @@ test('weighted booking collision, reschedule and negotiated quote conversion',as
   t.after(()=>mf.dispose());const db=await mf.getD1Database('DB');
   for(const m of JSON.parse(execFileSync('python',['cloudflare/rehearsal/split-migrations.py'],{encoding:'utf8'})))await db.batch(m.statements.map(s=>db.prepare(s)));
   const [u,b,k,branch,e,g,r1,r2,q1,q2]=Array.from({length:10},(_,i)=>id(i+1)),ts=Math.floor(Date.now()/1000),token='a'.repeat(43),secret1='1'.repeat(64),secret2='2'.repeat(64),replacement='3'.repeat(64),quoteSecret='4'.repeat(64);
-  const snapshot={id:k,entries:[{id:e,kind:'product',name:'Item',details:{variants:[]}}]};
+  const snapshot={id:k,entries:[{id:e,kind:'product',name:'Item',details:{variants:[],price:{currency:'USD',amount_minor:100}}}]};
   await db.batch([
     db.prepare('INSERT INTO users VALUES (?,?,?,?)').bind(u,'owner@example.invalid','synthetic',ts),
     db.prepare('INSERT INTO businesses VALUES (?,?,?)').bind(b,'Merchant',ts),
@@ -87,6 +87,21 @@ test('weighted booking collision, reschedule and negotiated quote conversion',as
   assert.equal(await db.prepare('SELECT on_hand FROM inventory_stock WHERE item_id=?').bind(item).first('on_hand'),0);
   assert.equal(await db.prepare("SELECT COUNT(*) n FROM inventory_events WHERE reservation_id=? AND action='consume'").bind(internal.id).first('n'),1);
   assert.ok((await ok(stock+'/'+item+'/history','GET',undefined,token)).items.length>=4);
+  await db.prepare('UPDATE inventory_stock SET on_hand=2,revision=revision+1 WHERE item_id=?').bind(item).run();
+  const conversionSecret='9'.repeat(64),product=await ok(pub,'POST',{...reservation,request_token:conversionSecret},null,201);
+  await ok(merchant+'/'+product.id,'POST',{action:'confirm',expected_revision:1,ttl_seconds:600},token);
+  const cp='/api/v1/public/requests/'+product.id+'/conversion',mp=merchant+'/'+product.id+'/convert';
+  assert.equal((await call(mp,'POST',{expected_revision:2},token)).status,409);
+  assert.equal((await ok(cp,'GET',undefined,conversionSecret)).estimate.totals[0].amount_minor,200);
+  assert.equal((await call(cp,'POST',{expected_revision:2,amount_minor:199,currency:'USD'},conversionSecret)).status,409);
+  await ok(cp,'POST',{expected_revision:2,amount_minor:200,currency:'USD'},conversionSecret);
+  const convertedProduct=await Promise.all([1,2,3,4].map(()=>ok(mp,'POST',{expected_revision:2},token)));
+  assert.equal(new Set(convertedProduct.map(x=>x.id)).size,1);assert.equal(convertedProduct.filter(x=>x.created).length,1);
+  assert.equal(convertedProduct[0].state,'accepted');
+  assert.equal(await db.prepare('SELECT on_hand FROM inventory_stock WHERE item_id=?').bind(item).first('on_hand'),0);
+  const allocation=JSON.parse(await db.prepare('SELECT allocations FROM order_allocation_receipts WHERE order_id=?').bind(convertedProduct[0].id).first('allocations'));
+  assert.equal(allocation[0].quantity,2);
+  assert.equal((await ok(cp,'GET',undefined,conversionSecret)).status,'converted');
   assert.equal((await ok(config+'/request-modes','GET',undefined,token)).quote,true);
   await ok(config+'/request-modes','PUT',{kind:'quote',enabled:false},token);
   assert.equal((await call(pub,'POST',d)).status,409);
@@ -109,7 +124,7 @@ test('weighted booking collision, reschedule and negotiated quote conversion',as
   assert.equal(converted.state,'submitted');
   assert.equal((await convertAuthorizedQuote(db,token,b,quote.id,3)).id,converted.id);
   assert.equal(await db.prepare('SELECT state FROM commercial_requests WHERE id=?').bind(quote.id).first('state'),'completed');
-  assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM commerce_orders').first('n'),1);
+  assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM commerce_orders').first('n'),2);
   const secret='5'.repeat(64),second=await submitQuoteRequest(db,k,{...d,request_token:secret},'fixture');
   await offerQuote(db,token,b,second.id,1,{amount_minor:100,currency:'USD',terms:'Offer',expires_at:ts+3600,line_amounts_minor:[100]});
   await acceptQuote(db,second.id,secret,2);
@@ -119,5 +134,5 @@ test('weighted booking collision, reschedule and negotiated quote conversion',as
   await assert.rejects(revokeConversionConsent(db,second.id,secret,3));
   await assert.rejects(convertAuthorizedQuote(db,token,b,second.id,4));
   assert.equal(await db.prepare('SELECT request_revision FROM reservation_conversions WHERE request_id=?').bind(second.id).first('request_revision'),3);
-  assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM commerce_orders').first('n'),1);
+  assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM commerce_orders').first('n'),2);
 });
