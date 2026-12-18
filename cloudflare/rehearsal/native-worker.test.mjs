@@ -78,6 +78,15 @@ test('native workerd fetch, D1, private R2, static asset binding and persistent 
  await assert.rejects(createMediaReader(db,withdrawingBucket,namespace)(media,null),/not_found/);
  await db.prepare("UPDATE catalogues SET status='published',public_version=1 WHERE id=?").bind(k).run();
  await assert.rejects(createMediaReader(db,bucket,namespace)(media,id(999),token),/not_found/);
+ // Unauthorized reads must not touch private storage.
+ let storageCalls=0;
+ const unavailable={get:async()=>{storageCalls++;throw Error('fixture outage');},put:async()=>{storageCalls++;throw Error('fixture outage');}};
+ await assert.rejects(createMediaReader(db,unavailable,namespace)(media,id(999),token),/not_found/);
+ assert.equal(storageCalls,0);
+ await assert.rejects(createMediaReader(db,unavailable,namespace)(media,b,token),/media_unavailable/);
+ assert.equal(storageCalls,1);
+ const failedWrite={get:async()=>null,put:async()=>{throw Error('fixture write outage');}};
+ await assert.rejects(createMediaReader(db,failedWrite,namespace)(media,b,token),/media_unavailable/);
  // Revoke the authenticated session during storage IO.
  const revokingBucket={
   async get(k){const value=await bucket.get(k);await db.prepare("DELETE FROM sessions").run();return value;},
