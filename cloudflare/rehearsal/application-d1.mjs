@@ -3,11 +3,12 @@
 import {GUARD,revokeMerchantSession} from './commercial-d1.mjs';
 import {readFile} from 'node:fs/promises';
 import {registerMerchant,loginMerchant} from './identity-d1.mjs';
-import {estimateStoreOrder,submitStoreOrder} from './order-submit-d1.mjs';
+import {estimateStoreOrder,submitStoreOrder,estimatePersonalCheckout} from './order-submit-d1.mjs';
 import {merchantOrders,transitionMerchantOrder,guestOrder,guestOrderAlerts,cancelGuestOrder} from './order-http-d1.mjs';
 import {confirmInstitutionalEnrollment} from './institutional-enrollment-d1.mjs';
 import {startInstitutionalFactor,confirmInstitutionalFactor,loginInstitutional,institutionalSessionStatus,logoutInstitutional} from './institutional-mfa-d1.mjs';
 import {revokeConversionConsent} from './quote-conversion-d1.mjs';
+import {financeView,changeFinance,checkoutView,changeCheckoutProgress,submitPersonalCheckout,recoverPersonalCheckout,merchantCheckoutSettings} from './checkout-finance-http-d1.mjs';
 const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 const reply=(status,data,extra={})=>new Response(JSON.stringify(data),{status,headers:{...headers,...extra}});
 class HttpFault extends Error{constructor(status,code){super(code);this.status=status;}}
@@ -37,13 +38,24 @@ async function body(req,keys){
   if(required.some(k=>!Object.hasOwn(out,k))||Object.keys(out).some(k=>!allowed.includes(k)))bad('invalid_request');
   return out;
 }
-const assets=Object.freeze({'/merchant/orders':['orders.html','text/html; charset=utf-8'],'/track-order':['track.html','text/html; charset=utf-8'],'/assets/orders.js':['orders.js','text/javascript; charset=utf-8'],'/assets/track.js':['track.js','text/javascript; charset=utf-8'],'/assets/storefront.css':['storefront.css','text/css; charset=utf-8']});
+const assets=Object.freeze({'/merchant/finance':['finance.html','text/html; charset=utf-8'],'/track-finance':['finance.html','text/html; charset=utf-8'],'/assets/finance.js':['finance.js','text/javascript; charset=utf-8'],'/merchant/orders':['orders.html','text/html; charset=utf-8'],'/track-order':['track.html','text/html; charset=utf-8'],'/assets/orders.js':['orders.js','text/javascript; charset=utf-8'],'/assets/track.js':['track.js','text/javascript; charset=utf-8'],'/assets/storefront.css':['storefront.css','text/css; charset=utf-8']});
 const merchantAuth={
  '/api/v1/auth/register':['POST',['email','password'],(db,k,d,ip)=>registerMerchant(db,d.email,d.password,ip),201],
  '/api/v1/auth/login':['POST',['email','password'],(db,k,d,ip)=>loginMerchant(db,d.email,d.password,ip)],
  '/api/v1/auth/logout':['POST',[],async(db,k,d,ip,t)=>{await revokeMerchantSession(db,t);return {status:'logged_out'};}]
 };
-function commerceRoute(path){
+function commerceRoute(path,method){
+ const pc=/^\/api\/v1\/public\/pcom\/storefront\/([a-f0-9]{32})\/(quote|orders|recover)$/.exec(path);
+ if(pc){const [,b,action]=pc;return action==='quote'?['POST',['version','lines','mode','zone_code?'],(db,k,d,ip)=>estimatePersonalCheckout(db,b,d,ip)]:action==='recover'?['POST',[],(db,k,d,ip,t)=>recoverPersonalCheckout(db,b,t,ip)]:['POST',['version','lines','mode','request_token','consent','customer_name','customer_phone','delivery_destination','zone_code?'],(db,k,d,ip)=>submitPersonalCheckout(db,b,d,ip),'created'];}
+ const settings=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/checkout$/.exec(path);
+ if(settings)return ['GET',[],(db,k,d,ip,t)=>merchantCheckoutSettings(db,t,settings[1])];
+ const privateOrder=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/orders\/([a-f0-9]{32})\/(finance|pcom-checkout)$/.exec(path);
+ if(privateOrder){const [,b,o,kind]=privateOrder;
+  if(kind==='finance')return method==='POST'?['POST',['action','amount_minor?','currency?','request_key?','mode?','expected_revision?'],(db,k,d,ip,t)=>changeFinance(db,t,b,o,d)]:['GET',[],(db,k,d,ip,t)=>financeView(db,t,b,o)];
+  return method==='POST'?['POST',['state','expected_revision','reason_code?','zone_destination_verified?'],(db,k,d,ip,t)=>changeCheckoutProgress(db,t,b,o,d)]:['GET',[],(db,k,d,ip,t)=>checkoutView(db,t,b,o)];
+ }
+ const guestDetail=/^\/api\/v1\/public\/orders\/([a-f0-9]{32})\/(finance|pcom-checkout)$/.exec(path);
+ if(guestDetail)return ['GET',[],(db,k,d,ip,t)=>(guestDetail[2]==='finance'?financeView:checkoutView)(db,t,null,guestDetail[1])];
  const merchant=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/orders(?:\/([a-f0-9]{32})(\/transition)?)?$/.exec(path);
  if(merchant){const [,b,o,transition]=merchant;return transition?['POST',['state','expected_revision','branch_id?'],(db,k,d,ip,t)=>transitionMerchantOrder(db,t,b,o,d)]:['GET',[],(db,k,d,ip,t)=>merchantOrders(db,t,b,o??null)];}
  const guest=/^\/api\/v1\/public\/orders\/([a-f0-9]{32})(\/cancel|\/alerts)?$/.exec(path);
@@ -79,7 +91,7 @@ export function createD1Application({db,custody,environment,origin}){
       return new Response(req.method==='HEAD'?null:content,{status:200,headers:{...headers,'Content-Type':type,'Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
     }
     const match=/^\/api\/v1\/public\/requests\/([a-f0-9]{32})\/conversion\/revoke$/.exec(url.pathname);
-    const route=Object.hasOwn(institutional,url.pathname)?institutional[url.pathname]:match?['POST',['expected_revision'],(db,k,d,ip,t)=>revokeConversionConsent(db,match[1],t,d.expected_revision)]:Object.hasOwn(merchantAuth,url.pathname)?merchantAuth[url.pathname]:commerceRoute(url.pathname);
+    const route=Object.hasOwn(institutional,url.pathname)?institutional[url.pathname]:match?['POST',['expected_revision'],(db,k,d,ip,t)=>revokeConversionConsent(db,match[1],t,d.expected_revision)]:Object.hasOwn(merchantAuth,url.pathname)?merchantAuth[url.pathname]:commerceRoute(url.pathname,req.method);
     if(!route)return reply(404,{error:'not_found'});
     if(req.method!==route[0])return reply(405,{error:'method_not_allowed'},{Allow:route[0]});
     const d=route[1].length?await body(req,route[1]):{};
@@ -93,6 +105,8 @@ export function createD1Application({db,custody,environment,origin}){
     if(code==='institutional_unavailable')return reply(403,{error:code});
     if(code==='institutional_enrollment_unavailable')return reply(400,{error:'invalid_enrollment'});
     if(['consent_not_revocable','invalid_revision','invalid_request_token'].includes(code))return reply(409,{error:'consent_not_revocable'});
+    if(['invalid_checkout_quote','invalid_fulfilment','invalid_finance_event','invalid_customer_details','invalid_customer_phone','explicit_checkout_consent_required'].includes(code))return reply(400,{error:code});
+    if(['checkout_mode_disabled','checkout_terms_changed','delivery_zone_unavailable','delivery_zone_not_applicable','delivery_currency_mismatch','checkout_amount_limit','finance_unavailable_or_balance_exceeded','fulfilment_unavailable_or_stale','delivery_unavailable_or_stale'].includes(code))return reply(409,{error:code});
     if(code==='not_found')return reply(404,{error:code});
     if(code==='authentication_required')return reply(401,{error:code});
     if(['invalid_email','invalid_password','invalid_reference','invalid_basket','invalid_transition','invalid_order','unsupported_order_line','duplicate_line','invalid_variant','unsupported_variant_options'].includes(code))return reply(400,{error:code});

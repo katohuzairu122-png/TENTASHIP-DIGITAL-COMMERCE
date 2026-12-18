@@ -14,13 +14,13 @@ export async function merchantOrders(db,token,business,order=null){
  requireId(business);if(order)requireId(order);const hash=await hashToken(token);
  const where="o.business_id=? "+(order?"AND o.id=? ":"")+"AND EXISTS("+AUTH+")";
  const params=[business,...(order?[order]:[]),business,hash];
- const st=[db.prepare(AUTH).bind(business,hash),db.prepare("SELECT "+fields+",(SELECT x.mode FROM pcom_checkout_orders x WHERE x.business_id=o.business_id AND x.order_id=o.id) checkout_mode FROM commerce_orders o WHERE "+where+" ORDER BY o.created_at DESC,o.id DESC LIMIT 100").bind(...params)];
+ const st=[db.prepare(AUTH).bind(business,hash),db.prepare("SELECT "+fields+",(SELECT x.mode FROM pcom_checkout_orders x WHERE x.business_id=o.business_id AND x.order_id=o.id) checkout_mode,(SELECT f.state FROM pcom_fulfilment_progress f WHERE f.business_id=o.business_id AND f.order_id=o.id) progress_state FROM commerce_orders o WHERE "+where+" ORDER BY o.created_at DESC,o.id DESC LIMIT 100").bind(...params)];
  if(order)st.push(db.prepare(history+" WHERE "+where+" ORDER BY e.seq").bind(...params));
  const r=await atomic(db,st);if(r[0].results.length!==1||order&&r[1].results.length!==1)throw Error('not_found');
- const items=r[1].results.map(row=>{const {checkout_mode,...x}=row;const out=safe(x);
+ const items=r[1].results.map(row=>{const {checkout_mode,progress_state,...x}=row;const out=safe(x);
  // Checkout progress is not exposed on this legacy inbox; do not advertise an
  // unsupported handover action. Dedicated checkout remains in its own module.
- return {...out,allowed_transitions:(transitions[out.state]||[]).filter(v=>!(checkout_mode&&v==='fulfilled'))};});
+ return {...out,allowed_transitions:(transitions[out.state]||[]).filter(v=>!(checkout_mode&&progress_state!=='completed'&&v==='fulfilled'))};});
  return order?{...items[0],history:r[2].results}:{items,limit:100};
 }
 export async function transitionMerchantOrder(db,token,business,order,d){
