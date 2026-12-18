@@ -49,7 +49,7 @@ test('isolated configuration, offline clone recovery, credential invalidation an
  ]);
  const sourceKey=await replicaKey(ns,b,media),destinationKey=await replicaKey(restored,b,media);
  assert.notEqual(sourceKey,destinationKey);
- await (await mf.getR2Bucket('MEDIA')).put(sourceKey,png);
+ await (await mf.getR2Bucket('MEDIA')).put(sourceKey,Uint8Array.from(png));
  const commercialState=async database=>Promise.all([
  database.prepare('SELECT id,state,payload_hash,snapshot FROM commerce_orders WHERE id=?').bind(order).first(),
  database.prepare('SELECT id,state,payload_hash,payload FROM commercial_requests WHERE id=?').bind(request).first(),
