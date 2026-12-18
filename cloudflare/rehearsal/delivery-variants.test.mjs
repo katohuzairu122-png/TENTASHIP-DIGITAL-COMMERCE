@@ -44,6 +44,10 @@ test('D1 delivery zone consent, variant allocation and failed dispatch retry',as
   const app=createD1Application({db,custody:randomBytes(32),environment:'test',origin:()=> 'fixture'});
   const call=(p,d,t)=>app(new Request('http://127.0.0.1'+p,{method:d===undefined?'GET':'POST',headers:{...(t?{Authorization:'Bearer '+t}:{}),...(d===undefined?{}:{'Content-Type':'application/json'})},...(d===undefined?{}:{body:JSON.stringify(d)})}));
   const shop='/api/v1/public/pcom/storefront/'+b;
+  const cfg='/api/v1/businesses/'+b+'/pcom/checkout';
+  const update=await app(new Request('http://127.0.0.1'+cfg,{method:'PUT',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({collection:true,delivery:true,expected_revision:1,delivery_zones:[{code:'near',label:'Near',currency:'USD',amount_minor:50}]})}));
+  assert.equal(update.status,200,await update.clone().text());assert.equal((await update.json()).revision,2);
+  payload.consent.settings_revision=2;
   const quote=await call(shop+'/quote',{version:1,lines:payload.lines,mode:'delivery',zone_code:'near'});
   assert.equal(quote.status,200,await quote.clone().text());assert.equal((await quote.json()).checkout.amount_minor,550);
   const created=await call(shop+'/orders',payload);

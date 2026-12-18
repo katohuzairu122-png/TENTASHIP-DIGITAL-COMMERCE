@@ -1,3 +1,5 @@
+import {createD1Application} from './application-d1.mjs';
+import {randomBytes} from 'node:crypto';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Miniflare} from 'miniflare';
@@ -42,16 +44,28 @@ test('weighted booking collision, reschedule and negotiated quote conversion',as
   assert.equal(await db.prepare('SELECT state FROM commercial_requests WHERE id=?').bind(winner).first('state'),'cancelled');
   assert.equal((await confirmWeightedBooking(db,token,b,loser,1)).state,'confirmed');
   const d={kind:'quote',version:1,branch_id:branch,request_token:quoteSecret,details:{requirements:'Synthetic terms',lines:[{entry_id:e,variant_sku:null,quantity:3}]}};
-  const quote=await submitQuoteRequest(db,k,d,'fixture');
+  const app=createD1Application({db,custody:randomBytes(32),environment:'test',origin:()=> 'fixture'});
+  const call=(p,method='GET',data,t)=>app(new Request('http://127.0.0.1'+p,{method,headers:{...(t?{Authorization:'Bearer '+t}:{}),...(data===undefined?{}:{'Content-Type':'application/json'})},...(data===undefined?{}:{body:JSON.stringify(data)})}));
+  async function ok(p,method,data,t,status=200){const r=await call(p,method,data,t);assert.equal(r.status,status,await r.clone().text());return r.json();}
+  const config='/api/v1/businesses/'+b+'/catalogues/'+k,merchant='/api/v1/businesses/'+b+'/commercial-requests',pub='/api/v1/public/commerce/store/'+k+'/requests';
+  assert.equal((await ok(config+'/request-modes','GET',undefined,token)).quote,true);
+  await ok(config+'/request-modes','PUT',{kind:'quote',enabled:false},token);
+  assert.equal((await call(pub,'POST',d)).status,409);
+  await ok(config+'/request-modes','PUT',{kind:'quote',enabled:true},token);
+  const quote=await ok(pub,'POST',d,null,201);
+  assert.equal((await call(pub,'POST',d)).status,200);
+  assert.equal((await call('/api/v1/public/requests/'+quote.id,'GET',undefined,'0'.repeat(64))).status,404);
+  assert.ok((await ok(merchant,'GET',undefined,token)).items.some(x=>x.id===quote.id));
+
   assert.equal((await submitQuoteRequest(db,k,d,'fixture')).created,false);
-  await offerQuote(db,token,b,quote.id,1,{amount_minor:100,currency:'USD',terms:'Offer',expires_at:ts+3600,line_amounts_minor:[100]});
-  await acceptQuote(db,quote.id,quoteSecret,2);
+  await ok(merchant+'/'+quote.id,'POST',{action:'offer',expected_revision:1,offer:{amount_minor:100,currency:'USD',terms:'Offer',expires_at:ts+3600,line_amounts_minor:[100]}},token);
+  await ok('/api/v1/public/requests/'+quote.id,'POST',{action:'accept',expected_revision:2},quoteSecret);
   await assert.rejects(convertAuthorizedQuote(db,token,b,quote.id,3),/quote_conversion_unavailable/);
   await assert.rejects(authorizeQuoteConversion(db,quote.id,quoteSecret,3,99,'USD'),/price_changed/);
-  const consent=await authorizeQuoteConversion(db,quote.id,quoteSecret,3,100,'USD');
+  const consent=await ok('/api/v1/public/requests/'+quote.id+'/conversion','POST',{expected_revision:3,amount_minor:100,currency:'USD'},quoteSecret);
   assert.equal(consent.estimate.lines[0].unit_amount_minor,33);
   assert.equal(consent.estimate.lines[0].unit_price_remainder_minor,1);
-  const converted=await convertAuthorizedQuote(db,token,b,quote.id,3);
+  const converted=await ok(merchant+'/'+quote.id+'/convert','POST',{expected_revision:3},token);
   assert.equal(converted.state,'submitted');
   assert.equal((await convertAuthorizedQuote(db,token,b,quote.id,3)).id,converted.id);
   assert.equal(await db.prepare('SELECT state FROM commercial_requests WHERE id=?').bind(quote.id).first('state'),'completed');

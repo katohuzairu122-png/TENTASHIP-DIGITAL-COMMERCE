@@ -15,6 +15,8 @@ import {stockView,initializeStock,reconcileStock} from './inventory-authoring-d1
 import {overview} from './merchant-overview-d1.mjs';
 import {publishDraft} from './catalogue-stock-d1.mjs';
 import {withdrawCatalogue} from './commercial-d1.mjs';
+import {catalogueSettings,configureCheckout} from './commerce-settings-d1.mjs';
+import {requestView,submitRequestHttp,merchantRequestAction,guestRequestAction,authorizeRequestHttp,convertRequestHttp} from './request-http-d1.mjs';
 const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 const reply=(status,data,extra={})=>new Response(JSON.stringify(data),{status,headers:{...headers,...extra}});
 class HttpFault extends Error{constructor(status,code){super(code);this.status=status;}}
@@ -81,11 +83,21 @@ function authoringRoute(path,method){
  return null;
 }
 function commerceRoute(path,method){
+ const config=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/catalogues\/([a-f0-9]{32})\/(ordering|request-modes)$/.exec(path);
+ if(config){const [,b,c,kind]=config;return method==='PUT'?['PUT',kind==='ordering'?['enabled']:['kind','enabled'],(db,k,d,ip,t)=>catalogueSettings(db,t,b,c,kind,d)]:['GET',[],(db,k,d,ip,t)=>catalogueSettings(db,t,b,c,kind)];}
+ const reqPublic=/^\/api\/v1\/public\/commerce\/store\/([a-f0-9]{32})\/requests$/.exec(path);
+ if(reqPublic)return ['POST',['kind','version','branch_id','details','request_token'],(db,k,d,ip)=>submitRequestHttp(db,reqPublic[1],d,ip),'created'];
+ const reqGuest=/^\/api\/v1\/public\/requests\/([a-f0-9]{32})(\/conversion)?$/.exec(path);
+ if(reqGuest){const [,id,conversion]=reqGuest;if(conversion)return ['POST',['expected_revision','amount_minor','currency'],(db,k,d,ip,t)=>authorizeRequestHttp(db,t,id,d)];
+ return method==='POST'?['POST',['action','expected_revision','starts_at?','ends_at?','replacement_token?'],(db,k,d,ip,t)=>guestRequestAction(db,t,id,d)]:['GET',[],(db,k,d,ip,t)=>requestView(db,t,null,id)];}
+ const reqMerchant=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/commercial-requests(?:\/([a-f0-9]{32})(\/convert)?)?$/.exec(path);
+ if(reqMerchant){const [,b,id,conversion]=reqMerchant;if(conversion)return ['POST',['expected_revision'],(db,k,d,ip,t)=>convertRequestHttp(db,t,b,id,d)];
+ return id&&method==='POST'?['POST',['action','expected_revision','offer?'],(db,k,d,ip,t)=>merchantRequestAction(db,t,b,id,d)]:['GET',[],(db,k,d,ip,t)=>requestView(db,t,b,id??null)];}
  const author=authoringRoute(path,method);if(author)return author;
  const pc=/^\/api\/v1\/public\/pcom\/storefront\/([a-f0-9]{32})\/(quote|orders|recover)$/.exec(path);
  if(pc){const [,b,action]=pc;return action==='quote'?['POST',['version','lines','mode','zone_code?'],(db,k,d,ip)=>estimatePersonalCheckout(db,b,d,ip)]:action==='recover'?['POST',[],(db,k,d,ip,t)=>recoverPersonalCheckout(db,b,t,ip)]:['POST',['version','lines','mode','request_token','consent','customer_name','customer_phone','delivery_destination','zone_code?'],(db,k,d,ip)=>submitPersonalCheckout(db,b,d,ip),'created'];}
  const settings=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/checkout$/.exec(path);
- if(settings)return ['GET',[],(db,k,d,ip,t)=>merchantCheckoutSettings(db,t,settings[1])];
+ if(settings)return method==='PUT'?['PUT',['collection','delivery','expected_revision','delivery_fee_minor?','delivery_currency?','delivery_zones?'],(db,k,d,ip,t)=>configureCheckout(db,t,settings[1],d)]:['GET',[],(db,k,d,ip,t)=>merchantCheckoutSettings(db,t,settings[1])];
  const privateOrder=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/orders\/([a-f0-9]{32})\/(finance|pcom-checkout)$/.exec(path);
  if(privateOrder){const [,b,o,kind]=privateOrder;
   if(kind==='finance')return method==='POST'?['POST',['action','amount_minor?','currency?','request_key?','mode?','expected_revision?'],(db,k,d,ip,t)=>changeFinance(db,t,b,o,d)]:['GET',[],(db,k,d,ip,t)=>financeView(db,t,b,o)];
@@ -159,6 +171,8 @@ export function createD1Application({db,custody,environment,origin}){
     if(['checkout_mode_disabled','checkout_terms_changed','delivery_zone_unavailable','delivery_zone_not_applicable','delivery_currency_mismatch','checkout_amount_limit','finance_unavailable_or_balance_exceeded','fulfilment_unavailable_or_stale','delivery_unavailable_or_stale'].includes(code))return reply(409,{error:code});
     if(['invalid_name','invalid_timezone','invalid_classification','invalid_country_code','invalid_phone','invalid_request_key','invalid_location','invalid_industry','invalid_entry_kind','invalid_product_details','unsupported_product_details','invalid_storefront_alias','unsupported_stock_configuration'].includes(code))return reply(400,{error:code});
     if(['profile_unavailable','request_key_conflict','location_unavailable','catalogue_unavailable','publication_unavailable','storefront_unavailable','stock_unavailable','not_found_or_stale_revision'].includes(code))return reply(409,{error:code});
+    if(['invalid_settings','invalid_delivery_fee','invalid_delivery_zones','invalid_delivery_zone','invalid_request','invalid_quote','unsupported_quote_line','invalid_offer','invalid_contract_amounts','invalid_reschedule'].includes(code))return reply(400,{error:code});
+    if(['settings_unavailable','quote_unavailable','quote_offer_unavailable_or_stale','request_unavailable_or_stale','booking_unavailable_or_stale','reschedule_unavailable_or_stale','quote_conversion_unavailable','price_changed','unsupported_request_transition'].includes(code))return reply(409,{error:code});
     if(code==='not_found')return reply(404,{error:code});
     if(code==='authentication_required')return reply(401,{error:code});
     if(['invalid_email','invalid_password','invalid_reference','invalid_basket','invalid_transition','invalid_order','unsupported_order_line','duplicate_line','invalid_variant','unsupported_variant_options'].includes(code))return reply(400,{error:code});
