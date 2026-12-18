@@ -1,6 +1,8 @@
 // Trusted offline recovery for an already copied, fresh synthetic database.
  // No route, no production target, no release/unquarantine function.
 import {atomic,randomId} from './commercial-d1.mjs';
+import {replicaKey} from './r2-media-d1.mjs';
+import {environmentMarker} from './environment-isolation-d1.mjs';
 import {inspectPng} from './png-integrity.mjs';
 import {createHash,randomBytes} from 'node:crypto';
 const id=x=>typeof x==='string'&&/^[a-f0-9]{32}$/.test(x);
@@ -17,7 +19,7 @@ export async function quarantineRestoredDatabase(db,{environment,sourceNamespace
  const fk=await db.prepare('PRAGMA foreign_key_check').all();need(fk.results.length===0);
  const media=await db.prepare("SELECT id,png,sha256 FROM product_media_objects ORDER BY id LIMIT 101").all();
  need(media.results.length<=100);
- for(const row of media.results){const b=Buffer.from(row.png);need(inspectPng(b)&&sha(b)===row.sha256);}
+ for(const row of media.results){need(Array.isArray(row.png)&&row.png.length<=524288&&row.png.every(n=>Number.isInteger(n)&&n>=0&&n<=255));const b=Buffer.from(row.png);need(inspectPng(b)&&sha(b)===row.sha256);}
  const hashes=await db.prepare("SELECT request_hash FROM commerce_orders UNION SELECT request_hash FROM commercial_requests LIMIT 101").all();need(hashes.results.length<=100);
  const accounts=await db.prepare("SELECT id,revision FROM institutional_accounts WHERE state<>'disabled' LIMIT 101").all();need(accounts.results.length<=100);
  const used=new Set(hashes.results.map(x=>x.request_hash));
@@ -53,4 +55,37 @@ export async function operationalSnapshot(db,environment){
  db.prepare("SELECT COUNT(*) n FROM jobs WHERE state='running' AND lease_until<=unixepoch()")
  ]);
  return {scope:'isolated_local',quarantined:!!r[0].results[0].quarantined,jobs:Object.fromEntries(r[1].results.map(x=>[x.state,x.n])),expired_holds:r[2].results[0].n,stale_leases:r[3].results[0].n,provider_health_verified:false};
+}
+
+ // Offline only: caller supplies an isolated destination binding and keeps it stopped.
+export async function reconstructQuarantinedMedia(db,bucket,{environment,namespace}){
+ need(environment==='test'&&id(namespace));
+ const check=async()=>{
+  const rows=await db.prepare("SELECT key,value FROM system_metadata WHERE key IN ('worker_namespace','restore_quarantine')").all();
+  const metadata=Object.fromEntries(rows.results.map(r=>[r.key,r.value]));
+  need(metadata.worker_namespace===namespace&&metadata.restore_quarantine==='offline_only');
+  const marker=await bucket.get(environmentMarker);
+  need(marker&&marker.size===32&&await marker.text()===namespace);
+ };
+ await check();
+ const rows=(await db.prepare("SELECT id,business_id,png,sha256 FROM product_media_objects ORDER BY id LIMIT 101").all()).results;
+ need(rows.length<=100);
+ const verified=[];
+ for(const row of rows){
+  need(Array.isArray(row.png)&&row.png.length<=524288&&row.png.every(n=>Number.isInteger(n)&&n>=0&&n<=255));
+  const bytes=Uint8Array.from(row.png);
+  need(inspectPng(bytes)&&sha(bytes)===row.sha256);
+  verified.push({key:await replicaKey(namespace,row.business_id,row.id),bytes,digest:row.sha256});
+ }
+ for(const {key,bytes,digest} of verified){
+  await check();
+  let copy=await bucket.get(key);
+  if(!copy){
+   await bucket.put(key,bytes,{onlyIf:{etagDoesNotMatch:'*'},httpMetadata:{contentType:'image/png'}});
+   copy=await bucket.get(key);
+  }
+  need(copy&&copy.size===bytes.length&&sha(Buffer.from(await copy.arrayBuffer()))===digest);
+ }
+ await check();
+ return {media_verified:verified.length,restore_quarantined:true,activated:false};
 }
