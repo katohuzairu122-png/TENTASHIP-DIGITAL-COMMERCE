@@ -72,3 +72,14 @@ export async function convertAuthorizedQuote(db,token,business,request,expected)
   ]);
   need(r[6].results.length===1,'quote_conversion_unavailable');return {...r[6].results[0],created:r[6].results[0].id===order};
 }
+
+/** Preserve immutable consent; revision advancement fences any pending conversion. */
+export async function revokeConversionConsent(db,request,secret,expected){
+  requireId(request);need(int(expected,1,1e9),'invalid_revision');
+  const key=tracking(secret);
+  const r=await atomic(db,[
+    db.prepare("UPDATE commercial_requests SET revision=revision+1,updated_at=unixepoch() WHERE id=? AND request_hash=? AND revision=? AND ((kind='quote' AND state='accepted') OR (kind='product' AND state='confirmed')) AND "+GUARD+" AND EXISTS(SELECT 1 FROM reservation_conversions c WHERE c.business_id=commercial_requests.business_id AND c.request_id=commercial_requests.id AND c.request_revision=commercial_requests.revision AND c.order_id IS NULL) RETURNING revision").bind(request,key,expected),
+    db.prepare("INSERT INTO commercial_request_events(business_id,request_id,actor_id,state,details,created_at) SELECT business_id,id,NULL,state,json_object('conversion_consent_revoked',json('true'),'consent_revision',?),updated_at FROM commercial_requests WHERE id=? AND changes()=1").bind(expected,request)
+  ]);
+  need(r[0].results.length===1,'consent_not_revocable');return {status:'revoked',request_revision:r[0].results[0].revision,hold_released:false};
+}
