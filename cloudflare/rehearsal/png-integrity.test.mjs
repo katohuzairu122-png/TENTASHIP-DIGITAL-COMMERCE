@@ -43,3 +43,30 @@ test('reject invalid input types', () => {
   assert.equal(inspectPng(null), null);
   assert.equal(inspectPng('image/png'), null);
 });
+
+function chunk(type, data=Buffer.alloc(0)) {
+  const body=Buffer.concat([Buffer.from(type),data]);
+  let crc=0xffffffff;
+  for(const byte of body){
+    crc^=byte;
+    for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);
+  }
+  const out=Buffer.alloc(body.length+8);
+  out.writeUInt32BE(data.length);
+  body.copy(out,4);
+  out.writeUInt32BE((crc^0xffffffff)>>>0,out.length-4);
+  return out;
+}
+const header=png.subarray(0,33),end=png.subarray(-12),data=png.subarray(33,-12);
+for(const [name,parts] of [
+ ['unknown critical chunk',[header,chunk('ABCD'),data,end]],
+ ['invalid reserved bit',[header,chunk('abca'),data,end]],
+ ['animated PNG',[header,chunk('acTL',Buffer.alloc(8)),data,end]],
+ ['duplicate palette',[header,chunk('PLTE',Buffer.alloc(3)),chunk('PLTE',Buffer.alloc(3)),data,end]],
+ ['invalid palette length',[header,chunk('PLTE',Buffer.alloc(2)),data,end]],
+ ['late palette',[header,data,chunk('PLTE',Buffer.alloc(3)),end]],
+ ['nonconsecutive image data',[header,data,chunk('tEXt'),data,end]],
+ ['excessive chunk count',[header,...Array.from({length:4096},()=>chunk('tEXt')),data,end]]
+]){
+  test('reject '+name,()=>assert.equal(inspectPng(Buffer.concat(parts)),null));
+}
