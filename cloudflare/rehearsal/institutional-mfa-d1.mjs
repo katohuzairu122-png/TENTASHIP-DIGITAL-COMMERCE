@@ -192,3 +192,6 @@ export async function changeNamedPlatform(db,key,token,resource,target,d){
  const r=await atomic(db,[stmt,db.prepare("INSERT INTO platform_events(actor,action,target,reason,created_at) SELECT ?,?,?,?,unixepoch() WHERE changes()=1").bind(s.actor,action,target,reason.trim()),...extra]);
  need(r[0].results.length===1,'platform_forbidden_or_stale');return resource==='pcom'?profileResult(r[0].results[0]):r[0].results[0];
 }
+
+// Internal scoped SQL witness for delegated governance; not a public endpoint.
+export {scoped as namedGovernanceScope};

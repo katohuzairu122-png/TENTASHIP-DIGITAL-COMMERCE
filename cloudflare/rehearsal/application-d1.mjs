@@ -24,6 +24,7 @@ import {discoverStoreRequests,bookingResources} from './booking-submission-d1.mj
 import {requestAlerts} from './request-http-d1.mjs';
 import {previewQuoteConversion} from './quote-conversion-d1.mjs';
 import {readNamedPlatform,changeNamedPlatform} from './institutional-mfa-d1.mjs';
+import {privacyCases,policyDrafts,policyReviews,incidentUpdates,auditPage} from './delegated-governance-d1.mjs';
 const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 const reply=(status,data,extra={})=>new Response(JSON.stringify(data),{status,headers:{...headers,...extra}});
 class HttpFault extends Error{constructor(status,code){super(code);this.status=status;}}
@@ -53,7 +54,7 @@ async function body(req,keys){
   if(required.some(k=>!Object.hasOwn(out,k))||Object.keys(out).some(k=>!allowed.includes(k)))bad('invalid_request');
   return out;
 }
-const assets=Object.freeze({'/platform':['platform.html','text/html; charset=utf-8'],'/assets/platform.js':['platform.js','text/javascript; charset=utf-8'],'/assets/requests.js':['requests.js','text/javascript; charset=utf-8'],'/track-request':['requests.html','text/html; charset=utf-8'],'/assets/commerce.js':['commerce.js','text/javascript; charset=utf-8'],'/merchant/personal':['pcom-identity.html','text/html; charset=utf-8'],'/assets/pcom-identity.js':['pcom-identity.js','text/javascript; charset=utf-8'],'/assets/merchant.css':['merchant.css','text/css; charset=utf-8'],'/merchant/finance':['finance.html','text/html; charset=utf-8'],'/track-finance':['finance.html','text/html; charset=utf-8'],'/assets/finance.js':['finance.js','text/javascript; charset=utf-8'],'/merchant/orders':['orders.html','text/html; charset=utf-8'],'/track-order':['track.html','text/html; charset=utf-8'],'/assets/orders.js':['orders.js','text/javascript; charset=utf-8'],'/assets/track.js':['track.js','text/javascript; charset=utf-8'],'/assets/storefront.css':['storefront.css','text/css; charset=utf-8']});
+const assets=Object.freeze({'/platform/governance':['governance.html','text/html; charset=utf-8'],'/assets/governance.js':['governance.js','text/javascript; charset=utf-8'],'/platform':['platform.html','text/html; charset=utf-8'],'/assets/platform.js':['platform.js','text/javascript; charset=utf-8'],'/assets/requests.js':['requests.js','text/javascript; charset=utf-8'],'/track-request':['requests.html','text/html; charset=utf-8'],'/assets/commerce.js':['commerce.js','text/javascript; charset=utf-8'],'/merchant/personal':['pcom-identity.html','text/html; charset=utf-8'],'/assets/pcom-identity.js':['pcom-identity.js','text/javascript; charset=utf-8'],'/assets/merchant.css':['merchant.css','text/css; charset=utf-8'],'/merchant/finance':['finance.html','text/html; charset=utf-8'],'/track-finance':['finance.html','text/html; charset=utf-8'],'/assets/finance.js':['finance.js','text/javascript; charset=utf-8'],'/merchant/orders':['orders.html','text/html; charset=utf-8'],'/track-order':['track.html','text/html; charset=utf-8'],'/assets/orders.js':['orders.js','text/javascript; charset=utf-8'],'/assets/track.js':['track.js','text/javascript; charset=utf-8'],'/assets/storefront.css':['storefront.css','text/css; charset=utf-8']});
 const merchantAuth={
  '/api/v1/auth/register':['POST',['email','password'],(db,k,d,ip)=>registerMerchant(db,d.email,d.password,ip),201],
  '/api/v1/auth/login':['POST',['email','password'],(db,k,d,ip)=>loginMerchant(db,d.email,d.password,ip)],
@@ -97,6 +98,16 @@ function authoringRoute(path,method){
  return null;
 }
 function commerceRoute(path,method){
+ const privacy=/^\/api\/v1\/(platform|businesses\/([a-f0-9]{32}))\/privacy-cases(?:\/([a-f0-9]{32}))?$/.exec(path);
+ if(privacy){const [,area,b,id]=privacy;if(id)return ['POST',b?['expected_revision','state']:['expected_revision','state','reason'],(db,k,d,ip,t)=>privacyCases(db,k,t,b??null,id,d)];
+ if(method==='POST'&&b)return ['POST',['kind'],(db,k,d,ip,t)=>privacyCases(db,k,t,b,null,d)];
+ return ['GET',[],(db,k,d,ip,t)=>privacyCases(db,k,t,b??null,null)];}
+ const draft=/^\/api\/v1\/platform\/policy-drafts(?:\/([a-f0-9]{32})\/reviews)?$/.exec(path);
+ if(draft){const id=draft[1];return method==='POST'?['POST',id?['disposition','content_sha256']:['kind','region','content','expected_revision'],(db,k,d,ip,t)=>id?policyReviews(db,k,t,id,d):policyDrafts(db,k,t,d)]:['GET',[],(db,k,d,ip,t)=>id?policyReviews(db,k,t,id):policyDrafts(db,k,t)];}
+ const update=/^\/api\/v1\/platform\/incidents\/([a-f0-9]{32})\/updates$/.exec(path);
+ if(update)return method==='POST'?['POST',['kind','expected_revision','reason'],(db,k,d,ip,t)=>incidentUpdates(db,k,t,update[1],d)]:['GET',[],(db,k,d,ip,t)=>incidentUpdates(db,k,t,update[1])];
+ const page=/^\/api\/v1\/platform\/audit-page\/([0-9]{1,19})$/.exec(path);
+ if(page)return ['GET',[],(db,k,d,ip,t)=>auditPage(db,k,t,Number(page[1]))];
  const platform=/^\/api\/v1\/platform\/(overview|controls|businesses|incidents|audit|pcom)(?:\/([a-f0-9]{32}))?$/.exec(path);
  if(platform){const [,kind,target]=platform;const review=['contact_review','identity_review','eligibility_review','publication','orders','appointments','requests','expected_revision','reason'];
  if(kind==='pcom'&&target)return method==='PUT'?['PUT',review,(db,k,d,ip,t)=>changeNamedPlatform(db,k,t,kind,target,d)]:['GET',[],(db,k,d,ip,t)=>readNamedPlatform(db,k,t,kind,target)];
@@ -215,6 +226,9 @@ export function createD1Application({db,custody,environment,origin}){
     if(['invalid_resource','invalid_controls','invalid_review'].includes(code))return reply(400,{error:code});
     if(code==='platform_forbidden')return reply(403,{error:code});
     if(['platform_forbidden_or_stale','review_prerequisites_required','consent_stale'].includes(code))return reply(409,{error:code});
+    if(['invalid_case','invalid_policy_scope','invalid_policy_content','invalid_update','invalid_cursor'].includes(code))return reply(400,{error:code});
+    if(code==='self_review_forbidden')return reply(403,{error:code});
+    if(['governance_stale','privacy_unavailable'].includes(code))return reply(409,{error:code});
     if(code==='not_found')return reply(404,{error:code});
     if(code==='authentication_required')return reply(401,{error:code});
     if(['invalid_email','invalid_password','invalid_reference','invalid_basket','invalid_transition','invalid_order','unsupported_order_line','duplicate_line','invalid_variant','unsupported_variant_options'].includes(code))return reply(400,{error:code});
