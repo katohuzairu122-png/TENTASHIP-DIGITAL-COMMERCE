@@ -1,3 +1,4 @@
+import {compensateAcceptedOrder} from './transaction-integrity-d1.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Miniflare} from 'miniflare';
@@ -57,4 +58,19 @@ test('D1 allocation on original schema: multi-line stock receipt and concurrent 
   assert.equal((await acceptProductOrder(db,token,b,o4,branch,1)).state,'accepted');
   assert.deepEqual(JSON.parse(await db.prepare('SELECT allocations FROM order_allocation_receipts WHERE order_id=?').bind(o4).first('allocations')),[]);
   assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM inventory_events').first('n'),2);
+  await db.prepare("CREATE TRIGGER compensation_test_fail BEFORE UPDATE ON commerce_orders WHEN NEW.state='cancelled' BEGIN SELECT RAISE(ABORT,'test rollback'); END").run();
+  await assert.rejects(compensateAcceptedOrder(db,token,b,winner.id,{expected_revision:2,reason:'Rollback fixture'}));
+  assert.equal(await db.prepare('SELECT SUM(on_hand) n FROM inventory_stock').first('n'),0);
+  assert.equal(await db.prepare("SELECT COUNT(*) n FROM inventory_events WHERE action='order_cancel'").first('n'),0);
+  await db.prepare('DROP TRIGGER compensation_test_fail').run();
+  const compensation=await Promise.allSettled([1,2,3,4].map(()=>compensateAcceptedOrder(db,token,b,winner.id,{expected_revision:2,reason:'Unstarted cancellation'})));
+  assert.equal(compensation.filter(x=>x.status==='fulfilled').length,1,JSON.stringify(compensation.map(x=>x.reason?.message)));
+  assert.equal(await db.prepare('SELECT SUM(on_hand) n FROM inventory_stock').first('n'),2);
+  assert.equal(await db.prepare("SELECT COUNT(*) n FROM inventory_events WHERE action='order_cancel'").first('n'),2);
+  assert.equal(await db.prepare('SELECT state FROM commerce_orders WHERE id=?').bind(winner.id).first('state'),'cancelled');
+  const loser=winner.id===o1?o2:o1;
+  await acceptTrackedOrder(db,token,b,loser,branch,1);
+  await db.prepare("INSERT INTO inventory_events(business_id,branch_id,item_id,actor_id,action,quantity_delta,on_hand,reservation_id,reason,created_at) VALUES (?,?,?,?,'reconcile',0,0,NULL,'manual recount',unixepoch())").bind(b,branch,i1,u).run();
+  await assert.rejects(compensateAcceptedOrder(db,token,b,loser,{expected_revision:2,reason:'Must not overwrite recount'}),/compensation_unavailable/);
+  assert.equal(await db.prepare('SELECT SUM(on_hand) n FROM inventory_stock').first('n'),0);
 });

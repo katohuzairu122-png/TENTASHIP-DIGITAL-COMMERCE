@@ -25,6 +25,7 @@ import {requestAlerts} from './request-http-d1.mjs';
 import {previewQuoteConversion} from './quote-conversion-d1.mjs';
 import {readNamedPlatform,changeNamedPlatform} from './institutional-mfa-d1.mjs';
 import {privacyCases,policyDrafts,policyReviews,incidentUpdates,auditPage} from './delegated-governance-d1.mjs';
+import {expireBranchHolds,reserveInternal,transitionInternal,inventoryHistory,compensateAcceptedOrder} from './transaction-integrity-d1.mjs';
 const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 const reply=(status,data,extra={})=>new Response(JSON.stringify(data),{status,headers:{...headers,...extra}});
 class HttpFault extends Error{constructor(status,code){super(code);this.status=status;}}
@@ -98,6 +99,17 @@ function authoringRoute(path,method){
  return null;
 }
 function commerceRoute(path,method){
+ const sweep=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/branches\/([a-f0-9]{32})\/inventory\/sweep$/.exec(path);
+ if(sweep)return ['POST',['limit?'],(db,k,d,ip,t)=>expireBranchHolds(db,t,sweep[1],sweep[2],d.limit??100)];
+ const holds=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/branches\/([a-f0-9]{32})\/inventory\/([a-f0-9]{32})\/(reservations|expire|history)(?:\/([a-f0-9]{32})\/(release|consume))?$/.exec(path);
+ if(holds){const [,b,br,i,kind,rid,action]=holds;
+ if(rid&&kind!=='reservations')return null;
+ if(rid)return ['POST',[],(db,k,d,ip,t)=>transitionInternal(db,t,b,br,i,rid,action)];
+ if(kind==='history')return ['GET',[],(db,k,d,ip,t)=>inventoryHistory(db,t,b,br,i)];
+ if(kind==='expire')return ['POST',[],(db,k,d,ip,t)=>expireBranchHolds(db,t,b,br,100,i)];
+ return ['POST',['request_key','quantity','ttl_seconds?'],(db,k,d,ip,t)=>reserveInternal(db,t,b,br,i,d)];}
+ const compensate=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/orders\/([a-f0-9]{32})\/compensate$/.exec(path);
+ if(compensate)return ['POST',['expected_revision','reason'],async(db,k,d,ip,t)=>{await compensateAcceptedOrder(db,t,compensate[1],compensate[2],d);return merchantOrders(db,t,compensate[1],compensate[2]);}];
  const privacy=/^\/api\/v1\/(platform|businesses\/([a-f0-9]{32}))\/privacy-cases(?:\/([a-f0-9]{32}))?$/.exec(path);
  if(privacy){const [,area,b,id]=privacy;if(id)return ['POST',b?['expected_revision','state']:['expected_revision','state','reason'],(db,k,d,ip,t)=>privacyCases(db,k,t,b??null,id,d)];
  if(method==='POST'&&b)return ['POST',['kind'],(db,k,d,ip,t)=>privacyCases(db,k,t,b,null,d)];
@@ -229,6 +241,8 @@ export function createD1Application({db,custody,environment,origin}){
     if(['invalid_case','invalid_policy_scope','invalid_policy_content','invalid_update','invalid_cursor'].includes(code))return reply(400,{error:code});
     if(code==='self_review_forbidden')return reply(403,{error:code});
     if(['governance_stale','privacy_unavailable'].includes(code))return reply(409,{error:code});
+    if(['invalid_reservation','invalid_action'].includes(code))return reply(400,{error:code});
+    if(['reservation_unavailable','hold_unavailable_or_stale','commercial_hold_managed_by_request','compensation_unavailable_or_stale'].includes(code))return reply(409,{error:code});
     if(code==='not_found')return reply(404,{error:code});
     if(code==='authentication_required')return reply(401,{error:code});
     if(['invalid_email','invalid_password','invalid_reference','invalid_basket','invalid_transition','invalid_order','unsupported_order_line','duplicate_line','invalid_variant','unsupported_variant_options'].includes(code))return reply(400,{error:code});

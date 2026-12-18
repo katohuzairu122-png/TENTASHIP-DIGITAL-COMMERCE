@@ -67,6 +67,26 @@ test('weighted booking collision, reschedule and negotiated quote conversion',as
   const held=await holdRace.find(x=>x.status===200).json();assert.equal(held.hold.state,'held');
   const released=await ok(merchant+'/'+held.id,'POST',{action:'cancel',expected_revision:2},token);assert.equal(released.hold.state,'released');
   assert.equal(await db.prepare('SELECT on_hand FROM inventory_stock WHERE item_id=?').bind(item).first('on_hand'),2);
+  const stock='/api/v1/businesses/'+b+'/branches/'+branch+'/inventory',res=stock+'/'+item+'/reservations';
+  const otherReservation=held.id===first.id?secondHold:first;
+  await ok(merchant+'/'+otherReservation.id,'POST',{action:'confirm',expected_revision:1,ttl_seconds:600},token);
+  const commercial=await db.prepare('SELECT hold_id FROM commercial_requests WHERE id=?').bind(otherReservation.id).first('hold_id');
+  assert.equal((await call(res+'/'+commercial+'/release','POST',{},token)).status,409);
+  // Advance the fixture's hold deadline without sleeping. Production code uses
+  // database time; no client-provided clock.
+  await db.prepare('UPDATE inventory_reservations SET created_at=unixepoch()-601,expires_at=unixepoch()-1 WHERE id=?').bind(commercial).run();
+  const sweep=await Promise.all([1,2,3,4].map(()=>ok(stock+'/sweep','POST',{limit:1},token)));
+  assert.equal(sweep.reduce((n,x)=>n+x.expired,0),1);
+  assert.equal(await db.prepare("SELECT COUNT(*) n FROM inventory_events WHERE reservation_id=? AND action='expire'").bind(commercial).first('n'),1);
+  assert.equal((await ok(merchant+'/'+otherReservation.id,'GET',undefined,token)).hold.state,'expired');
+  const internal=await ok(res,'POST',{request_key:'internal-hold',quantity:2,ttl_seconds:600},token);
+  const repeat=await ok(res,'POST',{request_key:'internal-hold',quantity:2,ttl_seconds:600},token);assert.equal(repeat.id,internal.id);
+  assert.equal((await call(res,'POST',{request_key:'internal-hold',quantity:1,ttl_seconds:600},token)).status,409);
+  const consumed=await Promise.all([1,2].map(()=>ok(res+'/'+internal.id+'/consume','POST',{},token)));
+  assert.ok(consumed.every(x=>x.state==='consumed'));
+  assert.equal(await db.prepare('SELECT on_hand FROM inventory_stock WHERE item_id=?').bind(item).first('on_hand'),0);
+  assert.equal(await db.prepare("SELECT COUNT(*) n FROM inventory_events WHERE reservation_id=? AND action='consume'").bind(internal.id).first('n'),1);
+  assert.ok((await ok(stock+'/'+item+'/history','GET',undefined,token)).items.length>=4);
   assert.equal((await ok(config+'/request-modes','GET',undefined,token)).quote,true);
   await ok(config+'/request-modes','PUT',{kind:'quote',enabled:false},token);
   assert.equal((await call(pub,'POST',d)).status,409);
