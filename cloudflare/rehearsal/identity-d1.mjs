@@ -60,3 +60,5 @@ export async function createLegacyBusiness(db,token,name){
 }
 
 export {limit as limitRequests,origin as trustedOrigin};
+
+export {credentials,passwordHash};

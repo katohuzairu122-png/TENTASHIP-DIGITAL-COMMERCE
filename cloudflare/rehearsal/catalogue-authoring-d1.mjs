@@ -1,0 +1,80 @@
+// Bounded authoring port. Existing original schema and revision/audit witnesses.
+import {AUTH,GUARD,atomic,hashToken,randomId,requireId} from './commercial-d1.mjs';
+import {need,label} from './onboarding-d1.mjs';
+const catalogueFields='c.id,c.name,c.industry,c.revision,c.status,c.public_version';
+const industries=['general','restaurant','fashion','jewellery','retail','wholesale','services','hospitality'];
+const licence="EXISTS(SELECT 1 FROM licence_policy p WHERE p.id=1 AND (EXISTS(SELECT 1 FROM commercial_licences l WHERE l.business_id=c.business_id AND l.status='active' AND l.starts_at<=unixepoch() AND l.expires_at>unixepoch()) OR (p.strict=0 AND NOT EXISTS(SELECT 1 FROM commercial_licences l WHERE l.business_id=c.business_id))))";
+const editable="c.status<>'archived' AND "+licence;
+const witness="EXISTS(SELECT 1 FROM identity_audit WHERE id=? AND business_id=?)";
+const currencies={USD:2,EUR:2,GBP:2,KWD:3,UGX:0,AED:2,SAR:2,QAR:2,JPY:0,INR:2,BDT:0,KES:2};currencies.BDT=2;
+const integer=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
+function rev(x){need(integer(x,1,1e9),'invalid_revision');}
+async function readCatalogue(db,token,b,k=null){
+ requireId(b);if(k)requireId(k);const h=await hashToken(token);
+ const scope="c.business_id=? "+(k?"AND c.id=? ":"")+"AND EXISTS("+AUTH+")",args=[b,...(k?[k]:[]),b,h];
+ const statements=[db.prepare(AUTH).bind(b,h),db.prepare("SELECT "+catalogueFields+" FROM catalogues c WHERE "+scope+" ORDER BY c.id LIMIT 100").bind(...args)];
+ if(k)for(const query of [
+  "SELECT g.id,g.kind,g.name FROM catalogue_groups g JOIN catalogues c ON c.business_id=g.business_id AND c.id=g.catalogue_id",
+  "SELECT e.id,e.kind,e.name,e.category_id,d.details FROM catalogue_entries e JOIN catalogues c ON c.business_id=e.business_id AND c.id=e.catalogue_id LEFT JOIN product_details d ON d.business_id=e.business_id AND d.catalogue_id=e.catalogue_id AND d.entry_id=e.id",
+  "SELECT l.collection_id,l.entry_id FROM catalogue_collection_entries l JOIN catalogues c ON c.business_id=l.business_id AND c.id=l.catalogue_id",
+  "SELECT d.design FROM storefront_designs d JOIN catalogues c ON c.business_id=d.business_id AND c.id=d.catalogue_id"
+ ])statements.push(db.prepare(query+" WHERE "+scope).bind(...args));
+ const r=await atomic(db,statements);need(r[0].results.length===1);if(!k)return {items:r[1].results};const c=r[1].results[0];need(c);
+ return {...c,draft:{id:c.id,name:c.name,industry:c.industry,groups:r[2].results,entries:r[3].results.map(({details,...e})=>({...e,...(details?{details:JSON.parse(details)}:{})})),collection_entries:r[4].results,enabled_modes:['display'],...(r[5].results[0]?{storefront:JSON.parse(r[5].results[0].design)}:{})}};
+}
+export {readCatalogue};
+export async function createCatalogue(db,token,b,d){
+ requireId(b);const h=await hashToken(token),id=randomId(),a=randomId(),name=label(d.name),industry=d.industry??'general';need(industries.includes(industry),'invalid_industry');
+ const r=await atomic(db,[
+  db.prepare("INSERT INTO catalogues(id,business_id,name,industry) SELECT ?,c.business_id,?,? FROM (SELECT id business_id FROM businesses WHERE id=?) c WHERE EXISTS("+AUTH+") AND "+licence+" AND (SELECT COUNT(*) FROM catalogues WHERE business_id=c.business_id)<COALESCE((SELECT CASE plan_id WHEN 'starter' THEN 2 WHEN 'growth' THEN 10 WHEN 'white_label' THEN 25 WHEN 'enterprise' THEN 100 ELSE 0 END FROM commercial_licences WHERE business_id=c.business_id),100)").bind(id,name,industry,b,b,h),
+  db.prepare("INSERT INTO identity_audit SELECT ?,c.business_id,a.user_id,'catalogue.create',c.id,unixepoch() FROM catalogues c JOIN ("+AUTH+") a WHERE c.business_id=? AND c.id=?").bind(a,b,h,b,id),
+  db.prepare("SELECT "+catalogueFields+" FROM catalogues c WHERE c.business_id=? AND c.id=? AND "+witness).bind(b,id,a,b)
+ ]);need(r[2].results.length===1,'catalogue_unavailable');return r[2].results[0];
+}
+export async function updateCatalogue(db,token,b,k,d){
+ requireId(b);requireId(k);rev(d.expected_revision);const h=await hashToken(token),a=randomId(),name=d.name===undefined?null:label(d.name),industry=d.industry??null;
+ need(industry===null||industries.includes(industry),'invalid_industry');
+ const r=await atomic(db,[
+  db.prepare("UPDATE catalogues AS c SET name=COALESCE(?,name),industry=COALESCE(?,industry),revision=revision+1 WHERE c.business_id=? AND c.id=? AND c.revision=? AND "+editable+" AND EXISTS("+AUTH+") RETURNING id,name,industry,revision,status,public_version").bind(name,industry,b,k,d.expected_revision,b,h),
+  db.prepare("INSERT INTO identity_audit SELECT ?,?,a.user_id,'catalogue.update',?,unixepoch() FROM ("+AUTH+") a WHERE changes()=1").bind(a,b,k,b,h)
+ ]);need(r[0].results.length===1,'catalogue_unavailable');return r[0].results[0];
+}
+export async function createEntry(db,token,b,k,d){
+ requireId(b);requireId(k);const id=randomId(),a=randomId(),h=await hashToken(token),name=label(d.name),kind=d.kind,cat=d.category_id??null;need(['product','service'].includes(kind),'invalid_entry_kind');if(cat)requireId(cat);
+ const r=await atomic(db,[
+  db.prepare("INSERT INTO catalogue_entries SELECT ?,c.business_id,c.id,?,?,? FROM catalogues c WHERE c.business_id=? AND c.id=? AND "+editable+" AND EXISTS("+AUTH+") AND (? IS NULL OR EXISTS(SELECT 1 FROM catalogue_groups g WHERE g.business_id=c.business_id AND g.catalogue_id=c.id AND g.id=? AND g.kind='category')) AND (SELECT COUNT(*) FROM catalogue_entries WHERE business_id=c.business_id AND catalogue_id=c.id)<200 AND (SELECT COUNT(*) FROM catalogue_entries WHERE business_id=c.business_id)<COALESCE((SELECT CASE tier WHEN 'display' THEN 10 WHEN 'personal' THEN 50 WHEN 'microbusiness' THEN 200 ELSE 0 END FROM pcom_entitlements WHERE business_id=c.business_id),100000)").bind(id,kind,name,cat,b,k,b,h,cat,cat),
+  db.prepare("INSERT INTO identity_audit SELECT ?,e.business_id,a.user_id,'catalogue.entry.create',e.id,unixepoch() FROM catalogue_entries e JOIN ("+AUTH+") a WHERE e.business_id=? AND e.id=?").bind(a,b,h,b,id),
+  db.prepare("UPDATE catalogues SET revision=revision+1 WHERE business_id=? AND id=? AND "+witness).bind(b,k,a,b),
+  db.prepare("SELECT id,kind,name,category_id FROM catalogue_entries WHERE business_id=? AND id=? AND "+witness).bind(b,id,a,b)
+ ]);need(r[3].results.length===1,'catalogue_unavailable');return r[3].results[0];
+}
+function normalizeBase(d){
+ need(d&&typeof d==='object'&&!Array.isArray(d)&&Object.keys(d).every(k=>['description','sku','specifications','attributes','variants','media','price','production'].includes(k)),'invalid_product_details');
+ // Explicitly reject unsupported advanced media/variant/production mutations.
+ need((d.variants===undefined||Array.isArray(d.variants)&&!d.variants.length)&&(d.media===undefined||Array.isArray(d.media)&&!d.media.length)&&d.production==null,'unsupported_product_details');
+ function pairs(x){need(x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length<=20,'invalid_product_details');const out=Object.create(null),seen=new Set();for(const [k,v] of Object.entries(x)){const key=label(k,64);need(/^[\x20-\x7e]+$/.test(key)&&!seen.has(key.toLowerCase()),'invalid_product_details');seen.add(key.toLowerCase());out[key]=label(v,300);}return out;}
+ let price=null;if(d.price!=null){
+  const p=d.price;need(p&&typeof p==='object'&&!Array.isArray(p)&&Object.keys(p).every(k=>['currency','amount_minor','discount_minor','bulk'].includes(k))&&Object.hasOwn(currencies,p.currency)&&integer(p.amount_minor,0,1e12),'invalid_price');
+  const discount=p.discount_minor??null;need(discount===null||integer(discount,0,p.amount_minor),'invalid_price');
+  let last=1,prev=discount??p.amount_minor;const bulk=p.bulk??[];need(Array.isArray(bulk)&&bulk.length<=10,'invalid_price');
+  for(const x of bulk){need(x&&Object.keys(x).sort().join(',')==='min_quantity,unit_amount_minor'&&integer(x.min_quantity,last+1,1e6)&&integer(x.unit_amount_minor,0,prev),'invalid_price');last=x.min_quantity;prev=x.unit_amount_minor;}
+  price={currency:p.currency,minor_unit_digits:currencies[p.currency],amount_minor:p.amount_minor,discount_minor:discount,bulk};
+ }
+ return {description:label(d.description??'',3000,true),sku:label(d.sku??'',64,true),specifications:pairs(d.specifications??{}),attributes:pairs(d.attributes??{}),variants:[],media:[],price};
+}
+export async function replaceBaseDetails(db,token,b,k,e,d){
+ for(const x of [b,k,e])requireId(x);rev(d.expected_revision);const h=await hashToken(token),a=randomId(),details=normalizeBase(d.details),doc=JSON.stringify(details);need(doc.length<=16000,'invalid_product_details');
+ const r=await atomic(db,[
+  db.prepare("INSERT INTO identity_audit SELECT ?,c.business_id,a.user_id,'product.details.replace',e.id,unixepoch() FROM catalogues c JOIN catalogue_entries e ON e.business_id=c.business_id AND e.catalogue_id=c.id LEFT JOIN product_details d ON d.business_id=e.business_id AND d.catalogue_id=e.catalogue_id AND d.entry_id=e.id JOIN ("+AUTH+") a WHERE c.business_id=? AND c.id=? AND e.id=? AND c.revision=? AND "+editable+" AND COALESCE(json_array_length(d.details,'$.variants'),0)=0 AND COALESCE(json_array_length(d.details,'$.media'),0)=0 AND json_extract(d.details,'$.production') IS NULL AND NOT EXISTS(SELECT 1 FROM inventory_items i WHERE i.business_id=c.business_id AND i.catalogue_id=c.id AND i.entry_id=e.id AND (i.variant_key<>'' OR i.variant_options<>'{}'))").bind(a,b,h,b,k,e,d.expected_revision),
+  db.prepare("INSERT INTO product_details SELECT ?,?,?,? WHERE "+witness+" ON CONFLICT(business_id,catalogue_id,entry_id) DO UPDATE SET details=excluded.details").bind(b,k,e,doc,a,b),
+  db.prepare("UPDATE catalogues SET revision=revision+1 WHERE business_id=? AND id=? AND "+witness).bind(b,k,a,b),
+  db.prepare("SELECT revision FROM catalogues WHERE business_id=? AND id=? AND "+witness).bind(b,k,a,b)
+ ]);need(r[3].results.length===1,'catalogue_unavailable');return {entry_id:e,details,revision:r[3].results[0].revision};
+}
+export async function publicCatalogue(db,k,b=null){
+ requireId(k);if(b)requireId(b);
+ const r=await db.prepare("SELECT v.snapshot,v.version FROM catalogues c JOIN catalogue_versions v ON v.business_id=c.business_id AND v.catalogue_id=c.id AND v.version=c.public_version WHERE c.id=? AND c.status='published' "+(b?"AND c.business_id=? ":"")+"AND NOT EXISTS(SELECT 1 FROM pcom_profiles p WHERE p.business_id=c.business_id AND p.publication=0) AND "+GUARD).bind(k,...(b?[b]:[])).first();need(r);return {...JSON.parse(r.snapshot),version:r.version};
+}
+export async function publicPersonalCatalogue(db,b){
+ requireId(b);const r=await db.prepare("SELECT c.id,v.snapshot,v.version FROM pcom_storefronts s JOIN catalogues c ON c.business_id=s.business_id AND c.id=s.catalogue_id JOIN catalogue_versions v ON v.business_id=c.business_id AND v.catalogue_id=c.id AND v.version=c.public_version WHERE s.business_id=? AND c.status='published' AND EXISTS(SELECT 1 FROM pcom_profiles p WHERE p.business_id=s.business_id AND p.publication=1) AND "+GUARD).bind(b).first();need(r);return {...JSON.parse(r.snapshot),version:r.version};
+}
