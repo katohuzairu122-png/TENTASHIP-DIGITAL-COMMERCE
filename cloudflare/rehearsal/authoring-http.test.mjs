@@ -43,7 +43,28 @@ test('D1 private onboarding, catalogue publication, stock and public rendering',
  assert.equal((await ok('/api/v1/public/catalogues/'+k)).version,1);
  const page=await call('/shop/'+b);assert.equal(page.status,200);const html=await page.text();assert.ok(html.includes('&lt;Synthetic catalogue&gt;'));assert.ok(!html.includes('<script>'));assert.ok(!html.includes(profile.phone));
  const redirect=await call('/s/synthetic-author');assert.equal(redirect.status,302);assert.equal(redirect.headers.get('location'),'/shop/'+b);
+ const qr=await ok(base+'/qr','POST',{catalogue_id:k,kind:'product',target_id:e,label:'Product link'},token,201);
+ const head=await call('/q/'+qr.id,'HEAD');assert.equal(head.status,200);
+ const scanned=await call('/q/'+qr.id);assert.equal(scanned.status,200);assert.ok((await scanned.text()).includes('Item'));
+ assert.equal((await ok(base+'/qr/'+qr.id+'/analytics','GET',undefined,token)).total,1);
+ await ok(base+'/qr/'+qr.id,'PATCH',{status:'disabled',expected_revision:1},token);
+ assert.equal((await call('/q/'+qr.id)).status,404);
+ const commerce=await call('/commerce/store/'+k);assert.equal(commerce.status,200);assert.ok((await commerce.text()).includes('/assets/commerce.js'));
+ assert.equal((await call('/assets/commerce.js')).status,200);
  await ok(path+'/unpublish','POST',{},token);assert.equal((await call('/shop/'+b)).status,404);
  assert.equal((await ok(base+'/overview','GET',undefined,token)).catalogues,1);
  assert.equal((await call('/merchant/personal')).status,200);
+ const group=await ok(path+'/groups','POST',{name:'Collection',kind:'collection'},token,201);
+ const v=await ok(path+'/entries','POST',{name:'Variant item',kind:'product'},token,201);
+ await ok(path+'/collection-entries','POST',{collection_id:group.id,entry_id:v.id},token);
+ let rev=(await ok(path,'GET',undefined,token)).revision;
+ const details={price:{currency:'USD',amount_minor:500},variants:[{sku:'RED',options:{Colour:'Red'},amount_minor:600}]};
+ await ok(path+'/entries/'+v.id+'/details','PUT',{expected_revision:rev,details},token);
+ const vi=await ok(stock,'POST',{catalogue_id:k,entry_id:v.id,variant_sku:'RED',on_hand:2},token,201);assert.equal(vi.variant_key,'red');
+ rev=(await ok(path,'GET',undefined,token)).revision;
+ assert.equal((await call(path+'/entries/'+v.id+'/details','PUT',{expected_revision:rev,details:{...details,variants:[{sku:'RED',options:{Colour:'Blue'}}]}},token)).status,409);
+ assert.equal((await call(stock+'/'+vi.item_id+'/reconcile','POST',{expected_revision:1,schedule:[{weekday:0,start_minute:0,end_minute:60}],reason:'Schedule'},token)).status,409);
+ await ok(stock+'/'+vi.item_id+'/reconcile','POST',{expected_revision:1,schedule:null,reason:'Always open'},token);
+ await ok(path+'/entries/'+v.id,'PATCH',{expected_revision:rev,name:'Updated variant'},token);
+
 });

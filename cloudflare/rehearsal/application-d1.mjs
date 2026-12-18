@@ -17,6 +17,9 @@ import {publishDraft} from './catalogue-stock-d1.mjs';
 import {withdrawCatalogue} from './commercial-d1.mjs';
 import {catalogueSettings,configureCheckout} from './commerce-settings-d1.mjs';
 import {requestView,submitRequestHttp,merchantRequestAction,guestRequestAction,authorizeRequestHttp,convertRequestHttp} from './request-http-d1.mjs';
+import {createGroup,linkCollection,renameEntry} from './catalogue-authoring-d1.mjs';
+import {qrView,createQR,changeQR,resolveQR} from './qr-d1.mjs';
+import {renderCommerce} from './storefront-commerce-d1.mjs';
 const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 const reply=(status,data,extra={})=>new Response(JSON.stringify(data),{status,headers:{...headers,...extra}});
 class HttpFault extends Error{constructor(status,code){super(code);this.status=status;}}
@@ -46,7 +49,7 @@ async function body(req,keys){
   if(required.some(k=>!Object.hasOwn(out,k))||Object.keys(out).some(k=>!allowed.includes(k)))bad('invalid_request');
   return out;
 }
-const assets=Object.freeze({'/merchant/personal':['pcom-identity.html','text/html; charset=utf-8'],'/assets/pcom-identity.js':['pcom-identity.js','text/javascript; charset=utf-8'],'/assets/merchant.css':['merchant.css','text/css; charset=utf-8'],'/merchant/finance':['finance.html','text/html; charset=utf-8'],'/track-finance':['finance.html','text/html; charset=utf-8'],'/assets/finance.js':['finance.js','text/javascript; charset=utf-8'],'/merchant/orders':['orders.html','text/html; charset=utf-8'],'/track-order':['track.html','text/html; charset=utf-8'],'/assets/orders.js':['orders.js','text/javascript; charset=utf-8'],'/assets/track.js':['track.js','text/javascript; charset=utf-8'],'/assets/storefront.css':['storefront.css','text/css; charset=utf-8']});
+const assets=Object.freeze({'/assets/commerce.js':['commerce.js','text/javascript; charset=utf-8'],'/merchant/personal':['pcom-identity.html','text/html; charset=utf-8'],'/assets/pcom-identity.js':['pcom-identity.js','text/javascript; charset=utf-8'],'/assets/merchant.css':['merchant.css','text/css; charset=utf-8'],'/merchant/finance':['finance.html','text/html; charset=utf-8'],'/track-finance':['finance.html','text/html; charset=utf-8'],'/assets/finance.js':['finance.js','text/javascript; charset=utf-8'],'/merchant/orders':['orders.html','text/html; charset=utf-8'],'/track-order':['track.html','text/html; charset=utf-8'],'/assets/orders.js':['orders.js','text/javascript; charset=utf-8'],'/assets/track.js':['track.js','text/javascript; charset=utf-8'],'/assets/storefront.css':['storefront.css','text/css; charset=utf-8']});
 const merchantAuth={
  '/api/v1/auth/register':['POST',['email','password'],(db,k,d,ip)=>registerMerchant(db,d.email,d.password,ip),201],
  '/api/v1/auth/login':['POST',['email','password'],(db,k,d,ip)=>loginMerchant(db,d.email,d.password,ip)],
@@ -54,6 +57,13 @@ const merchantAuth={
 };
 const profileFields=['account_name','phone','business_name','legal_identity','workspace','operating_model','activity','country','timezone','request_key'];
 function authoringRoute(path,method){
+ const group=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/catalogues\/([a-f0-9]{32})\/(groups|collection-entries|unlink)$/.exec(path);
+ if(group){const [,b,k,action]=group;return action==='groups'?['POST',['kind','name'],(db,key,d,ip,t)=>createGroup(db,t,b,k,d),201]:['POST',['collection_id','entry_id'],(db,key,d,ip,t)=>linkCollection(db,t,b,k,d,action==='unlink')];}
+ const entry=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/catalogues\/([a-f0-9]{32})\/entries\/([a-f0-9]{32})$/.exec(path);
+ if(entry)return ['PATCH',['name','expected_revision'],(db,key,d,ip,t)=>renameEntry(db,t,entry[1],entry[2],entry[3],d)];
+ const qr=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/qr(?:\/([a-f0-9]{32})(\/analytics)?)?$/.exec(path);
+ if(qr){const [,b,q,analytics]=qr;if(!q&&method==='POST')return ['POST',['catalogue_id','kind','label','branch_id?','target_id?'],(db,key,d,ip,t)=>createQR(db,t,b,d),201];if(q&&!analytics&&method==='PATCH')return ['PATCH',['status','expected_revision'],(db,key,d,ip,t)=>changeQR(db,t,b,q,d)];return ['GET',[],(db,key,d,ip,t)=>qrView(db,t,b,q??null,!!analytics)];}
+
  if(path==='/api/v1/pcom/register')return ['POST',[...profileFields,'email','password'],(db,k,d,ip)=>createProfile(db,null,d,ip,true),201];
  if(path==='/api/v1/pcom/account')return ['GET',[],(db,k,d,ip,t)=>accountView(db,t)];
  if(path==='/api/v1/pcom/profiles')return method==='POST'?['POST',profileFields,(db,k,d,ip,t)=>createProfile(db,t,d,ip),'created']:['GET',[],(db,k,d,ip,t)=>profileList(db,t)];
@@ -139,17 +149,23 @@ export function createD1Application({db,custody,environment,origin}){
       const content=await readFile(new URL('../../tcdc/static/'+file,import.meta.url));
       return new Response(req.method==='HEAD'?null:content,{status:200,headers:{...headers,'Content-Type':type,'Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
     }
-    const page=/^\/(store|shop)\/([a-f0-9]{32})(?:\/item\/([a-f0-9]{32}))?$/.exec(url.pathname);
+    const commerce=/^\/commerce\/store\/([a-f0-9]{32})$/.exec(url.pathname),checkout=/^\/shop\/([a-f0-9]{32})\/checkout$/.exec(url.pathname);
+    if(commerce||checkout){
+      if(!['GET','HEAD'].includes(req.method))return reply(405,{error:'method_not_allowed'},{Allow:'GET, HEAD'});
+      const html=await renderCommerce(db,checkout?'shop':'store',(checkout||commerce)[1]);
+      return new Response(req.method==='HEAD'?null:html,{status:200,headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
+    }
+    const page=/^\/(store|shop|q)\/([a-f0-9]{32})(?:\/item\/([a-f0-9]{32}))?$/.exec(url.pathname);
     const alias=/^\/s\/([a-z0-9][a-z0-9-]{1,38}[a-z0-9])$/.exec(url.pathname);
     if(page||alias){
       if(!['GET','HEAD'].includes(req.method))return reply(405,{error:'method_not_allowed'},{Allow:'GET, HEAD'});
       if(alias){const b=await resolveAlias(db,alias[1]);return new Response(null,{status:302,headers:{...headers,Location:'/shop/'+b}});}
-      const [,kind,id,item]=page;if(kind==='store'&&item)return reply(404,{error:'not_found'});
-      const snap=kind==='shop'?await publicPersonalCatalogue(db,id):await publicCatalogue(db,id);
+      const [,kind,id,item]=page;if(kind!=='shop'&&item)return reply(404,{error:'not_found'});
+      const snap=kind==='q'?await resolveQR(db,id,req.method==='GET'):kind==='shop'?await publicPersonalCatalogue(db,id):await publicCatalogue(db,id);
       const entries=item?snap.entries.filter(e=>e.id===item):snap.entries;if(item&&!entries.length)return reply(404,{error:'not_found'});
       const esc=x=>String(x??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
       const design=snap.storefront??{},cards=entries.map(e=>{const d=e.details??{},p=d.price,price=p&&Number.isSafeInteger(p.amount_minor)&&Number.isInteger(p.minor_unit_digits)&&p.minor_unit_digits>=0&&p.minor_unit_digits<=3?esc(p.currency)+' '+((p.discount_minor??p.amount_minor)/10**p.minor_unit_digits).toFixed(p.minor_unit_digits):'Price on request';return '<article class="item"><p class="eyebrow">'+esc(e.kind)+'</p><h3>'+esc(e.name)+'</h3>'+(design.show_prices!==false?'<p class="price">'+price+'</p>':'')+(design.show_descriptions!==false?'<p>'+esc(d.description)+'</p>':'')+'</article>';}).join('');
-      const html='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(snap.name)+'</title><link rel="stylesheet" href="/assets/storefront.css"><body><header class="hero"><div class="wrap"><h1>'+esc(snap.name)+'</h1><p>'+esc(design.tagline)+'</p></div></header><main class="wrap"><div class="items">'+cards+'</div><p>Browse-only catalogue. No payment taken.</p></main><footer class="wrap">Tentaship Digital Commerce · Version '+esc(snap.version)+'</footer></body></html>';
+      const html='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(snap.name)+'</title><link rel="stylesheet" href="/assets/storefront.css"><body><header class="hero"><div class="wrap"><h1>'+esc(snap.name)+'</h1><p>'+esc(design.tagline)+'</p><p>'+esc(snap.qr_context)+'</p></div></header><main class="wrap"><div class="items">'+cards+'</div>'+(kind!=='q'?'<p><a href="/commerce/store/'+snap.id+'">Search, compare and prepare basket</a></p>':'')+(kind==='shop'?'<p><a href="/shop/'+id+'/checkout">Guest checkout (if enabled)</a></p>':'')+'<p>No payment taken.</p></main><footer class="wrap">Tentaship Digital Commerce · Version '+esc(snap.version)+'</footer></body></html>';
       return new Response(req.method==='HEAD'?null:html,{status:200,headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
     }
     const match=/^\/api\/v1\/public\/requests\/([a-f0-9]{32})\/conversion\/revoke$/.exec(url.pathname);
@@ -173,6 +189,8 @@ export function createD1Application({db,custody,environment,origin}){
     if(['profile_unavailable','request_key_conflict','location_unavailable','catalogue_unavailable','publication_unavailable','storefront_unavailable','stock_unavailable','not_found_or_stale_revision'].includes(code))return reply(409,{error:code});
     if(['invalid_settings','invalid_delivery_fee','invalid_delivery_zones','invalid_delivery_zone','invalid_request','invalid_quote','unsupported_quote_line','invalid_offer','invalid_contract_amounts','invalid_reschedule'].includes(code))return reply(400,{error:code});
     if(['settings_unavailable','quote_unavailable','quote_offer_unavailable_or_stale','request_unavailable_or_stale','booking_unavailable_or_stale','reschedule_unavailable_or_stale','quote_conversion_unavailable','price_changed','unsupported_request_transition'].includes(code))return reply(409,{error:code});
+    if(['invalid_group_kind','duplicate_variant','invalid_schedule','invalid_qr','invalid_context','invalid_status'].includes(code))return reply(400,{error:code});
+    if(code==='qr_unavailable')return reply(409,{error:code});
     if(code==='not_found')return reply(404,{error:code});
     if(code==='authentication_required')return reply(401,{error:code});
     if(['invalid_email','invalid_password','invalid_reference','invalid_basket','invalid_transition','invalid_order','unsupported_order_line','duplicate_line','invalid_variant','unsupported_variant_options'].includes(code))return reply(400,{error:code});
