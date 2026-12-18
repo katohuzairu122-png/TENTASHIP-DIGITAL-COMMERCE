@@ -33,6 +33,8 @@ export function inspectPng(bytes) {
   let seenHeader = false;
   let seenData = false;
   let chunks = 0;
+  let colorType, bitDepth, palette = false, dataClosed = false;
+  let dataStarted = false;
 
   while (offset + 12 <= bytes.length) {
     if (++chunks > 4096) return null;
@@ -46,7 +48,10 @@ export function inspectPng(bytes) {
       ...bytes.subarray(offset + 4, offset + 8)
     );
 
-    if (!/^[A-Za-z]{4}$/.test(type)) return null;
+    if (!/^[A-Za-z]{2}[A-Z][A-Za-z]$/.test(type)) return null;
+    if (!['IHDR','PLTE','IDAT','IEND'].includes(type) && /^[A-Z]/.test(type)) return null;
+    if (['acTL','fcTL','fdAT'].includes(type)) return null;
+    if (dataStarted && type !== 'IDAT') dataClosed = true;
 
     const expected = view.getUint32(end - 4);
     const actual = crc32(
@@ -69,6 +74,7 @@ export function inspectPng(bytes) {
 
       const depth = bytes[offset + 16];
       const color = bytes[offset + 17];
+      colorType = color; bitDepth = depth;
 
       const validDepths = {
         0: [1,2,4,8,16],
@@ -86,8 +92,16 @@ export function inspectPng(bytes) {
       seenHeader = true;
     }
 
-    if (type === 'IDAT' && length > 0) {
-      seenData = true;
+    if (type === 'PLTE') {
+      if (palette || dataStarted || [0,4].includes(colorType) ||
+          length === 0 || length > 768 || length % 3 ||
+          (colorType === 3 && length / 3 > 2 ** bitDepth)) return null;
+      palette = true;
+    }
+    if (type === 'IDAT') {
+      if (dataClosed || (colorType === 3 && !palette)) return null;
+      dataStarted = true;
+      if (length > 0) seenData = true;
     }
 
     if (type === 'IEND') {
