@@ -35,7 +35,7 @@ class GlobalTests(unittest.TestCase):
         with connect(self.cfg.database) as c:
             with self.assertRaises(sqlite3.IntegrityError):c.execute('DELETE FROM policy_drafts')
     def test_backup_rehearsal(self):
-        self.s.preferences(self.token,self.b,self.body());path=self.root/'snapshot';m=snapshot(self.cfg,path);self.assertEqual(len(m['migrations']),33);self.assertEqual((path/'snapshot.sqlite3').stat().st_mode&0o777,0o600);out=self.root/'restored';r=rehearse(self.cfg,path,out);self.assertFalse(r['activated']);
+        self.s.preferences(self.token,self.b,self.body());path=self.root/'snapshot';m=snapshot(self.cfg,path);self.assertEqual(len(m['migrations']),33);self.assertEqual((path/'snapshot.sqlite3').stat().st_mode&0o777,0o600) if __import__('os').name == 'posix' else self.assertTrue((path/'snapshot.sqlite3').is_file());out=self.root/'restored';r=rehearse(self.cfg,path,out);self.assertFalse(r['activated']);
         with connect(out/'rehearsal.sqlite3') as c:self.assertEqual(c.execute('SELECT locale FROM business_regions').fetchone()[0],'ar');self.assertEqual(c.execute('SELECT COUNT(*) FROM sessions').fetchone()[0],0);self.assertEqual(c.execute('SELECT COUNT(*) FROM platform_credentials WHERE revoked_at IS NULL').fetchone()[0],0)
         self.assertEqual(self.i.authenticate(self.token)['id'],self.u)
         with self.assertRaises(FileExistsError):rehearse(self.cfg,path,out)

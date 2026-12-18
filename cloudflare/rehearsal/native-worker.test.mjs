@@ -40,7 +40,7 @@ test('native workerd fetch, D1, private R2, static asset binding and persistent 
  assert.equal((await call('/worker.mjs')).status,404);
  assert.equal((await call('/api/v1/institutional/session')).status,401);
  const [b,k,br,e,i,media,hold]=Array.from({length:7},(_,n)=>id(n+1)),ts=Math.floor(Date.now()/1000);
- const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aV1sAAAAASUVORK5CYII=','base64');
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGMQ0bD5DwACRAF4aig0hQAAAABJRU5ErkJggg==','base64');
  const snap={id:k,name:'Shop',entries:[{id:e,kind:'product',name:'Item',details:{media:[{kind:'image',url:'/media/'+media,alt:'Item'}]}}]};
  await db.batch([
  db.prepare('INSERT INTO businesses VALUES (?,?,?)').bind(b,'Native merchant',ts),

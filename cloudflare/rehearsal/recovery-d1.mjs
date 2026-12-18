@@ -1,6 +1,7 @@
 // Trusted offline recovery for an already copied, fresh synthetic database.
  // No route, no production target, no release/unquarantine function.
 import {atomic,randomId} from './commercial-d1.mjs';
+import {inspectPng} from './png-integrity.mjs';
 import {createHash,randomBytes} from 'node:crypto';
 const id=x=>typeof x==='string'&&/^[a-f0-9]{32}$/.test(x);
 const sha=x=>createHash('sha256').update(x).digest('hex');
@@ -16,7 +17,7 @@ export async function quarantineRestoredDatabase(db,{environment,sourceNamespace
  const fk=await db.prepare('PRAGMA foreign_key_check').all();need(fk.results.length===0);
  const media=await db.prepare("SELECT id,png,sha256 FROM product_media_objects ORDER BY id LIMIT 101").all();
  need(media.results.length<=100);
- for(const row of media.results){const b=Buffer.from(row.png);need(b.length>=8&&b.length<=524288&&b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))&&sha(b)===row.sha256);}
+ for(const row of media.results){const b=Buffer.from(row.png);need(inspectPng(b)&&sha(b)===row.sha256);}
  const hashes=await db.prepare("SELECT request_hash FROM commerce_orders UNION SELECT request_hash FROM commercial_requests LIMIT 101").all();need(hashes.results.length<=100);
  const accounts=await db.prepare("SELECT id,revision FROM institutional_accounts WHERE state<>'disabled' LIMIT 101").all();need(accounts.results.length<=100);
  const used=new Set(hashes.results.map(x=>x.request_hash));

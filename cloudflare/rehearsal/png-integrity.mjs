@@ -1,0 +1,106 @@
+const signature = [137,80,78,71,13,10,26,10];
+const maxBytes = 524288;
+
+function crc32(bytes) {
+  let crc = 0xffffffff;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit++) {
+      crc = (crc >>> 1) ^
+        ((crc & 1) ? 0xedb88320 : 0);
+    }
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+export function inspectPng(bytes) {
+  if (!(bytes instanceof Uint8Array) ||
+      bytes.length < 45 ||
+      bytes.length > maxBytes ||
+      !signature.every((v,i) => bytes[i] === v)) {
+    return null;
+  }
+
+  const view = new DataView(
+    bytes.buffer,
+    bytes.byteOffset,
+    bytes.byteLength
+  );
+
+  let offset = 8;
+  let width = 0;
+  let height = 0;
+  let seenHeader = false;
+  let seenData = false;
+  let chunks = 0;
+
+  while (offset + 12 <= bytes.length) {
+    if (++chunks > 4096) return null;
+
+    const length = view.getUint32(offset);
+    const end = offset + 12 + length;
+
+    if (end > bytes.length) return null;
+
+    const type = String.fromCharCode(
+      ...bytes.subarray(offset + 4, offset + 8)
+    );
+
+    if (!/^[A-Za-z]{4}$/.test(type)) return null;
+
+    const expected = view.getUint32(end - 4);
+    const actual = crc32(
+      bytes.subarray(offset + 4, end - 4)
+    );
+
+    if (expected !== actual) return null;
+
+    if (!seenHeader && type !== 'IHDR') return null;
+
+    if (type === 'IHDR') {
+      if (seenHeader || length !== 13) return null;
+
+      width = view.getUint32(offset + 8);
+      height = view.getUint32(offset + 12);
+
+      if (!width || !height ||
+          width > 4096 || height > 4096 ||
+          width * height > 16777216) return null;
+
+      const depth = bytes[offset + 16];
+      const color = bytes[offset + 17];
+
+      const validDepths = {
+        0: [1,2,4,8,16],
+        2: [8,16],
+        3: [1,2,4,8],
+        4: [8,16],
+        6: [8,16]
+      };
+
+      if (!validDepths[color]?.includes(depth) ||
+          bytes[offset + 18] !== 0 ||
+          bytes[offset + 19] !== 0 ||
+          bytes[offset + 20] > 1) return null;
+
+      seenHeader = true;
+    }
+
+    if (type === 'IDAT' && length > 0) {
+      seenData = true;
+    }
+
+    if (type === 'IEND') {
+      if (length !== 0 ||
+          !seenHeader ||
+          !seenData ||
+          end !== bytes.length) return null;
+
+      return {width, height, chunks};
+    }
+
+    offset = end;
+  }
+
+  return null;
+}
