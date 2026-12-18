@@ -1,0 +1,59 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {Miniflare} from 'miniflare';
+import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {confirmWeightedBooking,proposeBookingReschedule,approveBookingReschedule} from './booking-capacity-d1.mjs';
+import {submitQuoteRequest,authorizeQuoteConversion,convertAuthorizedQuote} from './quote-conversion-d1.mjs';
+import {offerQuote} from './quote-offer-d1.mjs';
+import {acceptQuote} from './commerce-lifecycle-d1.mjs';
+const id=n=>n.toString(16).padStart(32,'0'),sha=s=>createHash('sha256').update(s).digest('hex');
+test('weighted booking collision, reschedule and negotiated quote conversion',async t=>{
+  const mf=new Miniflare({modules:true,script:'export default {fetch(){return new Response("disabled",{status:404})}}',compatibilityDate:'2025-04-01',host:'127.0.0.1',port:0,d1Databases:{DB:'booking-quote'}});
+  t.after(()=>mf.dispose());const db=await mf.getD1Database('DB');
+  for(const m of JSON.parse(execFileSync('python',['cloudflare/rehearsal/split-migrations.py'],{encoding:'utf8'})))await db.batch(m.statements.map(s=>db.prepare(s)));
+  const [u,b,k,branch,e,g,r1,r2,q1,q2]=Array.from({length:10},(_,i)=>id(i+1)),ts=Math.floor(Date.now()/1000),token='a'.repeat(43),secret1='1'.repeat(64),secret2='2'.repeat(64),replacement='3'.repeat(64),quoteSecret='4'.repeat(64);
+  const snapshot={id:k,entries:[{id:e,kind:'product',name:'Item',details:{variants:[]}}]};
+  await db.batch([
+    db.prepare('INSERT INTO users VALUES (?,?,?,?)').bind(u,'owner@example.invalid','synthetic',ts),
+    db.prepare('INSERT INTO businesses VALUES (?,?,?)').bind(b,'Merchant',ts),
+    db.prepare("INSERT INTO memberships VALUES (?,?,'owner',NULL)").bind(b,u),
+    db.prepare('INSERT INTO sessions VALUES (?,?,?)').bind(sha(token),u,ts+3600),
+    db.prepare('INSERT INTO branches VALUES (?,?,?,?)').bind(branch,b,'Branch','UTC'),
+    db.prepare("INSERT INTO catalogues(id,business_id,name,industry,status,public_version) VALUES (?,?,?,'general','published',1)").bind(k,b,'Catalogue'),
+    db.prepare('INSERT INTO catalogue_versions VALUES (?,?,1,?,?,?)').bind(b,k,JSON.stringify(snapshot),ts,u),
+    db.prepare("INSERT INTO catalogue_entries VALUES (?,?,?,'product','Item',NULL)").bind(e,b,k),
+    db.prepare("INSERT INTO booking_resources VALUES (?,?,?,?,'table','A')").bind(r1,b,k,branch),
+    db.prepare("INSERT INTO booking_resources VALUES (?,?,?,?,'table','B')").bind(r2,b,k,branch),
+    db.prepare('INSERT INTO booking_capacity_groups VALUES (?,?,?,?,?,?)').bind(g,b,branch,'Group',2,ts),
+    ...[r1,r2].map(r=>db.prepare('INSERT INTO booking_capacity_members VALUES (?,?,?)').bind(b,g,r)),
+    db.prepare('INSERT INTO booking_capacity_revisions VALUES (?,?,1,3,?,?,?)').bind(b,g,JSON.stringify({[r1]:2,[r2]:2}),u,ts),
+    db.prepare("INSERT INTO request_modes VALUES (?,?,'table',1)").bind(b,k),
+    db.prepare("INSERT INTO request_modes VALUES (?,?,'quote',1)").bind(b,k),
+    db.prepare('INSERT INTO order_settings VALUES (?,?,1)').bind(b,k),
+    ...[[q1,r1,secret1],[q2,r2,secret2]].map(([q,r,s])=>db.prepare("INSERT INTO commercial_requests(id,business_id,catalogue_id,branch_id,kind,destination_kind,destination_id,publication_version,request_hash,payload_hash,payload,state,created_at,updated_at,resource_id,starts_at,ends_at) VALUES (?,?,?,?,'table','store',?,1,?,?,'{}','submitted',?,?,?,?,?)").bind(q,b,k,branch,k,sha(s),sha(q),ts,ts,r,ts+3600,ts+7200))
+  ]);
+  const race=await Promise.allSettled([q1,q2].map(q=>confirmWeightedBooking(db,token,b,q,1)));
+  assert.equal(race.filter(x=>x.status==='fulfilled').length,1,JSON.stringify(race.map(x=>x.reason?.message)));
+  const winner=race.find(x=>x.status==='fulfilled').value.id,loser=winner===q1?q2:q1,guest=winner===q1?secret1:secret2;
+  await proposeBookingReschedule(db,winner,guest,2,ts+7200,ts+10800,replacement);
+  const moved=await approveBookingReschedule(db,token,b,winner,3);
+  assert.equal(moved.state,'confirmed');
+  assert.equal(await db.prepare('SELECT state FROM commercial_requests WHERE id=?').bind(winner).first('state'),'cancelled');
+  assert.equal((await confirmWeightedBooking(db,token,b,loser,1)).state,'confirmed');
+  const d={kind:'quote',version:1,branch_id:branch,request_token:quoteSecret,details:{requirements:'Synthetic terms',lines:[{entry_id:e,variant_sku:null,quantity:3}]}};
+  const quote=await submitQuoteRequest(db,k,d,'fixture');
+  assert.equal((await submitQuoteRequest(db,k,d,'fixture')).created,false);
+  await offerQuote(db,token,b,quote.id,1,{amount_minor:100,currency:'USD',terms:'Offer',expires_at:ts+3600,line_amounts_minor:[100]});
+  await acceptQuote(db,quote.id,quoteSecret,2);
+  await assert.rejects(convertAuthorizedQuote(db,token,b,quote.id,3),/quote_conversion_unavailable/);
+  await assert.rejects(authorizeQuoteConversion(db,quote.id,quoteSecret,3,99,'USD'),/price_changed/);
+  const consent=await authorizeQuoteConversion(db,quote.id,quoteSecret,3,100,'USD');
+  assert.equal(consent.estimate.lines[0].unit_amount_minor,33);
+  assert.equal(consent.estimate.lines[0].unit_price_remainder_minor,1);
+  const converted=await convertAuthorizedQuote(db,token,b,quote.id,3);
+  assert.equal(converted.state,'submitted');
+  assert.equal((await convertAuthorizedQuote(db,token,b,quote.id,3)).id,converted.id);
+  assert.equal(await db.prepare('SELECT state FROM commercial_requests WHERE id=?').bind(quote.id).first('state'),'completed');
+  assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM commerce_orders').first('n'),1);
+});
