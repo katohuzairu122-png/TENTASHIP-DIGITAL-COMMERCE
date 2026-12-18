@@ -43,3 +43,12 @@ jobs:
       - name: Public discovery and administration
         if: always() && !cancelled() && steps.browser_setup.outcome == 'success'
         run: python scripts/com_mvp_release_browser.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Existing order inbox and tracking against D1
+        env:
+          TCDC_D1_BROWSER: '1'
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts miniflare@4.20250404.0
+          node --test cloudflare/rehearsal/order-http.test.mjs

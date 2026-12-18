@@ -152,3 +152,12 @@ export async function advanceCollectionProgress(db,token,business,order,target,e
 
 export const advanceCollectionOrder=(db,t,b,o,target,rev)=>advanceCheckoutOrder(db,t,b,o,target,rev,'collection');
 export const advanceDeliveryOrder=(db,t,b,o,target,rev)=>advanceCheckoutOrder(db,t,b,o,target,rev,'delivery');
+
+export async function estimateStoreOrder(db,key,d){
+ requireId(key);need(exact(d,'lines,version'),'invalid_basket');const order=basket(d);
+ const pub=await db.prepare("SELECT c.public_version,v.snapshot FROM catalogues c JOIN catalogue_versions v ON v.business_id=c.business_id AND v.catalogue_id=c.id AND v.version=c.public_version WHERE c.id=? AND c.status='published' AND "+GUARD).bind(key).first();
+ need(pub&&pub.public_version===order.version,'publication_changed');
+ const est=estimate(JSON.parse(pub.snapshot),order);
+ const valid=await db.prepare("SELECT c.id FROM catalogues c JOIN catalogue_versions v ON v.business_id=c.business_id AND v.catalogue_id=c.id AND v.version=c.public_version WHERE c.id=? AND c.status='published' AND c.public_version=? AND v.snapshot=? AND "+GUARD+" AND "+QUANTITY).bind(key,order.version,pub.snapshot,JSON.stringify(est)).first();
+ need(valid,'publication_changed');return est;
+}
