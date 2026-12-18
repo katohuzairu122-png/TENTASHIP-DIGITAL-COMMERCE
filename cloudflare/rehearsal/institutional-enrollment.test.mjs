@@ -1,0 +1,20 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {Miniflare} from 'miniflare';
+import {execFileSync} from 'node:child_process';
+import {issueInstitutionalLocal,reissueInstitutionalLocal,confirmInstitutionalEnrollment,disableInstitutionalLocal} from './institutional-enrollment-d1.mjs';
+test('institutional enrollment revision, replay and disable',async t=>{
+ const mf=new Miniflare({modules:true,script:'export default {fetch(){return new Response("disabled",{status:404})}}',compatibilityDate:'2025-04-01',host:'127.0.0.1',port:0,d1Databases:{DB:'enrollment'}});
+ t.after(()=>mf.dispose());const db=await mf.getD1Database('DB');
+ for(const m of JSON.parse(execFileSync('python',['cloudflare/rehearsal/split-migrations.py'],{encoding:'utf8'})))await db.batch(m.statements.map(s=>db.prepare(s)));
+ const a=await issueInstitutionalLocal(db,'operator@example.invalid','Operator','operator');
+ const b=await reissueInstitutionalLocal(db,a.id,1);
+ await assert.rejects(confirmInstitutionalEnrollment(db,a.enrollment,'synthetic-password','fixture'));
+ const race=await Promise.allSettled([1,2].map(()=>confirmInstitutionalEnrollment(db,b.enrollment,'synthetic-password','fixture')));
+ assert.equal(race.filter(x=>x.status==='fulfilled').length,1);
+ assert.equal(race.find(x=>x.status==='fulfilled').value.access_enabled,false);
+ await assert.rejects(disableInstitutionalLocal(db,a.id,2));
+ await disableInstitutionalLocal(db,a.id,3);
+ assert.equal(await db.prepare('SELECT state FROM institutional_accounts WHERE id=?').bind(a.id).first('state'),'disabled');
+ assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM institutional_identity_events').first('n'),4);
+});
