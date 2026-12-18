@@ -1,0 +1,5 @@
+# FINAL-04G/05F — bounded request and named governance integration
+
+Store-context generic booking discovery, resource creation, submission, base-product reservation confirmation/cancellation with atomic stock holds, request history and alerts, quote preview and existing request page are connected. Named-MFA platform read, controls, business governance, incidents, audit and synthetic PCOM review use current session, revision, custody and role checks in D1. Existing platform frontend assets are served. Regression tests extended for request replay, competing holds, release, governance activation and stale revisions.
+
+Remaining exclusions: PCOM service, mobile, walk-ins, industry booking rules, advanced reservation variants, product reservation conversion and expiry reconciliation, QR request context, privacy/policy governance, licence HTTP read, delegated governance screens, full browser acceptance, Worker runtime, distributed integrity and production release. No production data, deployment, new migration or activation. Python remains authoritative until the outstanding release gates close.

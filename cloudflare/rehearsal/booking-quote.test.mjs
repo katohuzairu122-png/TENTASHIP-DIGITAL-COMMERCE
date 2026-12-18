@@ -48,6 +48,25 @@ test('weighted booking collision, reschedule and negotiated quote conversion',as
   const call=(p,method='GET',data,t)=>app(new Request('http://127.0.0.1'+p,{method,headers:{...(t?{Authorization:'Bearer '+t}:{}),...(data===undefined?{}:{'Content-Type':'application/json'})},...(data===undefined?{}:{body:JSON.stringify(data)})}));
   async function ok(p,method,data,t,status=200){const r=await call(p,method,data,t);assert.equal(r.status,status,await r.clone().text());return r.json();}
   const config='/api/v1/businesses/'+b+'/catalogues/'+k,merchant='/api/v1/businesses/'+b+'/commercial-requests',pub='/api/v1/public/commerce/store/'+k+'/requests';
+  const resources='/api/v1/businesses/'+b+'/booking-resources';
+  const resource=await ok(resources,'POST',{catalogue_id:k,branch_id:branch,kind:'table',label:'C'},token,201);
+  const discovery=await ok(pub,'GET');assert.ok(discovery.resources.some(x=>x.id===resource.id));assert.ok(discovery.modes.includes('table'));
+  const booking={kind:'table',version:1,branch_id:branch,request_token:'6'.repeat(64),details:{resource_id:resource.id,starts_at:ts+14400,ends_at:ts+18000}};
+  const created=await ok(pub,'POST',booking,null,201);
+  assert.equal((await ok(pub,'POST',booking)).id,created.id);
+  assert.equal((await ok(merchant+'/'+created.id,'POST',{action:'confirm',expected_revision:1},token)).state,'confirmed');
+  assert.equal((await ok('/api/v1/public/requests/'+created.id+'/alerts','GET',undefined,booking.request_token)).items.length,0);
+  assert.equal((await call('/requests/store/'+k)).status,200);
+  const item=id(99);
+  await db.batch([db.prepare("INSERT INTO inventory_items VALUES (?,?,?,?,?,'{}')").bind(item,b,k,e,''),db.prepare("INSERT INTO inventory_stock(business_id,branch_id,item_id,on_hand) VALUES (?,?,?,2)").bind(b,branch,item)]);
+  await ok(config+'/request-modes','PUT',{kind:'product',enabled:true},token);
+  const reservation={kind:'product',version:1,branch_id:branch,request_token:'7'.repeat(64),details:{entry_id:e,variant_sku:null,quantity:2}};
+  const first=await ok(pub,'POST',reservation,null,201),secondHold=await ok(pub,'POST',{...reservation,request_token:'8'.repeat(64)},null,201);
+  const holdRace=await Promise.all([first,secondHold].map(x=>call(merchant+'/'+x.id,'POST',{action:'confirm',expected_revision:1,ttl_seconds:600},token)));
+  assert.equal(holdRace.filter(x=>x.status===200).length,1);assert.equal(holdRace.filter(x=>x.status===409).length,1);
+  const held=await holdRace.find(x=>x.status===200).json();assert.equal(held.hold.state,'held');
+  const released=await ok(merchant+'/'+held.id,'POST',{action:'cancel',expected_revision:2},token);assert.equal(released.hold.state,'released');
+  assert.equal(await db.prepare('SELECT on_hand FROM inventory_stock WHERE item_id=?').bind(item).first('on_hand'),2);
   assert.equal((await ok(config+'/request-modes','GET',undefined,token)).quote,true);
   await ok(config+'/request-modes','PUT',{kind:'quote',enabled:false},token);
   assert.equal((await call(pub,'POST',d)).status,409);
@@ -62,6 +81,7 @@ test('weighted booking collision, reschedule and negotiated quote conversion',as
   await ok('/api/v1/public/requests/'+quote.id,'POST',{action:'accept',expected_revision:2},quoteSecret);
   await assert.rejects(convertAuthorizedQuote(db,token,b,quote.id,3),/quote_conversion_unavailable/);
   await assert.rejects(authorizeQuoteConversion(db,quote.id,quoteSecret,3,99,'USD'),/price_changed/);
+  const preview=await ok('/api/v1/public/requests/'+quote.id+'/conversion','GET',undefined,quoteSecret);assert.equal(preview.status,'preview');assert.equal(preview.estimate.totals[0].amount_minor,100);
   const consent=await ok('/api/v1/public/requests/'+quote.id+'/conversion','POST',{expected_revision:3,amount_minor:100,currency:'USD'},quoteSecret);
   assert.equal(consent.estimate.lines[0].unit_amount_minor,33);
   assert.equal(consent.estimate.lines[0].unit_price_remainder_minor,1);

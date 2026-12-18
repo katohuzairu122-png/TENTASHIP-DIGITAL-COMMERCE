@@ -1,5 +1,6 @@
 import {createHmac,randomBytes} from 'node:crypto';
 import {authorizeInstitutionalFactorLocal,startInstitutionalFactor,confirmInstitutionalFactor,loginInstitutional,institutionalSessionStatus,activateNamedAuthority} from './institutional-mfa-d1.mjs';
+import {createD1Application} from './application-d1.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Miniflare} from 'miniflare';
@@ -35,11 +36,24 @@ test('institutional enrollment revision, replay and disable',async t=>{
  await assert.rejects(loginInstitutional(db,custody,email,password,otp(n),'fixture'));
  const session=await loginInstitutional(db,custody,email,password,otp(n+1),'fixture');
  assert.deepEqual((await institutionalSessionStatus(db,custody,session.access_token)).permissions,[]);
+ const app=createD1Application({db,custody,environment:'test',origin:()=> 'fixture'});
+ const call=(p,d,t=session.access_token)=>app(new Request('http://127.0.0.1/api/v1/platform/'+p,{method:d===undefined?'GET':'POST',headers:{Authorization:'Bearer '+t,...(d===undefined?{}:{'Content-Type':'application/json'})},...(d===undefined?{}:{body:JSON.stringify(d)})}));
+ assert.equal((await call('controls')).status,403);
  await activateNamedAuthority(db,custody,session.access_token);
+ const controls=await (await call('controls')).json();assert.equal(controls.revision,0);
+ const pause=await call('controls',{expected_revision:0,orders_paused:true,requests_paused:false,reason:'Synthetic pause'});assert.equal(pause.status,200);
+ assert.equal((await call('controls',{expected_revision:0,orders_paused:false,requests_paused:false,reason:'Stale'})).status,409);
+ const incident=await call('incidents',{title:'Synthetic incident',severity:'low',reason:'Acceptance fixture'});assert.equal(incident.status,200,await incident.clone().text());
+ const opened=await incident.json();assert.equal((await call('incidents/'+opened.id,{expected_revision:1,reason:'Resolved'})).status,200);
+ assert.equal((await call('incidents/'+opened.id,{expected_revision:1,reason:'Stale'})).status,409);
+ assert.equal((await call('audit')).status,200);
+ assert.equal((await call('controls',undefined,'tcdc_admin_'+'x'.repeat(43))).status,401);
+
  assert.ok((await institutionalSessionStatus(db,custody,session.access_token)).permissions.includes('controls.write'));
  await assert.rejects(disableInstitutionalLocal(db,a.id,2));
  await disableInstitutionalLocal(db,a.id,3);
  await assert.rejects(institutionalSessionStatus(db,custody,session.access_token));
+ assert.equal((await call('controls')).status,401);
  assert.equal(await db.prepare('SELECT COUNT(*) n FROM institutional_mfa_factors').first('n'),0);
  assert.equal(await db.prepare('SELECT state FROM institutional_accounts WHERE id=?').bind(a.id).first('state'),'disabled');
  assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM institutional_identity_events').first('n'),4);
