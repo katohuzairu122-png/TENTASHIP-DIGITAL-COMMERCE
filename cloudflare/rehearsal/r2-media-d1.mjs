@@ -5,7 +5,7 @@ import {inspectPng} from './png-integrity.mjs';
 const max=524288;
 const sha=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),n=>n.toString(16).padStart(2,'0')).join('');
 function need(v,code='media_unavailable'){if(!v)throw Error(code);}
-function bytes(v){return v instanceof ArrayBuffer?new Uint8Array(v):v instanceof Uint8Array?v:Array.isArray(v)&&v.every(n=>Number.isInteger(n)&&n>=0&&n<=255)?Uint8Array.from(v):null;}
+function bytes(v){return v instanceof ArrayBuffer?new Uint8Array(v):v instanceof Uint8Array?v:Array.isArray(v)&&v.length<=max&&v.every(n=>Number.isInteger(n)&&n>=0&&n<=255)?Uint8Array.from(v):null;}
 async function verify(v,digest){
  const b=bytes(v);need(b&&b.length<=max&&inspectPng(b)&&typeof digest==='string'&&/^[a-f0-9]{64}$/.test(digest)&&await sha(b)===digest);return b;
 }
