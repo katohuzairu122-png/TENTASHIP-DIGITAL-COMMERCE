@@ -6,7 +6,7 @@ const industries=['general','restaurant','fashion','jewellery','retail','wholesa
 const licence="EXISTS(SELECT 1 FROM licence_policy p WHERE p.id=1 AND (EXISTS(SELECT 1 FROM commercial_licences l WHERE l.business_id=c.business_id AND l.status='active' AND l.starts_at<=unixepoch() AND l.expires_at>unixepoch()) OR (p.strict=0 AND NOT EXISTS(SELECT 1 FROM commercial_licences l WHERE l.business_id=c.business_id))))";
 const editable="c.status<>'archived' AND "+licence;
 const witness="EXISTS(SELECT 1 FROM identity_audit WHERE id=? AND business_id=?)";
-const currencies={USD:2,EUR:2,GBP:2,KWD:3,UGX:0,AED:2,SAR:2,QAR:2,JPY:0,INR:2,BDT:0,KES:2};currencies.BDT=2;
+const currencies={USD:2,EUR:2,GBP:2,KWD:3,UGX:0,AED:2,SAR:2,QAR:2,JPY:0,INR:2,BDT:2,KES:2};
 const integer=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
 function rev(x){need(integer(x,1,1e9),'invalid_revision');}
 async function readCatalogue(db,token,b,k=null){
@@ -77,4 +77,25 @@ export async function publicCatalogue(db,k,b=null){
 }
 export async function publicPersonalCatalogue(db,b){
  requireId(b);const r=await db.prepare("SELECT c.id,v.snapshot,v.version FROM pcom_storefronts s JOIN catalogues c ON c.business_id=s.business_id AND c.id=s.catalogue_id JOIN catalogue_versions v ON v.business_id=c.business_id AND v.catalogue_id=c.id AND v.version=c.public_version WHERE s.business_id=? AND c.status='published' AND EXISTS(SELECT 1 FROM pcom_profiles p WHERE p.business_id=s.business_id AND p.publication=1) AND "+GUARD).bind(b).first();need(r);return {...JSON.parse(r.snapshot),version:r.version};
+}
+
+const owner=AUTH.replace("m.role IN ('owner','manager')","m.role='owner'");
+export async function storefrontView(db,token,b){
+ requireId(b);const h=await hashToken(token),r=await atomic(db,[db.prepare("SELECT p.business_id FROM pcom_profiles p WHERE p.business_id=? AND EXISTS("+AUTH+")").bind(b,b,h),db.prepare("SELECT s.catalogue_id,s.revision,s.current_alias,CASE WHEN p.publication=1 AND c.status='published' THEN v.snapshot ELSE NULL END snapshot FROM pcom_storefronts s JOIN pcom_profiles p ON p.business_id=s.business_id JOIN catalogues c ON c.business_id=s.business_id AND c.id=s.catalogue_id LEFT JOIN catalogue_versions v ON v.business_id=c.business_id AND v.catalogue_id=c.id AND v.version=c.public_version WHERE s.business_id=? AND EXISTS("+AUTH+")").bind(b,b,h)]);
+ need(r[0].results.length===1);const s=r[1].results[0];if(!s)return {configured:false,revision:0,public:false};
+ return {configured:true,revision:s.revision,catalogue_id:s.catalogue_id,alias:s.current_alias,path:'/shop/'+b,alias_path:'/s/'+s.current_alias,public:!!s.snapshot,items:s.snapshot?JSON.parse(s.snapshot).entries.map(e=>({id:e.id,name:e.name,path:'/shop/'+b+'/item/'+e.id})):[]};
+}
+export async function configureStorefront(db,token,b,d){
+ requireId(b);requireId(d.catalogue_id);const alias=d.alias,h=await hashToken(token),a=randomId();
+ need(typeof alias==='string'&&/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(alias)&&!alias.includes('--')&&!/^[a-f0-9]{32}$/.test(alias)&&!['admin','api','assets','merchant','platform','shop','store','www','support','login','register','tentaship','infinicus'].includes(alias),'invalid_storefront_alias');
+ need(Number.isSafeInteger(d.expected_revision)&&d.expected_revision>=0,'invalid_revision');
+ const r=await atomic(db,[
+  db.prepare("INSERT INTO identity_audit SELECT ?,c.business_id,a.user_id,'pcom.storefront.configure',c.business_id,unixepoch() FROM catalogues c JOIN pcom_profiles p ON p.business_id=c.business_id JOIN ("+owner+") a LEFT JOIN pcom_storefronts s ON s.business_id=c.business_id WHERE c.business_id=? AND c.id=? AND "+editable+" AND COALESCE(s.revision,0)=? AND (s.catalogue_id IS NULL OR s.catalogue_id=c.id) AND NOT EXISTS(SELECT 1 FROM pcom_storefront_aliases z WHERE z.alias=? AND z.business_id<>c.business_id) AND NOT EXISTS(SELECT 1 FROM pcom_storefronts z WHERE z.current_alias=? AND z.business_id<>c.business_id) AND (EXISTS(SELECT 1 FROM pcom_storefront_aliases z WHERE z.alias=? AND z.business_id=c.business_id) OR (SELECT COUNT(*) FROM pcom_storefront_aliases WHERE business_id=c.business_id)<20)").bind(a,b,h,b,d.catalogue_id,d.expected_revision,alias,alias,alias),
+  db.prepare("INSERT INTO pcom_storefronts SELECT ?,?,1,?,unixepoch() WHERE "+witness+" ON CONFLICT(business_id) DO UPDATE SET current_alias=excluded.current_alias,revision=pcom_storefronts.revision+CASE WHEN pcom_storefronts.current_alias<>excluded.current_alias THEN 1 ELSE 0 END").bind(b,d.catalogue_id,alias,a,b),
+  db.prepare("INSERT INTO pcom_storefront_aliases SELECT ?,?,unixepoch() WHERE "+witness+" ON CONFLICT(alias) DO NOTHING").bind(alias,b,a,b),
+  db.prepare("SELECT id FROM identity_audit WHERE id=? AND business_id=?").bind(a,b)
+ ]);need(r[3].results.length===1,'storefront_unavailable');return storefrontView(db,token,b);
+}
+export async function resolveAlias(db,alias){
+ const r=await db.prepare("SELECT a.business_id FROM pcom_storefront_aliases a JOIN pcom_storefronts s ON s.business_id=a.business_id JOIN catalogues c ON c.business_id=s.business_id AND c.id=s.catalogue_id JOIN pcom_profiles p ON p.business_id=s.business_id WHERE a.alias=? AND c.status='published' AND p.publication=1 AND "+GUARD).bind(alias).first();need(r);return r.business_id;
 }
