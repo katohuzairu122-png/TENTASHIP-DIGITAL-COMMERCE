@@ -6,6 +6,7 @@ import {mkdtemp,rm,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash,randomBytes} from 'node:crypto';
+import {initializeEnvironment,environmentMarker} from './environment-isolation-d1.mjs';
 import {buildWorker} from '../worker-build.mjs';
 const id=n=>n.toString(16).padStart(32,'0'),sha=b=>createHash('sha256').update(b).digest('hex');
 test('native workerd fetch, D1, private R2, static asset binding and persistent scheduled effects',async t=>{
@@ -22,12 +23,18 @@ test('native workerd fetch, D1, private R2, static asset binding and persistent 
  }
  mf=open();let db=await mf.getD1Database('DB');
  for(const m of JSON.parse(execFileSync('python',['cloudflare/rehearsal/split-migrations.py'],{encoding:'utf8'})))await db.batch(m.statements.map(s=>db.prepare(s)));
+ await initializeEnvironment(db,await mf.getR2Bucket('MEDIA'),namespace,'test');
  const call=(path,method='GET',d,token)=>mf.dispatchFetch('http://localhost'+path,{method,headers:{...(token?{Authorization:'Bearer '+token}:{}),...(d===undefined?{}:{'Content-Type':'application/json'})},...(d===undefined?{}:{body:JSON.stringify(d)})});
  async function ok(path,method,d,token,status=200){const r=await call(path,method,d,token);assert.equal(r.status,status,await r.clone().text());return r.json();}
  const credentials={email:'native-worker@example.invalid',password:'synthetic-password'};
  const user=await ok('/api/v1/auth/register','POST',credentials,null,201);
  const {access_token:token}=await ok('/api/v1/auth/login','POST',credentials);
  assert.match(token,/^[A-Za-z0-9_-]{43}$/);
+ assert.equal((await call('/merchant/orders')).status,200);
+ const isolationBucket=await mf.getR2Bucket('MEDIA');
+ await isolationBucket.put(environmentMarker,id(901));
+ assert.equal((await call('/merchant/orders')).status,503);
+ await isolationBucket.put(environmentMarker,namespace);
  assert.equal((await call('/merchant/orders')).status,200);
  assert.equal((await call('/assets/orders.js')).status,200);
  assert.equal((await call('/worker.mjs')).status,404);
