@@ -26,6 +26,7 @@ import {previewRequestHttp} from './request-http-d1.mjs';
 import {readNamedPlatform,changeNamedPlatform} from './institutional-mfa-d1.mjs';
 import {privacyCases,policyDrafts,policyReviews,incidentUpdates,auditPage} from './delegated-governance-d1.mjs';
 import {expireBranchHolds,reserveInternal,transitionInternal,inventoryHistory,compensateAcceptedOrder} from './transaction-integrity-d1.mjs';
+import {enqueueExpiryJob} from './expiry-jobs-d1.mjs';
 const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 const reply=(status,data,extra={})=>new Response(JSON.stringify(data),{status,headers:{...headers,...extra}});
 class HttpFault extends Error{constructor(status,code){super(code);this.status=status;}}
@@ -99,6 +100,8 @@ function authoringRoute(path,method){
  return null;
 }
 function commerceRoute(path,method){
+ const expiryJob=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/branches\/([a-f0-9]{32})\/inventory\/expiry-jobs$/.exec(path);
+ if(expiryJob)return ['POST',['limit?'],(db,k,d,ip,t)=>enqueueExpiryJob(db,t,expiryJob[1],expiryJob[2],d.limit??100),202];
  const sweep=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/branches\/([a-f0-9]{32})\/inventory\/sweep$/.exec(path);
  if(sweep)return ['POST',['limit?'],(db,k,d,ip,t)=>expireBranchHolds(db,t,sweep[1],sweep[2],d.limit??100)];
  const holds=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/branches\/([a-f0-9]{32})\/inventory\/([a-f0-9]{32})\/(reservations|expire|history)(?:\/([a-f0-9]{32})\/(release|consume))?$/.exec(path);
@@ -242,7 +245,7 @@ export function createD1Application({db,custody,environment,origin}){
     if(code==='self_review_forbidden')return reply(403,{error:code});
     if(['governance_stale','privacy_unavailable'].includes(code))return reply(409,{error:code});
     if(['invalid_reservation','invalid_action'].includes(code))return reply(400,{error:code});
-    if(['reservation_unavailable','hold_unavailable_or_stale','commercial_hold_managed_by_request','compensation_unavailable_or_stale','reservation_conversion_unavailable'].includes(code))return reply(409,{error:code});
+    if(['reservation_unavailable','hold_unavailable_or_stale','commercial_hold_managed_by_request','compensation_unavailable_or_stale','reservation_conversion_unavailable','expiry_job_unavailable'].includes(code))return reply(409,{error:code});
     if(code==='not_found')return reply(404,{error:code});
     if(code==='authentication_required')return reply(401,{error:code});
     if(['invalid_email','invalid_password','invalid_reference','invalid_basket','invalid_transition','invalid_order','unsupported_order_line','duplicate_line','invalid_variant','unsupported_variant_options'].includes(code))return reply(400,{error:code});

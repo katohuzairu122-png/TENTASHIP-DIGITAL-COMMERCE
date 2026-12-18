@@ -89,4 +89,23 @@ test('D1 delivery zone consent, variant allocation and failed dispatch retry',as
   assert.equal((await call('/merchant/finance')).status,200);
   assert.equal((await call('/track-finance')).status,200);
   assert.equal((await call('/assets/finance.js')).status,200);
+  // A separate returned delivery has its own immutable failure and receipt.
+  await db.prepare("UPDATE inventory_stock SET on_hand=1,revision=revision+1 WHERE business_id=?").bind(b).run();
+  const returned=await call(shop+'/orders',{...payload,request_token:'7'.repeat(64)});assert.equal(returned.status,201,await returned.clone().text());const ro=await returned.json();
+  const rp='/api/v1/businesses/'+b+'/orders/'+ro.id;
+  await acceptTrackedOrder(db,token,b,ro.id,branch,1);
+  await advanceDeliveryOrder(db,token,b,ro.id,'in_progress',2);
+  await advanceDeliveryOrder(db,token,b,ro.id,'ready',3);
+  await advanceDeliveryProgress(db,token,b,ro.id,'ready',1);
+  const body={expected_revision:4,expected_fulfilment_revision:4,returned_to_stock:true,reason:'Returned to branch'};
+  assert.equal((await call(rp+'/compensate',body,token)).status,409);
+  await advanceDeliveryProgress(db,token,b,ro.id,'dispatched',2,{zone_destination_verified:true});
+  await advanceDeliveryProgress(db,token,b,ro.id,'delivery_failed',3,{reason_code:'recipient_unavailable'});
+  const races=await Promise.all([1,2,3].map(()=>call(rp+'/compensate',body,token)));
+  assert.equal(races.filter(x=>x.status===200).length,1,JSON.stringify(await Promise.all(races.map(x=>x.clone().text()))));
+  assert.equal(races.filter(x=>x.status===409).length,2);
+  assert.equal(await db.prepare('SELECT SUM(on_hand) n FROM inventory_stock').first('n'),2);
+  assert.equal(await db.prepare('SELECT state FROM pcom_fulfilment_progress WHERE order_id=?').bind(ro.id).first('state'),'cancelled');
+  assert.equal(await db.prepare("SELECT COUNT(*) n FROM pcom_fulfilment_events WHERE order_id=? AND state='cancelled'").bind(ro.id).first('n'),1);
+
 });
