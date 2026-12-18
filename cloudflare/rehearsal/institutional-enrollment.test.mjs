@@ -1,3 +1,5 @@
+import {createHmac,randomBytes} from 'node:crypto';
+import {authorizeInstitutionalFactorLocal,startInstitutionalFactor,confirmInstitutionalFactor,loginInstitutional,institutionalSessionStatus,activateNamedAuthority} from './institutional-mfa-d1.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Miniflare} from 'miniflare';
@@ -13,8 +15,32 @@ test('institutional enrollment revision, replay and disable',async t=>{
  const race=await Promise.allSettled([1,2].map(()=>confirmInstitutionalEnrollment(db,b.enrollment,'synthetic-password','fixture')));
  assert.equal(race.filter(x=>x.status==='fulfilled').length,1);
  assert.equal(race.find(x=>x.status==='fulfilled').value.access_enabled,false);
+ const custody=randomBytes(32),email='operator@example.invalid',password='synthetic-password';
+ const auth=await authorizeInstitutionalFactorLocal(db,a.id);
+ await assert.rejects(authorizeInstitutionalFactorLocal(db,a.id));
+ await assert.rejects(startInstitutionalFactor(db,custody,email,password,'x'.repeat(43),'fixture'));
+ const setup=await startInstitutionalFactor(db,custody,email,password,auth.authorization,'fixture');
+ assert.equal(setup.access_enabled,false);
+ await assert.rejects(startInstitutionalFactor(db,custody,email,password,auth.authorization,'fixture'));
+ const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';let value=0,bits=0;const bytes=[];
+ for(const c of setup.seed_base32){value=(value<<5)|alphabet.indexOf(c);bits+=5;if(bits>=8){bits-=8;bytes.push((value>>>bits)&255);}}
+ const seed=Buffer.from(bytes);assert.equal(seed.length,20);
+ function otp(n){const b=Buffer.alloc(8);b.writeBigUInt64BE(BigInt(n));const m=createHmac('sha1',seed).update(b).digest();return String((m.readUInt32BE(m[19]&15)&0x7fffffff)%1000000).padStart(6,'0');}
+ const n=Math.floor(Date.now()/30000);
+ const confirms=await Promise.allSettled([1,2].map(()=>confirmInstitutionalFactor(db,custody,email,password,setup.confirmation,otp(n),'fixture')));
+ assert.equal(confirms.filter(x=>x.status==='fulfilled').length,1,JSON.stringify(confirms.map(x=>x.reason?.message)));
+ assert.equal(confirms.find(x=>x.status==='fulfilled').value.login_required,true);
+ assert.equal(await db.prepare('SELECT COUNT(*) n FROM institutional_sessions').first('n'),0);
+ await assert.rejects(authorizeInstitutionalFactorLocal(db,a.id));
+ await assert.rejects(loginInstitutional(db,custody,email,password,otp(n),'fixture'));
+ const session=await loginInstitutional(db,custody,email,password,otp(n+1),'fixture');
+ assert.deepEqual((await institutionalSessionStatus(db,custody,session.access_token)).permissions,[]);
+ await activateNamedAuthority(db,custody,session.access_token);
+ assert.ok((await institutionalSessionStatus(db,custody,session.access_token)).permissions.includes('controls.write'));
  await assert.rejects(disableInstitutionalLocal(db,a.id,2));
  await disableInstitutionalLocal(db,a.id,3);
+ await assert.rejects(institutionalSessionStatus(db,custody,session.access_token));
+ assert.equal(await db.prepare('SELECT COUNT(*) n FROM institutional_mfa_factors').first('n'),0);
  assert.equal(await db.prepare('SELECT state FROM institutional_accounts WHERE id=?').bind(a.id).first('state'),'disabled');
  assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM institutional_identity_events').first('n'),4);
 });
