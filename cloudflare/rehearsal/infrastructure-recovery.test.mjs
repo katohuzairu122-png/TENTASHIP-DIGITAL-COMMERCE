@@ -9,7 +9,7 @@ import {randomBytes,createHash} from 'node:crypto';
 import {replicaKey} from './r2-media-d1.mjs';
 import {buildWorker} from '../worker-build.mjs';
 import {initializeEnvironment,environmentMarker} from './environment-isolation-d1.mjs';
-import {quarantineRestoredDatabase,operationalSnapshot} from './recovery-d1.mjs';
+import {quarantineRestoredDatabase,operationalSnapshot,reconstructQuarantinedMedia} from './recovery-d1.mjs';
 const id=n=>n.toString(16).padStart(32,'0'),sha=x=>createHash('sha256').update(x).digest('hex');
 test('isolated configuration, offline clone recovery, credential invalidation and aggregate operations',async t=>{
  const cfg=JSON.parse(await readFile(new URL('../infra-contract.json',import.meta.url),'utf8'));
@@ -85,6 +85,18 @@ test('isolated configuration, offline clone recovery, credential invalidation an
  assert.equal((await mf.dispatchFetch('http://localhost/api/v1/public/orders/'+order,{headers:{Authorization:'Bearer '+guest}})).status,503);
  assert.equal((await mf.dispatchFetch('http://localhost/media/'+media)).status,503);
  assert.equal(await destinationBucket.get(destinationKey),null);
+ const options={environment:'test',namespace:restored};
+ await assert.rejects(reconstructQuarantinedMedia(db,destinationBucket,{...options,namespace:ns}));
+ await assert.rejects(reconstructQuarantinedMedia(db,destinationBucket,{...options,environment:'production'}));
+ assert.deepEqual(await reconstructQuarantinedMedia(db,destinationBucket,options),{media_verified:1,restore_quarantined:true,activated:false});
+ assert.equal((await reconstructQuarantinedMedia(db,destinationBucket,options)).media_verified,1);
+ assert.deepEqual(Buffer.from(await (await destinationBucket.get(destinationKey)).arrayBuffer()),png);
+ assert.equal(await destinationBucket.get(sourceKey),null);
+ assert.equal((await mf.dispatchFetch('http://localhost/media/'+media)).status,503);
+ await destinationBucket.put(destinationKey,Uint8Array.from([1,2,3]));
+ await assert.rejects(reconstructQuarantinedMedia(db,destinationBucket,options));
+ assert.deepEqual(Buffer.from(await (await destinationBucket.get(destinationKey)).arrayBuffer()),Buffer.from([1,2,3]));
+ assert.equal((await operationalSnapshot(db,'test')).quarantined,true);
  await mf.dispose();mf=open('source',ns);db=await mf.getD1Database('DB');
  assert.deepEqual(await commercialState(db),before);
  assert.deepEqual(Buffer.from(await (await (await mf.getR2Bucket('MEDIA')).get(sourceKey)).arrayBuffer()),png);
