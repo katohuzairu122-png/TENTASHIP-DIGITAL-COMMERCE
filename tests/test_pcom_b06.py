@@ -78,9 +78,8 @@ class ServiceTests(unittest.TestCase):
         from tcdc.config import Config
         self.ready();a=self.confirm(self.submit());root=self.cfg.root/'rehearsal';root.mkdir();old=root/'migrations';old.mkdir();[shutil.copy(f,old) for f in [f for f in sorted(MIGRATIONS.glob('*.sql')) if int(f.name.split('_')[0])<=25]]
         # Copy a live synthetic database, remove only new B06 structures to simulate v0.35.0.
-        import sqlite3
         cfg=Config('test',root)
-        with connect(self.cfg.database) as source, sqlite3.connect(cfg.database) as dest:source.backup(dest)
+        with connect(self.cfg.database) as source, connect(cfg.database) as dest:source.backup(dest)
         with connect(cfg.database) as c:
             for name in ('pcom_alert_order','pcom_alert_request','pcom_alert_fulfilment'):c.execute('DROP TRIGGER '+name)
             for name in ('pcom_alert_reads','pcom_alerts','pcom_entitlement_events','pcom_entitlements'):c.execute('DROP TABLE '+name)

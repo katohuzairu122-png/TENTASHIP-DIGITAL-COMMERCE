@@ -6,9 +6,10 @@ import {mkdtemp,cp,rm,readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {randomBytes,createHash} from 'node:crypto';
+import {replicaKey} from './r2-media-d1.mjs';
 import {buildWorker} from '../worker-build.mjs';
 import {initializeEnvironment,environmentMarker} from './environment-isolation-d1.mjs';
-import {quarantineRestoredDatabase,operationalSnapshot} from './recovery-d1.mjs';
+import {quarantineRestoredDatabase,operationalSnapshot,reconstructQuarantinedMedia} from './recovery-d1.mjs';
 const id=n=>n.toString(16).padStart(32,'0'),sha=x=>createHash('sha256').update(x).digest('hex');
 test('isolated configuration, offline clone recovery, credential invalidation and aggregate operations',async t=>{
  const cfg=JSON.parse(await readFile(new URL('../infra-contract.json',import.meta.url),'utf8'));
@@ -37,6 +38,25 @@ test('isolated configuration, offline clone recovery, credential invalidation an
  db.prepare("INSERT INTO institutional_accounts VALUES (?,?,?,'operator','pending_mfa',?,NULL,NULL,1,?)").bind(inst,'institution@example.invalid','Synthetic','synthetic',ts),
  db.prepare("INSERT INTO jobs(id,kind,payload,state,available_at,created_at) VALUES (?,'inventory.expire_branch','{}','queued',?,?)").bind(job,ts,ts)
  ]);
+ const entry=id(20),media=id(21),item=id(22),hold=id(23);
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGMQ0bD5DwACRAF4aig0hQAAAABJRU5ErkJggg==','base64');
+ await db.batch([
+ db.prepare("INSERT INTO catalogue_entries VALUES (?,?,?,'product','Item',NULL)").bind(entry,b,k),
+ db.prepare('INSERT INTO product_media_objects VALUES (?,?,?,?,?,?,?,?,?)').bind(media,b,k,entry,Array.from(png),1,1,sha(png),ts),
+ db.prepare("INSERT INTO inventory_items VALUES (?,?,?,?,?,'{}')").bind(item,b,k,entry,''),
+ db.prepare("INSERT INTO inventory_stock(business_id,branch_id,item_id,on_hand) VALUES (?,?,?,5)").bind(b,br,item),
+ db.prepare("INSERT INTO inventory_reservations VALUES (?,?,?,?,?,1,'held',?,?)").bind(hold,b,br,item,'recovery-fixture',ts-60,ts+3600)
+ ]);
+ const sourceKey=await replicaKey(ns,b,media),destinationKey=await replicaKey(restored,b,media);
+ assert.notEqual(sourceKey,destinationKey);
+ await (await mf.getR2Bucket('MEDIA')).put(sourceKey,Uint8Array.from(png));
+ const commercialState=async database=>Promise.all([
+ database.prepare('SELECT id,state,payload_hash,snapshot FROM commerce_orders WHERE id=?').bind(order).first(),
+ database.prepare('SELECT id,state,payload_hash,payload FROM commercial_requests WHERE id=?').bind(request).first(),
+ database.prepare('SELECT * FROM inventory_stock WHERE item_id=?').bind(item).first(),
+ database.prepare('SELECT * FROM inventory_reservations WHERE id=?').bind(hold).first()
+ ]);
+ const before=await commercialState(db);
  const sourceReport=await operationalSnapshot(db,'test');assert.equal(sourceReport.jobs.queued,1);assert.equal(sourceReport.quarantined,false);
  assert.equal((await mf.dispatchFetch('http://localhost/merchant/orders')).status,200);
  await mf.dispose();mf=null;
@@ -46,6 +66,14 @@ test('isolated configuration, offline clone recovery, credential invalidation an
  mf=open('restore',restored);db=await mf.getD1Database('DB');
  assert.equal((await mf.dispatchFetch('http://localhost/merchant/orders')).status,503);
  const result=await quarantineRestoredDatabase(db,{environment:'test',sourceNamespace:ns,destinationNamespace:restored,migrations});
+ assert.equal(result.media_verified,1);
+ assert.deepEqual(await commercialState(db),before);
+ const canonical=await db.prepare('SELECT png,sha256 FROM product_media_objects WHERE id=?').bind(media).first();
+ assert.deepEqual(Buffer.from(canonical.png),png);assert.equal(canonical.sha256,sha(png));
+ const destinationBucket=await mf.getR2Bucket('MEDIA');
+ assert.equal(await destinationBucket.get(sourceKey),null);
+ assert.equal(await destinationBucket.get(destinationKey),null);
+ assert.equal((await mf.dispatchFetch('http://localhost/media/'+media)).status,503);
  assert.equal(result.activated,false);assert.equal(result.restore_quarantined,true);
  assert.equal(await db.prepare('SELECT COUNT(*) n FROM sessions').first('n'),0);
  assert.equal(await db.prepare('SELECT state FROM institutional_accounts WHERE id=?').bind(inst).first('state'),'disabled');
@@ -55,7 +83,23 @@ test('isolated configuration, offline clone recovery, credential invalidation an
  await (await mf.getR2Bucket('MEDIA')).put(environmentMarker,restored);
  assert.equal((await mf.dispatchFetch('http://localhost/merchant/orders')).status,503);
  assert.equal((await mf.dispatchFetch('http://localhost/api/v1/public/orders/'+order,{headers:{Authorization:'Bearer '+guest}})).status,503);
+ assert.equal((await mf.dispatchFetch('http://localhost/media/'+media)).status,503);
+ assert.equal(await destinationBucket.get(destinationKey),null);
+ const options={environment:'test',namespace:restored};
+ await assert.rejects(reconstructQuarantinedMedia(db,destinationBucket,{...options,namespace:ns}));
+ await assert.rejects(reconstructQuarantinedMedia(db,destinationBucket,{...options,environment:'production'}));
+ assert.deepEqual(await reconstructQuarantinedMedia(db,destinationBucket,options),{media_verified:1,restore_quarantined:true,activated:false});
+ assert.equal((await reconstructQuarantinedMedia(db,destinationBucket,options)).media_verified,1);
+ assert.deepEqual(Buffer.from(await (await destinationBucket.get(destinationKey)).arrayBuffer()),png);
+ assert.equal(await destinationBucket.get(sourceKey),null);
+ assert.equal((await mf.dispatchFetch('http://localhost/media/'+media)).status,503);
+ await destinationBucket.put(destinationKey,Uint8Array.from([1,2,3]));
+ await assert.rejects(reconstructQuarantinedMedia(db,destinationBucket,options));
+ assert.deepEqual(Buffer.from(await (await destinationBucket.get(destinationKey)).arrayBuffer()),Buffer.from([1,2,3]));
+ assert.equal((await operationalSnapshot(db,'test')).quarantined,true);
  await mf.dispose();mf=open('source',ns);db=await mf.getD1Database('DB');
+ assert.deepEqual(await commercialState(db),before);
+ assert.deepEqual(Buffer.from(await (await (await mf.getR2Bucket('MEDIA')).get(sourceKey)).arrayBuffer()),png);
  assert.equal(await db.prepare('SELECT COUNT(*) n FROM sessions').first('n'),1);
  assert.equal(await db.prepare('SELECT request_hash FROM commerce_orders WHERE id=?').bind(order).first('request_hash'),sha(guest));
  assert.equal((await mf.dispatchFetch('http://localhost/merchant/orders')).status,200);

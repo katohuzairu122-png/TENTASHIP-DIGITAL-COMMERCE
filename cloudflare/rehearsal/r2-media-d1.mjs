@@ -1,12 +1,13 @@
 // D1 is authoritative; R2 is an immutable private replica. No object-list or
 // arbitrary key HTTP endpoint. Every read starts and ends at the D1 ACL.
 import {GUARD,AUTH,hashToken,requireId} from './commercial-d1.mjs';
-const max=524288,signature=[137,80,78,71,13,10,26,10];
+import {inspectPng} from './png-integrity.mjs';
+const max=524288;
 const sha=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),n=>n.toString(16).padStart(2,'0')).join('');
 function need(v,code='media_unavailable'){if(!v)throw Error(code);}
-function bytes(v){return v instanceof ArrayBuffer?new Uint8Array(v):v instanceof Uint8Array?v:Array.isArray(v)&&v.every(n=>Number.isInteger(n)&&n>=0&&n<=255)?Uint8Array.from(v):null;}
+function bytes(v){return v instanceof ArrayBuffer?new Uint8Array(v):v instanceof Uint8Array?v:Array.isArray(v)&&v.length<=max&&v.every(n=>Number.isInteger(n)&&n>=0&&n<=255)?Uint8Array.from(v):null;}
 async function verify(v,digest){
- const b=bytes(v);need(b&&b.length>=8&&b.length<=max&&signature.every((n,i)=>b[i]===n)&&typeof digest==='string'&&/^[a-f0-9]{64}$/.test(digest)&&await sha(b)===digest);return b;
+ const b=bytes(v);need(b&&b.length<=max&&inspectPng(b)&&typeof digest==='string'&&/^[a-f0-9]{64}$/.test(digest)&&await sha(b)===digest);return b;
 }
 export async function replicaKey(namespace,business,media){
  requireId(namespace);requireId(business);requireId(media);
@@ -27,7 +28,18 @@ export function createMediaReader(db,bucket,namespace){
   let copy;
   try{
    copy=await bucket.get(key);
-   if(!copy){await bucket.put(key,canonical,{onlyIf:{etagDoesNotMatch:'*'},httpMetadata:{contentType:'image/png'}});copy=await bucket.get(key);}
+   if(!copy){
+     try {
+      await bucket.put(key,canonical,{
+       onlyIf:{etagDoesNotMatch:'*'},
+       httpMetadata:{contentType:'image/png'}
+      });
+     } catch {
+      // Another writer may have created the replica.
+      // Accept only a subsequent verified read.
+     }
+     copy=await bucket.get(key);
+    }
    need(copy&&copy.size===canonical.length&&copy.size<=max);
    copy=await verify(await copy.arrayBuffer(),row.sha256);
   }catch{throw Error('media_unavailable');}
