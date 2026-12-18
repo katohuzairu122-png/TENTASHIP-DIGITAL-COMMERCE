@@ -1,4 +1,4 @@
-// Local-only guest order submission and cash-on-collection checkout.
+// Local-only guest orders and cash checkout, including persisted delivery zones.
 import {createHash} from 'node:crypto';
 import {GUARD,AUTH,atomic,hashToken,randomId,requireId} from './commercial-d1.mjs';
 import {limitRequests,trustedOrigin} from './identity-d1.mjs';
@@ -14,8 +14,8 @@ function basket(d){
   need(int(d.version,1,1e9)&&Array.isArray(d.lines)&&d.lines.length>=1&&d.lines.length<=50,'invalid_basket');
   const seen=new Set();
   for(const l of d.lines){
-    need(exact(l,'entry_id,quantity,variant_sku')&&l.variant_sku===null&&int(l.quantity,1,100),'unsupported_order_line');
-    requireId(l.entry_id);need(!seen.has(l.entry_id),'duplicate_line');seen.add(l.entry_id);
+    need(exact(l,'entry_id,quantity,variant_sku')&&(l.variant_sku===null||typeof l.variant_sku==='string'&&/^[\x20-\x7e]{1,64}$/.test(l.variant_sku))&&int(l.quantity,1,100),'unsupported_order_line');
+    requireId(l.entry_id);const key=l.entry_id+':'+(l.variant_sku||'').toLowerCase();need(!seen.has(key),'duplicate_line');seen.add(key);
   }
   return {version:d.version,lines:d.lines};
 }
@@ -24,14 +24,17 @@ function estimate(snapshot,order){
   let currency=null,total=0;
   const lines=order.lines.map(l=>{
     const e=snapshot.entries.find(x=>x.id===l.entry_id),d=e?.details,p=d?.price;
-    need(e?.kind==='product'&&p&&!(d.variants?.length)&&!d.production,'unsupported_order_line');
+    need(e?.kind==='product'&&p&&!d.production,'unsupported_order_line');
+    const variants=d.variants??[],variant=variants.find(v=>v.sku===l.variant_sku);
+    need(variants.length?!!variant:l.variant_sku===null,'invalid_variant');
+    if(variant)need(Object.entries(variant.options).every(([k,v])=>/^[\x20-\x7e]+$/.test(k)&&typeof v==='string'&&/^[\x20-\x7e]+$/.test(v)),'unsupported_variant_options');
     need(Object.hasOwn(digits,p.currency)&&int(p.amount_minor,0,1e12),'invalid_price');
     let unit=p.discount_minor??p.amount_minor;
     need(int(unit,0,p.amount_minor),'invalid_price');
-    for(const tier of p.bulk??[]){need(int(tier.min_quantity,2,1e6)&&int(tier.unit_amount_minor,0,1e12),'invalid_price');if(l.quantity>=tier.min_quantity)unit=tier.unit_amount_minor;}
+    if(variant?.amount_minor!=null){need(int(variant.amount_minor,0,1e12),'invalid_price');unit=variant.amount_minor;}else for(const tier of p.bulk??[]){need(int(tier.min_quantity,2,1e6)&&int(tier.unit_amount_minor,0,1e12),'invalid_price');if(l.quantity>=tier.min_quantity)unit=tier.unit_amount_minor;}
     need(currency===null||currency===p.currency,'mixed_currency_order');currency=p.currency;
     const subtotal=unit*l.quantity;total+=subtotal;need(int(total,0,1e14),'order_amount_limit');
-    return {...l,name:e.name,options:{},currency,unit_amount_minor:unit,subtotal_minor:subtotal};
+    return {...l,name:e.name,options:variant?.options??{},currency,unit_amount_minor:unit,subtotal_minor:subtotal};
   });
   return {version:order.version,lines,totals:[{currency,amount_minor:total,minor_unit_digits:digits[currency]}],status:'estimate_only',order_created:false,stock_reserved:false,tax_and_fulfilment_included:false};
 }
@@ -45,12 +48,15 @@ async function existing(db,hash,fp){
   return {...safe,estimate:JSON.parse(snapshot),created:false,payment_taken:false};
 }
 async function submit(db,key,d,ip,checkout){
+  const delivery=checkout==='delivery';
   requireId(key);
-  need(exact(d,checkout?'consent,customer_name,customer_phone,delivery_destination,lines,mode,request_token,version':'lines,request_token,version'),'invalid_order');
+  const shape='consent,customer_name,customer_phone,delivery_destination,lines,mode,request_token,version';
+  need(checkout?(exact(d,shape)||(delivery&&exact(d,shape+',zone_code'))):exact(d,'lines,request_token,version'),'invalid_order');
   const hash=tracking(d.request_token),order=basket(d);
-  let name,phone;
+  let name,phone,address='',zone=null,feeRow=null,zoneRow=null,fee=0;
   if(checkout){
-    need(d.mode==='collection'&&d.delivery_destination===''&&exact(d.consent,'accepted,amount_minor,currency,payment_method,settings_revision')&&d.consent.accepted===true&&d.consent.payment_method==='cash_on_collection'&&int(d.consent.settings_revision,1,1e9)&&int(d.consent.amount_minor,0,1e14),'explicit_collection_consent_required');
+    need(d.mode===checkout&&(delivery||d.delivery_destination==='')&&(exact(d.consent,'accepted,amount_minor,currency,payment_method,settings_revision')||(delivery&&exact(d.consent,'accepted,amount_minor,currency,payment_method,settings_revision,zone_code')))&&d.consent.accepted===true&&d.consent.payment_method==='cash_on_'+checkout&&int(d.consent.settings_revision,1,1e9)&&int(d.consent.amount_minor,0,1e14),'explicit_checkout_consent_required');
+    if(delivery)address=clean(d.delivery_destination,240);
     name=clean(d.customer_name,100);phone=clean(d.customer_phone,20);need(/^\+[1-9][0-9]{7,14}$/.test(phone),'invalid_customer_phone');
   }
   const {request_token,...payload}=d;
@@ -65,36 +71,62 @@ async function submit(db,key,d,ip,checkout){
   const pub=await db.prepare(source+' AND '+GUARD).bind(key).first();
   need(pub&&pub.public_version===order.version,'publication_changed');
   const est=estimate(JSON.parse(pub.snapshot),order),doc=JSON.stringify(est),total=est.totals[0],o=randomId(),event=randomId();
-  if(checkout)need(d.consent.currency===total.currency&&d.consent.amount_minor===total.amount_minor,'checkout_terms_changed');
-  const modeGuard=checkout?
-    "EXISTS(SELECT 1 FROM pcom_storefronts s JOIN pcom_checkout_settings x ON x.business_id=s.business_id WHERE s.business_id=c.business_id AND s.catalogue_id=c.id AND x.collection=1 AND x.revision=?)":
+  if(delivery){
+    zoneRow=await db.prepare('SELECT revision,zones FROM delivery_zone_revisions WHERE business_id=? AND revision<=? ORDER BY revision DESC LIMIT 1').bind(key,d.consent.settings_revision).first();
+    const zones=zoneRow?JSON.parse(zoneRow.zones):[];
+    if(zones.length){
+      zone=zones.find(z=>z.code===d.zone_code);
+      need(zone&&d.consent.zone_code===zone.code&&zone.currency===total.currency,'delivery_zone_unavailable');
+      fee=zone.amount_minor;
+    }else{
+      need(d.zone_code==null&&d.consent.zone_code==null,'delivery_zone_not_applicable');
+      feeRow=await db.prepare('SELECT revision,currency,amount_minor FROM pcom_delivery_fee_rules WHERE business_id=? ORDER BY revision DESC LIMIT 1').bind(key).first();
+      fee=feeRow?.amount_minor??0;
+      need(!fee||feeRow.currency===total.currency,'delivery_currency_mismatch');
+    }
+    need(int(fee,0,1e12)&&int(total.amount_minor+fee,0,1e14),'checkout_amount_limit');
+  }
+  if(checkout)need(d.consent.currency===total.currency&&d.consent.amount_minor===total.amount_minor+fee,'checkout_terms_changed');
+  let modeGuard=checkout?
+    "EXISTS(SELECT 1 FROM pcom_storefronts s JOIN pcom_checkout_settings x ON x.business_id=s.business_id WHERE s.business_id=c.business_id AND s.catalogue_id=c.id AND x."+checkout+"=1 AND x.revision=?)":
     "NOT EXISTS(SELECT 1 FROM pcom_storefronts s WHERE s.business_id=c.business_id AND s.catalogue_id=c.id)";
   const args=[o,order.version,hash,fp,doc,checkout?'Personal storefront checkout':'',pub.business_id,pub.id,order.version,pub.snapshot,doc,...(checkout?[d.consent.settings_revision]:[])];
+  if(delivery){
+    // Revalidate the latest applicable immutable revisions inside the write.
+    modeGuard+=" AND COALESCE((SELECT MAX(z.revision) FROM delivery_zone_revisions z WHERE z.business_id=c.business_id AND z.revision<=?),0)=?";
+    args.push(d.consent.settings_revision,zoneRow?.revision??0);
+    if(!zone){
+      modeGuard+=" AND COALESCE((SELECT MAX(f.revision) FROM pcom_delivery_fee_rules f WHERE f.business_id=c.business_id),0)=?";
+      args.push(feeRow?.revision??0);
+    }
+  }
   const statements=[db.prepare("INSERT INTO commerce_orders(id,business_id,catalogue_id,branch_id,destination_kind,destination_id,publication_version,request_hash,payload_hash,snapshot,context_label,state,created_at,updated_at) SELECT ?,c.business_id,c.id,NULL,'store',c.id,?,?,?,?,?,'submitted',unixepoch(),unixepoch() FROM catalogues c JOIN catalogue_versions v ON v.business_id=c.business_id AND v.catalogue_id=c.id AND v.version=c.public_version WHERE c.business_id=? AND c.id=? AND c.status='published' AND c.public_version=? AND v.snapshot=? AND "+GUARD+" AND "+POLICY+" AND "+QUANTITY+" AND "+modeGuard+" ON CONFLICT(request_hash) DO NOTHING").bind(...args)];
   if(checkout)statements.push(
-    db.prepare("INSERT INTO pcom_checkout_orders SELECT business_id,id,?,'collection','cash_on_collection',?,?,?,?, '',created_at FROM commerce_orders WHERE id=? AND business_id=?").bind(d.consent.settings_revision,total.currency,total.amount_minor,name,phone,o,pub.business_id),
-    db.prepare("INSERT INTO order_fulfilment SELECT business_id,id,'collection',1,created_at FROM commerce_orders WHERE id=? AND business_id=?").bind(o,pub.business_id),
+    db.prepare("INSERT INTO pcom_checkout_orders SELECT business_id,id,?,?,?,?,?,?,?,?,created_at FROM commerce_orders WHERE id=? AND business_id=?").bind(d.consent.settings_revision,checkout,'cash_on_'+checkout,total.currency,total.amount_minor+fee,name,phone,address,o,pub.business_id),
+    db.prepare("INSERT INTO order_fulfilment SELECT business_id,id,?,1,created_at FROM commerce_orders WHERE id=? AND business_id=?").bind(checkout,o,pub.business_id),
     db.prepare("INSERT INTO pcom_fulfilment_progress SELECT business_id,id,'pending',1,created_at FROM commerce_orders WHERE id=? AND business_id=?").bind(o,pub.business_id),
     db.prepare("INSERT INTO pcom_fulfilment_events SELECT ?,business_id,id,1,'pending',NULL,created_at FROM commerce_orders WHERE id=? AND business_id=?").bind(event,o,pub.business_id)
   );
+  if(zone)statements.push(db.prepare("INSERT INTO checkout_zone_agreements SELECT business_id,id,?,? FROM commerce_orders WHERE id=? AND business_id=?").bind(zone.code,zoneRow.revision,o,pub.business_id));
   statements.push(db.prepare("INSERT INTO commerce_order_events(business_id,order_id,actor_id,state,created_at) SELECT business_id,id,NULL,'submitted',created_at FROM commerce_orders WHERE id=? AND business_id=?").bind(o,pub.business_id));
   await atomic(db,statements);
   const row=await existing(db,hash,fp);need(row,'order_unavailable_or_terms_changed');
   return {...row,created:row.id===o};
 }
 export const submitStoreOrder=(db,catalogue,d,ip)=>submit(db,catalogue,d,ip,false);
-export const submitCollectionCheckout=(db,business,d,ip)=>submit(db,business,d,ip,true);
+export const submitCollectionCheckout=(db,business,d,ip)=>submit(db,business,d,ip,'collection');
+export const submitDeliveryCheckout=(db,business,d,ip)=>submit(db,business,d,ip,'delivery');
 // Collection-only merchant transitions: no delivery or zone bypass. The
 // checkout consent remains immutable. Progress history and order history
 // are recorded in the same batch as their respective state changes.
-export async function advanceCollectionOrder(db,token,business,order,target,expected){
+async function advanceCheckoutOrder(db,token,business,order,target,expected,mode){
   requireId(business);requireId(order);need(int(expected,1,1e9),'invalid_revision');
   const choices={in_progress:'accepted',ready:'in_progress',fulfilled:'ready',rejected:'submitted',cancelled:'submitted'};
   need(Object.hasOwn(choices,target),'invalid_transition');
   const hash=await hashToken(token),audit=randomId(),event=randomId(),cancel=['rejected','cancelled'].includes(target);
   const witness="EXISTS(SELECT 1 FROM identity_audit a WHERE a.id=? AND a.business_id=? AND a.target_id=?)";
   const stmts=[
-    db.prepare("INSERT INTO identity_audit SELECT ?,o.business_id,a.user_id,?,o.id,unixepoch() FROM commerce_orders o JOIN pcom_checkout_orders x ON x.business_id=o.business_id AND x.order_id=o.id JOIN pcom_fulfilment_progress f ON f.business_id=o.business_id AND f.order_id=o.id JOIN ("+AUTH+") a WHERE o.business_id=? AND o.id=? AND o.revision=? AND o.state=? AND x.mode='collection' AND (?<>'fulfilled' OR f.state='completed')").bind(audit,'order.'+target,business,hash,business,order,expected,choices[target],target),
+    db.prepare("INSERT INTO identity_audit SELECT ?,o.business_id,a.user_id,?,o.id,unixepoch() FROM commerce_orders o JOIN pcom_checkout_orders x ON x.business_id=o.business_id AND x.order_id=o.id JOIN pcom_fulfilment_progress f ON f.business_id=o.business_id AND f.order_id=o.id JOIN ("+AUTH+") a WHERE o.business_id=? AND o.id=? AND o.revision=? AND o.state=? AND x.mode=? AND (?<>'fulfilled' OR f.state='completed')").bind(audit,'order.'+target,business,hash,business,order,expected,choices[target],mode,target),
     db.prepare("UPDATE commerce_orders SET state=?,revision=revision+1,updated_at=unixepoch() WHERE business_id=? AND id=? AND revision=? AND "+witness).bind(target,business,order,expected,audit,business,order)
   ];
   if(cancel)stmts.push(
@@ -117,3 +149,6 @@ export async function advanceCollectionProgress(db,token,business,order,target,e
   ]);
   need(r[3].results.length===1,'fulfilment_unavailable_or_stale');return r[3].results[0];
 }
+
+export const advanceCollectionOrder=(db,t,b,o,target,rev)=>advanceCheckoutOrder(db,t,b,o,target,rev,'collection');
+export const advanceDeliveryOrder=(db,t,b,o,target,rev)=>advanceCheckoutOrder(db,t,b,o,target,rev,'delivery');
