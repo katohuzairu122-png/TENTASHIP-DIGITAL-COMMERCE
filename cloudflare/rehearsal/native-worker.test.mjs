@@ -7,6 +7,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash,randomBytes} from 'node:crypto';
 import {initializeEnvironment,environmentMarker} from './environment-isolation-d1.mjs';
+import {createMediaReader} from './r2-media-d1.mjs';
 import {buildWorker} from '../worker-build.mjs';
 const id=n=>n.toString(16).padStart(32,'0'),sha=b=>createHash('sha256').update(b).digest('hex');
 test('native workerd fetch, D1, private R2, static asset binding and persistent scheduled effects',async t=>{
@@ -28,7 +29,7 @@ test('native workerd fetch, D1, private R2, static asset binding and persistent 
  async function ok(path,method,d,token,status=200){const r=await call(path,method,d,token);assert.equal(r.status,status,await r.clone().text());return r.json();}
  const credentials={email:'native-worker@example.invalid',password:'synthetic-password'};
  const user=await ok('/api/v1/auth/register','POST',credentials,null,201);
- const {access_token:token}=await ok('/api/v1/auth/login','POST',credentials);
+ let {access_token:token}=await ok('/api/v1/auth/login','POST',credentials);
  assert.match(token,/^[A-Za-z0-9_-]{43}$/);
  assert.equal((await call('/merchant/orders')).status,200);
  const isolationBucket=await mf.getR2Bucket('MEDIA');
@@ -56,6 +57,35 @@ test('native workerd fetch, D1, private R2, static asset binding and persistent 
  ]);
  const key=sha('tcdc:test:r2:'+namespace+':'+b+':'+media),bucket=await mf.getR2Bucket('MEDIA');
  assert.equal(await bucket.get(key),null);
+ // Exercise actual D1 ACL and R2 conditional writes with synchronized misses.
+ let misses=0,release;
+ const barrier=new Promise(resolve=>{release=resolve;});
+ const racingBucket={
+  async get(k){const value=await bucket.get(k);if(!value&&k===key&&misses<2){if(++misses===2)release();await barrier;}return value;},
+  put:(...args)=>bucket.put(...args)
+ };
+ const read=createMediaReader(db,racingBucket,namespace);
+ const replicas=await Promise.all([read(media,null),read(media,null)]);
+ assert.equal(misses,2);
+ for(const replica of replicas)assert.deepEqual(Buffer.from(replica),png);
+ assert.deepEqual(Buffer.from(await (await bucket.get(key)).arrayBuffer()),png);
+ // Withdraw publication during replica IO; final ACL must reject the read.
+ const withdrawingBucket={
+  async get(k){const value=await bucket.get(k);await db.prepare("UPDATE catalogues SET status='draft',public_version=NULL WHERE id=?").bind(kCatalogue).run();return value;},
+  put:(...args)=>bucket.put(...args)
+ };
+ const kCatalogue=k;
+ await assert.rejects(createMediaReader(db,withdrawingBucket,namespace)(media,null),/not_found/);
+ await db.prepare("UPDATE catalogues SET status='published',public_version=1 WHERE id=?").bind(k).run();
+ await assert.rejects(createMediaReader(db,bucket,namespace)(media,id(999),token),/not_found/);
+ // Revoke the authenticated session during storage IO.
+ const revokingBucket={
+  async get(k){const value=await bucket.get(k);await db.prepare("DELETE FROM sessions").run();return value;},
+  put:(...args)=>bucket.put(...args)
+ };
+ await assert.rejects(createMediaReader(db,revokingBucket,namespace)(media,b,token),/not_found/);
+ ({access_token:token}=await ok('/api/v1/auth/login','POST',credentials));
+
  const pub=await call('/media/'+media);assert.equal(pub.status,200,await pub.clone().text());assert.equal(pub.headers.get('content-type'),'image/png');assert.deepEqual(Buffer.from(await pub.arrayBuffer()),png);
  assert.ok(await bucket.get(key));
  assert.equal((await call('/api/v1/businesses/'+b+'/images/'+media,'GET',undefined,'z'.repeat(43))).status,404);
