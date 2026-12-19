@@ -79,3 +79,5 @@ fieldset{border:0;padding:0;min-width:0}legend{font-weight:700}.toolbar{display:
 .tcdc-governance-workspace{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:16px;align-items:start}
 .tcdc-governance-workspace pre{margin:0;min-width:0}
 @media(max-width:767px){.tcdc-institutional-grid,.tcdc-governance-workspace{grid-template-columns:minmax(0,1fr)}}
+
+.attendance-dialog{max-width:min(92vw,520px);width:100%;border:2px solid #005b50;border-radius:10px;padding:18px}.attendance-dialog::backdrop{background:rgba(0,0,0,.55)}.attendance-dialog textarea{min-height:90px}.attendance-dialog button{min-height:44px;min-width:44px;margin:6px 8px 0 0}.attendance-state{font-weight:700}.attendance-record{border-left:4px solid #005b50;padding-left:10px;margin:8px 0}.attendance-record p{margin:2px 0}#attendance-results .metric span{display:block}@media(max-width:480px){.attendance-dialog button{width:100%;margin-right:0}}

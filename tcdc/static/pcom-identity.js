@@ -106,10 +106,102 @@ async function renderQuotations(root,url){
   root.append(a);
  }
 }
+
+// Attendance (merchant only): all strings live in one table so they can be localized together.
+const ATT={
+ not_yet_eligible:'Not yet eligible — attendance can be recorded after the scheduled end time.',
+ awaiting_recording:'Awaiting attendance recording',
+ attended:'Attended',no_show:'No-show',
+ unavailable:'Attendance unavailable for this booking status',
+ warning:'Attendance records are permanent. Confirm that the selected outcome accurately reflects this booking.',
+ stale:'This booking changed since it was loaded. It has been refreshed; review it and try again.',
+ denied:'You do not have permission to record attendance for this booking.',
+ loading:'Loading attendance…',empty:'No eligible bookings in this period.',unavailableValue:'Unavailable',
+ noPenalty:'Recording attendance never changes the booking, charges, refunds or customer standing.'
+};
+const ATT_ERRORS={request_unavailable_or_stale:ATT.stale,not_found:ATT.denied,authentication_required:ATT.denied,invalid_request:'Check the reason (up to 1,000 characters) and try again.',storage_unavailable:'Attendance could not be saved. Nothing was recorded; try again shortly.'};
+const attWhen=(t,tz)=>new Date(t*1000).toLocaleString(undefined,{timeZone:tz,timeZoneName:'short'});
+function attendanceRecord(parent,att,tz){
+ const box=node('div');box.className='attendance-record';box.setAttribute('role','group');box.setAttribute('aria-label','Attendance record');
+ box.append(node('p','Attendance: '+ATT[att.outcome||att.status]));
+ if(att.recorded_at)box.append(node('p','Recorded '+attWhen(att.recorded_at,tz)+(att.recorded_by_role?' by '+att.recorded_by_role:'')));
+ if(att.reason)box.append(node('p','Reason: '+att.reason));
+ box.append(node('p','Permanent record — it cannot be edited or removed.'));
+ parent.append(box);
+}
+// Accessible modal confirmation. Native <dialog> traps focus; Escape and Cancel close it.
+function confirmAttendance(opener,outcome,submit,done){
+ const dlg=document.createElement('dialog');dlg.className='attendance-dialog';dlg.setAttribute('aria-labelledby','attendance-dialog-title');dlg.setAttribute('aria-describedby','attendance-dialog-warning');
+ const title=node('h3','Confirm: '+(outcome==='attended'?'Mark attended':'Mark no-show'));title.id='attendance-dialog-title';
+ const warning=node('p',ATT.warning);warning.id='attendance-dialog-warning';
+ const label=node('label','Reason (optional, up to 1,000 characters)'),reason=document.createElement('textarea');reason.maxLength=1000;reason.rows=3;label.append(reason);
+ const counter=node('p','0 / 1000');counter.setAttribute('aria-live','polite');reason.oninput=()=>{counter.textContent=reason.value.length+' / 1000';};
+ const msg=node('p','');msg.setAttribute('role','alert');
+ const ok=document.createElement('button');ok.type='button';ok.textContent='Confirm '+(outcome==='attended'?'attended':'no-show');ok.className='primary';
+ const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancel';
+ let sending=false;
+ const close=()=>{if(sending)return;dlg.close();};
+ cancel.onclick=close;dlg.addEventListener('cancel',e=>{if(sending)e.preventDefault();});
+ dlg.addEventListener('close',()=>{dlg.remove();if(opener.isConnected)opener.focus();});
+ ok.onclick=async()=>{
+  if(sending)return;sending=true;ok.disabled=cancel.disabled=reason.disabled=true;dlg.setAttribute('aria-busy','true');msg.textContent='Saving…';
+  let rec;
+  try{rec=await submit(reason.value.trim()||undefined);}
+  catch(e){sending=false;dlg.removeAttribute('aria-busy');msg.textContent=ATT_ERRORS[e.message]||ATT.stale;cancel.disabled=false;
+   if(e.message==='request_unavailable_or_stale'||e.message==='not_found'){cancel.textContent='Close and refresh';cancel.onclick=()=>{dlg.close();renderSimple();};}else{ok.disabled=false;reason.disabled=false;}return;}
+  sending=false;dlg.close();await done(rec);
+ };
+ dlg.append(title,warning,label,counter,msg,ok,cancel);document.body.append(dlg);dlg.showModal();reason.focus();
+}
+function attendanceControls(parent,r,url,tz){
+ const att=r.attendance;if(!att)return;
+ const line=node('p','Attendance: '+(ATT[att.outcome||att.status]||ATT.unavailable));line.className='attendance-state';parent.append(line);
+ if(att.status==='not_yet_eligible')parent.append(node('p',ATT.not_yet_eligible));
+ if(att.status==='attended'||att.status==='no_show'){
+  action(parent,'Show attendance record',async()=>{const v=await api(url+'/commercial-requests/'+r.id);attendanceRecord(parent,v.attendance,tz);});
+  return;
+ }
+ if(att.status!=='awaiting_recording')return;
+ for(const [outcome,label] of [['attended','Mark attended'],['no_show','Mark no-show']]){
+  const b=node('button',label);b.type='button';b.onclick=()=>confirmAttendance(b,outcome,
+   // Rejects on any server refusal so the dialog can report it; success is shown only after the permanent record is committed.
+   reason=>api(url+'/commercial-requests/'+r.id,'POST',{action:'record_attendance',expected_revision:r.revision,outcome,...(reason?{reason}:{})}),
+   async rec=>{await renderSimple();$('simple-title').focus();status('Attendance recorded: '+ATT[rec.outcome]+'.');});
+  parent.append(b);
+ }
+}
+async function renderAttendance(root,url){
+ root.append(node('h3','Attendance'),node('p','Recorded = attended + no-show. Rates are shown as unavailable when there is nothing to divide by. Period and filters use each branch\'s local time and the scheduled end time. '+ATT.noPenalty));
+ const ls=(await api(url+'/pcom/locations')).items||[];
+ const today=new Date(),iso=d=>d.toISOString().slice(0,10),start=new Date(today.getTime()-29*86400000);
+ const f=node('form');f.className='merchant-form';f.append(node('h4','Filters'));
+ const from=field(f,'From (date)',iso(start),null,'date'),to=field(f,'To (date, up to 92 days)',iso(today),null,'date');
+ const branch=field(f,'Location','',[['','All locations'],...ls.map(l=>[l.id,l.private_label])]);
+ const kind=field(f,'Booking type','',[['','All types'],['appointment','Appointment'],['table','Table'],['room','Room']]);
+ const outcome=field(f,'Outcome','',[['','All outcomes'],['attended','Attended'],['no_show','No-show'],['awaiting','Awaiting recording']]);
+ const go=node('button','Show attendance');go.className='primary';f.append(go);
+ const out=node('div');out.setAttribute('aria-live','polite');out.id='attendance-results';
+ f.onsubmit=e=>{e.preventDefault();run(async()=>{
+  out.replaceChildren(node('p',ATT.loading));out.setAttribute('aria-busy','true');
+  try{
+   const body={from:from.value,to:to.value,...(branch.value?{branch_id:branch.value}:{}),...(kind.value?{kind:kind.value}:{}),...(outcome.value?{outcome:outcome.value}:{})};
+   const d=await api(url+'/attendance-analytics','POST',body);out.replaceChildren();
+   const i=d.indicators,val=m=>m.status==='available'?m.value+'%':ATT.unavailableValue;
+   if(i.eligible===0){out.append(node('p',ATT.empty));return;}
+   const grid=node('div');grid.className='metrics';
+   for(const [label,value] of [['Eligible bookings',i.eligible],['Recorded outcomes',i.recorded],['Attended',i.attended],['No-show',i.no_show],['Awaiting recording',i.awaiting],['Attendance rate',val(i.attendance_rate)],['No-show rate',val(i.no_show_rate)],['Recording coverage',val(i.recording_coverage)]]){const m=node('div');m.className='metric';m.append(node('span',label),node('strong',String(value)));grid.append(m);}
+   out.append(grid);
+   const table=(title,rows,name)=>{const wrap=node('div');wrap.className='analytics-scroll';const t=node('table');t.className='analytics-table';t.append(node('caption',title));const h=node('tr');for(const c of [name,'Eligible','Attended','No-show','Awaiting','Attendance rate'])h.append(Object.assign(node('th',c),{scope:'col'}));t.append(h);for(const r of rows){const tr=node('tr');for(const c of [r.label,r.eligible,r.attended,r.no_show,r.awaiting,val(r.attendance_rate)])tr.append(node('td',String(c)));t.append(tr);}wrap.append(t);return wrap;};
+   out.append(table('By booking type',d.by_kind.map(k=>({...k,label:k.kind})),'Type'),table('By location',d.by_branch.map(b=>({...b,label:ls.find(l=>l.id===b.branch_id)?.private_label||b.name||'Location'})),'Location'));
+  }catch(e){out.replaceChildren(node('p',({not_found:ATT.denied,invalid_analytics_filter:'Check the dates (up to 92 days) and filters.',authentication_required:ATT.denied})[e.message]||'Attendance could not be loaded. Try again shortly.'));}
+  finally{out.removeAttribute('aria-busy');}
+ });};
+ root.append(f,out);
+}
 async function renderAppointments(root,url){
  root.append(node('h3','Appointments and walk-ins'),node('p','Service schedules use the merchant time zone. Existing confirmed appointments remain protected. Latest 100 commercial requests.'));action(root,'Refresh appointments',renderSimple);
  const requests=(await api(url+'/commercial-requests')).items.filter(r=>r.kind==='appointment');if(!requests.length)root.append(node('p','No appointment requests yet.'));
- for(const r of requests){const a=node('article');a.className='record';const tz=r.payload?.timezone||'UTC',fmt=t=>new Date(t*1000).toLocaleString(undefined,{timeZone:tz,timeZoneName:'short'});a.append(node('h4','Appointment '+r.id.slice(0,8)+' · '+r.state),node('p',r.payload?.label||'Appointment resource'),node('p',fmt(r.starts_at)+' – '+fmt(r.ends_at)+' ('+tz+')'));if(r.payload?.service_mode==='mobile'&&['submitted','confirmed'].includes(r.state))action(a,'Reveal private destination',async()=>{const v=await api(url+'/commercial-requests/'+r.id+'/mobile-destination');a.append(node('p',v.destination+' · '+v.phone));});const actions=r.state==='submitted'?['confirm','reject']:r.state==='confirmed'?['cancel',...(r.ends_at<=Date.now()/1000?['complete']:[])]:[];for(const x of actions)action(a,x,async()=>{await api(url+'/commercial-requests/'+r.id,'POST',{action:x,expected_revision:r.revision});await renderSimple();status('Appointment updated.');});root.append(a);}
+ for(const r of requests){const a=node('article');a.className='record';const tz=r.payload?.timezone||'UTC',fmt=t=>new Date(t*1000).toLocaleString(undefined,{timeZone:tz,timeZoneName:'short'});a.append(node('h4','Appointment '+r.id.slice(0,8)+' · '+r.state),node('p',r.payload?.label||'Appointment resource'),node('p',fmt(r.starts_at)+' – '+fmt(r.ends_at)+' ('+tz+')'));if(r.payload?.service_mode==='mobile'&&['submitted','confirmed'].includes(r.state))action(a,'Reveal private destination',async()=>{const v=await api(url+'/commercial-requests/'+r.id+'/mobile-destination');a.append(node('p',v.destination+' · '+v.phone));});attendanceControls(a,r,url,tz);const actions=r.state==='submitted'?['confirm','reject']:r.state==='confirmed'?['cancel',...(r.ends_at<=Date.now()/1000?['complete']:[])]:[];for(const x of actions)action(a,x,async()=>{await api(url+'/commercial-requests/'+r.id,'POST',{action:x,expected_revision:r.revision});await renderSimple();status('Appointment updated.');});root.append(a);}
  const cats=(await api(url+'/catalogues')).items.filter(c=>c.status!=='archived'),ls=(await api(url+'/pcom/locations')).items||[];
  if(cats.length&&ls.length)form(root,'Create appointment resource',[['Catalogue',cats[0].id,cats.map(c=>[c.id,c.name])],['Location',ls[0].id,ls.map(l=>[l.id,l.private_label])],['Public resource label (no private address)']],([catalogue_id,branch_id,label])=>api(url+'/booking-resources','POST',{catalogue_id,branch_id,label,kind:'appointment'}));
  for(const r of (await api(url+'/booking-resources')).items.filter(r=>r.kind==='appointment')){
@@ -124,10 +216,10 @@ async function renderAppointments(root,url){
 
 const amount=v=>{if(!/^\d{1,13}$/.test(v)||Number(v)>1e12)throw Error('Enter a valid whole minor-unit amount');return Number(v);};
 async function openWorkspace(p){view().replaceChildren();active=p;tab='home';catId='';locId='';$('simple-title').textContent=p.name;signedInScreen('simple-workspace');await renderSimple();}
-async function renderSimple(){const root=view();root.replaceChildren();root.dataset.module=tab;const nav=$('simple-nav');nav.replaceChildren();const url=base();const classification=active.participation.classification;const tabs=[['home','Home'],['catalogue','Catalogue'],...(['products','mixed'].includes(classification.activity)?[['stock','Stock'],['orders','Orders']]:[]),...(['services','mixed'].includes(classification.activity)?[['appointments','Appointments']]:[]),['quotations','Quotations'],['alerts','Alerts'],['menu','Menu']];if(!tabs.some(([v])=>v===tab))tabs.splice(tabs.length-1,0,[tab,tab==='orders'?'Orders':'Appointments']);for(const [v,t] of tabs){const b=action(nav,t,async()=>{tab=v;await renderSimple();});if(tab===v)b.setAttribute('aria-current','page');}
+async function renderSimple(){const root=view();root.replaceChildren();root.dataset.module=tab;const nav=$('simple-nav');nav.replaceChildren();const url=base();const classification=active.participation.classification;const tabs=[['home','Home'],['catalogue','Catalogue'],...(['products','mixed'].includes(classification.activity)?[['stock','Stock'],['orders','Orders']]:[]),...(['services','mixed'].includes(classification.activity)?[['appointments','Appointments'],['attendance','Attendance']]:[]),['quotations','Quotations'],['alerts','Alerts'],['menu','Menu']];if(!tabs.some(([v])=>v===tab))tabs.splice(tabs.length-1,0,[tab,tab==='orders'?'Orders':'Appointments']);for(const [v,t] of tabs){const b=action(nav,t,async()=>{tab=v;await renderSimple();});if(tab===v)b.setAttribute('aria-current','page');}
 if(tab==='home'){const eligibility=await api(url+'/pcom'),store=await api(url+'/pcom/storefront');const d=await api(url+'/overview');const setup=node('section');setup.className='record';setup.append(node('h3','Your storefront setup'),node('p','1. Create a catalogue and add products or services. 2. Reserve a storefront address. 3. Obtain publication approval and publish. 4. Enable orders or bookings, then share your link or QR.'),node('p',eligibility.local_capabilities.publication?'Publication permission available.':'Publication approval required. You can prepare your catalogue now.'),node('p',store.public?'Your storefront is published.':store.configured?'Storefront address reserved; not yet public.':'Storefront address not configured.'));if(store.public){const a=node('a','Open customer storefront');a.href=store.path;setup.append(a);}action(setup,'Continue storefront setup',async()=>{tab='catalogue';catId=store.catalogue_id||'';await renderSimple();});root.append(setup);const g=node('div');g.className='metrics';for(const [label,n] of [['Published catalogues',d.published_catalogues],['New orders',d.attention.new_orders],['New requests',d.attention.new_requests],['Low stock',d.attention.low_stock]]){const m=node('div');m.className='metric';m.append(node('span',label),node('strong',n));g.append(m);}root.append(g,node('p','Counts at refresh. Alerts are available in the local inbox.'));action(root,'Refresh',renderSimple);action(root,'Manage catalogue',async()=>{tab='catalogue';await renderSimple();});return;}
 if(tab==='alerts'){const d=await api(url+'/pcom/alerts/unread');root.append(node('h3','Alerts ('+d.unread+' unread)'),node('p','Local inbox. Refresh for new events; no email, SMS or push delivery. Latest 100 unread events; mark read to reveal older unread events.'));action(root,'Refresh alerts',renderSimple);for(const a of d.items){const row=node('article');row.className='record';row.append(node('h4',a.kind+' · '+a.state.replaceAll('_',' ')),node('p','Reference '+a.subject_id.slice(0,8)+' · '+new Date(a.due_at*1000).toLocaleString()));if(!a.is_read)action(row,'Mark read',async()=>{await api(url+'/pcom/alerts','POST',{id:a.id});await renderSimple();});root.append(row);}return;}
-if(tab==='orders'){await renderOrders(root,url);return;}if(tab==='appointments'){await renderAppointments(root,url);return;}if(tab==='quotations'){await renderQuotations(root,url);return;}if(tab==='menu'){const p=await api(url+'/pcom'),e=await api(url+'/pcom/entitlements');active.participation=p;root.append(node('h3','Growth and entitlements'),node('p',e.tier?'Local tier: '+e.tier+' · '+e.listings_used+' / '+e.listing_limit+' listings':'No PCOM tier assigned; local compatibility only.'),node('p','No approved prices or paid subscription. Workspace changes do not grant capabilities.'));if(active.role==='owner'){form(root,'Change workspace',[['Workspace',p.classification.workspace,[['personal','Personal'],['microbusiness','Microbusiness'],['business','Business'],['enterprise','Enterprise']]]],async([workspace])=>{const next=await api(url+'/pcom','PUT',{...p.classification,workspace,expected_revision:p.revision});active.participation=next;});}action(root,'All order history',async()=>{tab='orders';await renderSimple();});action(root,'All appointment history',async()=>{tab='appointments';await renderSimple();});action(root,'Manage private locations',()=>locations(active));const a=node('a','Advanced console (separate sign-in)');a.href='/merchant';root.append(a);return;}
+if(tab==='orders'){await renderOrders(root,url);return;}if(tab==='appointments'){await renderAppointments(root,url);return;}if(tab==='attendance'){await renderAttendance(root,url);return;}if(tab==='quotations'){await renderQuotations(root,url);return;}if(tab==='menu'){const p=await api(url+'/pcom'),e=await api(url+'/pcom/entitlements');active.participation=p;root.append(node('h3','Growth and entitlements'),node('p',e.tier?'Local tier: '+e.tier+' · '+e.listings_used+' / '+e.listing_limit+' listings':'No PCOM tier assigned; local compatibility only.'),node('p','No approved prices or paid subscription. Workspace changes do not grant capabilities.'));if(active.role==='owner'){form(root,'Change workspace',[['Workspace',p.classification.workspace,[['personal','Personal'],['microbusiness','Microbusiness'],['business','Business'],['enterprise','Enterprise']]]],async([workspace])=>{const next=await api(url+'/pcom','PUT',{...p.classification,workspace,expected_revision:p.revision});active.participation=next;});}action(root,'All order history',async()=>{tab='orders';await renderSimple();});action(root,'All appointment history',async()=>{tab='appointments';await renderSimple();});action(root,'Manage private locations',()=>locations(active));const a=node('a','Advanced console (separate sign-in)');a.href='/merchant';root.append(a);return;}
 const cats=(await api(url+'/catalogues')).items.filter(c=>c.status!=='archived');if(tab==='catalogue')form(root,'Create catalogue',[['Catalogue name']],async([name])=>{catId=(await api(url+'/catalogues','POST',{name})).id;});if(!cats.length){root.append(node('p','Create a catalogue first.'));return;}catId=cats.some(c=>c.id===catId)?catId:cats[0].id;const picker=field(root,'Catalogue',catId,cats.map(c=>[c.id,c.name]));picker.onchange=()=>run(async()=>{catId=picker.value;await renderSimple();});const path=url+'/catalogues/'+catId,d=await api(path);root.append(node('p','Catalogue status: '+d.status+' · Draft revision '+d.revision));
 if(tab==='catalogue'){
 const sf=await api(url+'/pcom/storefront');

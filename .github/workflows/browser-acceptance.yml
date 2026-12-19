@@ -52,3 +52,7 @@ jobs:
         run: |
           npm install --no-save --package-lock=false --ignore-scripts miniflare@4.20250404.0 qrcode-generator@1.4.4 jsqr@1.4.0
           node --test cloudflare/rehearsal/order-http.test.mjs
+      - name: Attendance workspace, guest tracking and responsive checks against D1
+        env:
+          TCDC_D1_BROWSER: '1'
+        run: node --test cloudflare/rehearsal/attendance-browser.test.mjs

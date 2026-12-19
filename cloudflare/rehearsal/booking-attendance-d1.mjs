@@ -6,7 +6,7 @@ import {
   requireId
 } from './commercial-d1.mjs';
 
-const ELIGIBLE = `
+export const ELIGIBLE = `
   r.kind IN ('appointment','table','room')
   AND r.state IN ('confirmed','completed')
   AND r.resource_id IS NOT NULL
@@ -14,6 +14,24 @@ const ELIGIBLE = `
   AND r.ends_at IS NOT NULL
   AND r.ends_at > r.starts_at
   AND r.ends_at <= unixepoch()
+`;
+
+// Merchant-facing attendance state. Customer views never receive this value.
+export const ATTENDANCE_STATUS = `
+  CASE
+    WHEN o.outcome IS NOT NULL THEN o.outcome
+    WHEN r.kind IN ('appointment','table','room')
+      AND r.state IN ('confirmed','completed')
+      AND r.resource_id IS NOT NULL
+      AND r.starts_at IS NOT NULL
+      AND r.ends_at IS NOT NULL
+      AND r.ends_at > r.starts_at
+      AND r.ends_at <= unixepoch() THEN 'awaiting_recording'
+    WHEN r.kind IN ('appointment','table','room')
+      AND r.state IN ('confirmed','completed')
+      AND r.ends_at > unixepoch() THEN 'not_yet_eligible'
+    ELSE 'unavailable'
+  END
 `;
 
 function validate(data) {
@@ -38,7 +56,7 @@ function validate(data) {
     !Number.isSafeInteger(data.expected_revision) ||
     data.expected_revision < 1
   ) {
-    throw Error('invalid_revision');
+    throw Error('invalid_request');
   }
 
   if (
@@ -47,7 +65,8 @@ function validate(data) {
     (
       typeof data.reason !== 'string' ||
       data.reason.trim().length < 1 ||
-      Array.from(data.reason.trim()).length > 1000
+      Array.from(data.reason.trim()).length > 1000 ||
+      /[\x00-\x08\x0b-\x1f\x7f\ud800-\udfff]/u.test(data.reason)
     )
   ) {
     throw Error('invalid_request');
@@ -197,6 +216,10 @@ export async function getBookingAttendance(
           AND o.request_id IS NULL
           THEN 1 ELSE 0
         END AS eligible,
+        ${ATTENDANCE_STATUS} AS status,
+        (SELECT m.role FROM memberships m
+          WHERE m.business_id=o.business_id
+            AND m.user_id=o.recorded_by) AS recorded_by_role,
         o.outcome,
         o.recorded_by,
         o.request_revision,

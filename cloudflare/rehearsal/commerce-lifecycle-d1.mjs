@@ -56,7 +56,7 @@ const SIMPLE_BOOKING="r.kind IN ('appointment','table','room') AND r.resource_id
 // rejection do not allocate capacity or change a commercial inventory hold.
 export async function advanceRequest(db,token,business,request,action,expected){
   requireId(business);requireId(request);revision(expected);
-  const choices={reject:['rejected',"r.state='submitted'"],confirm:['confirmed',"r.state='submitted' AND "+SIMPLE_BOOKING],cancel:['cancelled',"r.state='confirmed' AND r.kind IN ('appointment','table','room')"],complete:['completed',"r.state='confirmed' AND r.kind IN ('appointment','table','room') AND r.ends_at<=unixepoch()"]};
+  const choices={reject:['rejected',"r.state='submitted'"],confirm:['confirmed',"r.state='submitted' AND "+SIMPLE_BOOKING],cancel:['cancelled',"r.state='confirmed' AND r.kind IN ('appointment','table','room') AND NOT EXISTS(SELECT 1 FROM booking_attendance_outcomes ao WHERE ao.business_id=r.business_id AND ao.request_id=r.id)"],complete:['completed',"r.state='confirmed' AND r.kind IN ('appointment','table','room') AND r.ends_at<=unixepoch()"]};
 
 
   if(!Object.hasOwn(choices,action))throw Error('unsupported_request_transition');

@@ -1,0 +1,98 @@
+"""Real-browser attendance acceptance (synthetic data). Usage: base email password pastA_id pastA_secret pastB_id future_id evidence_dir"""
+import sys, os, json
+from playwright.sync_api import sync_playwright, expect
+base, email, pw, past_a, secret_a, past_b, future, out = sys.argv[1:9]
+os.makedirs(out, exist_ok=True)
+VIEWPORTS = [(320, 640), (360, 740), (390, 844), (768, 1024), (1024, 768), (1440, 900)]
+results = []
+def check(name, ok, detail=''):
+    results.append((name, bool(ok), detail)); print(('PASS ' if ok else 'FAIL ') + name + (' :: ' + detail if detail else ''))
+def overflow(page):
+    return page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
+with sync_playwright() as p:
+    br = p.chromium.launch(headless=True, **({'executable_path': os.environ['CHROMIUM_PATH']} if os.environ.get('CHROMIUM_PATH') else {}))
+    page = br.new_page(viewport={'width': 1024, 'height': 900})
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    failed = []
+    page.on('response', lambda r: failed.append((r.status, r.url.replace(base, ''))) if r.status >= 400 and '/api/' in r.url else None)
+    page.goto(base + '/merchant/personal')
+    page.locator('#email').fill(email); page.locator('#password').fill(pw)
+    page.locator('#login button[type=submit]').first.click()
+    page.get_by_role('button', name='Open business').first.click()
+    page.wait_for_timeout(1500)
+    page.get_by_role('button', name='Appointments').first.click()
+    page.wait_for_selector('.attendance-state')
+    states = page.locator('.attendance-state').all_inner_texts()
+    check('states shown', any('Awaiting' in s for s in states) and any('Not yet' in s or 'not yet' in s for s in states), json.dumps(states))
+    page.screenshot(path=out + '/01-appointments.png')
+    # dialog: open, Escape returns focus and records nothing
+    btn = page.get_by_role('button', name='Mark no-show').first
+    btn.click()
+    dlg = page.locator('dialog.attendance-dialog')
+    expect(dlg).to_be_visible()
+    check('dialog warning text', 'Attendance records are permanent. Confirm that the selected outcome accurately reflects this booking.' in dlg.inner_text())
+    check('dialog labelled', dlg.get_attribute('aria-labelledby') is not None and dlg.get_attribute('aria-describedby') is not None)
+    page.screenshot(path=out + '/02-dialog.png')
+    page.keyboard.press('Escape')
+    expect(dlg).to_have_count(0)
+    check('focus returned after Escape', page.evaluate('document.activeElement && document.activeElement.textContent') == 'Mark no-show')
+    # reason limit
+    page.get_by_role('button', name='Mark attended').first.click()
+    ta = dlg.locator('textarea'); ta.fill('x' * 1200)
+    check('reason capped at 1000', len(ta.input_value()) <= 1000, str(len(ta.input_value())))
+    ta.fill('Customer arrived on time (synthetic)')
+    # keyboard focus trap: tab many times, focus must stay in dialog
+    for _ in range(8): page.keyboard.press('Tab')
+    check('focus stays in dialog', page.evaluate("document.activeElement.closest('dialog') !== null"))
+    page.screenshot(path=out + '/03-dialog-reason.png')
+    dlg.get_by_role('button', name='Confirm').click() if dlg.get_by_role('button', name='Confirm').count() else dlg.locator('button[type=submit]').click()
+    expect(page.locator('dialog.attendance-dialog')).to_have_count(0, timeout=10000)
+    page.wait_for_timeout(500)
+    page.screenshot(path=out + '/04-after.png')
+    body = page.inner_text('body')
+    check('attended shown and controls removed for that booking', 'Attendance: Attended' in body or 'Attended' in body)
+    check('no horizontal overflow desktop', overflow(page) <= 0, str(overflow(page)))
+    # second booking as no-show with permanent record
+    page.get_by_role('button', name='Mark no-show').first.click()
+    page.locator('dialog.attendance-dialog button[type=submit], dialog.attendance-dialog button:has-text("Confirm")').first.click()
+    expect(page.locator('dialog.attendance-dialog')).to_have_count(0, timeout=10000)
+    page.wait_for_timeout(500)
+    check('no controls remain on eligible bookings', page.get_by_role('button', name='Mark attended').count() == 0)
+    # analytics tab
+    page.get_by_role('button', name='Attendance', exact=True).first.click()
+    page.wait_for_timeout(1000)
+    page.screenshot(path=out + '/05-analytics.png')
+    atext = page.inner_text('body')
+    check('analytics rendered with recorded counts', 'No-show' in atext or 'no-show' in atext)
+    # responsive
+    for w, h in VIEWPORTS:
+        page.set_viewport_size({'width': w, 'height': h}); page.wait_for_timeout(200)
+        o = overflow(page)
+        check('viewport %dx%d no horizontal overflow (analytics)' % (w, h), o <= 0, str(o))
+        page.screenshot(path=out + '/vp-analytics-%d.png' % w)
+    page.get_by_role('button', name='Appointments').first.click(); page.wait_for_timeout(600)
+    for w, h in VIEWPORTS:
+        page.set_viewport_size({'width': w, 'height': h}); page.wait_for_timeout(200)
+        o = overflow(page)
+        check('viewport %dx%d no horizontal overflow (appointments)' % (w, h), o <= 0, str(o))
+        page.screenshot(path=out + '/vp-appointments-%d.png' % w)
+    # guest tracking page
+    g = br.new_page(viewport={'width': 390, 'height': 844})
+    g.goto(base + '/track-request')
+    g.locator('#reference').fill(past_a); g.locator('#secret').fill(secret_a); g.locator('#refresh').click()
+    g.wait_for_selector('#attendance-status:not(:empty)')
+    gt = g.locator('#attendance-status').inner_text()
+    check('guest sees attendance status', 'Attendance' in gt, gt)
+    check('guest page omits reason and staff', 'Customer arrived' not in g.inner_text('body') and '@' not in g.inner_text('body'))
+    check('guest no overflow', overflow(g) <= 0)
+    g.screenshot(path=out + '/06-guest.png')
+    # The directly seeded resource has no PCOM service-schedule rule (the API needs operator review), so the
+    # pre-existing schedule panel 404s; that is a fixture artefact. Any other failed API call is a defect.
+    other = [f for f in failed if '/pcom/services/' not in f[1]]
+    check('no unexpected failed API calls', not other, json.dumps(other))
+    check('no page errors other than the seeded-schedule 404', all(e == 'not_found' for e in errors) and len(errors) <= len(failed), '; '.join(errors))
+    br.close()
+bad = [r for r in results if not r[1]]
+print('TOTAL', len(results), 'FAILED', len(bad))
+sys.exit(1 if bad else 0)

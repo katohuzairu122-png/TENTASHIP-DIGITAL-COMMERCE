@@ -22,6 +22,7 @@ import {qrView,createQR,changeQR,resolveQR} from './qr-d1.mjs';
 import {renderCommerce} from './storefront-commerce-d1.mjs';
 import {discoverStoreRequests,bookingResources} from './booking-submission-d1.mjs';
 import {requestAlerts} from './request-http-d1.mjs';
+import {attendanceAnalytics} from './booking-attendance-analytics-d1.mjs';
 import {previewRequestHttp} from './request-http-d1.mjs';
 import {readNamedPlatform,changeNamedPlatform} from './institutional-mfa-d1.mjs';
 import {privacyCases,policyDrafts,policyReviews,incidentUpdates,auditPage} from './delegated-governance-d1.mjs';
@@ -167,6 +168,9 @@ function commerceRoute(path,method){
  if(method==='POST'&&((kind==='controls'&&!target)||(kind==='businesses'&&target)||kind==='incidents'))return ['POST',kind==='controls'?['expected_revision','orders_paused','requests_paused','reason']:kind==='businesses'?['state','expected_revision','reason']:target?['expected_revision','reason']:['title','severity','reason'],(db,k,d,ip,t)=>changeNamedPlatform(db,k,t,kind,target??null,d)];
  if(!target&&kind!=='pcom')return ['GET',[],(db,k,d,ip,t)=>readNamedPlatform(db,k,t,kind)];
  return null;}
+ const attAnalytics=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/attendance-analytics$/.exec(path);
+ // Read-only. POST carries the filter because query strings are rejected globally.
+ if(attAnalytics)return ['POST',['from','to','branch_id?','kind?','outcome?'],(db,k,d,ip,t)=>attendanceAnalytics(db,t,attAnalytics[1],d)];
  const resources=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/booking-resources$/.exec(path);
  if(resources)return method==='POST'?['POST',['catalogue_id','branch_id','kind','label'],(db,k,d,ip,t)=>bookingResources(db,t,resources[1],d),201]:['GET',[],(db,k,d,ip,t)=>bookingResources(db,t,resources[1])];
  const alert=/^\/api\/v1\/public\/requests\/([a-f0-9]{32})\/alerts$/.exec(path);
@@ -327,6 +331,7 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(['settings_unavailable','quote_unavailable','quote_offer_unavailable_or_stale','request_unavailable_or_stale','booking_unavailable_or_stale','reschedule_unavailable_or_stale','quote_conversion_unavailable','price_changed','unsupported_request_transition'].includes(code))return reply(409,{error:code});
     if(['invalid_group_kind','duplicate_variant','invalid_schedule','invalid_qr','invalid_context','invalid_status'].includes(code))return reply(400,{error:code});
     if(code==='qr_unavailable')return reply(409,{error:code});
+    if(code==='invalid_analytics_filter')return reply(400,{error:code});
     if(['invalid_resource','invalid_controls','invalid_review'].includes(code))return reply(400,{error:code});
     if(code==='platform_forbidden')return reply(403,{error:code});
     if(['platform_forbidden_or_stale','review_prerequisites_required','consent_stale'].includes(code))return reply(409,{error:code});
