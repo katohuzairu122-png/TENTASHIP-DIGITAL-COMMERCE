@@ -9,7 +9,7 @@ const account='/accounts/b0ca727d821092e2e14720223ac07edb';
 const worker='tentaship-commerce-staging',base=account+'/workers/scripts/'+worker;
 const host='commerce-staging.tentaship.com',dbId='124c227f-2cd6-4373-b02d-cc5f5eafe50e',r2='tentaship-commerce-media-staging';
 const appId='6e675103-7ffd-41db-a607-7059c07f9687',policyId='41924e07-6331-4142-9827-7cd135f1d743',appPath=account+'/access/apps/'+appId;
-const priorVersion='08269755-4969-4ce2-9c1f-f35876472424',priorDeployment='3bb0be93-0e9a-4d0c-bc70-2ce8400e233d';
+const priorVersion='fb88fb58-1bb5-4095-aef2-b4dd53e7a351',priorDeployment='bdb91bd8-8b61-422c-8280-d3e32c9f43b0';
 const oldEtag='c8373849501007c08a9a82565d54baaf14a5688f92fb2468d0db6e55d257b79e';
 const custody='TCDC_MFA_CUSTODY',secretNames=[custody,'TCDC_STAGING_ACCESS_EMAILS'];
 const expectedBindings={ASSETS:'assets',DB:'d1',MEDIA:'r2_bucket',TCDC_ACCESS_AUD:'plain_text',TCDC_ACCESS_ISSUER:'plain_text',TCDC_ENVIRONMENT:'plain_text',TCDC_EXPIRY_ENABLED:'plain_text',TCDC_MFA_CUSTODY:'secret_text',TCDC_NAMESPACE:'plain_text',TCDC_RUNTIME:'plain_text',TCDC_STAGING_ACCESS_EMAILS:'secret_text',TCDC_STAGING_HOST:'plain_text'};
