@@ -84,6 +84,11 @@ with tempfile.TemporaryDirectory() as tmp:
                 page.get_by_role('button',name='Orders',exact=True).click();expect(page.get_by_text('No orders yet.')).to_be_visible();page.get_by_role('button',name='Appointments',exact=True).click();expect(page.get_by_text('No appointment requests yet.')).to_be_visible()
                 for width in (320,360,375,390,430,768,1024,1280,1440,1920):
                     page.set_viewport_size({'width':width,'height':850});assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'),width
+                expect(page.locator('#simple-view')).to_have_attribute('data-module','appointments')
+                page.get_by_role('button',name='Quotations',exact=True).click()
+                expect(page.locator('#simple-view')).to_have_attribute('data-module','quotations')
+                for width in (320,390,768,1280,1920):
+                    page.set_viewport_size({'width':width,'height':850});assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'),width
                 expect(page.locator('#simple-nav')).to_be_visible()
                 assert page.locator('#simple-nav').evaluate("el=>getComputedStyle(el).flexDirection")=='column'
                 page.set_viewport_size({'width':390,'height':850})
