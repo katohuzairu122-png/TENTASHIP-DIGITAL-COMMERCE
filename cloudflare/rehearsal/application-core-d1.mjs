@@ -8,7 +8,7 @@ import {confirmInstitutionalEnrollment} from './institutional-enrollment-d1.mjs'
 import {startInstitutionalFactor,confirmInstitutionalFactor,loginInstitutional,institutionalSessionStatus,logoutInstitutional} from './institutional-mfa-d1.mjs';
 import {revokeConversionConsent} from './quote-conversion-d1.mjs';
 import {financeView,changeFinance,checkoutView,changeCheckoutProgress,submitPersonalCheckout,recoverPersonalCheckout,merchantCheckoutSettings} from './checkout-finance-http-d1.mjs';
-import {accountView,profileList,createProfile,profileView,profileLocations,addLocation} from './onboarding-d1.mjs';
+import {accountView,profileList,createProfile,profileView,profileLocations,addLocation,merchantInbox,merchantEntitlement,changeWorkspace} from './onboarding-d1.mjs';
 import {readCatalogue,createCatalogue,updateCatalogue,createEntry,replaceBaseDetails,publicCatalogue,publicPersonalCatalogue,storefrontView,configureStorefront,resolveAlias} from './catalogue-authoring-d1.mjs';
 import {stockView,initializeStock,reconcileStock} from './inventory-authoring-d1.mjs';
 import {overview} from './merchant-overview-d1.mjs';
@@ -75,9 +75,14 @@ function authoringRoute(path,method){
  if(path==='/api/v1/pcom/register')return ['POST',[...profileFields,'email','password'],(db,k,d,ip)=>createProfile(db,null,d,ip,true),201];
  if(path==='/api/v1/pcom/account')return ['GET',[],(db,k,d,ip,t)=>accountView(db,t)];
  if(path==='/api/v1/pcom/profiles')return method==='POST'?['POST',profileFields,(db,k,d,ip,t)=>createProfile(db,t,d,ip),'created']:['GET',[],(db,k,d,ip,t)=>profileList(db,t)];
+ const ops=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/(alerts\/unread|alerts|entitlements)$/.exec(path);
+ if(ops){const [,b,kind]=ops;if(kind==='entitlements')return ['GET',[],(db,k,d,ip,t)=>merchantEntitlement(db,t,b)];
+  if(kind==='alerts'&&method==='POST')return ['POST',['id'],(db,k,d,ip,t)=>merchantInbox(db,t,b,{mark:true,readId:d.id})];
+  return ['GET',[],(db,k,d,ip,t)=>merchantInbox(db,t,b,{unreadOnly:kind==='alerts/unread'})];
+ }
  const p=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/(pcom|pcom\/locations|pcom\/storefront|overview)$/.exec(path);
  if(p){const [,b,kind]=p;if(kind==='overview')return ['GET',[],(db,k,d,ip,t)=>overview(db,t,b)];
-  if(kind==='pcom')return ['GET',[],(db,k,d,ip,t)=>profileView(db,t,b)];
+  if(kind==='pcom')return method==='PUT'?['PUT',['legal_identity','workspace','operating_model','activity','country','expected_revision'],(db,k,d,ip,t)=>changeWorkspace(db,t,b,d)]:['GET',[],(db,k,d,ip,t)=>profileView(db,t,b)];
   if(kind==='pcom/locations')return method==='POST'?['POST',['kind','private_label','timezone'],(db,k,d,ip,t)=>addLocation(db,t,b,d),201]:['GET',[],(db,k,d,ip,t)=>profileLocations(db,t,b)];
   return method==='PUT'?['PUT',['catalogue_id','alias','expected_revision'],(db,k,d,ip,t)=>configureStorefront(db,t,b,d)]:['GET',[],(db,k,d,ip,t)=>storefrontView(db,t,b)];
  }
@@ -267,6 +272,8 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(['invalid_reservation','invalid_action'].includes(code))return reply(400,{error:code});
     if(['reservation_unavailable','hold_unavailable_or_stale','commercial_hold_managed_by_request','compensation_unavailable_or_stale','reservation_conversion_unavailable','expiry_job_unavailable'].includes(code))return reply(409,{error:code});
     if(code==='media_unavailable')return reply(503,{error:code});
+    if(['invalid_alert','invalid_workspace_revision'].includes(code))return reply(400,{error:code});
+    if(['stale_workspace_revision','material_classification_unavailable','unchanged_classification'].includes(code))return reply(409,{error:code});
     if(code==='not_found')return reply(404,{error:code});
     if(code==='authentication_required')return reply(401,{error:code});
     if(['invalid_email','invalid_password','invalid_reference','invalid_basket','invalid_transition','invalid_order','unsupported_order_line','duplicate_line','invalid_variant','unsupported_variant_options'].includes(code))return reply(400,{error:code});
