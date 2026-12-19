@@ -12,3 +12,38 @@
 .tcdc-brand-product{font-size:.88rem;font-weight:750;letter-spacing:.055em;text-transform:uppercase;color:#14342e}
 .tcdc-brand-environment{display:inline-block;padding:4px 8px;border:1px solid #dac18c;border-radius:5px;background:#fff4dc;color:#62450e;font-size:.72rem;font-weight:700;letter-spacing:.025em;line-height:1.35;white-space:nowrap}
 @media(max-width:680px){.tcdc-brand-inner{padding:8px 16px}.tcdc-brand-mark{width:40px;height:40px;flex-basis:40px}}
+
+/* COMMERCE-UX-01A/B: scoped operational shell; merchant storefront themes unchanged. */
+.tcdc-workspace{--shell-gap:16px;--shell-radius:10px;--shell-border:#d5dedb;--shell-surface:#fff;font-size:15px;line-height:1.5}
+.tcdc-workspace .tcdc-brand-inner{max-width:1440px;min-height:56px;padding:6px 20px}
+.tcdc-workspace .tcdc-brand-mark{width:36px;height:36px;flex-basis:36px}
+.tcdc-workspace .tcdc-brand-parent{font-size:1rem}
+.tcdc-workspace .tcdc-brand-product{font-size:.75rem}
+.tcdc-workspace main{width:100%;max-width:1440px;margin:auto;padding:20px;min-width:0}
+.tcdc-workspace .hero{background:transparent;color:inherit;padding:0}
+.tcdc-workspace .hero .wrap{max-width:1440px;padding:16px 20px 0}
+.tcdc-workspace h1{font-size:clamp(1.4rem,3vw,1.75rem);line-height:1.25;margin:0 0 8px}
+.tcdc-workspace h2{font-size:1.125rem;line-height:1.35;margin:0 0 12px}
+.tcdc-workspace section{margin:16px 0;min-width:0}
+.tcdc-workspace .panel{padding:16px;border-radius:var(--shell-radius)}
+.tcdc-workspace nav{gap:6px}
+.tcdc-workspace nav a{border-radius:8px;padding:6px 12px}
+.tcdc-workspace nav button{margin:0}
+.tcdc-workspace textarea{font:inherit;max-width:100%;width:100%;border:1px solid #8b9995;border-radius:6px;padding:10px}
+.tcdc-workspace pre{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
+.tcdc-workspace :is(form,fieldset,header,nav){min-width:0}
+.tcdc-workspace .toolbar>div{min-width:min(100%,190px)}
+.tcdc-workspace .skip:focus{z-index:10}
+@media(max-width:680px){
+ .tcdc-workspace{--shell-gap:12px}
+ .tcdc-workspace .tcdc-brand-inner{padding:6px 12px;min-height:52px}
+ .tcdc-workspace .tcdc-brand-mark{width:32px;height:32px;flex-basis:32px}
+ .tcdc-workspace main{padding:12px}
+ .tcdc-workspace .hero .wrap{padding:12px 12px 0}
+ .tcdc-workspace .panel{padding:12px}
+ .tcdc-workspace section{margin:12px 0}
+}
+
+.tcdc-workspace .tcdc-workspace-links{position:sticky;top:0;z-index:1;background:#f4f6f5;padding:8px 0;margin:0 0 16px;border-bottom:1px solid var(--shell-border)}
+.tcdc-workspace .tcdc-workspace-links a[aria-current=page]{background:#005b50;color:#fff;border-color:#005b50}
+@media(max-width:680px){.tcdc-workspace .tcdc-workspace-links{position:static;margin-bottom:12px}.tcdc-workspace .tcdc-workspace-links a{flex:1 1 auto;justify-content:center}}
