@@ -31,9 +31,21 @@ export function stagingConfig(env){
  need(Array.isArray(emails)&&emails.length>=1&&emails.length<=20&&emails.every(x=>typeof x==='string'&&x.length<=254&&EMAIL.test(x))&&new Set(emails).size===emails.length);
  return {host:HOST,issuer:ISSUER,audience:env.TCDC_ACCESS_AUD,emails:new Set(emails)};
 }
-export function createStagingBoundary(env,{fetchKeys=fetch,now=()=>Math.floor(Date.now()/1000)}={}){
+// Accept a signed browser application cookie only when the assertion header
+// is absent. A present but invalid header must never fall back to a cookie.
+function assertionOf(req){
+ const header=req.headers.get('cf-access-jwt-assertion');
+ if(header!==null)return header;
+ const cookies=req.headers.get('cookie')??'';
+ need(cookies.length<=32768);
+ const values=cookies.split(';').map(s=>s.trim()).filter(s=>s.startsWith('CF_Authorization=')).map(s=>s.slice('CF_Authorization='.length));
+ need(values.length===1);
+ return values[0];
+}
+export function createStagingBoundary(env,{fetchKeys=fetch,now=()=>Math.floor(Date.now()/1000),onDenied=()=>{}}={}){
  const cfg=stagingConfig(env);
  return async req=>{
+  let stage='origin';
   try{
    const u=new URL(req.url),origin='https://'+cfg.host;
    need(u.origin===origin&&u.hostname===cfg.host&&!u.username&&!u.password);
@@ -41,28 +53,34 @@ export function createStagingBoundary(env,{fetchKeys=fetch,now=()=>Math.floor(Da
    // Access sessions are cookie-backed at the edge; protect guest mutation
    // endpoints as well as bearer-authenticated merchant endpoints.
    if(!['GET','HEAD'].includes(req.method))need(req.headers.get('origin')===origin&&req.headers.get('sec-fetch-site')!=='cross-site');
-   const assertion=req.headers.get('cf-access-jwt-assertion');
+   stage='assertion';
+   const assertion=assertionOf(req);
    need(typeof assertion==='string'&&assertion.length<=16384);
    const parts=assertion.split('.');need(parts.length===3);
    const [header,payload,sig]=parts,h=object(decode(header)),p=object(decode(payload));
    need(h.alg==='RS256'&&typeof h.kid==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(h.kid)&&!Object.hasOwn(h,'crit')&&!Object.hasOwn(h,'jku')&&!Object.hasOwn(h,'jwk')&&!Object.hasOwn(h,'x5u')&&!Object.hasOwn(h,'b64'));
+   stage='claims';
    const t=now();need(Number.isSafeInteger(t));
    need(p.iss===cfg.issuer&&Array.isArray(p.aud)&&p.aud.length>=1&&p.aud.length<=8&&p.aud.every(x=>typeof x==='string')&&p.aud.includes(cfg.audience));
+   stage='identity';
    need(p.type==='app'&&typeof p.sub==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(p.sub)&&typeof p.email==='string'&&cfg.emails.has(p.email.toLowerCase()));
+   stage='lifetime';
    need(Number.isSafeInteger(p.iat)&&Number.isSafeInteger(p.exp)&&p.iat<=t+30&&p.exp>t&&p.exp>p.iat&&p.exp-p.iat<=3600);
    if(Object.hasOwn(p,'nbf'))need(Number.isSafeInteger(p.nbf)&&p.nbf<=t+30&&p.nbf<p.exp);
    // Issuer and JWKS URL are fixed by configuration, never taken from the token.
+   stage='signing_keys';
    const res=await fetchKeys(cfg.issuer+'/cdn-cgi/access/certs',{method:'GET',redirect:'error',signal:AbortSignal.timeout(5000),headers:{Accept:'application/json'}});
    const doc=await boundedJson(res);need(Array.isArray(doc.keys)&&doc.keys.length>=1&&doc.keys.length<=16);
    const matches=doc.keys.filter(x=>x&&x.kid===h.kid);need(matches.length===1);
    const k=matches[0];need(k.kty==='RSA'&&(k.alg===undefined||k.alg==='RS256')&&(k.use===undefined||k.use==='sig')&&!Object.hasOwn(k,'d'));
    const modulus=decode(k.n),exponent=decode(k.e);need(modulus.length>=256&&modulus.length<=512&&exponent.length>=1&&exponent.length<=4);
+   stage='signature';
    const signature=decode(sig);need(signature.length===modulus.length);
    const key=await crypto.subtle.importKey('jwk',{kty:'RSA',n:k.n,e:k.e,alg:'RS256',ext:true},{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
    need(await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,signature,new TextEncoder().encode(header+'.'+payload)));
    // Pseudonymous rate-limit origin; do not log or persist Access email/JWT.
    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(cfg.issuer+'|'+p.sub));
    return 'access:'+Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
-  }catch{return deny();}
+  }catch{try{onDenied(stage);}catch{}return deny();}
  };
 }

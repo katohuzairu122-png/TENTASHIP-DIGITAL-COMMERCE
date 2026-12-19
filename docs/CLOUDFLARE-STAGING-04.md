@@ -61,3 +61,19 @@ probes passed; external HTTP denial workflow pending; authenticated end-to-end
 transactions, real browser security, independent custody and managed recovery
 remain blockers. Production NO-GO. No new cloud resources, deployment changes,
 real data, secret rotations, production activation or public access changes.
+
+## Owner access incident — STAGING-04B
+
+Hosted unauthenticated HTTP acceptance passed 10/10 (run 50447270218);
+all ten routes returned 302 to the expected Cloudflare Access issuer.
+The Owner subsequently reported the application JSON staging_access_denied.
+Access logs confirm two allowed one-time-PIN logins on 2026-12-19 at
+05:11:59 and 05:12:52 UTC. Thus edge authentication succeeded; the Worker
+rejected the application assertion. Exact rejection stage not yet known.
+Added fallback to the signed CF_Authorization cookie only if assertion
+header is absent; invalid headers cannot fall back. Identical RS256,
+issuer, audience, identity, time and same-origin checks apply. Duplicate
+cookies rejected. Added coarse X-TCDC-Access-Stage response header on
+denial, never token or claim values. Regression tests added. Deployment
+must preserve both existing secrets, private assets, alternate URL and
+production locks. No claim of authenticated acceptance until Owner retest.

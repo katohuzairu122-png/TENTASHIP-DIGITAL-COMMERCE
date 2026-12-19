@@ -18,9 +18,9 @@ export default {
   try{
    assertBindings(env);
    const staging=env.TCDC_ENVIRONMENT==='staging';
-   let authorizeStaging=null;
+   let authorizeStaging=null,denialStage=null;
    if(staging){
-    const verify=createStagingBoundary(env);
+    const verify=createStagingBoundary(env,{onDenied:stage=>{denialStage=stage;}});
     authorizeStaging=async req=>{
       const origin=await verify(req);
       if(origin===null)return null;
@@ -38,6 +38,8 @@ export default {
    const response=await app(req);
    if(!staging)return response;
    const headers=new Headers(response.headers);headers.set('Cache-Control','no-store');headers.set('X-Robots-Tag','noindex, nofollow, noarchive');headers.set('Referrer-Policy','no-referrer');
+   // Coarse stage only; never emit token, claim values, email or key material.
+   if(denialStage!==null&&response.status===403)headers.set('X-TCDC-Access-Stage',denialStage);
    return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
   }catch{return unavailable();}
  },

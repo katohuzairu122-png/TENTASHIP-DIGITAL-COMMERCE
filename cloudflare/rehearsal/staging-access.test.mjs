@@ -58,3 +58,25 @@ test('staging boundary runs before D1 and every frontend asset; loopback remains
  assert.throws(()=>createD1Core({...opts,environment:'test',authorizeStaging}));
  assert.throws(()=>createD1Core({...opts,environment:'restricted-staging'}));
 });
+
+test('signed browser cookie fallback and bounded rejection diagnostics',async()=>{
+ const stages=[],verify=createStagingBoundary(env,{now:()=>t,fetchKeys:async()=>Response.json({keys:[jwk]}),onDenied:s=>stages.push(s)});
+ const jwt=token(),cookie='CF_Authorization='+jwt;
+ const origin=await verify(req(jwt));
+ assert.equal(await verify(req(undefined,{headers:{Cookie:'other=value; '+cookie}})),origin);
+ assert.equal(await verify(req(undefined,{method:'POST',headers:{Cookie:cookie,Origin:'https://'+host}})),origin);
+ assert.equal(await verify(req(undefined,{method:'POST',headers:{Cookie:cookie,Origin:'https://evil.example'}})),null);
+ assert.equal(stages.at(-1),'origin');
+ assert.equal(await verify(req(undefined,{headers:{Cookie:cookie+'; '+cookie}})),null);
+ assert.equal(stages.at(-1),'assertion');
+ assert.equal(await verify(req('invalid',{headers:{Cookie:cookie}})),null);
+ assert.equal(stages.at(-1),'assertion');
+ assert.equal(await verify(req(undefined,{headers:{Cookie:'CF_Authorization='+token({}, {},other.privateKey)}})),null);
+ assert.equal(stages.at(-1),'signature');
+ assert.equal(await verify(req(undefined,{headers:{Cookie:'CF_Authorization='+token({email:'other@example.invalid'})}})),null);
+ assert.equal(stages.at(-1),'identity');
+ assert.equal(await verify(req(token({exp:t}))),null);
+ assert.equal(stages.at(-1),'lifetime');
+ const outage=createStagingBoundary(env,{now:()=>t,fetchKeys:async()=>{throw Error('fixture');},onDenied:s=>stages.push(s)});
+ assert.equal(await outage(req(jwt)),null);assert.equal(stages.at(-1),'signing_keys');
+});

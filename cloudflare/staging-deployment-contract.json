@@ -87,7 +87,7 @@
       "total": 8
     },
     "authenticatedLiveAcceptance": false,
-    "unauthenticatedHttpAcceptance": false,
+    "unauthenticatedHttpAcceptance": true,
     "secretRecoveryCustodyVerified": false,
     "staging04": {
       "observedDate": "2026-12-19",
@@ -102,10 +102,17 @@
       "foreignKeyViolations": 0,
       "timeTravelBookmarkAvailable": true,
       "restoreExecuted": false,
-      "externalHttpProbe": "hosted_validation_pending",
+      "externalHttpProbe": "10/10 HTTPS Access redirects verified, run 50447270218",
       "localHttpProbe": "dns_resolution_failed_not_denial_evidence",
       "authenticatedBrowserAcceptance": false,
-      "releaseCertified": false
+      "releaseCertified": false,
+      "ownerBrowserIncident": {
+        "status": "open",
+        "accessOtpLoginsAllowed": 2,
+        "workerResponse": "staging_access_denied",
+        "rootCause": "unconfirmed assertion/validation-stage rejection",
+        "remediation": "signed cookie fallback and coarse response diagnostic; CI pending"
+      }
     }
   },
   "completedGates": [
