@@ -14,3 +14,29 @@ fieldset{border:0;padding:0;min-width:0}legend{font-weight:700}.toolbar{display:
 .tcdc-workspace #simple-nav button{flex:none;width:100%;justify-content:flex-start;text-align:left;margin:0;white-space:normal}
 .tcdc-workspace #simple-view{min-width:0}
 @media(max-width:767px){.tcdc-workspace #simple-workspace{grid-template-columns:minmax(0,1fr);gap:10px}.tcdc-workspace #simple-nav{position:static;flex-direction:row;flex-wrap:wrap}.tcdc-workspace #simple-nav button{width:auto;flex:1 1 28%;justify-content:center;text-align:center;min-height:44px}}
+
+/* Personal Commerce: compact entry and a single focused authenticated task. */
+.pcom-shell .hero{padding:0;background:transparent;color:inherit}
+.pcom-shell .hero .wrap{padding:24px}
+.pcom-shell .hero h1{font-size:clamp(1.4rem,3vw,1.75rem);margin:0;line-height:1.25}
+.pcom-shell .hero p{margin:8px 0 0}
+.pcom-shell .hero .eyebrow{margin:0 0 8px}
+.pcom-shell .hero a{color:var(--accent);text-underline-offset:3px}
+.pcom-shell #main{padding-top:12px}
+.pcom-shell #main>.panel{margin:12px 0}
+.pcom-shell #main>.panel>h2{margin:0 0 12px}
+.pcom-shell .pcom-session-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px}
+.pcom-shell #status{margin:0;flex:1 1 200px;overflow-wrap:anywhere}
+.pcom-shell .pcom-session-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.pcom-shell .pcom-session-actions button{margin:0;min-height:44px}
+.pcom-shell.pcom-signed-in .hero .wrap{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 16px;padding:12px 24px}
+.pcom-shell.pcom-signed-in .hero h1{font-size:1.25rem}
+.pcom-shell.pcom-signed-in .hero .eyebrow,.pcom-shell.pcom-signed-in .hero .pcom-intro{display:none}
+.pcom-shell.pcom-signed-in .hero .pcom-discovery-link{margin:0;font-size:.86rem}
+.pcom-shell.pcom-signed-in #simple-workspace nav{margin-bottom:10px}
+.pcom-shell.pcom-signed-in #simple-workspace nav button{margin:0;min-height:44px}
+.pcom-shell.pcom-signed-in #simple-view>section:first-child{margin-top:12px}
+@media(min-height:481px){html:has(body.pcom-shell){scroll-padding-top:96px}.pcom-shell .tcdc-brandbar{position:sticky;top:0;z-index:1}}
+@media(max-width:680px){.pcom-shell .hero .wrap{padding:20px 16px}.pcom-shell.pcom-signed-in .hero .wrap{padding:10px 16px}.pcom-shell #main{padding-top:12px}.pcom-shell .pcom-session-actions{flex:1 1 auto}.pcom-shell .pcom-session-actions button{flex:1 1 auto;justify-content:center}}
+
+@media(min-height:481px) and (min-width:768px){.pcom-shell #simple-nav{top:72px}}
