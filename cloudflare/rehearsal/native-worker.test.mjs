@@ -5,9 +5,11 @@ import {execFileSync} from 'node:child_process';
 import {mkdtemp,rm,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {createHash,randomBytes} from 'node:crypto';
+import {createHash,createHmac,randomBytes} from 'node:crypto';
 import {initializeEnvironment,environmentMarker} from './environment-isolation-d1.mjs';
 import {createMediaReader} from './r2-media-d1.mjs';
+import {issueInstitutionalLocal,disableInstitutionalLocal} from './institutional-enrollment-d1.mjs';
+import {authorizeInstitutionalFactorLocal,activateNamedAuthority} from './institutional-mfa-d1.mjs';
 import {buildWorker} from '../worker-build.mjs';
 const id=n=>n.toString(16).padStart(32,'0'),sha=b=>createHash('sha256').update(b).digest('hex');
 test('native workerd fetch, D1, private R2, static asset binding and persistent scheduled effects',async t=>{
@@ -119,7 +121,15 @@ test('native workerd fetch, D1, private R2, static asset binding and persistent 
 });
 
 
-test('STAGING-04A/B native Worker authored variants, media persistence, reservations and orders',async t=>{
+// Test-only TOTP: no real account, seed, credential, or shared environment.
+function fixtureTotp(encoded,counter){
+ const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';let bits=0,value=0;const bytes=[];
+ for(const ch of encoded){const n=alphabet.indexOf(ch);assert.ok(n>=0);value=(value<<5)|n;bits+=5;if(bits>=8){bits-=8;bytes.push((value>>>bits)&255);}}
+ const seed=Buffer.from(bytes),b=Buffer.alloc(8);b.writeBigUInt64BE(BigInt(counter));
+ const mac=createHmac('sha1',seed).update(b).digest(),offset=mac[19]&15;seed.fill(0);
+ return String((mac.readUInt32BE(offset)&0x7fffffff)%1000000).padStart(6,'0');
+}
+test('STAGING-04A/B/C native Worker authored variants, media, named synthetic review, reservations and orders',async t=>{
  const dir=await mkdtemp(join(tmpdir(),'tcdc-04ab-'));let mf;
  t.after(async()=>{if(mf)await mf.dispose();await rm(dir,{recursive:true,force:true});});
  const script=await buildWorker(),namespace=id(902),custody=randomBytes(32).toString('hex');
@@ -163,8 +173,39 @@ test('STAGING-04A/B native Worker authored variants, media persistence, reservat
  assert.equal((await call(entry+'/details','PUT',{expected_revision:5,details:{...changed,variants:[{sku:'S40',options:{Size:'39'}}]}},token)).status,409);
  assert.equal((await call(path+'/publish','POST',{expected_revision:5},token)).status,409);
  assert.equal((await call(path+'/ordering','PUT',{enabled:true},token)).status,409);
- // Only the disposable fixture grants eligibility, never the live staging DB.
- await db.prepare("UPDATE pcom_profiles SET contact_review=1,identity_review=1,eligibility_review=1,publication=1,orders=1,requests=1 WHERE business_id=?").bind(b).run();
+ // The disposable fixture exercises the real trusted enrollment, MFA, named
+ // authority and review contracts instead of directly changing eligibility.
+ const instEmail='staging-04c-operator@example.invalid',instPassword=randomBytes(24).toString('base64url');
+ const issued=await issueInstitutionalLocal(db,instEmail,'Synthetic STAGING-04C operator','operator');
+ assert.equal(issued.access_enabled,false);
+ const inst='/api/v1/institutional';
+ const enrollment=await ok(inst+'/enrollment/confirm','POST',{enrollment:issued.enrollment,password:instPassword});
+ assert.equal(enrollment.access_enabled,false);
+ const authorization=(await authorizeInstitutionalFactorLocal(db,issued.id)).authorization;
+ const instCredentials={email:instEmail,password:instPassword};
+ const factor=await ok(inst+'/mfa/start','POST',{...instCredentials,authorization});
+ const counter=Math.floor(Date.now()/30000);
+ const confirmed=await ok(inst+'/mfa/confirm','POST',{...instCredentials,confirmation:factor.confirmation,code:fixtureTotp(factor.seed_base32,counter-1)});
+ assert.equal(confirmed.login_required,true);
+ const loginBody={...instCredentials,code:fixtureTotp(factor.seed_base32,counter)};
+ const namedLogin=await ok(inst+'/login','POST',loginBody),operatorToken=namedLogin.access_token;
+ assert.equal(namedLogin.platform_authority,false);
+ assert.equal((await call(inst+'/login','POST',loginBody)).status,401);
+ const reviewPath='/api/v1/platform/pcom/'+b;
+ assert.equal((await call(reviewPath,'GET',undefined,operatorToken)).status,403);
+ const activated=await activateNamedAuthority(db,Buffer.from(custody,'hex'),operatorToken);
+ assert.equal(activated.production_authorized,false);
+ const currentReview=await ok(reviewPath,'GET',undefined,operatorToken);
+ assert.equal(currentReview.local_capabilities.publication,false);
+ const review={expected_revision:currentReview.revision,contact_review:true,identity_review:true,eligibility_review:true,publication:true,orders:true,appointments:false,requests:true,reason:'Synthetic fixture review only'};
+ assert.equal((await call(reviewPath,'PUT',review,token)).status,401);
+ assert.equal((await call(reviewPath,'PUT',{...review,contact_review:false},operatorToken)).status,409);
+ const approved=await ok(reviewPath,'PUT',review,operatorToken);
+ assert.equal(approved.local_capabilities.publication,true);
+ assert.equal(approved.local_capabilities.orders,true);
+ assert.equal(approved.production_authorized,false);
+ assert.equal(approved.payment_enabled,false);
+ assert.equal((await call(reviewPath,'PUT',review,operatorToken)).status,409);
  await ok(path+'/publish','POST',{expected_revision:5},token);
  await ok(path+'/ordering','PUT',{enabled:true},token);
  assert.equal((await call('/media/'+image.id)).status,200);
@@ -207,5 +248,20 @@ test('STAGING-04A/B native Worker authored variants, media persistence, reservat
  assert.equal(await db.prepare('SELECT COUNT(*) n FROM order_allocation_receipts WHERE business_id=?').bind(b).first('n'),1);
  assert.equal(await db.prepare('SELECT on_hand FROM inventory_stock WHERE item_id=?').bind(i).first('on_hand'),2);
  assert.equal((await ok(guest,'GET',undefined,winnerSecret)).state,'fulfilled');
+ // Close synthetic capability at the same audited boundary, withdrawing the
+ // catalogue; verify private content persists and the operator session ends.
+ const disabled=await ok(reviewPath,'PUT',{...review,expected_revision:approved.revision,publication:false,orders:false,requests:false,reason:'Synthetic acceptance closed'},operatorToken);
+ assert.equal(disabled.local_capabilities.publication,false);
+ assert.equal(disabled.local_capabilities.orders,false);
+ assert.equal((await call('/media/'+image.id)).status,404);
+ assert.equal((await call(privatePath,'GET',undefined,token)).status,200);
+ assert.equal((await ok(path,'GET',undefined,token)).status,'draft');
+ assert.equal(await db.prepare("SELECT COUNT(*) n FROM pcom_profile_events WHERE business_id=? AND action='review'").bind(b).first('n'),2);
+ await ok(inst+'/logout','POST',{},operatorToken);
+ assert.equal((await call(reviewPath,'GET',undefined,operatorToken)).status,401);
+ const account=await db.prepare('SELECT revision FROM institutional_accounts WHERE id=?').bind(issued.id).first();
+ assert.equal((await disableInstitutionalLocal(db,issued.id,account.revision)).state,'disabled');
+ assert.equal(await db.prepare('SELECT COUNT(*) n FROM institutional_sessions').first('n'),0);
+ assert.equal(await db.prepare('SELECT COUNT(*) n FROM institutional_mfa_factors').first('n'),0);
  assert.equal((await db.prepare('PRAGMA foreign_key_check').all()).results.length,0);
 });
