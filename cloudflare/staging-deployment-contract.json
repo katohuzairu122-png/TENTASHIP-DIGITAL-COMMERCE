@@ -88,7 +88,25 @@
     },
     "authenticatedLiveAcceptance": false,
     "unauthenticatedHttpAcceptance": false,
-    "secretRecoveryCustodyVerified": false
+    "secretRecoveryCustodyVerified": false,
+    "staging04": {
+      "observedDate": "2026-12-19",
+      "activeVersionUnchanged": true,
+      "configurationReverified": true,
+      "remoteRollbackProbes": {
+        "negativeStock": "pass",
+        "immutableAllocation": "pass",
+        "duplicateReservation": "pass",
+        "persistedFixtureRows": 0
+      },
+      "foreignKeyViolations": 0,
+      "timeTravelBookmarkAvailable": true,
+      "restoreExecuted": false,
+      "externalHttpProbe": "hosted_validation_pending",
+      "localHttpProbe": "dns_resolution_failed_not_denial_evidence",
+      "authenticatedBrowserAcceptance": false,
+      "releaseCertified": false
+    }
   },
   "completedGates": [
     "exact_schema_and_seed_comparison",
