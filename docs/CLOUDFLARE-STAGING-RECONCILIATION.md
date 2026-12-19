@@ -49,3 +49,46 @@ both, verify R2 public access remains disabled. Keep MFA custody secret
 out of repository, logs and chat. No production resources or public routes.
 No further feature phases. All RB-01–RB-13 and Owner release signatures
 retain their existing dispositions.
+
+## STAGING-02 — completed remote reconciliation (2026-12-19)
+
+PR #41 initial head a36c7360f0b5991dfdde99d695fd32acf5457a99 passed
+all eight hosted workflows (D1 50443762704; browser 50443762659).
+Under the Owner's continuation instruction, the existing staging resources
+were verified and reconciled in place, not reprovisioned.
+
+- Compared 204 live schema objects against the original SQL source:
+  migrations 0001–0011: 56, 0012–0022: 66, 0023–0033: 82. Zero mismatches.
+- Verified all 97 application table counts; only the three original seed
+  tables contained rows, and the exact seed values matched the source.
+- Registered schema_migrations and 33 checksum receipts from the immutable
+  manifests. Read back all 33 version/hash pairs; all matched. No original
+  migration statements replayed. Foreign-key check returned no rows.
+- Verified private empty staging bucket with no public managed/custom domains.
+  Generated a unique namespace, created the 32-byte private R2 environment
+  marker, read its content back, inserted the matching D1 metadata key
+  without replacing an existing marker, and verified equality.
+- Namespace is not recorded in source; MFA custody secret remains unset.
+  No Worker deployment, public routing, cron activation or production mutation.
+
+The earlier pre-registration instructions are superseded for this database.
+Do not rerun receipt generation or marker initialization. The new read-only
+registered verification mode requires the expected namespace supplied via
+the TCDC_NAMESPACE environment variable and verifies the 98-table schema
+(including the ledger), original seeds, namespace, all receipt hashes and
+foreign keys. It is intended for the still-pristine staging database before
+any application data is seeded. R2 marker equality must be verified
+separately through the private storage API.
+
+    python scripts/cf_staging_reconcile.py --verify-registered
+
+The R2 REST upload occurred only after confirming the bucket was empty and
+private; the API upload operation did not offer a documented conditional
+create header. The read-back and non-replacing D1 write were verified.
+No cross-service transaction is claimed.
+
+Remaining: authorize exact restricted staging hostname/Access policy, implement
+and test the remote origin/Access boundary without weakening loopback guards,
+configure actual secret custody, deploy and run controlled hosted acceptance.
+No feature scope expansion; RB-01–RB-13 remain open. Latest post-registration
+verification test changes require hosted CI.

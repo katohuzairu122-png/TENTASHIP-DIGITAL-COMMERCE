@@ -42,12 +42,29 @@
     "TCDC_MFA_CUSTODY"
   ],
   "activationGates": [
-    "exact_schema_and_seed_comparison",
-    "33_migration_receipts",
-    "matching_d1_r2_namespace",
     "approved_staging_access_policy",
     "approved_staging_runtime_host_guard",
     "secret_custody",
     "owner_deployment_authorization"
+  ],
+  "verifiedStagingState": {
+    "checkedAt": "2026-12-19",
+    "sourceCommit": "a36c7360f0b5991dfdde99d695fd32acf5457a99",
+    "originalSchemaObjectsVerified": 204,
+    "applicationTablesBeforeLedger": 97,
+    "indexes": 28,
+    "triggers": 79,
+    "migrationReceiptsVerified": 33,
+    "foreignKeyViolations": 0,
+    "namespaceInitialized": true,
+    "namespaceMatchesPrivateR2Marker": true,
+    "namespaceValueStoredInRepository": false,
+    "r2PublicAccess": false,
+    "workerDeployed": false
+  },
+  "completedGates": [
+    "exact_schema_and_seed_comparison",
+    "33_migration_receipts",
+    "matching_d1_r2_namespace"
   ]
 }

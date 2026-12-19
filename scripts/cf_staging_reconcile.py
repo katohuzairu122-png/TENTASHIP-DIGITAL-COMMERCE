@@ -73,13 +73,19 @@ def compare(expected, actual):
 def canonical_rows(rows):
     return sorted(json.dumps(dict(r), sort_keys=True, separators=(",", ":")) for r in rows)
 
-def reconcile(query, ms):
+def reconcile(query, ms, *, registered_namespace=None):
+    if registered_namespace is not None:
+        require(re.fullmatch(r'[a-f0-9]{32}',registered_namespace), 'invalid expected namespace')
     with local_baseline(ms) as local:
+        if registered_namespace is not None:
+            local.executescript(receipt_sql(ms))
+            local.execute("INSERT INTO system_metadata VALUES ('worker_namespace',?)", (registered_namespace,))
         expected = [dict(r) for r in local.execute(SCHEMA)]
         actual = query([SCHEMA])[0]
         schema_digest = compare(expected, actual)
         tables = sorted(r["name"] for r in expected if r["type"] == "table")
-        require(len(tables) == 97, "unexpected table count")
+        require(len(tables) == (98 if registered_namespace is not None else 97), "unexpected table count")
+        seed_tables = SEEDS | ({"schema_migrations"} if registered_namespace is not None else set())
         counts = {}
         for start in range(0, len(tables), 10):
             group = tables[start:start+10]
@@ -90,12 +96,15 @@ def reconcile(query, ms):
                 expected_count = local.execute("SELECT COUNT(*) FROM "+identifier(table)).fetchone()[0]
                 require(rows[0]["n"] == expected_count, "non-pristine table: "+table)
                 counts[table] = expected_count
-        require({n for n,c in counts.items() if c} == SEEDS, "unexpected seed tables")
+        require({n for n,c in counts.items() if c} == seed_tables, "unexpected seed tables")
         for table, rows in zip(sorted(SEEDS),query(["SELECT * FROM "+identifier(n) for n in sorted(SEEDS)])):
             require(canonical_rows(rows)==canonical_rows(local.execute("SELECT * FROM "+identifier(table))),
                     "seed mismatch: "+table)
+        if registered_namespace is not None:
+            ledger = query(["SELECT version,sha256 FROM schema_migrations ORDER BY version"])[0]
+            require(ledger == [{"version":m["name"],"sha256":m["digest"]} for m in ms], "receipt checksum mismatch")
         require(query(["PRAGMA foreign_key_check"])[0]==[], "foreign key violations")
-    return {"schema_sha256":schema_digest,"tables":len(tables),"seed_tables":sorted(SEEDS),
+    return {"schema_sha256":schema_digest,"tables":len(tables),"seed_tables":sorted(seed_tables),"receipts_verified":registered_namespace is not None,
             "migration_count":len(ms),"foreign_key_violations":0,"remote_mutations":False}
 
 def receipt_sql(ms):
@@ -127,9 +136,13 @@ def remote_query(sqls):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--receipt-output",type=Path,help="new offline SQL file outside repository; never executed")
+    p.add_argument("--verify-registered",action="store_true",help="verify registered receipts and expected D1 namespace; no writes")
     args=p.parse_args()
+    require(not (args.verify_registered and args.receipt_output), "registered verification cannot generate receipts")
+    namespace = os.environ.get("TCDC_NAMESPACE") if args.verify_registered else None
+    require(not args.verify_registered or bool(namespace), "TCDC_NAMESPACE required for registered verification")
     ms=migrations()
-    report=reconcile(remote_query,ms)
+    report=reconcile(remote_query,ms,registered_namespace=namespace)
     if args.receipt_output:
         path=args.receipt_output.resolve()
         require(not path.is_relative_to(ROOT), "receipt file must be outside repository")

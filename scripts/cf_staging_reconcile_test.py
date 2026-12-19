@@ -22,6 +22,19 @@ class StagingReconciliation(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT count(*) FROM schema_migrations").fetchone()[0],33)
         with self.assertRaisesRegex(ValueError,"schema mismatch"):
             reconcile(self.query,self.ms)
+    def test_registered(self):
+        ns = "a"*32
+        self.db.executescript(receipt_sql(self.ms))
+        self.db.execute("INSERT INTO system_metadata VALUES ('worker_namespace',?)",(ns,))
+        report=reconcile(self.query,self.ms,registered_namespace=ns)
+        self.assertEqual(report["tables"],98)
+        self.assertTrue(report["receipts_verified"])
+        with self.assertRaisesRegex(ValueError,"seed mismatch"):
+            reconcile(self.query,self.ms,registered_namespace="b"*32)
+        self.db.execute("UPDATE schema_migrations SET sha256=? WHERE version=?",
+                        ("0"*64,self.ms[0]["name"]))
+        with self.assertRaisesRegex(ValueError,"receipt checksum mismatch"):
+            reconcile(self.query,self.ms,registered_namespace=ns)
     def test_wrong_seed(self):
         self.db.execute("UPDATE system_metadata SET value='wrong' WHERE key='product'")
         with self.assertRaisesRegex(ValueError,"seed mismatch"):
