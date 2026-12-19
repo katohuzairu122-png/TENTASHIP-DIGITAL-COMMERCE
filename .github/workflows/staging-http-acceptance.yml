@@ -1,0 +1,23 @@
+name: TCDC restricted staging external denial
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/cf_staging_http_acceptance.py'
+      - '.github/workflows/staging-http-acceptance.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  denial:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Probe restricted hostname without credentials
+        run: python scripts/cf_staging_http_acceptance.py

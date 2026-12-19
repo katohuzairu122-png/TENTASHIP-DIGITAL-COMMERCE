@@ -1,31 +1,51 @@
-// Native Workers entrypoint, deliberately local-only until release approval.
+// Native Workers entrypoint. Local rehearsal or explicit Access-gated synthetic staging only.
 import {Buffer} from 'node:buffer';
 import {createD1Core} from './rehearsal/application-core-d1.mjs';
 import {createMediaReader} from './rehearsal/r2-media-d1.mjs';
 import {runExpiryTick} from './rehearsal/expiry-jobs-d1.mjs';
 import {assertEnvironment} from './rehearsal/environment-isolation-d1.mjs';
+import {createStagingBoundary,stagingConfig} from './staging-access.mjs';
 const unavailable=()=>new Response(JSON.stringify({error:'runtime_unavailable'}),{status:503,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 function assertBindings(env){
- if(env.TCDC_ENVIRONMENT!=='test'||env.TCDC_RUNTIME!=='isolated-worker-v1'||!(/^[a-f0-9]{32}$/.test(env.TCDC_NAMESPACE??''))||!(/^[a-f0-9]{64}$/.test(env.TCDC_MFA_CUSTODY??''))||typeof env.DB?.prepare!=='function'||typeof env.DB?.batch!=='function'||typeof env.MEDIA?.get!=='function'||typeof env.MEDIA?.put!=='function'||typeof env.ASSETS?.fetch!=='function')throw Error('isolated_worker_bindings_required');
+ const local=env.TCDC_ENVIRONMENT==='test'&&env.TCDC_RUNTIME==='isolated-worker-v1';
+ const staging=env.TCDC_ENVIRONMENT==='staging'&&env.TCDC_RUNTIME==='restricted-staging-v1';
+ if(staging)stagingConfig(env);
+ if((!local&&!staging)||!(/^[a-f0-9]{32}$/.test(env.TCDC_NAMESPACE??''))||!(/^[a-f0-9]{64}$/.test(env.TCDC_MFA_CUSTODY??''))||typeof env.DB?.prepare!=='function'||typeof env.DB?.batch!=='function'||typeof env.MEDIA?.get!=='function'||typeof env.MEDIA?.put!=='function'||typeof env.ASSETS?.fetch!=='function')throw Error('isolated_worker_bindings_required');
 }
 const allowed=new Set(['governance.html','governance.js','platform.html','platform.js','requests.html','requests.js','commerce.js','pcom-identity.html','pcom-identity.js','merchant.css','finance.html','finance.js','orders.html','orders.js','track.html','track.js','storefront.css']);
 export default {
  async fetch(req,env){
   try{
    assertBindings(env);
-   await assertEnvironment(env.DB,env.MEDIA,env.TCDC_NAMESPACE);
+   const staging=env.TCDC_ENVIRONMENT==='staging';
+   let authorizeStaging=null,denialStage=null;
+   if(staging){
+    const verify=createStagingBoundary(env,{onDenied:stage=>{denialStage=stage;}});
+    authorizeStaging=async req=>{
+      const origin=await verify(req);
+      if(origin===null)return null;
+      await assertEnvironment(env.DB,env.MEDIA,env.TCDC_NAMESPACE);
+      return origin;
+    };
+   }else await assertEnvironment(env.DB,env.MEDIA,env.TCDC_NAMESPACE);
    const custody=Buffer.from(env.TCDC_MFA_CUSTODY,'hex');
-   const app=createD1Core({db:env.DB,custody,environment:'test',origin:()=> 'isolated-worker',loadMedia:createMediaReader(env.DB,env.MEDIA,env.TCDC_NAMESPACE),loadAsset:async file=>{
+   const app=createD1Core({db:env.DB,custody,environment:staging?'restricted-staging':'test',authorizeStaging,origin:()=> 'isolated-worker',loadMedia:createMediaReader(env.DB,env.MEDIA,env.TCDC_NAMESPACE),loadAsset:async file=>{
     if(!allowed.has(file))throw Error('asset_unavailable');
     const asset=await env.ASSETS.fetch(new Request('https://assets.internal/'+file,{method:'GET'}));
     if(asset.status!==200)throw Error('asset_unavailable');
     return asset.arrayBuffer();
    }});
-   return await app(req);
+   const response=await app(req);
+   if(!staging)return response;
+   const headers=new Headers(response.headers);headers.set('Cache-Control','no-store');headers.set('X-Robots-Tag','noindex, nofollow, noarchive');headers.set('Referrer-Policy','no-referrer');
+   // Coarse stage only; never emit token, claim values, email or key material.
+   if(denialStage!==null&&response.status===403)headers.set('X-TCDC-Access-Stage',denialStage);
+   return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
   }catch{return unavailable();}
  },
  async scheduled(event,env){
   assertBindings(env);
+  if(env.TCDC_ENVIRONMENT!=='test')throw Error('restricted_staging_scheduler_disabled');
    await assertEnvironment(env.DB,env.MEDIA,env.TCDC_NAMESPACE);
   if(env.TCDC_EXPIRY_ENABLED!=='1'||event.cron!=='*/5 * * * *')throw Error('isolated_expiry_disabled');
   const result=await runExpiryTick(env.DB,'test',{maxJobs:10,leaseSeconds:30});

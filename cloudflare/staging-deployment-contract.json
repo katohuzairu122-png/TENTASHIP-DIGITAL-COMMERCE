@@ -1,0 +1,145 @@
+{
+  "version": 1,
+  "environment": "restricted-staging-deployed",
+  "provider": "cloudflare",
+  "worker": {
+    "name": "tentaship-commerce-staging",
+    "entrypoint": "cloudflare/worker.mjs",
+    "compatibilityDate": "2025-04-01",
+    "compatibilityFlags": [
+      "nodejs_compat"
+    ],
+    "workers_dev": false,
+    "preview_urls": false,
+    "routes": [],
+    "cron": [],
+    "deploymentAuthorized": true,
+    "customDomains": [
+      "commerce-staging.tentaship.com"
+    ],
+    "productionAuthorized": false
+  },
+  "bindings": {
+    "DB": {
+      "type": "D1",
+      "name": "tentaship-commerce-db-staging",
+      "id": "124c227f-2cd6-4373-b02d-cc5f5eafe50e"
+    },
+    "MEDIA": {
+      "type": "R2",
+      "name": "tentaship-commerce-media-staging",
+      "publicAccess": false
+    },
+    "ASSETS": {
+      "type": "static_assets",
+      "directory": "tcdc/static",
+      "run_worker_first": true
+    }
+  },
+  "variables": {
+    "TCDC_ENVIRONMENT": "staging",
+    "TCDC_RUNTIME": "restricted-staging-v1",
+    "TCDC_EXPIRY_ENABLED": "0",
+    "TCDC_NAMESPACE": null,
+    "TCDC_STAGING_HOST": "commerce-staging.tentaship.com",
+    "TCDC_ACCESS_ISSUER": "https://infinicus-security-preview-pages.cloudflareaccess.com",
+    "TCDC_ACCESS_AUD": null
+  },
+  "requiredSecretNames": [
+    "TCDC_MFA_CUSTODY",
+    "TCDC_STAGING_ACCESS_EMAILS"
+  ],
+  "activationGates": [
+    "live_unauthenticated_http_denial",
+    "live_authorized_owner_browser_acceptance",
+    "remote_transaction_storage_and_recovery_acceptance",
+    "independent_secret_recovery_custody",
+    "owner_production_release_authorization"
+  ],
+  "verifiedStagingState": {
+    "checkedAt": "2026-12-19",
+    "sourceCommit": "a36c7360f0b5991dfdde99d695fd32acf5457a99",
+    "originalSchemaObjectsVerified": 204,
+    "applicationTablesBeforeLedger": 97,
+    "indexes": 28,
+    "triggers": 79,
+    "migrationReceiptsVerified": 33,
+    "foreignKeyViolations": 0,
+    "namespaceInitialized": true,
+    "namespaceMatchesPrivateR2Marker": true,
+    "namespaceValueStoredInRepository": false,
+    "r2PublicAccess": false,
+    "workerDeployed": true,
+    "deployedSourceCommit": "fcca86ec11c75cfd3a9e0e5ccd5cb2b9d04245ac",
+    "deployedVersionId": "71154223-dcb8-4545-995a-9be7d16c2546",
+    "deploymentId": "2d26c6f1-cdec-440c-a4d7-1fc0e65bbbdf",
+    "customDomainId": "bd59897d5107684ca8f48dd5a224b38db12d061b",
+    "staticAssetCount": 17,
+    "moduleCount": 34,
+    "secretBindingNamesVerified": [
+      "TCDC_MFA_CUSTODY",
+      "TCDC_STAGING_ACCESS_EMAILS"
+    ],
+    "alternateUrlsDisabled": true,
+    "activeCronCount": 0,
+    "deployedSourceHostedChecks": {
+      "passed": 8,
+      "total": 8
+    },
+    "authenticatedLiveAcceptance": false,
+    "unauthenticatedHttpAcceptance": true,
+    "secretRecoveryCustodyVerified": false,
+    "staging04": {
+      "observedDate": "2026-12-19",
+      "activeVersionUnchanged": true,
+      "configurationReverified": true,
+      "remoteRollbackProbes": {
+        "negativeStock": "pass",
+        "immutableAllocation": "pass",
+        "duplicateReservation": "pass",
+        "persistedFixtureRows": 0
+      },
+      "foreignKeyViolations": 0,
+      "timeTravelBookmarkAvailable": true,
+      "restoreExecuted": false,
+      "externalHttpProbe": "10/10 HTTPS Access redirects verified, run 50447270218",
+      "localHttpProbe": "dns_resolution_failed_not_denial_evidence",
+      "authenticatedBrowserAcceptance": false,
+      "releaseCertified": false,
+      "ownerBrowserIncident": {
+        "status": "open",
+        "accessOtpLoginsAllowed": 2,
+        "workerResponse": "staging_access_denied",
+        "rootCause": "unconfirmed assertion/validation-stage rejection",
+        "remediation": "signed cookie fallback and coarse response diagnostic; CI pending"
+      }
+    }
+  },
+  "completedGates": [
+    "exact_schema_and_seed_comparison",
+    "33_migration_receipts",
+    "matching_d1_r2_namespace",
+    "owner_approved_hostname_and_tester_allowlist",
+    "dedicated_access_application_and_policy_verified",
+    "staging_boundary_hosted_acceptance",
+    "secret_bindings_created_and_verified",
+    "restricted_deployment_authorization_and_route_verification"
+  ],
+  "access": {
+    "status": "created_and_policy_verified",
+    "hostname": "commerce-staging.tentaship.com",
+    "existingOrganizationVerified": true,
+    "sessionDuration": "1h",
+    "exactTesterEmailsRequired": true,
+    "bypassPoliciesAllowed": false,
+    "serviceTokensAllowed": false,
+    "edgeAndOriginVerification": true,
+    "cacheBypassRequired": true,
+    "assetsRunWorkerFirst": true,
+    "applicationId": "6e675103-7ffd-41db-a607-7059c07f9687",
+    "policyId": "41924e07-6331-4142-9827-7cd135f1d743",
+    "approvedTesterCount": 1,
+    "cacheBypassVerified": true,
+    "cacheRuleId": "512021e67d324bfd9a32d5bf3f614db9"
+  }
+}

@@ -172,15 +172,19 @@ const institutional={
  '/api/v1/institutional/logout':['POST',[],(db,k,d,ip,t)=>logoutInstitutional(db,k,t)]
 };
 // Explicitly inject trusted origin at transport boundary. Never trust request headers for IP.
-export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=null}){
- if(environment!=='test'||typeof db?.prepare!=='function'||typeof db?.batch!=='function'||!(custody instanceof Uint8Array)||custody.length!==32||typeof origin!=='function'||typeof loadAsset!=='function'||(loadMedia!==null&&typeof loadMedia!=='function'))throw Error('isolated_test_composition_required');
+export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=null,authorizeStaging=null}){
+ if(!['test','restricted-staging'].includes(environment)||(environment==='test'&&authorizeStaging!==null)||(environment==='restricted-staging'&&typeof authorizeStaging!=='function')||typeof db?.prepare!=='function'||typeof db?.batch!=='function'||!(custody instanceof Uint8Array)||custody.length!==32||typeof origin!=='function'||typeof loadAsset!=='function'||(loadMedia!==null&&typeof loadMedia!=='function'))throw Error('isolated_test_composition_required');
  return async req=>{
   try{
     const url=new URL(req.url);
-    if(!['127.0.0.1','localhost','[::1]'].includes(url.hostname))return reply(403,{error:'institutional_unavailable'});
+    let stagingOrigin=null;
+    if(environment==='restricted-staging'){
+      stagingOrigin=await authorizeStaging(req);
+      if(typeof stagingOrigin!=='string'||!/^access:[a-f0-9]{64}$/.test(stagingOrigin))return reply(403,{error:'staging_access_denied'});
+    }else if(!['127.0.0.1','localhost','[::1]'].includes(url.hostname))return reply(403,{error:'institutional_unavailable'});
     if(!await db.prepare("SELECT 1 AS ok WHERE "+GUARD).first())return reply(503,{error:'storage_unavailable'});
     const token=(req.headers.get('authorization')||'').startsWith('Bearer ')?req.headers.get('authorization').slice(7):'';
-    const ip=origin(req);if(typeof ip!=='string'||!ip||ip.length>128)return reply(403,{error:'invalid_origin'});
+    const ip=stagingOrigin??origin(req);if(typeof ip!=='string'||!ip||ip.length>128)return reply(403,{error:'invalid_origin'});
     if(url.search)return reply(400,{error:'invalid_request'});
     const media=/^\/media\/([a-f0-9]{32})$/.exec(url.pathname),privateMedia=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/images\/([a-f0-9]{32})$/.exec(url.pathname);
     if(loadMedia&&(media||privateMedia)){
