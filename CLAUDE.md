@@ -281,3 +281,7 @@ Variable booking demand uses immutable request payload. Latest append-only capac
 
 ## STAGING-BRAND-01 — Commerce identity
 Keep the official Tentaship speech-bubble/network mark unchanged; extend the parent identity with the Commerce wordmark, not a replacement logo. The seven native static HTML shells share the same compact lockup and explicit STAGING / TEST label. The original vector geometry and colors are preserved inline to avoid new asset bindings or remotely loaded content. Existing development and transaction warnings remain. This static environment label is deliberate for restricted staging and local synthetic acceptance; before any production release, environment-aware labeling must be reviewed and implemented. Dynamic guest storefront templates are outside this asset-only change. No changes to authorization, bindings, secrets, database or commerce activation are permitted by this branding operation.
+
+
+## Commerce UX 01C/D
+Preserve the existing native HTML/CSS/JS application, DOM IDs, in-memory sessions and server-side authorization. Account entry, grouped onboarding, profile cards and advanced merchant layout share the scoped workspace design. The advanced merchant HTML remains a local/rehearsal interface unless the authoritative Worker explicitly supports its route; do not expand staging routing as a styling change. Validate existing browser flows before merge. No production activation.
