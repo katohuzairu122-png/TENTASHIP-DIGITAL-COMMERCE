@@ -68,3 +68,14 @@ fieldset{border:0;padding:0;min-width:0}legend{font-weight:700}.toolbar{display:
 .tcdc-workspace :is(#simple-view,#view) .record button{white-space:normal;max-width:100%}
 .tcdc-workspace #simple-view[data-module=stock] .window-row{background:#f8faf9}
 @media(max-width:480px){.tcdc-workspace :is(#simple-view,#view) .merchant-form{padding:10px}.tcdc-workspace :is(#simple-view,#view) .record button{width:100%;justify-content:center}}
+
+/* 01G/H: institutional workspace, no changes to authority or MFA. */
+.tcdc-institutional-access{max-width:560px}
+.tcdc-institutional-access details{margin-top:16px;border-top:1px solid #d5dedb;padding-top:8px}
+.tcdc-institutional-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.tcdc-institutional-grid>section{margin:0;min-width:0}
+.tcdc-institutional-wide{grid-column:1/-1}
+.tcdc-institutional pre{background:#f4f6f5;border:1px solid #d5dedb;border-radius:8px;padding:12px;overflow-wrap:anywhere}
+.tcdc-governance-workspace{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:16px;align-items:start}
+.tcdc-governance-workspace pre{margin:0;min-width:0}
+@media(max-width:767px){.tcdc-institutional-grid,.tcdc-governance-workspace{grid-template-columns:minmax(0,1fr)}}

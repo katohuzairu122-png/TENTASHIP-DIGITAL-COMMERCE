@@ -290,3 +290,6 @@ Preserve the existing native HTML/CSS/JS application, DOM IDs, in-memory session
 
 ## Commerce UX 01E/F
 Existing catalogue, inventory, order, appointment and quotation modules retain their handlers and authorization. Scoped record styling, private tracking panels, finance summary cards and discovery/storefront presentation are implemented. No new payment, availability, publication or discovery capability is authorized. Native Worker storefront styling is scoped to its existing rendered route. Batch 3 depends on 01C/D; hosted CI and live visual acceptance remain required.
+
+## Commerce UX 01G/H
+Institutional access and governance panels preserve named MFA, legacy transition controls and all existing server-side checks. Batch 2/3 regression failure was a changed merchant route description; restore the description without weakening the test. Final acceptance requires green hosted workflows, authenticated institutional browser evidence, accessibility review and restricted staging reconciliation. No custody rotation, staging deployment or public activation is implied by this UI branch.
