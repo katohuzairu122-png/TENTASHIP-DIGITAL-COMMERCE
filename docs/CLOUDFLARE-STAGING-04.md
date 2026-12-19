@@ -77,3 +77,7 @@ cookies rejected. Added coarse X-TCDC-Access-Stage response header on
 denial, never token or claim values. Regression tests added. Deployment
 must preserve both existing secrets, private assets, alternate URL and
 production locks. No claim of authenticated acceptance until Owner retest.
+
+## Repeated owner denial after merged correction
+
+Version 0255eebb-3634-47c5-8bbc-0086b134f86d (main b6c7a88e) active at 100%; latest Access OTP allowed, configured issuer, audience and host match. Exact rejection stage not yet observed. Expose only bounded diagnostic stage in existing 403 JSON, with finer issuer/audience, JWKS and signature stages. No authorization weakening. Hosted regression required before staging rollout. Authenticated acceptance remains open.

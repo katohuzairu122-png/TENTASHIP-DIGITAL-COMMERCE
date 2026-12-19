@@ -39,7 +39,12 @@ export default {
    if(!staging)return response;
    const headers=new Headers(response.headers);headers.set('Cache-Control','no-store');headers.set('X-Robots-Tag','noindex, nofollow, noarchive');headers.set('Referrer-Policy','no-referrer');
    // Coarse stage only; never emit token, claim values, email or key material.
-   if(denialStage!==null&&response.status===403)headers.set('X-TCDC-Access-Stage',denialStage);
+   if(denialStage!==null&&response.status===403){
+    headers.set('X-TCDC-Access-Stage',denialStage);
+    headers.set('Content-Type','application/json; charset=utf-8');
+    headers.delete('Content-Length');
+    return new Response(req.method==='HEAD'?null:JSON.stringify({error:'staging_access_denied',stage:denialStage}),{status:403,headers});
+   }
    return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
   }catch{return unavailable();}
  },

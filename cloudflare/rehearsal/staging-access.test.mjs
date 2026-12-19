@@ -70,7 +70,7 @@ test('signed browser cookie fallback and bounded rejection diagnostics',async()=
  assert.equal(await verify(req(undefined,{headers:{Cookie:cookie+'; '+cookie}})),null);
  assert.equal(stages.at(-1),'assertion');
  assert.equal(await verify(req('invalid',{headers:{Cookie:cookie}})),null);
- assert.equal(stages.at(-1),'assertion');
+ assert.equal(stages.at(-1),'token_format');
  assert.equal(await verify(req(undefined,{headers:{Cookie:'CF_Authorization='+token({}, {},other.privateKey)}})),null);
  assert.equal(stages.at(-1),'signature');
  assert.equal(await verify(req(undefined,{headers:{Cookie:'CF_Authorization='+token({email:'other@example.invalid'})}})),null);
@@ -79,4 +79,13 @@ test('signed browser cookie fallback and bounded rejection diagnostics',async()=
  assert.equal(stages.at(-1),'lifetime');
  const outage=createStagingBoundary(env,{now:()=>t,fetchKeys:async()=>{throw Error('fixture');},onDenied:s=>stages.push(s)});
  assert.equal(await outage(req(jwt)),null);assert.equal(stages.at(-1),'signing_keys');
+});
+
+test('diagnostics distinguish signed claim and key failures without exposing credentials',async()=>{
+ const stages=[],verify=createStagingBoundary(env,{now:()=>t,fetchKeys:async()=>Response.json({keys:[jwk]}),onDenied:s=>stages.push(s)});
+ for(const [claims,expected] of [[{iss:'https://other.example'},'issuer'],[{aud:['b'.repeat(64)]},'audience'],[{nbf:t+60},'not_before']]){
+  assert.equal(await verify(req(token(claims))),null);assert.equal(stages.at(-1),expected);
+ }
+ const noKey=createStagingBoundary(env,{now:()=>t,fetchKeys:async()=>Response.json({keys:[{...jwk,kid:'rotated'}]}),onDenied:s=>stages.push(s)});
+ assert.equal(await noKey(req(token())),null);assert.equal(stages.at(-1),'signing_key_selection');
 });
