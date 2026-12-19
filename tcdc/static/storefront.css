@@ -65,3 +65,5 @@
 .tcdc-public-store .item h3{font-size:1.1rem}
 .tcdc-public-store .price{font-size:1rem}
 @media(max-width:680px){.tcdc-discovery-intro{padding:14px}.tcdc-public-store .items{gap:10px}.tcdc-public-store .item{padding:12px}}
+
+.tcdc-request-group{border:1px solid #d5dedb;border-radius:8px;padding:12px;margin:12px 0;background:#f8faf9}.tcdc-request-group h3{font-size:1rem;margin:0 0 8px}.tcdc-finance-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px}.tcdc-finance-metrics p,.tcdc-finance-event{background:#fff;border:1px solid #d5dedb;border-radius:8px;padding:12px;margin:0}.tcdc-finance-event{margin:8px 0}
