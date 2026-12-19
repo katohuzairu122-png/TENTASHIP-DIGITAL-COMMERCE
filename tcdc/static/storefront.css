@@ -47,3 +47,23 @@
 .tcdc-workspace .tcdc-workspace-links{position:sticky;top:0;z-index:1;background:#f4f6f5;padding:8px 0;margin:0 0 16px;border-bottom:1px solid var(--shell-border)}
 .tcdc-workspace .tcdc-workspace-links a[aria-current=page]{background:#005b50;color:#fff;border-color:#005b50}
 @media(max-width:680px){.tcdc-workspace .tcdc-workspace-links{position:static;margin-bottom:12px}.tcdc-workspace .tcdc-workspace-links a{flex:1 1 auto;justify-content:center}}
+
+/* 01E/F: customer discovery and storefront refinement; preserve merchant accent and layout modes. */
+.tcdc-discovery .wrap{max-width:1200px}
+.tcdc-discovery-intro{background:#fff;border:1px solid #d5dedb;border-radius:12px;padding:20px}
+.tcdc-discovery-intro h1{font-size:clamp(1.6rem,4vw,2.4rem);line-height:1.2;margin:8px 0}
+.tcdc-discovery-search{display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+.tcdc-discovery-search button{justify-content:center}
+.tcdc-discovery-results{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}
+.tcdc-discovery-results>*{min-width:0}
+.tcdc-access-panel{max-width:720px}
+.tcdc-workspace #inbox>article{border:1px solid #d5dedb;border-radius:10px;background:#fff;padding:14px;margin:12px 0}
+.tcdc-workspace #summary{min-width:0}
+.tcdc-public-store .hero h1{font-size:clamp(1.6rem,4vw,2.5rem)}
+.tcdc-public-store .hero{padding:8px 0}
+.tcdc-public-store .item{padding:14px}
+.tcdc-public-store .item h3{font-size:1.1rem}
+.tcdc-public-store .price{font-size:1rem}
+@media(max-width:680px){.tcdc-discovery-intro{padding:14px}.tcdc-public-store .items{gap:10px}.tcdc-public-store .item{padding:12px}}
+
+.tcdc-request-group{border:1px solid #d5dedb;border-radius:8px;padding:12px;margin:12px 0;background:#f8faf9}.tcdc-request-group h3{font-size:1rem;margin:0 0 8px}.tcdc-finance-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px}.tcdc-finance-metrics p,.tcdc-finance-event{background:#fff;border:1px solid #d5dedb;border-radius:8px;padding:12px;margin:0}.tcdc-finance-event{margin:8px 0}

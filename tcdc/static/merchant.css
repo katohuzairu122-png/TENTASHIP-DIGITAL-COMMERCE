@@ -59,3 +59,12 @@ fieldset{border:0;padding:0;min-width:0}legend{font-weight:700}.toolbar{display:
 .tcdc-workspace .metric{background:#fff;border-radius:10px;padding:12px}
 .tcdc-workspace .metric strong{color:#005b50;font-variant-numeric:tabular-nums}
 @media(max-width:767px){.tcdc-pcom #access,.tcdc-merchant #auth{padding:16px}.tcdc-merchant #content{grid-template-columns:minmax(0,1fr)}.tcdc-merchant #nav{position:static;flex-direction:row;flex-wrap:wrap}.tcdc-merchant #nav button{width:auto;flex:1 1 28%;justify-content:center;text-align:center}.tcdc-form-actions button{flex:1 1 auto}}
+
+/* 01E/F: module cards, readable operational records and form hierarchy. */
+.tcdc-workspace #simple-view[data-module]>.record,.tcdc-workspace #view>.record{border:1px solid #d5dedb;border-radius:10px;padding:14px;margin:12px 0;background:#fff}
+.tcdc-workspace :is(#simple-view,#view) .merchant-form{border:1px solid #d5dedb;border-radius:8px;padding:12px;margin:12px 0;background:#f8faf9}
+.tcdc-workspace :is(#simple-view,#view) .merchant-form h3{font-size:1rem;margin:0 0 8px}
+.tcdc-workspace :is(#simple-view,#view) .record h4{font-size:1rem;line-height:1.4}
+.tcdc-workspace :is(#simple-view,#view) .record button{white-space:normal;max-width:100%}
+.tcdc-workspace #simple-view[data-module=stock] .window-row{background:#f8faf9}
+@media(max-width:480px){.tcdc-workspace :is(#simple-view,#view) .merchant-form{padding:10px}.tcdc-workspace :is(#simple-view,#view) .record button{width:100%;justify-content:center}}
