@@ -30,6 +30,54 @@ test('D1 private onboarding, catalogue publication, stock and public rendering',
  const e=(await ok(path+'/entries','POST',{name:'Item',kind:'product'},token,201)).id;
  await ok(path+'/entries/'+e+'/details','PUT',{expected_revision:2,details:{price:{currency:'USD',amount_minor:200},description:'<script>private label is not copied</script>'}},token);
  assert.equal((await call(path+'/publish','POST',{expected_revision:3},token)).status,409);
+
+ // STAGING-BRAND-03: exercise the actual native HTTP contract instead of browser mocks.
+ const inbox=base+'/pcom/alerts',unread=inbox+'/unread',ent=base+'/pcom/entitlements';
+ assert.deepEqual(await ok(unread,'GET',undefined,token),{items:[],unread:0,limit:100,unread_only:true,external_delivery:false});
+ const now=Math.floor(Date.now()/1000),due='c'.repeat(32),future='d'.repeat(32),reminder='e'.repeat(32),foreign='f'.repeat(32);
+ const alert=(id,tenant,kind,dueAt)=>db.prepare("INSERT INTO pcom_alerts VALUES (?,?,?,?,?,?,?,?)").bind(id,'fixture:'+id,tenant,kind,e,'synthetic',now,dueAt);
+ await db.batch([alert(due,b,'order',now-1),alert(future,b,'order',now+3600),alert(reminder,b,'reminder',now-1),alert(foreign,second.id,'order',now-1)]);
+ assert.equal((await call(unread)).status,401);
+ assert.equal((await call(unread,'POST',{id:due},token)).status,405);
+ let data=await ok(unread,'GET',undefined,token);
+ assert.equal(data.unread,1);assert.deepEqual(data.items.map(a=>a.id),[due]);
+ assert.equal(data.items[0].is_read,0);assert.equal(data.items[0].source_key,undefined);
+ for(const id of [future,reminder,foreign])assert.equal((await call(inbox,'POST',{id},token)).status,404);
+ assert.equal((await call(inbox,'POST',{id:42},token)).status,400);
+ for(let attempt=0;attempt<2;attempt++){
+  data=await ok(inbox,'POST',{id:due},token);assert.equal(data.unread,0);assert.equal(data.items[0].is_read,1);
+ }
+ assert.deepEqual((await ok(unread,'GET',undefined,token)).items,[]);
+ const otherCred={email:'independent-reader@example.invalid',password:'synthetic-password'};
+ const otherReg=await ok('/api/v1/pcom/register','POST',{...profile,...otherCred,account_name:'Independent reader',business_name:'Other tenant',phone:'+256000000001',request_key:'c'.repeat(32)},null,201);
+ const {access_token:otherToken}=await ok('/api/v1/auth/login','POST',otherCred);
+ assert.equal((await call(unread,'GET',undefined,otherToken)).status,404);
+ assert.equal((await call(inbox,'POST',{id:due},otherToken)).status,404);
+ assert.equal((await call(ent,'GET',undefined,otherToken)).status,404);
+ const reader=(await db.prepare("SELECT user_id FROM memberships WHERE business_id=?").bind(otherReg.profile.id).first()).user_id;
+ await db.prepare("INSERT INTO memberships VALUES (?,?,'manager',NULL)").bind(b,reader).run();
+ assert.equal((await ok(unread,'GET',undefined,otherToken)).unread,1);
+ assert.equal((await ok(inbox,'POST',{id:due},otherToken)).unread,0);
+ assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM pcom_alert_reads WHERE alert_id=?").bind(due).first()).n,2);
+ assert.deepEqual(await ok(ent,'GET',undefined,token),{tier:null,revision:0,listing_limit:null,listings_used:1,orders_permitted_by_overlay:null,requests_permitted_by_overlay:null,scope:'synthetic_local_only',price:null,billing_live:false,legacy_local_compatibility:true});
+ // Entitlement fixture only, never a merchant write or live tier assignment.
+ await db.prepare("INSERT INTO pcom_entitlements VALUES (?,'display',1,unixepoch())").bind(b).run();
+ data=await ok(ent,'GET',undefined,otherToken);
+ assert.deepEqual(data,{tier:'display',revision:1,listing_limit:10,listings_used:1,orders_permitted_by_overlay:false,requests_permitted_by_overlay:false,scope:'synthetic_local_only',price:null,billing_live:false,legacy_local_compatibility:false});
+ assert.equal((await call(ent,'PUT',{tier:'microbusiness'},token)).status,405);
+ await db.prepare("DELETE FROM pcom_entitlements WHERE business_id=?").bind(b).run();
+ const pcom=base+'/pcom',before=await ok(pcom,'GET',undefined,token);
+ const change={...before.classification,workspace:'microbusiness',expected_revision:before.revision};
+ assert.equal((await call(pcom,'PUT',change,otherToken)).status,404);
+ assert.equal((await call(pcom,'PUT',{...change,country:'KW'},token)).status,409);
+ assert.deepEqual(await ok(pcom,'GET',undefined,token),before);
+ const changed=await ok(pcom,'PUT',change,token);
+ assert.deepEqual(changed,{...before,revision:before.revision+1,classification:{...before.classification,workspace:'microbusiness'}});
+ const ev=await db.prepare("SELECT snapshot FROM pcom_profile_events WHERE business_id=? AND revision=?").bind(b,changed.revision).first();
+ assert.deepEqual(JSON.parse(ev.snapshot),changed);
+ assert.equal((await call(pcom,'PUT',change,token)).status,409);
+ assert.deepEqual(await ok(pcom,'GET',undefined,token),changed);
+
  const stock=base+'/branches/'+br+'/inventory';
  const i=await ok(stock,'POST',{catalogue_id:k,entry_id:e,on_hand:5,threshold:1},token,201);
  assert.equal(i.available,5);
