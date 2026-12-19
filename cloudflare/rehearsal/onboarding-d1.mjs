@@ -85,3 +85,58 @@ export async function addLocation(db,token,b,d){
   db.prepare(locationSQL+" WHERE l.business_id=? AND l.branch_id=? AND EXISTS("+owner+")").bind(b,branch,b,h)
  ]);need(r[3].results.length===1,'location_unavailable');return loc(r[3].results[0]);
 }
+
+
+ // Native merchant inbox/entitlements reuse the existing PCOM tables. No
+ // delivery, tier assignment, publication or institutional authority.
+const PCOM_SCOPE="SELECT a.user_id FROM ("+AUTH+") a JOIN pcom_profiles p ON p.business_id=?";
+const ALERT_VISIBLE="a.due_at<=? AND (a.kind<>'reminder' OR EXISTS(SELECT 1 FROM commercial_requests r WHERE r.business_id=a.business_id AND r.id=a.subject_id AND r.state='confirmed' AND r.starts_at>? AND a.source_key='reminder:'||(SELECT MAX(ev.seq) FROM commercial_request_events ev WHERE ev.business_id=r.business_id AND ev.request_id=r.id AND ev.state='confirmed')))";
+export async function merchantInbox(db,token,b,{unreadOnly=false,readId=null,mark=false}={}){
+ requireId(b);const h=await hashToken(token),scope=[b,h,b],ts=Math.floor(Date.now()/1000);
+ if(mark)need(typeof readId==='string'&&readId.length<=80,'invalid_alert');
+ const statements=[db.prepare(PCOM_SCOPE).bind(...scope)];
+ if(mark){
+  const visible="SELECT a.id,s.user_id FROM pcom_alerts a JOIN ("+PCOM_SCOPE+") s WHERE a.business_id=? AND a.id=? AND "+ALERT_VISIBLE;
+  const args=[...scope,b,readId,ts,ts];
+  statements.push(db.prepare(visible).bind(...args),db.prepare("INSERT INTO pcom_alert_reads(alert_id,user_id,read_at) SELECT v.id,v.user_id,? FROM ("+visible+") v WHERE 1 ON CONFLICT(alert_id,user_id) DO NOTHING").bind(ts,...args));
+ }
+ statements.push(
+  db.prepare("SELECT a.id,a.kind,a.subject_id,a.state,a.created_at,a.due_at,CASE WHEN ar.user_id IS NULL THEN 0 ELSE 1 END AS is_read FROM pcom_alerts a JOIN ("+PCOM_SCOPE+") s LEFT JOIN pcom_alert_reads ar ON ar.alert_id=a.id AND ar.user_id=s.user_id WHERE a.business_id=? AND "+ALERT_VISIBLE+(unreadOnly?" AND ar.user_id IS NULL":"")+" ORDER BY a.due_at DESC,a.id DESC LIMIT 100").bind(...scope,b,ts,ts),
+  db.prepare("SELECT COUNT(*) AS unread FROM pcom_alerts a JOIN ("+PCOM_SCOPE+") s WHERE a.business_id=? AND "+ALERT_VISIBLE+" AND NOT EXISTS(SELECT 1 FROM pcom_alert_reads ar WHERE ar.alert_id=a.id AND ar.user_id=s.user_id)").bind(...scope,b,ts,ts));
+ const r=await atomic(db,statements);need(r[0].results.length===1);if(mark)need(r[1].results.length===1);
+ return {items:r.at(-2).results,unread:r.at(-1).results[0].unread,limit:100,unread_only:unreadOnly,external_delivery:false};
+}
+const TIERS={display:[10,false,false],personal:[50,true,true],microbusiness:[200,true,true]};
+export async function merchantEntitlement(db,token,b){
+ requireId(b);const h=await hashToken(token),scope=[b,h,b];
+ const r=await atomic(db,[db.prepare(PCOM_SCOPE).bind(...scope),db.prepare("SELECT e.tier,e.revision,(SELECT COUNT(*) FROM catalogue_entries ce WHERE ce.business_id=p.business_id) listings_used FROM pcom_profiles p JOIN ("+PCOM_SCOPE+") s LEFT JOIN pcom_entitlements e ON e.business_id=p.business_id WHERE p.business_id=?").bind(...scope,b)]);
+ need(r[0].results.length===1&&r[1].results.length===1);const row=r[1].results[0],tier=row.tier,limits=tier===null?null:TIERS[tier];need(tier===null||limits,'storage_unavailable');
+ return {tier,revision:row.revision??0,listing_limit:limits?.[0]??null,listings_used:row.listings_used,orders_permitted_by_overlay:limits?.[1]??null,requests_permitted_by_overlay:limits?.[2]??null,scope:'synthetic_local_only',price:null,billing_live:false,legacy_local_compatibility:tier===null};
+}
+// Menu workspace changes are presentation-only. Material classification edits
+// require the separately reviewed authority/withdrawal path, not this command.
+export async function changeWorkspace(db,token,b,d){
+ requireId(b);const h=await hashToken(token),rev=d.expected_revision;
+ need(Number.isSafeInteger(rev)&&rev>=0,'invalid_workspace_revision');
+ for(const [k,choices] of Object.entries(classes))need(choices.includes(d[k]),'invalid_classification');
+ need(typeof d.country==='string'&&/^[A-Z]{2}$/.test(d.country),'invalid_country_code');
+ const aid=randomId(),ownerArgs=[b,h],material=['legal_identity','operating_model','activity','country'];
+ const same=material.map(k=>'p.'+k+'=?').join(' AND '),vals=material.map(k=>d[k]);
+ const prior="SELECT p.*,a.user_id FROM pcom_profiles p JOIN ("+owner+") a WHERE p.business_id=?";
+ const witness="EXISTS(SELECT 1 FROM identity_audit WHERE id=? AND business_id=? AND action='pcom.classify')";
+ const bool=k=>"json(CASE WHEN p."+k+"=1 THEN 'true' ELSE 'false' END)";
+ const classification="json_object("+[...Object.keys(classes),'country'].map(k=>"'"+k+"',p."+k).join(',')+")";
+ const flags=keys=>"json_object("+keys.map(k=>"'"+k+"',"+bool(k)).join(',')+")";
+ const snapshot="json_object('business_id',p.business_id,'enrolled',json('true'),'revision',p.revision,'classification',"+classification+",'local_reviews',"+flags(['contact_review','identity_review','eligibility_review'])+",'local_capabilities',"+flags(['publication','orders','appointments','requests'])+",'review_scope','synthetic_local_only','production_identity_verified',json('false'),'legal_eligibility_verified',json('false'),'payment_enabled',json('false'),'production_authorized',json('false'))";
+ const r=await atomic(db,[
+  db.prepare(prior).bind(...ownerArgs,b),
+  db.prepare("INSERT INTO identity_audit SELECT ?,p.business_id,a.user_id,'pcom.classify',p.business_id,unixepoch() FROM pcom_profiles p JOIN ("+owner+") a WHERE p.business_id=? AND p.revision=? AND "+same+" AND p.workspace<>?").bind(aid,...ownerArgs,b,rev,...vals,d.workspace),
+  db.prepare("UPDATE pcom_profiles SET workspace=?,revision=revision+1 WHERE business_id=? AND "+witness).bind(d.workspace,b,aid,b),
+  db.prepare("INSERT INTO pcom_profile_events(business_id,revision,actor_kind,actor_id,action,reason,snapshot,created_at) SELECT p.business_id,p.revision,'merchant',a.user_id,'classify','Local classification updated',"+snapshot+",unixepoch() FROM pcom_profiles p JOIN ("+owner+") a WHERE p.business_id=? AND "+witness).bind(...ownerArgs,b,aid,b),
+  db.prepare(prior).bind(...ownerArgs,b)
+ ]);
+ const before=r[0].results[0];need(before);need(before.revision===rev,'stale_workspace_revision');
+ need(material.every(k=>before[k]===d[k]),'material_classification_unavailable');need(before.workspace!==d.workspace,'unchanged_classification');
+ need(r[1].meta.changes===1&&r[2].meta.changes===1&&r[3].meta.changes===1&&r[4].results[0]?.revision===rev+1,'storage_unavailable');
+ return participation(r[4].results[0]);
+}
