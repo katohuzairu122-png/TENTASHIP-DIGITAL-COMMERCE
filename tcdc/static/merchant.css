@@ -6,3 +6,11 @@ fieldset{border:0;padding:0;min-width:0}legend{font-weight:700}.toolbar{display:
 #simple-workspace canvas{display:block;max-width:100%;height:auto;margin:12px 0;border-radius:8px}
 
 #simple-workspace .photo-feedback{padding:10px 12px;border:1px solid #b8c6c2;border-radius:6px;background:#f4f6f5;overflow-wrap:anywhere}#simple-workspace .photo-feedback[data-state=error]{background:#fff1eb;border-color:#b85e38;color:#672a16}#simple-workspace .photo-feedback[data-state=success]{background:#e8f5ef;border-color:#4a8978;color:#004b40}
+
+/* Batch 1: reuse the existing activity-aware navigation, never invent permissions. */
+.tcdc-workspace #simple-workspace{display:grid;grid-template-columns:220px minmax(0,1fr);gap:12px 20px;align-items:start}
+.tcdc-workspace #simple-title{grid-column:1/-1}
+.tcdc-workspace #simple-nav{display:flex;flex-direction:column;align-items:stretch;position:sticky;top:12px;min-width:0}
+.tcdc-workspace #simple-nav button{flex:none;width:100%;justify-content:flex-start;text-align:left;margin:0;white-space:normal}
+.tcdc-workspace #simple-view{min-width:0}
+@media(max-width:767px){.tcdc-workspace #simple-workspace{grid-template-columns:minmax(0,1fr);gap:10px}.tcdc-workspace #simple-nav{position:static;flex-direction:row;flex-wrap:wrap}.tcdc-workspace #simple-nav button{width:auto;flex:1 1 28%;justify-content:center;text-align:center;min-height:44px}}
