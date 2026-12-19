@@ -26,7 +26,10 @@
  }
  const dateTime=(sec,tz)=>new Date(sec*1000).toLocaleString(locale,{timeZone:tz||'UTC',timeZoneName:'short'});
  const number=n=>new Intl.NumberFormat(locale).format(n);
+ function applyDom(root){for(const el of (root||document).querySelectorAll('[data-i18n]'))el.textContent=t(el.getAttribute('data-i18n'));}
+ listeners.push(()=>applyDom());
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>applyDom());
  locale=detect();apply();
  register('ui',{en:{language:'Language'},fr:{language:'Langue'},ar:{language:'اللغة'}});
- window.TCDC_I18N={register,t,setLocale,mountSwitcher,dateTime,number,onChange:f=>listeners.push(f),get locale(){return locale;},get direction(){return RTL.has(locale)?'rtl':'ltr';},supported};
+ window.TCDC_I18N={register,t,applyDom,setLocale,mountSwitcher,dateTime,number,onChange:f=>listeners.push(f),get locale(){return locale;},get direction(){return RTL.has(locale)?'rtl':'ltr';},supported};
 })();
