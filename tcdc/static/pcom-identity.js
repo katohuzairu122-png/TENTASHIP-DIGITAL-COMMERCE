@@ -107,96 +107,97 @@ async function renderQuotations(root,url){
  }
 }
 
-// Attendance (merchant only): all strings live in one table so they can be localized together.
-const ATT={
- not_yet_eligible:'Not yet eligible — attendance can be recorded after the scheduled end time.',
- awaiting_recording:'Awaiting attendance recording',
- attended:'Attended',no_show:'No-show',
- unavailable:'Attendance unavailable for this booking status',
- warning:'Attendance records are permanent. Confirm that the selected outcome accurately reflects this booking.',
- stale:'This booking changed since it was loaded. It has been refreshed; review it and try again.',
- denied:'You do not have permission to record attendance for this booking.',
- loading:'Loading attendance…',empty:'No eligible bookings in this period.',unavailableValue:'Unavailable',
- noPenalty:'Recording attendance never changes the booking, charges, refunds or customer standing.'
-};
-const ATT_ERRORS={request_unavailable_or_stale:ATT.stale,not_found:ATT.denied,authentication_required:ATT.denied,invalid_request:'Check the reason (up to 1,000 characters) and try again.',storage_unavailable:'Attendance could not be saved. Nothing was recorded; try again shortly.'};
-const attWhen=(t,tz)=>new Date(t*1000).toLocaleString(undefined,{timeZone:tz,timeZoneName:'short'});
+// Attendance (merchant only): strings come from the shared localization registry (i18n.js / i18n-attendance.js).
+const ATT=new Proxy({},{get:(_,k)=>typeof k==='string'?TCDC_I18N.t('att.'+k):undefined});
+const attErr=code=>({request_unavailable_or_stale:ATT.stale,not_found:ATT.denied,authentication_required:ATT.denied,invalid_request:ATT.invalid_request,storage_unavailable:ATT.storage_unavailable})[code];
+const attWhen=(t,tz)=>TCDC_I18N.dateTime(t,tz);
 function attendanceRecord(parent,att,tz){
- const box=node('div');box.className='attendance-record';box.setAttribute('role','group');box.setAttribute('aria-label','Attendance record');
- box.append(node('p','Attendance: '+ATT[att.outcome||att.status]));
- if(att.recorded_at)box.append(node('p','Recorded '+attWhen(att.recorded_at,tz)+(att.recorded_by_role?' by '+att.recorded_by_role:'')));
- if(att.reason)box.append(node('p','Reason: '+att.reason));
- box.append(node('p','Permanent record — it cannot be edited or removed.'));
+ const box=node('div');box.className='attendance-record';box.setAttribute('role','group');box.setAttribute('aria-label',ATT.recordLabel);
+ box.append(node('p',TCDC_I18N.t('att.line',{state:ATT[att.outcome||att.status]})));
+ if(att.recorded_at)box.append(node('p',att.recorded_by_role?TCDC_I18N.t('att.recordedBy',{when:attWhen(att.recorded_at,tz),role:att.recorded_by_role}):TCDC_I18N.t('att.recordedAt',{when:attWhen(att.recorded_at,tz)})));
+ if(att.reason)box.append(node('p',TCDC_I18N.t('att.reasonLine',{reason:att.reason})));
+ box.append(node('p',ATT.permanent));
  parent.append(box);
 }
 // Accessible modal confirmation. Native <dialog> traps focus; Escape and Cancel close it.
 function confirmAttendance(opener,outcome,submit,done){
  const dlg=document.createElement('dialog');dlg.className='attendance-dialog';dlg.setAttribute('aria-labelledby','attendance-dialog-title');dlg.setAttribute('aria-describedby','attendance-dialog-warning');
- const title=node('h3','Confirm: '+(outcome==='attended'?'Mark attended':'Mark no-show'));title.id='attendance-dialog-title';
+ const title=node('h3',TCDC_I18N.t('att.confirmTitle',{action:outcome==='attended'?ATT.markAttended:ATT.markNoShow}));title.id='attendance-dialog-title';
  const warning=node('p',ATT.warning);warning.id='attendance-dialog-warning';
- const label=node('label','Reason (optional, up to 1,000 characters)'),reason=document.createElement('textarea');reason.maxLength=1000;reason.rows=3;label.append(reason);
+ const label=node('label',ATT.reasonLabel),reason=document.createElement('textarea');reason.maxLength=1000;reason.rows=3;label.append(reason);
  const counter=node('p','0 / 1000');counter.setAttribute('aria-live','polite');reason.oninput=()=>{counter.textContent=reason.value.length+' / 1000';};
  const msg=node('p','');msg.setAttribute('role','alert');
- const ok=document.createElement('button');ok.type='button';ok.textContent='Confirm '+(outcome==='attended'?'attended':'no-show');ok.className='primary';
- const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancel';
+ const ok=document.createElement('button');ok.type='button';ok.textContent=outcome==='attended'?ATT.confirmAttended:ATT.confirmNoShow;ok.className='primary';
+ const cancel=document.createElement('button');cancel.type='button';cancel.textContent=ATT.cancel;
  let sending=false;
  const close=()=>{if(sending)return;dlg.close();};
  cancel.onclick=close;dlg.addEventListener('cancel',e=>{if(sending)e.preventDefault();});
  dlg.addEventListener('close',()=>{dlg.remove();if(opener.isConnected)opener.focus();});
  ok.onclick=async()=>{
-  if(sending)return;sending=true;ok.disabled=cancel.disabled=reason.disabled=true;dlg.setAttribute('aria-busy','true');msg.textContent='Saving…';
+  if(sending)return;sending=true;ok.disabled=cancel.disabled=reason.disabled=true;dlg.setAttribute('aria-busy','true');msg.textContent=ATT.saving;
   let rec;
   try{rec=await submit(reason.value.trim()||undefined);}
-  catch(e){sending=false;dlg.removeAttribute('aria-busy');msg.textContent=ATT_ERRORS[e.message]||ATT.stale;cancel.disabled=false;
-   if(e.message==='request_unavailable_or_stale'||e.message==='not_found'){cancel.textContent='Close and refresh';cancel.onclick=()=>{dlg.close();renderSimple();};}else{ok.disabled=false;reason.disabled=false;}return;}
+  catch(e){sending=false;dlg.removeAttribute('aria-busy');msg.textContent=attErr(e.message)||ATT.stale;cancel.disabled=false;
+   if(e.message==='request_unavailable_or_stale'||e.message==='not_found'){cancel.textContent=ATT.closeRefresh;cancel.onclick=()=>{dlg.close();renderSimple();};}else{ok.disabled=false;reason.disabled=false;}return;}
   sending=false;dlg.close();await done(rec);
  };
+ // Keep Tab/Shift+Tab inside the dialog in every engine (some engines hand focus to browser chrome).
+ dlg.addEventListener('keydown',e=>{if(e.key!=='Tab')return;const f=[...dlg.querySelectorAll('textarea,button')].filter(x=>!x.disabled);if(!f.length)return;const first=f[0],last=f[f.length-1];if(e.shiftKey&&(document.activeElement===first||!dlg.contains(document.activeElement))){e.preventDefault();last.focus();}else if(!e.shiftKey&&(document.activeElement===last||!dlg.contains(document.activeElement))){e.preventDefault();first.focus();}});
  dlg.append(title,warning,label,counter,msg,ok,cancel);document.body.append(dlg);dlg.showModal();reason.focus();
 }
 function attendanceControls(parent,r,url,tz){
  const att=r.attendance;if(!att)return;
- const line=node('p','Attendance: '+(ATT[att.outcome||att.status]||ATT.unavailable));line.className='attendance-state';parent.append(line);
+ const line=node('p',TCDC_I18N.t('att.line',{state:ATT[att.outcome||att.status]||ATT.unavailable}));line.className='attendance-state';parent.append(line);
  if(att.status==='not_yet_eligible')parent.append(node('p',ATT.not_yet_eligible));
  if(att.status==='attended'||att.status==='no_show'){
-  action(parent,'Show attendance record',async()=>{const v=await api(url+'/commercial-requests/'+r.id);attendanceRecord(parent,v.attendance,tz);});
+  action(parent,ATT.showRecord,async()=>{const v=await api(url+'/commercial-requests/'+r.id);attendanceRecord(parent,v.attendance,tz);});
   return;
  }
  if(att.status!=='awaiting_recording')return;
- for(const [outcome,label] of [['attended','Mark attended'],['no_show','Mark no-show']]){
+ for(const [outcome,label] of [['attended',ATT.markAttended],['no_show',ATT.markNoShow]]){
   const b=node('button',label);b.type='button';b.onclick=()=>confirmAttendance(b,outcome,
    // Rejects on any server refusal so the dialog can report it; success is shown only after the permanent record is committed.
    reason=>api(url+'/commercial-requests/'+r.id,'POST',{action:'record_attendance',expected_revision:r.revision,outcome,...(reason?{reason}:{})}),
-   async rec=>{await renderSimple();$('simple-title').focus();status('Attendance recorded: '+ATT[rec.outcome]+'.');});
+   async rec=>{await renderSimple();$('simple-title').focus();status(TCDC_I18N.t('att.recordedToast',{state:ATT[rec.outcome]}));});
   parent.append(b);
  }
 }
 async function renderAttendance(root,url){
- root.append(node('h3','Attendance'),node('p','Recorded = attended + no-show. Rates are shown as unavailable when there is nothing to divide by. Period and filters use each branch\'s local time and the scheduled end time. '+ATT.noPenalty));
+ root.append(node('h3',ATT.heading),node('p',ATT.intro+' '+ATT.noPenalty));
  const ls=(await api(url+'/pcom/locations')).items||[];
+ await renderBookingAttendance(root,url);
  const today=new Date(),iso=d=>d.toISOString().slice(0,10),start=new Date(today.getTime()-29*86400000);
- const f=node('form');f.className='merchant-form';f.append(node('h4','Filters'));
- const from=field(f,'From (date)',iso(start),null,'date'),to=field(f,'To (date, up to 92 days)',iso(today),null,'date');
- const branch=field(f,'Location','',[['','All locations'],...ls.map(l=>[l.id,l.private_label])]);
- const kind=field(f,'Booking type','',[['','All types'],['appointment','Appointment'],['table','Table'],['room','Room']]);
- const outcome=field(f,'Outcome','',[['','All outcomes'],['attended','Attended'],['no_show','No-show'],['awaiting','Awaiting recording']]);
- const go=node('button','Show attendance');go.className='primary';f.append(go);
+ const f=node('form');f.className='merchant-form';f.append(node('h4',ATT.filters));
+ const from=field(f,ATT.from,iso(start),null,'date'),to=field(f,ATT.to,iso(today),null,'date');
+ const branch=field(f,ATT.location,'',[['',ATT.allLocations],...ls.map(l=>[l.id,l.private_label])]);
+ const kind=field(f,ATT.bookingType,'',[['',ATT.allTypes],['appointment',ATT.appointment],['table',ATT.table],['room',ATT.room]]);
+ const outcome=field(f,ATT.outcome,'',[['',ATT.allOutcomes],['attended',ATT.attended],['no_show',ATT.no_show],['awaiting',ATT.awaitingOpt]]);
+ const go=node('button',ATT.show);go.className='primary';f.append(go);
  const out=node('div');out.setAttribute('aria-live','polite');out.id='attendance-results';
  f.onsubmit=e=>{e.preventDefault();run(async()=>{
   out.replaceChildren(node('p',ATT.loading));out.setAttribute('aria-busy','true');
   try{
    const body={from:from.value,to:to.value,...(branch.value?{branch_id:branch.value}:{}),...(kind.value?{kind:kind.value}:{}),...(outcome.value?{outcome:outcome.value}:{})};
    const d=await api(url+'/attendance-analytics','POST',body);out.replaceChildren();
-   const i=d.indicators,val=m=>m.status==='available'?m.value+'%':ATT.unavailableValue;
+   const i=d.indicators,val=m=>m.status==='available'?TCDC_I18N.number(m.value)+'%':ATT.unavailableValue,N=TCDC_I18N.number;
    if(i.eligible===0){out.append(node('p',ATT.empty));return;}
    const grid=node('div');grid.className='metrics';
-   for(const [label,value] of [['Eligible bookings',i.eligible],['Recorded outcomes',i.recorded],['Attended',i.attended],['No-show',i.no_show],['Awaiting recording',i.awaiting],['Attendance rate',val(i.attendance_rate)],['No-show rate',val(i.no_show_rate)],['Recording coverage',val(i.recording_coverage)]]){const m=node('div');m.className='metric';m.append(node('span',label),node('strong',String(value)));grid.append(m);}
+   for(const [label,value] of [[ATT.eligible,N(i.eligible)],[ATT.recorded,N(i.recorded)],[ATT.attended,N(i.attended)],[ATT.no_show,N(i.no_show)],[ATT.awaiting,N(i.awaiting)],[ATT.attendanceRate,val(i.attendance_rate)],[ATT.noShowRate,val(i.no_show_rate)],[ATT.coverage,val(i.recording_coverage)]]){const m=node('div');m.className='metric';m.append(node('span',label),node('strong',String(value)));grid.append(m);}
    out.append(grid);
-   const table=(title,rows,name)=>{const wrap=node('div');wrap.className='analytics-scroll';const t=node('table');t.className='analytics-table';t.append(node('caption',title));const h=node('tr');for(const c of [name,'Eligible','Attended','No-show','Awaiting','Attendance rate'])h.append(Object.assign(node('th',c),{scope:'col'}));t.append(h);for(const r of rows){const tr=node('tr');for(const c of [r.label,r.eligible,r.attended,r.no_show,r.awaiting,val(r.attendance_rate)])tr.append(node('td',String(c)));t.append(tr);}wrap.append(t);return wrap;};
-   out.append(table('By booking type',d.by_kind.map(k=>({...k,label:k.kind})),'Type'),table('By location',d.by_branch.map(b=>({...b,label:ls.find(l=>l.id===b.branch_id)?.private_label||b.name||'Location'})),'Location'));
-  }catch(e){out.replaceChildren(node('p',({not_found:ATT.denied,invalid_analytics_filter:'Check the dates (up to 92 days) and filters.',authentication_required:ATT.denied})[e.message]||'Attendance could not be loaded. Try again shortly.'));}
+   const table=(title,rows,name)=>{const wrap=node('div');wrap.className='analytics-scroll';const t=node('table');t.className='analytics-table';t.append(node('caption',title));const h=node('tr');for(const c of [name,ATT.colEligible,ATT.colAttended,ATT.colNoShow,ATT.colAwaiting,ATT.colRate])h.append(Object.assign(node('th',c),{scope:'col'}));t.append(h);for(const r of rows){const tr=node('tr');for(const c of [r.label,N(r.eligible),N(r.attended),N(r.no_show),N(r.awaiting),val(r.attendance_rate)])tr.append(node('td',String(c)));t.append(tr);}wrap.append(t);return wrap;};
+   out.append(table(ATT.byType,d.by_kind.map(k=>({...k,label:ATT[k.kind]||k.kind})),ATT.colType),table(ATT.byLocation,d.by_branch.map(b=>({...b,label:ls.find(l=>l.id===b.branch_id)?.private_label||b.name||ATT.location})),ATT.colLocation));
+  }catch(e){out.replaceChildren(node('p',({not_found:ATT.denied,invalid_analytics_filter:ATT.checkFilters,authentication_required:ATT.denied})[e.message]||ATT.loadFailed));}
   finally{out.removeAttribute('aria-busy');}
  });};
  root.append(f,out);
+}
+// Table and room bookings share the appointment attendance controls (merchant-only; no new authority).
+async function renderBookingAttendance(root,url){
+ const items=(await api(url+'/commercial-requests')).items.filter(r=>r.kind==='table'||r.kind==='room');
+ const box=node('section');box.className='record';box.append(node('h4',ATT.bookings));
+ if(!items.length)box.append(node('p',ATT.noBookings));
+ for(const r of items){const a=node('article');a.className='record';const tz=r.payload?.timezone||'UTC';a.append(node('h5',TCDC_I18N.t('att.booking',{kind:ATT[r.kind],id:r.id.slice(0,8),state:r.state})));if(r.starts_at)a.append(node('p',attWhen(r.starts_at,tz)+' – '+attWhen(r.ends_at,tz)+' ('+tz+')'));attendanceControls(a,r,url,tz);box.append(a);}
+ root.append(box);
 }
 async function renderAppointments(root,url){
  root.append(node('h3','Appointments and walk-ins'),node('p','Service schedules use the merchant time zone. Existing confirmed appointments remain protected. Latest 100 commercial requests.'));action(root,'Refresh appointments',renderSimple);
@@ -216,7 +217,7 @@ async function renderAppointments(root,url){
 
 const amount=v=>{if(!/^\d{1,13}$/.test(v)||Number(v)>1e12)throw Error('Enter a valid whole minor-unit amount');return Number(v);};
 async function openWorkspace(p){view().replaceChildren();active=p;tab='home';catId='';locId='';$('simple-title').textContent=p.name;signedInScreen('simple-workspace');await renderSimple();}
-async function renderSimple(){const root=view();root.replaceChildren();root.dataset.module=tab;const nav=$('simple-nav');nav.replaceChildren();const url=base();const classification=active.participation.classification;const tabs=[['home','Home'],['catalogue','Catalogue'],...(['products','mixed'].includes(classification.activity)?[['stock','Stock'],['orders','Orders']]:[]),...(['services','mixed'].includes(classification.activity)?[['appointments','Appointments'],['attendance','Attendance']]:[]),['quotations','Quotations'],['alerts','Alerts'],['menu','Menu']];if(!tabs.some(([v])=>v===tab))tabs.splice(tabs.length-1,0,[tab,tab==='orders'?'Orders':'Appointments']);for(const [v,t] of tabs){const b=action(nav,t,async()=>{tab=v;await renderSimple();});if(tab===v)b.setAttribute('aria-current','page');}
+async function renderSimple(){const root=view();root.replaceChildren();root.dataset.module=tab;const nav=$('simple-nav');nav.replaceChildren();const url=base();const classification=active.participation.classification;const tabs=[['home','Home'],['catalogue','Catalogue'],...(['products','mixed'].includes(classification.activity)?[['stock','Stock'],['orders','Orders']]:[]),...(['services','mixed'].includes(classification.activity)?[['appointments','Appointments'],['attendance',ATT.tab]]:[]),['quotations','Quotations'],['alerts','Alerts'],['menu','Menu']];if(!tabs.some(([v])=>v===tab))tabs.splice(tabs.length-1,0,[tab,tab==='orders'?'Orders':'Appointments']);for(const [v,t] of tabs){const b=action(nav,t,async()=>{tab=v;await renderSimple();});if(tab===v)b.setAttribute('aria-current','page');}
 if(tab==='home'){const eligibility=await api(url+'/pcom'),store=await api(url+'/pcom/storefront');const d=await api(url+'/overview');const setup=node('section');setup.className='record';setup.append(node('h3','Your storefront setup'),node('p','1. Create a catalogue and add products or services. 2. Reserve a storefront address. 3. Obtain publication approval and publish. 4. Enable orders or bookings, then share your link or QR.'),node('p',eligibility.local_capabilities.publication?'Publication permission available.':'Publication approval required. You can prepare your catalogue now.'),node('p',store.public?'Your storefront is published.':store.configured?'Storefront address reserved; not yet public.':'Storefront address not configured.'));if(store.public){const a=node('a','Open customer storefront');a.href=store.path;setup.append(a);}action(setup,'Continue storefront setup',async()=>{tab='catalogue';catId=store.catalogue_id||'';await renderSimple();});root.append(setup);const g=node('div');g.className='metrics';for(const [label,n] of [['Published catalogues',d.published_catalogues],['New orders',d.attention.new_orders],['New requests',d.attention.new_requests],['Low stock',d.attention.low_stock]]){const m=node('div');m.className='metric';m.append(node('span',label),node('strong',n));g.append(m);}root.append(g,node('p','Counts at refresh. Alerts are available in the local inbox.'));action(root,'Refresh',renderSimple);action(root,'Manage catalogue',async()=>{tab='catalogue';await renderSimple();});return;}
 if(tab==='alerts'){const d=await api(url+'/pcom/alerts/unread');root.append(node('h3','Alerts ('+d.unread+' unread)'),node('p','Local inbox. Refresh for new events; no email, SMS or push delivery. Latest 100 unread events; mark read to reveal older unread events.'));action(root,'Refresh alerts',renderSimple);for(const a of d.items){const row=node('article');row.className='record';row.append(node('h4',a.kind+' · '+a.state.replaceAll('_',' ')),node('p','Reference '+a.subject_id.slice(0,8)+' · '+new Date(a.due_at*1000).toLocaleString()));if(!a.is_read)action(row,'Mark read',async()=>{await api(url+'/pcom/alerts','POST',{id:a.id});await renderSimple();});root.append(row);}return;}
 if(tab==='orders'){await renderOrders(root,url);return;}if(tab==='appointments'){await renderAppointments(root,url);return;}if(tab==='attendance'){await renderAttendance(root,url);return;}if(tab==='quotations'){await renderQuotations(root,url);return;}if(tab==='menu'){const p=await api(url+'/pcom'),e=await api(url+'/pcom/entitlements');active.participation=p;root.append(node('h3','Growth and entitlements'),node('p',e.tier?'Local tier: '+e.tier+' · '+e.listings_used+' / '+e.listing_limit+' listings':'No PCOM tier assigned; local compatibility only.'),node('p','No approved prices or paid subscription. Workspace changes do not grant capabilities.'));if(active.role==='owner'){form(root,'Change workspace',[['Workspace',p.classification.workspace,[['personal','Personal'],['microbusiness','Microbusiness'],['business','Business'],['enterprise','Enterprise']]]],async([workspace])=>{const next=await api(url+'/pcom','PUT',{...p.classification,workspace,expected_revision:p.revision});active.participation=next;});}action(root,'All order history',async()=>{tab='orders';await renderSimple();});action(root,'All appointment history',async()=>{tab='appointments';await renderSimple();});action(root,'Manage private locations',()=>locations(active));const a=node('a','Advanced console (separate sign-in)');a.href='/merchant';root.append(a);return;}
@@ -252,4 +253,7 @@ $('back-profiles').onclick=()=>run(()=>list());
 $('profile-form').onsubmit=e=>{e.preventDefault();run(async()=>{const body={account_name:$('account-name').value,phone:$('phone').value,business_name:$('business-name').value,legal_identity:$('legal').value,workspace:$('workspace').value,operating_model:$('operating').value,activity:$('activity').value,country:$('country').value.toUpperCase(),timezone:$('timezone').value,request_key:key};if(mode==='register'){if(!$('login').reportValidity())return;await api('/pcom/register','POST',{...body,email:$('email').value,password:$('password').value});reset();status('Private account and commercial profile created. Sign in to continue.');}else{const r=await api('/pcom/profiles','POST',body);$('setup').hidden=true;$('account-name').readOnly=true;$('phone').readOnly=true;await list(r.id);status('Private commercial profile saved.');}});};
 $('location-form').onsubmit=e=>{e.preventDefault();run(async()=>{if(!selected)return;await api('/businesses/'+selected.id+'/pcom/locations','POST',{kind:$('location-kind').value,private_label:$('private-label').value,timezone:$('location-timezone').value});$('private-label').value='';await locations(selected,false);status('Private operational location added.');});};
 $('sign-out').onclick=()=>run(async()=>{try{await api('/auth/logout','POST',{});}finally{reset();status('Signed out.');}});
+TCDC_I18N.mountSwitcher(document.getElementById('lang-slot'));
+TCDC_I18N.onChange(()=>{if(token&&active&&document.body.classList.contains('pcom-signed-in')&&!$('simple-workspace').hidden)run(renderSimple);});
 })();
+

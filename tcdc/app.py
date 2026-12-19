@@ -97,6 +97,8 @@ def create_app(config, *, media_replica=None, institutional_mfa=None):
             content_type='text/html; charset=utf-8'; data=(Path(__file__).parent/'static'/'requests.html').read_text(encoding='utf-8')
         elif path=='/assets/requests.js':
             content_type='text/javascript; charset=utf-8'; data=(Path(__file__).parent/'static'/'requests.js').read_text(encoding='utf-8')
+        elif path in ('/assets/i18n.js','/assets/i18n-attendance.js'):
+            content_type='text/javascript; charset=utf-8'; data=(Path(__file__).parent/'static'/path.rsplit('/',1)[1]).read_text(encoding='utf-8')
         elif path in ('/merchant/personal','/assets/pcom-identity.js'):
             filename='pcom-identity.js' if path.endswith('.js') else 'pcom-identity.html'
             content_type='text/javascript; charset=utf-8' if filename.endswith('.js') else 'text/html; charset=utf-8'

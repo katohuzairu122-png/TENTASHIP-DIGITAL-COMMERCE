@@ -10,7 +10,9 @@ def check(name, ok, detail=''):
 def overflow(page):
     return page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
 with sync_playwright() as p:
-    br = p.chromium.launch(headless=True, **({'executable_path': os.environ['CHROMIUM_PATH']} if os.environ.get('CHROMIUM_PATH') else {}))
+    engine = os.environ.get('TCDC_BROWSER', 'chromium')
+    br = getattr(p, engine).launch(headless=True, **({'executable_path': os.environ['CHROMIUM_PATH']} if engine == 'chromium' and os.environ.get('CHROMIUM_PATH') else {}))
+    print('ENGINE', engine, br.version)
     page = br.new_page(viewport={'width': 1024, 'height': 900})
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
@@ -59,12 +61,52 @@ with sync_playwright() as p:
     expect(page.locator('dialog.attendance-dialog')).to_have_count(0, timeout=10000)
     page.wait_for_timeout(500)
     check('no controls remain on eligible bookings', page.get_by_role('button', name='Mark attended').count() == 0)
+    # table and room bookings share the same controls inside the Attendance tab
+    page.set_viewport_size({'width': 1024, 'height': 900})
+    page.get_by_role('button', name='Attendance', exact=True).first.click()
+    page.wait_for_selector('.attendance-state')
+    section = page.locator('section.record', has_text='Table and room bookings')
+    check('table and room bookings listed', section.locator('article').count() == 2, str(section.locator('article').count()))
+    section.locator('article', has_text='Table').get_by_role('button', name='Mark attended').click()
+    page.locator('dialog.attendance-dialog button:has-text("Confirm attended")').click()
+    expect(page.locator('dialog.attendance-dialog')).to_have_count(0, timeout=10000)
+    page.wait_for_timeout(800)
+    page.get_by_role('button', name='Attendance', exact=True).first.click()
+    page.wait_for_selector('.attendance-state')
+    section = page.locator('section.record', has_text='Table and room bookings')
+    check('table recorded and controls removed; room still awaiting',
+          section.locator('article', has_text='Table').get_by_role('button', name='Mark attended').count() == 0 and
+          section.locator('article', has_text='Room').get_by_role('button', name='Mark attended').count() == 1)
+    page.screenshot(path=out + '/04b-table-room.png')
     # analytics tab
     page.get_by_role('button', name='Attendance', exact=True).first.click()
     page.wait_for_timeout(1000)
     page.screenshot(path=out + '/05-analytics.png')
     atext = page.inner_text('body')
     check('analytics rendered with recorded counts', 'No-show' in atext or 'no-show' in atext)
+    # localization: French and Arabic (RTL) on the same workspace; English restored afterwards
+    page.locator('.lang-switch select').select_option('fr')
+    page.wait_for_timeout(1200)
+    check('french applied, ltr', page.evaluate("document.documentElement.lang") == 'fr' and page.evaluate("document.documentElement.dir") == 'ltr')
+    print('NAV', page.locator('#simple-nav').inner_text().replace(chr(10),' | '))
+    check('french tab and heading', page.get_by_role('button', name='Présence', exact=True).count() == 1 and page.locator('h3', has_text='Présence').count() >= 1)
+    page.get_by_role('button', name='Rendez-vous').count()
+    page.locator('.lang-switch select').select_option('ar')
+    page.wait_for_timeout(1200)
+    check('arabic applied, rtl', page.evaluate("document.documentElement.lang") == 'ar' and page.evaluate("document.documentElement.dir") == 'rtl')
+    check('arabic heading', page.locator('h3', has_text='الحضور').count() >= 1)
+    page.screenshot(path=out + '/05b-arabic.png')
+    for w, h in [(320, 640), (1024, 768)]:
+        page.set_viewport_size({'width': w, 'height': h}); page.wait_for_timeout(200)
+        check('arabic %d no horizontal overflow' % w, overflow(page) <= 0, str(overflow(page)))
+    page.locator('.lang-switch select').select_option('en')
+    page.wait_for_timeout(1200)
+    check('english restored', page.evaluate("document.documentElement.lang") == 'en' and page.evaluate("document.documentElement.dir") == 'ltr')
+    # 320px navigation: every tab label fits on its own line(s) without being split inside a word
+    page.set_viewport_size({'width': 320, 'height': 640}); page.wait_for_timeout(300)
+    fits = page.evaluate("() => [...document.querySelectorAll('#simple-nav button')].map(b => [b.textContent, b.scrollWidth <= b.clientWidth + 1, b.getBoundingClientRect().height])")
+    check('320px tabs not clipped', all(f[1] for f in fits), json.dumps(fits))
+    check('320px tabs single-line labels', all(f[2] < 60 for f in fits), json.dumps(fits))
     # responsive
     for w, h in VIEWPORTS:
         page.set_viewport_size({'width': w, 'height': h}); page.wait_for_timeout(200)
@@ -86,12 +128,16 @@ with sync_playwright() as p:
     check('guest sees attendance status', 'Attendance' in gt, gt)
     check('guest page omits reason and staff', 'Customer arrived' not in g.inner_text('body') and '@' not in g.inner_text('body'))
     check('guest no overflow', overflow(g) <= 0)
+    g.locator('.lang-switch select').select_option('ar'); g.wait_for_timeout(500)
+    gt2 = g.locator('#attendance-status').inner_text()
+    check('guest status localized (ar, rtl)', 'الحضور' in gt2 and g.evaluate("document.documentElement.dir") == 'rtl', gt2)
+    g.locator('.lang-switch select').select_option('en')
     g.screenshot(path=out + '/06-guest.png')
     # The directly seeded resource has no PCOM service-schedule rule (the API needs operator review), so the
     # pre-existing schedule panel 404s; that is a fixture artefact. Any other failed API call is a defect.
     other = [f for f in failed if '/pcom/services/' not in f[1]]
     check('no unexpected failed API calls', not other, json.dumps(other))
-    check('no page errors other than the seeded-schedule 404', all(e == 'not_found' for e in errors) and len(errors) <= len(failed), '; '.join(errors))
+    check('no page errors other than the seeded-schedule 404', all(e.endswith('not_found') for e in errors) and len(errors) <= len(failed), '; '.join(errors))
     br.close()
 bad = [r for r in results if not r[1]]
 print('TOTAL', len(results), 'FAILED', len(bad))

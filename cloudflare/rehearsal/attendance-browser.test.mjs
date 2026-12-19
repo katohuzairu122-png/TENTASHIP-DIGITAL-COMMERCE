@@ -25,8 +25,11 @@ test('attendance browser acceptance',{skip:process.env.TCDC_D1_BROWSER!=='1'},as
  const cat=(await call('/api/v1/businesses/'+b+'/catalogues','POST',{name:'Services'},token)).id;
  const res='1'.repeat(32);await db.prepare("INSERT INTO booking_resources VALUES (?,?,?,?,'appointment','Chair')").bind(res,b,cat,br).run();
  const ts=Math.floor(Date.now()/1000),secrets={};
- const ins=async(name,state,start,end)=>{const rid=sha(name).slice(0,32),secret=sha('s'+name);secrets[name]={id:rid,secret};
-  await db.prepare("INSERT INTO commercial_requests(id,business_id,catalogue_id,branch_id,kind,destination_kind,destination_id,publication_version,request_hash,payload_hash,payload,state,created_at,updated_at,resource_id,starts_at,ends_at) VALUES (?,?,?,?,'appointment','store',?,1,?,?,'{}',?,?,?,?,?,?)").bind(rid,b,cat,br,cat,sha(secret),sha(rid),state,ts,ts,res,start,end).run();};
+ const ins=async(name,state,start,end,kind='appointment',resource=res)=>{const rid=sha(name).slice(0,32),secret=sha('s'+name);secrets[name]={id:rid,secret};
+  await db.prepare("INSERT INTO commercial_requests(id,business_id,catalogue_id,branch_id,kind,destination_kind,destination_id,publication_version,request_hash,payload_hash,payload,state,created_at,updated_at,resource_id,starts_at,ends_at) VALUES (?,?,?,?,?,'store',?,1,?,?,'{}',?,?,?,?,?,?)").bind(rid,b,cat,br,kind,cat,sha(secret),sha(rid),state,ts,ts,resource,start,end).run();};
+ const tableRes='2'.repeat(32),roomRes='3'.repeat(32);
+ await db.batch([db.prepare("INSERT INTO booking_resources VALUES (?,?,?,?,'table','Table')").bind(tableRes,b,cat,br),db.prepare("INSERT INTO booking_resources VALUES (?,?,?,?,'room','Room')").bind(roomRes,b,cat,br)]);
+ await ins('past-table','confirmed',ts-7200,ts-3600,'table',tableRes);await ins('past-room','confirmed',ts-7200,ts-3600,'room',roomRes);
  await ins('past-a','confirmed',ts-7200,ts-3600);await ins('past-b','confirmed',ts-14400,ts-10800);await ins('future','confirmed',ts+3600,ts+7200);
  const dir=process.env.TCDC_EVIDENCE_DIR||'/tmp/att-evidence';
  let out;try{out=await promisify(execFile)('python',['scripts/attendance_browser.py',base,cred.email,cred.password,secrets['past-a'].id,secrets['past-a'].secret,secrets['past-b'].id,secrets['future'].id,dir],{timeout:240000});}catch(e){console.log(e.stdout);throw e;}
@@ -34,6 +37,6 @@ test('attendance browser acceptance',{skip:process.env.TCDC_D1_BROWSER!=='1'},as
 
  console.log(out.stdout);
  const rows=await db.prepare('SELECT request_id,outcome FROM booking_attendance_outcomes ORDER BY outcome').all();
- assert.equal(rows.results.length,2);assert.deepEqual(rows.results.map(r=>r.outcome).sort(),['attended','no_show']);
- assert.equal(await db.prepare("SELECT COUNT(*) n FROM commercial_requests WHERE state='confirmed'").first('n'),3);
+ assert.equal(rows.results.length,3);assert.deepEqual(rows.results.map(r=>r.outcome).sort(),['attended','attended','no_show']);
+ assert.equal(await db.prepare("SELECT COUNT(*) n FROM commercial_requests WHERE state='confirmed'").first('n'),5);
 });

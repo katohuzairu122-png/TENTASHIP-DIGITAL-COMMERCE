@@ -6,6 +6,7 @@ after exact schema/seed equality, no existing namespace, and a clean FK check.
 The target must remain isolated with no concurrent writers.
 """
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -88,7 +89,7 @@ def canonical_rows(rows):
 def reconcile(query, ms, *, registered_namespace=None):
     if registered_namespace is not None:
         require(re.fullmatch(r'[a-f0-9]{32}',registered_namespace), 'invalid expected namespace')
-    with local_baseline(ms) as local:
+    with contextlib.closing(local_baseline(ms)) as local:
         if registered_namespace is not None:
             local.executescript(receipt_sql(ms))
             local.execute("INSERT INTO system_metadata VALUES ('worker_namespace',?)", (registered_namespace,))
