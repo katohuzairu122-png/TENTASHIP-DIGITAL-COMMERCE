@@ -75,7 +75,9 @@ export function createStagingBoundary(env,{fetchKeys=fetch,now=()=>Math.floor(Da
    if(Object.hasOwn(p,'nbf'))need(Number.isSafeInteger(p.nbf)&&p.nbf<=t+30&&p.nbf<p.exp);
    // Issuer and JWKS URL are fixed by configuration, never taken from the token.
    stage='signing_keys';
-   const res=await fetchKeys(cfg.issuer+'/cdn-cgi/access/certs',{method:'GET',redirect:'error',signal:AbortSignal.timeout(5000),headers:{Accept:'application/json'}});
+   // Workers with the pinned compatibility date reject redirect:'error' before I/O.
+   // Manual mode never follows redirects; boundedJson requires HTTP 200.
+   const res=await fetchKeys(cfg.issuer+'/cdn-cgi/access/certs',{method:'GET',redirect:'manual',signal:AbortSignal.timeout(5000),headers:{Accept:'application/json'}});
    stage='signing_key_response';
    const doc=await boundedJson(res);need(Array.isArray(doc.keys)&&doc.keys.length>=1&&doc.keys.length<=16);
    stage='signing_key_selection';

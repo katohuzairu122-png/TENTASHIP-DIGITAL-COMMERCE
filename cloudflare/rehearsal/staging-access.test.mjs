@@ -18,7 +18,7 @@ function req(jwt,{path='/merchant/orders',url='https://'+host,method='GET',heade
 test('pinned Access JWT verification, exact hostname, human allowlist and CSRF boundary',async()=>{
  let keyCalls=0;
  const verify=createStagingBoundary(env,{now:()=>t,fetchKeys:async(url,options)=>{
-  keyCalls++;assert.equal(url,issuer+'/cdn-cgi/access/certs');assert.equal(options.redirect,'error');return Response.json({keys:[jwk]});
+  keyCalls++;assert.equal(url,issuer+'/cdn-cgi/access/certs');assert.equal(options.redirect,'manual');return Response.json({keys:[jwk]});
  }});
  const jwt=token(),origin=await verify(req(jwt));assert.match(origin,/^access:[a-f0-9]{64}$/);
  assert.equal(await verify(req(jwt)),origin);
@@ -88,4 +88,13 @@ test('diagnostics distinguish signed claim and key failures without exposing cre
  }
  const noKey=createStagingBoundary(env,{now:()=>t,fetchKeys:async()=>Response.json({keys:[{...jwk,kid:'rotated'}]}),onDenied:s=>stages.push(s)});
  assert.equal(await noKey(req(token())),null);assert.equal(stages.at(-1),'signing_key_selection');
+});
+
+ test('signing-key fetch supports pinned Workers compatibility and refuses every redirect',async()=>{
+ const stages=[];let calls=0;
+ const verify=createStagingBoundary(env,{now:()=>t,onDenied:s=>stages.push(s),fetchKeys:async(url,options)=>{
+  calls++;assert.equal(url,issuer+'/cdn-cgi/access/certs');assert.equal(options.redirect,'manual');
+  return new Response(JSON.stringify({keys:[jwk]}),{status:302,headers:{Location:'https://untrusted.example/keys','Content-Type':'application/json'}});
+ }});
+ assert.equal(await verify(req(token())),null);assert.equal(calls,1);assert.equal(stages.at(-1),'signing_key_response');
 });
