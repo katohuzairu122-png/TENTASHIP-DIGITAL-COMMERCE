@@ -1,3 +1,4 @@
+import {reconcileFinance} from './checkout-finance-http-d1.mjs';
 // Explicit isolated test composition. No public deployment, fallback or generic SQL endpoint.
 // Uses the existing institutional HTTP contract and D1-only command implementations.
 import {GUARD,AUTH,hashToken,revokeMerchantSession} from './commercial-d1.mjs';
@@ -26,6 +27,15 @@ import {readNamedPlatform,changeNamedPlatform} from './institutional-mfa-d1.mjs'
 import {privacyCases,policyDrafts,policyReviews,incidentUpdates,auditPage} from './delegated-governance-d1.mjs';
 import {expireBranchHolds,reserveInternal,transitionInternal,inventoryHistory,compensateAcceptedOrder} from './transaction-integrity-d1.mjs';
 import {enqueueExpiryJob} from './expiry-jobs-d1.mjs';
+import {
+    discoveryConsent,
+    updateDiscoveryConsent,
+    searchDiscovery
+} from './discovery-d1.mjs';
+
+import {downloadStorefrontQR}
+from './storefront-qr-d1.mjs';
+
 const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 const reply=(status,data,extra={})=>new Response(JSON.stringify(data),{status,headers:{...headers,...extra}});
 class HttpFault extends Error{constructor(status,code){super(code);this.status=status;}}
@@ -55,7 +65,12 @@ async function body(req,keys,limit=16384){
   if(required.some(k=>!Object.hasOwn(out,k))||Object.keys(out).some(k=>!allowed.includes(k)))bad('invalid_request');
   return out;
 }
-const assets=Object.freeze({'/platform/governance':['governance.html','text/html; charset=utf-8'],'/assets/governance.js':['governance.js','text/javascript; charset=utf-8'],'/platform':['platform.html','text/html; charset=utf-8'],'/assets/platform.js':['platform.js','text/javascript; charset=utf-8'],'/assets/requests.js':['requests.js','text/javascript; charset=utf-8'],'/track-request':['requests.html','text/html; charset=utf-8'],'/assets/commerce.js':['commerce.js','text/javascript; charset=utf-8'],'/merchant/personal':['pcom-identity.html','text/html; charset=utf-8'],'/assets/pcom-identity.js':['pcom-identity.js','text/javascript; charset=utf-8'],'/assets/merchant.css':['merchant.css','text/css; charset=utf-8'],'/merchant/finance':['finance.html','text/html; charset=utf-8'],'/track-finance':['finance.html','text/html; charset=utf-8'],'/assets/finance.js':['finance.js','text/javascript; charset=utf-8'],'/merchant/orders':['orders.html','text/html; charset=utf-8'],'/track-order':['track.html','text/html; charset=utf-8'],'/assets/orders.js':['orders.js','text/javascript; charset=utf-8'],'/assets/track.js':['track.js','text/javascript; charset=utf-8'],'/assets/storefront.css':['storefront.css','text/css; charset=utf-8']});
+const assets=Object.freeze({
+ '/transactions':['transactions-native.html','text/html; charset=utf-8'],
+ '/assets/transactions.js':['transactions.js','text/javascript; charset=utf-8'],
+
+'/discover':['discovery.html','text/html; charset=utf-8'],
+'/assets/discovery.js':['discovery.js','text/javascript; charset=utf-8'],'/platform/governance':['governance.html','text/html; charset=utf-8'],'/assets/governance.js':['governance.js','text/javascript; charset=utf-8'],'/platform':['platform.html','text/html; charset=utf-8'],'/assets/platform.js':['platform.js','text/javascript; charset=utf-8'],'/assets/requests.js':['requests.js','text/javascript; charset=utf-8'],'/track-request':['requests.html','text/html; charset=utf-8'],'/assets/commerce.js':['commerce.js','text/javascript; charset=utf-8'],'/merchant/personal':['pcom-identity.html','text/html; charset=utf-8'],'/assets/pcom-identity.js':['pcom-identity.js','text/javascript; charset=utf-8'],'/assets/merchant.css':['merchant.css','text/css; charset=utf-8'],'/merchant/finance':['finance.html','text/html; charset=utf-8'],'/track-finance':['finance.html','text/html; charset=utf-8'],'/assets/finance.js':['finance.js','text/javascript; charset=utf-8'],'/merchant/orders':['orders.html','text/html; charset=utf-8'],'/track-order':['track.html','text/html; charset=utf-8'],'/assets/orders.js':['orders.js','text/javascript; charset=utf-8'],'/assets/track.js':['track.js','text/javascript; charset=utf-8'],'/assets/storefront.css':['storefront.css','text/css; charset=utf-8']});
 const merchantAuth={
  '/api/v1/auth/register':['POST',['email','password'],(db,k,d,ip)=>registerMerchant(db,d.email,d.password,ip),201],
  '/api/v1/auth/login':['POST',['email','password'],(db,k,d,ip)=>loginMerchant(db,d.email,d.password,ip)],
@@ -63,6 +78,15 @@ const merchantAuth={
 };
 const profileFields=['account_name','phone','business_name','legal_identity','workspace','operating_model','activity','country','timezone','request_key'];
 function authoringRoute(path,method){
+ const discovery=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/discovery$/.exec(path);
+ if(discovery){
+   const business=discovery[1];
+   return method==='PUT'
+     ? ['PUT',['enabled','expected_revision'],
+        (db,k,d,ip,t)=>updateDiscoveryConsent(db,t,business,d)]
+     : ['GET',[],
+        (db,k,d,ip,t)=>discoveryConsent(db,t,business)];
+ }
  const upload=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/catalogues\/([a-f0-9]{32})\/entries\/([a-f0-9]{32})\/images$/.exec(path);
  if(upload)return ['POST',['expected_revision','alt','base64'],(db,key,d,ip,t)=>uploadCatalogueImage(db,t,upload[1],upload[2],upload[3],d),201,710000,upload[1]];
  const group=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/catalogues\/([a-f0-9]{32})\/(groups|collection-entries|unlink)$/.exec(path);
@@ -117,6 +141,14 @@ function commerceRoute(path,method){
  if(kind==='history')return ['GET',[],(db,k,d,ip,t)=>inventoryHistory(db,t,b,br,i)];
  if(kind==='expire')return ['POST',[],(db,k,d,ip,t)=>expireBranchHolds(db,t,b,br,100,i)];
  return ['POST',['request_key','quantity','ttl_seconds?'],(db,k,d,ip,t)=>reserveInternal(db,t,b,br,i,d)];}
+
+ const financeReconciliation=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/orders\/([a-f0-9]{32})\/reconcile$/.exec(path);
+ if(financeReconciliation){
+  const [,b,o]=financeReconciliation;
+  return ['POST',
+   ['currency','external_received_minor','external_refunded_minor'],
+   (db,key,d,ip,t)=>reconcileFinance(db,t,b,o,d)];
+ }
  const compensate=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/orders\/([a-f0-9]{32})\/compensate$/.exec(path);
  if(compensate)return ['POST',['expected_revision','reason','returned_to_stock?','expected_fulfilment_revision?'],async(db,k,d,ip,t)=>{await compensateAcceptedOrder(db,t,compensate[1],compensate[2],d);return merchantOrders(db,t,compensate[1],compensate[2]);}];
  const privacy=/^\/api\/v1\/(platform|businesses\/([a-f0-9]{32}))\/privacy-cases(?:\/([a-f0-9]{32}))?$/.exec(path);
@@ -145,10 +177,10 @@ function commerceRoute(path,method){
  if(reqPublic)return method==='GET'?['GET',[],db=>discoverStoreRequests(db,reqPublic[1])]:['POST',['kind','version','branch_id','details','request_token'],(db,k,d,ip)=>submitRequestHttp(db,reqPublic[1],d,ip),'created'];
  const reqGuest=/^\/api\/v1\/public\/requests\/([a-f0-9]{32})(\/conversion)?$/.exec(path);
  if(reqGuest){const [,id,conversion]=reqGuest;if(conversion)return method==='GET'?['GET',[],(db,k,d,ip,t)=>previewRequestHttp(db,t,id)]:['POST',['expected_revision','amount_minor','currency'],(db,k,d,ip,t)=>authorizeRequestHttp(db,t,id,d)];
- return method==='POST'?['POST',['action','expected_revision','starts_at?','ends_at?','replacement_token?'],(db,k,d,ip,t)=>guestRequestAction(db,t,id,d)]:['GET',[],(db,k,d,ip,t)=>requestView(db,t,null,id)];}
+ return method==='POST'?['POST',['action','expected_revision','starts_at?','ends_at?','replacement_token?','amount_minor?','currency?','terms?'],(db,k,d,ip,t)=>guestRequestAction(db,t,id,d)]:['GET',[],(db,k,d,ip,t)=>requestView(db,t,null,id)];}
  const reqMerchant=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/commercial-requests(?:\/([a-f0-9]{32})(\/convert)?)?$/.exec(path);
  if(reqMerchant){const [,b,id,conversion]=reqMerchant;if(conversion)return ['POST',['expected_revision'],(db,k,d,ip,t)=>convertRequestHttp(db,t,b,id,d)];
- return id&&method==='POST'?['POST',['action','expected_revision','offer?','ttl_seconds?'],(db,k,d,ip,t)=>merchantRequestAction(db,t,b,id,d)]:['GET',[],(db,k,d,ip,t)=>requestView(db,t,b,id??null)];}
+ return id&&method==='POST'?['POST',['action','expected_revision','offer?','ttl_seconds?','outcome?','reason?'],(db,k,d,ip,t)=>merchantRequestAction(db,t,b,id,d)]:['GET',[],(db,k,d,ip,t)=>requestView(db,t,b,id??null)];}
  const author=authoringRoute(path,method);if(author)return author;
  const pc=/^\/api\/v1\/public\/pcom\/storefront\/([a-f0-9]{32})\/(quote|orders|recover)$/.exec(path);
  if(pc){const [,b,action]=pc;return action==='quote'?['POST',['version','lines','mode','zone_code?'],(db,k,d,ip)=>estimatePersonalCheckout(db,b,d,ip)]:action==='recover'?['POST',[],(db,k,d,ip,t)=>recoverPersonalCheckout(db,b,t,ip)]:['POST',['version','lines','mode','request_token','consent','customer_name','customer_phone','delivery_destination','zone_code?'],(db,k,d,ip)=>submitPersonalCheckout(db,b,d,ip),'created'];}
@@ -200,7 +232,36 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
       if(url.search&&Object.hasOwn(assets,url.pathname)&&assets[url.pathname][1]==='text/html; charset=utf-8')
         return new Response(null,{status:303,headers:{...headers,Location:url.pathname}});
     }
+    if(url.pathname==='/api/v1/public/discovery'){
+      if(req.method!=='GET')
+        return reply(405,{error:'method_not_allowed'},{Allow:'GET'});
+      if(url.search.length>1501)
+        return reply(400,{error:'invalid_discovery_filter'});
+      return reply(200,await searchDiscovery(db,url.searchParams));
+    }
+
     if(url.search)return reply(400,{error:'invalid_request'});
+
+    const storefrontQR=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/storefront\/qr$/.exec(url.pathname);
+
+    if(storefrontQR){
+      if(req.method!=='GET')
+        return reply(405,{error:'method_not_allowed'},{Allow:'GET'});
+
+      const svg=await downloadStorefrontQR(
+        db,token,storefrontQR[1],url.origin,environment
+      );
+
+      return new Response(svg,{
+        status:200,
+        headers:{
+          ...headers,
+          'Content-Type':'image/svg+xml; charset=utf-8',
+          'Content-Disposition':'attachment; filename="tentaship-storefront.svg"',
+          'Content-Security-Policy':"default-src 'none'; sandbox"
+        }
+      });
+    }
     const media=/^\/media\/([a-f0-9]{32})$/.exec(url.pathname),privateMedia=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/images\/([a-f0-9]{32})$/.exec(url.pathname);
     if(loadMedia&&(media||privateMedia)){
       if(!['GET','HEAD'].includes(req.method))return reply(405,{error:'method_not_allowed'},{Allow:'GET, HEAD'});
@@ -250,6 +311,9 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
   }catch(e){
     if(e instanceof HttpFault)return reply(e.status,{error:e.message});
     const code=e?.message;
+    if(code==='quote_unavailable_or_stale')return reply(409,{error:code});
+    if(code==='invalid_counteroffer')return reply(400,{error:code});
+    if(['invalid_currency','invalid_reconciliation'].includes(code))return reply(400,{error:code});
     if(code==='rate_limited_or_unavailable')return reply(429,{error:'rate_limited'});
     if(['invalid_credentials','platform_authentication_required'].includes(code))return reply(401,{error:'invalid_credentials'});
     if(code==='institutional_unavailable')return reply(403,{error:code});
@@ -274,6 +338,19 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(code==='media_unavailable')return reply(503,{error:code});
     if(['invalid_alert','invalid_workspace_revision'].includes(code))return reply(400,{error:code});
     if(['stale_workspace_revision','material_classification_unavailable','unchanged_classification'].includes(code))return reply(409,{error:code});
+    if([
+      'invalid_discovery_filter',
+      'invalid_discovery_consent'
+    ].includes(code))return reply(400,{error:code});
+
+    if([
+      'stale_revision',
+      'discovery_retry_next_second'
+    ].includes(code))return reply(409,{error:code});
+
+    if(code==='invalid_origin')
+      return reply(403,{error:code});
+
     if(code==='not_found')return reply(404,{error:code});
     if(code==='authentication_required')return reply(401,{error:code});
     if(['invalid_email','invalid_password','invalid_reference','invalid_basket','invalid_transition','invalid_order','unsupported_order_line','duplicate_line','invalid_variant','unsupported_variant_options'].includes(code))return reply(400,{error:code});

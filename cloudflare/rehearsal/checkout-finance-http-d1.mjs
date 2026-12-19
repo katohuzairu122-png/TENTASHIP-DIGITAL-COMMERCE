@@ -86,3 +86,47 @@ export async function merchantCheckoutSettings(db,token,business){
  const r=await db.prepare("SELECT x.revision,x.collection,x.delivery,(SELECT z.zones FROM delivery_zone_revisions z WHERE z.business_id=s.business_id AND z.revision<=x.revision ORDER BY revision DESC LIMIT 1) zones,(SELECT f.currency FROM pcom_delivery_fee_rules f WHERE f.business_id=s.business_id ORDER BY revision DESC LIMIT 1) currency,(SELECT f.amount_minor FROM pcom_delivery_fee_rules f WHERE f.business_id=s.business_id ORDER BY revision DESC LIMIT 1) fee FROM pcom_storefronts s LEFT JOIN pcom_checkout_settings x ON x.business_id=s.business_id WHERE s.business_id=? AND EXISTS("+AUTH+")").bind(business,business,hash).first();need(r);
  return {delivery_zones:JSON.parse(r.zones??'[]'),delivery_currency:r.currency??null,revision:r.revision??0,collection:!!r.collection,delivery:!!r.delivery,delivery_fee_minor:r.fee??0,live_payment_enabled:false,mobile_money_enabled:false,scope:'synthetic_local_only'};
 }
+
+
+// Read-only reconciliation of merchant-supplied external totals.
+// This operation never records or executes a payment or refund.
+export async function reconcileFinance(db,token,business,order,d){
+ requireId(business);
+ requireId(order);
+
+ need(
+  d && typeof d==='object' && !Array.isArray(d) &&
+  Object.keys(d).sort().join(',')===
+   'currency,external_received_minor,external_refunded_minor',
+  'invalid_reconciliation'
+ );
+
+ const received=d.external_received_minor;
+ const refunded=d.external_refunded_minor;
+
+ need(
+  Number.isSafeInteger(received) &&
+  received>=0 && received<=100000000000000 &&
+  Number.isSafeInteger(refunded) &&
+  refunded>=0 && refunded<=received,
+  'invalid_reconciliation'
+ );
+
+ const v=await financeView(db,token,business,order);
+
+ need(d.currency===v.currency,'invalid_currency');
+
+ const dr=received-v.declared_received_minor;
+ const df=refunded-v.declared_refunded_minor;
+
+ return {
+  order_id:order,
+  currency:v.currency,
+  receipt_difference_minor:dr,
+  refund_difference_minor:df,
+  matches_declarations:dr===0 && df===0,
+  provider_verified:false,
+  source:'merchant_supplied_external_totals',
+  money_moved:false
+ };
+}

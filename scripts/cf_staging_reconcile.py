@@ -36,9 +36,21 @@ def migrations():
     result = json.loads(subprocess.check_output(
         [sys.executable, str(ROOT / "cloudflare/rehearsal/split-migrations.py")],
         cwd=ROOT, text=True))
-    require(len(result) == 33 and sum(len(x["statements"]) for x in result) == 207,
-            "unexpected migration baseline")
-    return result
+    # This preflight verifies the authorized historical staging
+    # baseline, not unapplied development migrations.
+    require(len(result) >= 33, "missing historical migration baseline")
+    historical = result[:33]
+    require(
+        len(historical) == 33
+        and sum(len(x["statements"]) for x in historical) == 207,
+        "unexpected historical staging migration baseline"
+    )
+    require(
+        all(m["name"].startswith(f"{i:04d}_")
+            for i, m in enumerate(historical, 1)),
+        "invalid historical staging migration sequence"
+    )
+    return historical
 
 def local_baseline(ms):
     db = sqlite3.connect(":memory:")

@@ -5,8 +5,13 @@ import {previewQuoteConversion} from './quote-conversion-d1.mjs';
 import {createHash} from 'node:crypto';
 import {AUTH,GUARD,atomic,hashToken,requireId} from './commercial-d1.mjs';
 import {need} from './onboarding-d1.mjs';
+import {
+  recordBookingAttendance,
+  getBookingAttendance
+} from './booking-attendance-d1.mjs';
+
 import {offerQuote} from './quote-offer-d1.mjs';
-import {acceptQuote,advanceRequest} from './commerce-lifecycle-d1.mjs';
+import {acceptQuote,advanceRequest,counterQuote} from './commerce-lifecycle-d1.mjs';
 import {confirmWeightedBooking,proposeBookingReschedule,approveBookingReschedule} from './booking-capacity-d1.mjs';
 import {submitQuoteRequest,authorizeQuoteConversion,convertAuthorizedQuote} from './quote-conversion-d1.mjs';
 import {submitBookingOrReservation,confirmProductReservation,cancelProductReservation} from './booking-submission-d1.mjs';
@@ -26,7 +31,16 @@ export async function requestView(db,t,b,id=null){
  const statements=[db.prepare("SELECT "+fields+from+"WHERE "+scope+" ORDER BY r.created_at DESC,r.id DESC LIMIT 100").bind(...args)];
  if(b!==null)statements.push(db.prepare(AUTH).bind(b,args.at(-1)));
  const r=await atomic(db,statements);if(b!==null)need(r[1].results.length===1);const rows=r[0].results.map(safe);
- if(id){need(rows.length===1);return rows[0];}return {items:rows};
+ if(id){
+  need(rows.length===1);
+  const row=rows[0];
+
+  if(b!==null&&['appointment','table','room'].includes(row.kind)){
+   row.attendance=await getBookingAttendance(db,t,b,id);
+  }
+
+  return row;
+ }return {items:rows};
 }
 export async function submitRequestHttp(db,k,d,ip){
  const r=d.kind==='quote'?await submitQuoteRequest(db,k,d,ip):await submitBookingOrReservation(db,k,d,ip);
@@ -34,6 +48,10 @@ export async function submitRequestHttp(db,k,d,ip){
 }
 function exact(d,keys){need(Object.keys(d).sort().join(',')===keys,'invalid_request');}
 export async function merchantRequestAction(db,t,b,id,d){
+ if(d.action==='record_attendance'){
+  const {action,...attendance}=d;
+  return recordBookingAttendance(db,t,b,id,attendance);
+ }
  const current=await requestView(db,t,b,id);
  if(current.kind==='product'&&d.action==='confirm'){exact(d,'action,expected_revision,ttl_seconds');await confirmProductReservation(db,t,b,id,d.expected_revision,d.ttl_seconds);}
  else if(current.kind==='product'&&d.action==='cancel'){exact(d,'action,expected_revision');await cancelProductReservation(db,t,b,id,d.expected_revision);}
@@ -54,6 +72,12 @@ export async function merchantRequestAction(db,t,b,id,d){
  return requestView(db,t,b,id);
 }
 export async function guestRequestAction(db,t,id,d){
+ if(d.action==='counter'){
+  exact(d,'action,amount_minor,currency,expected_revision,terms');
+  await counterQuote(db,id,t,d);
+  return requestView(db,t,null,id);
+ }
+
  if(d.action==='accept'){exact(d,'action,expected_revision');await acceptQuote(db,id,t,d.expected_revision);}
  else if(d.action==='propose_reschedule'){exact(d,'action,ends_at,expected_revision,replacement_token,starts_at');await proposeBookingReschedule(db,id,t,d.expected_revision,d.starts_at,d.ends_at,d.replacement_token);}
  else if(d.action==='cancel'){
@@ -74,3 +98,7 @@ export async function requestAlerts(db,t,id){
 }
 
 export async function previewRequestHttp(db,t,id){return (await conversionKind(db,id,t))==='product'?reservationConsent(db,id,t):previewQuoteConversion(db,id,t);}
+
+export async function merchantAttendanceView(db,t,b,id){
+ return getBookingAttendance(db,t,b,id);
+}

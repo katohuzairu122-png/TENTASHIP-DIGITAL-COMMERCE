@@ -57,6 +57,8 @@ const SIMPLE_BOOKING="r.kind IN ('appointment','table','room') AND r.resource_id
 export async function advanceRequest(db,token,business,request,action,expected){
   requireId(business);requireId(request);revision(expected);
   const choices={reject:['rejected',"r.state='submitted'"],confirm:['confirmed',"r.state='submitted' AND "+SIMPLE_BOOKING],cancel:['cancelled',"r.state='confirmed' AND r.kind IN ('appointment','table','room')"],complete:['completed',"r.state='confirmed' AND r.kind IN ('appointment','table','room') AND r.ends_at<=unixepoch()"]};
+
+
   if(!Object.hasOwn(choices,action))throw Error('unsupported_request_transition');
   const [target,predicate]=choices[action],hash=await hashToken(token),audit=randomId();
   const results=await atomic(db,[
@@ -83,5 +85,118 @@ export async function acceptQuote(db,request,secret,expected){
     db.prepare("SELECT id,kind,state,revision FROM commercial_requests WHERE id=? AND EXISTS(SELECT 1 FROM commercial_request_events e WHERE e.request_id=commercial_requests.id AND e.details=? AND e.state='accepted')").bind(request,marker)
   ]);
   if(results[2].results.length!==1)throw Error('quote_unavailable_or_stale');
+  return results[2].results[0];
+}
+
+
+// SWEEP-01C: guest quotation counteroffer.
+// The event and revision transition share one atomic D1 batch.
+export async function counterQuote(db,request,secret,d){
+  requireId(request);
+  revision(d.expected_revision);
+
+  if(typeof secret!=='string' ||
+     !/^[a-f0-9]{64}$/.test(secret))
+    throw Error('not_found');
+
+  if(!Number.isSafeInteger(d.amount_minor) ||
+     d.amount_minor<1 ||
+     d.amount_minor>1000000000000 ||
+     typeof d.currency!=='string' ||
+     !/^[A-Z]{3}$/.test(d.currency) ||
+     typeof d.terms!=='string' ||
+     d.terms.length>1000)
+    throw Error('invalid_counteroffer');
+
+  const hash=Array.from(
+    new Uint8Array(await crypto.subtle.digest(
+      'SHA-256',new TextEncoder().encode(secret)
+    )),
+    n=>n.toString(16).padStart(2,'0')
+  ).join('');
+
+  const marker=JSON.stringify({
+    d1_command:randomId(),
+    counteroffer:{
+      amount_minor:d.amount_minor,
+      currency:d.currency,
+      terms:d.terms
+    }
+  });
+
+  const results=await atomic(db,[
+    db.prepare(`
+      INSERT INTO commercial_request_events(
+        business_id,request_id,actor_id,
+        state,details,created_at
+      )
+      SELECT business_id,id,NULL,
+        'submitted',?,unixepoch()
+      FROM commercial_requests r
+      WHERE id=?
+        AND request_hash=?
+        AND revision=?
+        AND kind='quote'
+        AND state='offered'
+        AND json_extract(offer,'$.expires_at')>unixepoch()
+        AND json_extract(offer,'$.currency')=?
+        AND NOT EXISTS(
+          SELECT 1 FROM pcom_profiles p
+          WHERE p.business_id=r.business_id
+            AND p.requests=0
+        )
+        AND NOT EXISTS(
+          SELECT 1 FROM pcom_entitlements e
+          WHERE e.business_id=r.business_id
+            AND e.tier='display'
+        )
+        AND ${GUARD}
+    `).bind(
+      marker,request,hash,
+      d.expected_revision,d.currency
+    ),
+
+    db.prepare(`
+      UPDATE commercial_requests
+      SET state='submitted',
+          offer=NULL,
+          revision=revision+1,
+          updated_at=unixepoch()
+      WHERE id=?
+        AND request_hash=?
+        AND revision=?
+        AND state='offered'
+        AND EXISTS(
+          SELECT 1 FROM commercial_request_events e
+          WHERE e.business_id=commercial_requests.business_id
+            AND e.request_id=commercial_requests.id
+            AND e.details=?
+            AND e.state='submitted'
+        )
+    `).bind(
+      request,hash,d.expected_revision,marker
+    ),
+
+    db.prepare(`
+      SELECT id,kind,state,revision
+      FROM commercial_requests
+      WHERE id=?
+        AND request_hash=?
+        AND revision=?
+        AND state='submitted'
+        AND EXISTS(
+          SELECT 1 FROM commercial_request_events e
+          WHERE e.business_id=commercial_requests.business_id
+            AND e.request_id=commercial_requests.id
+            AND e.details=?
+        )
+    `).bind(
+      request,hash,d.expected_revision+1,marker
+    )
+  ]);
+
+  if(results[2].results.length!==1)
+    throw Error('quote_unavailable_or_stale');
+
   return results[2].results[0];
 }

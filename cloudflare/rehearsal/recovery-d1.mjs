@@ -9,13 +9,20 @@ const id=x=>typeof x==='string'&&/^[a-f0-9]{32}$/.test(x);
 const sha=x=>createHash('sha256').update(x).digest('hex');
 function need(x){if(!x)throw Error('offline_restore_rejected');}
 export async function quarantineRestoredDatabase(db,{environment,sourceNamespace,destinationNamespace,migrations}){
- need(environment==='test'&&id(sourceNamespace)&&id(destinationNamespace)&&sourceNamespace!==destinationNamespace&&Array.isArray(migrations)&&migrations.length===33);
+ need(environment==='test'&&id(sourceNamespace)&&id(destinationNamespace)&&sourceNamespace!==destinationNamespace&&Array.isArray(migrations)&&
+ [33,34].includes(migrations.length)&&
+ migrations.every((m,i)=>
+   m&&typeof m.name==='string'&&
+   new RegExp('^'+String(i+1).padStart(4,'0')+'_[a-z0-9_]+\\.sql$').test(m.name)&&
+   typeof m.digest==='string'&&
+   /^[a-f0-9]{64}$/.test(m.digest)
+ ));
  const src=await db.prepare("SELECT value FROM system_metadata WHERE key='worker_namespace'").first();need(src?.value===sourceNamespace);
  // The caller must supply an offline copy; quarantine commits before inspection
  // or credential mutation so a failed check cannot make the clone usable.
  await db.prepare("INSERT INTO system_metadata VALUES ('restore_quarantine','offline_only') ON CONFLICT(key) DO UPDATE SET value='offline_only'").run();
  const actual=await db.prepare("SELECT version,sha256 FROM schema_migrations ORDER BY version").all();
- need(actual.results.length===33&&actual.results.every((r,i)=>r.version===migrations[i].name&&r.sha256===migrations[i].digest));
+ need(actual.results.length===migrations.length&&actual.results.every((r,i)=>r.version===migrations[i].name&&r.sha256===migrations[i].digest));
  const fk=await db.prepare('PRAGMA foreign_key_check').all();need(fk.results.length===0);
  const media=await db.prepare("SELECT id,png,sha256 FROM product_media_objects ORDER BY id LIMIT 101").all();
  need(media.results.length<=100);
