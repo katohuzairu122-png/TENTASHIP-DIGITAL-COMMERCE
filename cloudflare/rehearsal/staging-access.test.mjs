@@ -1,0 +1,60 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {generateKeyPairSync,sign,randomBytes} from 'node:crypto';
+import {createStagingBoundary,stagingConfig} from '../staging-access.mjs';
+import {createD1Core} from './application-core-d1.mjs';
+const host='commerce-staging.tentaship.com',issuer='https://infinicus-security-preview-pages.cloudflareaccess.com',aud='a'.repeat(64),email='tester@example.invalid',t=1800000000;
+const env={TCDC_ENVIRONMENT:'staging',TCDC_RUNTIME:'restricted-staging-v1',TCDC_EXPIRY_ENABLED:'0',TCDC_STAGING_HOST:host,TCDC_ACCESS_ISSUER:issuer,TCDC_ACCESS_AUD:aud,TCDC_STAGING_ACCESS_EMAILS:JSON.stringify([email])};
+const pair=generateKeyPairSync('rsa',{modulusLength:2048}),other=generateKeyPairSync('rsa',{modulusLength:2048});
+const jwk={...pair.publicKey.export({format:'jwk'}),kid:'fixture-key',alg:'RS256',use:'sig'};
+const b64=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
+function token(claims={},header={},privateKey=pair.privateKey){
+ const h=b64({alg:'RS256',kid:'fixture-key',...header}),p=b64({iss:issuer,aud:[aud],type:'app',sub:'fixture-subject',email,iat:t-1,exp:t+300,...claims});
+ return h+'.'+p+'.'+sign('RSA-SHA256',Buffer.from(h+'.'+p),privateKey).toString('base64url');
+}
+function req(jwt,{path='/merchant/orders',url='https://'+host,method='GET',headers={}}={}){
+ return new Request(url+path,{method,headers:{...(jwt===undefined?{}:{'Cf-Access-Jwt-Assertion':jwt}),...headers}});
+}
+test('pinned Access JWT verification, exact hostname, human allowlist and CSRF boundary',async()=>{
+ let keyCalls=0;
+ const verify=createStagingBoundary(env,{now:()=>t,fetchKeys:async(url,options)=>{
+  keyCalls++;assert.equal(url,issuer+'/cdn-cgi/access/certs');assert.equal(options.redirect,'error');return Response.json({keys:[jwk]});
+ }});
+ const jwt=token(),origin=await verify(req(jwt));assert.match(origin,/^access:[a-f0-9]{64}$/);
+ assert.equal(await verify(req(jwt)),origin);
+ assert.equal(await verify(req(token({sub:'different-subject'})))===origin,false);
+ const before=keyCalls;
+ for(const request of [
+  req(undefined),req(jwt,{url:'http://'+host}),req(jwt,{url:'https://other.tentaship.com'}),req(jwt,{url:'http://localhost'}),
+  req(jwt,{method:'POST'}),req(jwt,{method:'POST',headers:{Origin:'https://evil.example'}}),
+  req(jwt,{method:'POST',headers:{Origin:'https://'+host,'Sec-Fetch-Site':'cross-site'}}),
+  req(token({email:'not-approved@example.invalid'})),req(token({iss:'https://attacker.cloudflareaccess.com'})),req(token({aud:['b'.repeat(64)]})),
+  req(token({exp:t})),req(token({iat:t+90})),req(token({nbf:t+90})),req(token({exp:t+7200})),
+  req(token({type:'service'})),req(token({sub:''})),req(token({}, {alg:'none'})),req(token({}, {jku:'https://evil.example'}))
+ ])assert.equal(await verify(request),null);
+ assert.equal(keyCalls,before);
+ assert.equal(await verify(req(token({}, {},other.privateKey))),null);
+ assert.equal(await verify(req(jwt,{method:'POST',headers:{Origin:'https://'+host,'Sec-Fetch-Site':'same-origin'}})),origin);
+ for(const bad of [{TCDC_ENVIRONMENT:'production'},{TCDC_EXPIRY_ENABLED:'1'},{TCDC_ACCESS_AUD:''},{TCDC_STAGING_ACCESS_EMAILS:'[]'},{TCDC_ACCESS_ISSUER:'https://evil.example'}])assert.throws(()=>stagingConfig({...env,...bad}));
+ for(const answer of [()=>new Response('error',{status:503}),()=>Response.json({keys:[jwk,jwk]}),()=>Response.json({keys:[{...jwk,kid:'other'}]}),()=>new Response('x'.repeat(65537))]){
+  const unavailable=createStagingBoundary(env,{now:()=>t,fetchKeys:async()=>answer()});assert.equal(await unavailable(req(jwt)),null);
+ }
+});
+test('staging boundary runs before D1 and every frontend asset; loopback remains separate',async()=>{
+ let dbCalls=0,assetCalls=0;
+ const db={prepare(){dbCalls++;return {first:async()=>({ok:1})};},batch:async()=>[]};
+ const opts={db,custody:randomBytes(32),origin:()=> 'fixture',loadAsset:async()=>{assetCalls++;return '<html>fixture</html>';}};
+ const authorizeStaging=createStagingBoundary(env,{now:()=>t,fetchKeys:async()=>Response.json({keys:[jwk]})});
+ const app=createD1Core({...opts,environment:'restricted-staging',authorizeStaging});
+ assert.equal((await app(req(undefined))).status,403);
+ assert.equal((await app(req(token(),{url:'http://localhost'}))).status,403);
+ assert.equal((await app(req(undefined,{path:'/assets/orders.js'}))).status,403);
+ assert.equal((await app(req(undefined,{path:'/api/v1/auth/register',method:'POST'}))).status,403);
+ assert.equal(dbCalls,0);assert.equal(assetCalls,0);
+ assert.equal((await app(req(token()))).status,200);assert.equal(dbCalls,1);assert.equal(assetCalls,1);
+ const local=createD1Core({...opts,environment:'test'});
+ assert.equal((await local(req(token()))).status,403);
+ assert.equal((await local(req(undefined,{url:'http://localhost'}))).status,200);
+ assert.throws(()=>createD1Core({...opts,environment:'test',authorizeStaging}));
+ assert.throws(()=>createD1Core({...opts,environment:'restricted-staging'}));
+});

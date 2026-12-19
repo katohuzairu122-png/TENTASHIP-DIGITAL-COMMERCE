@@ -33,19 +33,24 @@
     }
   },
   "variables": {
-    "TCDC_ENVIRONMENT": "test",
-    "TCDC_RUNTIME": "isolated-worker-v1",
+    "TCDC_ENVIRONMENT": "staging",
+    "TCDC_RUNTIME": "restricted-staging-v1",
     "TCDC_EXPIRY_ENABLED": "0",
-    "TCDC_NAMESPACE": null
+    "TCDC_NAMESPACE": null,
+    "TCDC_STAGING_HOST": "commerce-staging.tentaship.com",
+    "TCDC_ACCESS_ISSUER": "https://infinicus-security-preview-pages.cloudflareaccess.com",
+    "TCDC_ACCESS_AUD": null
   },
   "requiredSecretNames": [
-    "TCDC_MFA_CUSTODY"
+    "TCDC_MFA_CUSTODY",
+    "TCDC_STAGING_ACCESS_EMAILS"
   ],
   "activationGates": [
-    "approved_staging_access_policy",
-    "approved_staging_runtime_host_guard",
+    "owner_approved_hostname_and_tester_allowlist",
+    "dedicated_access_application_and_policy_verified",
+    "staging_boundary_hosted_acceptance",
     "secret_custody",
-    "owner_deployment_authorization"
+    "restricted_deployment_authorization_and_route_verification"
   ],
   "verifiedStagingState": {
     "checkedAt": "2026-12-19",
@@ -66,5 +71,17 @@
     "exact_schema_and_seed_comparison",
     "33_migration_receipts",
     "matching_d1_r2_namespace"
-  ]
+  ],
+  "access": {
+    "status": "proposed_not_created",
+    "hostname": "commerce-staging.tentaship.com",
+    "existingOrganizationVerified": true,
+    "sessionDuration": "1h",
+    "exactTesterEmailsRequired": true,
+    "bypassPoliciesAllowed": false,
+    "serviceTokensAllowed": false,
+    "edgeAndOriginVerification": true,
+    "cacheBypassRequired": true,
+    "assetsRunWorkerFirst": true
+  }
 }
