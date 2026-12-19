@@ -56,27 +56,37 @@ export function createStagingBoundary(env,{fetchKeys=fetch,now=()=>Math.floor(Da
    stage='assertion';
    const assertion=assertionOf(req);
    need(typeof assertion==='string'&&assertion.length<=16384);
+   stage='token_format';
    const parts=assertion.split('.');need(parts.length===3);
    const [header,payload,sig]=parts,h=object(decode(header)),p=object(decode(payload));
+   stage='token_header';
    need(h.alg==='RS256'&&typeof h.kid==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(h.kid)&&!Object.hasOwn(h,'crit')&&!Object.hasOwn(h,'jku')&&!Object.hasOwn(h,'jwk')&&!Object.hasOwn(h,'x5u')&&!Object.hasOwn(h,'b64'));
    stage='claims';
    const t=now();need(Number.isSafeInteger(t));
-   need(p.iss===cfg.issuer&&Array.isArray(p.aud)&&p.aud.length>=1&&p.aud.length<=8&&p.aud.every(x=>typeof x==='string')&&p.aud.includes(cfg.audience));
+   stage='issuer';
+   need(p.iss===cfg.issuer);
+   stage='audience';
+   need(Array.isArray(p.aud)&&p.aud.length>=1&&p.aud.length<=8&&p.aud.every(x=>typeof x==='string')&&p.aud.includes(cfg.audience));
    stage='identity';
    need(p.type==='app'&&typeof p.sub==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(p.sub)&&typeof p.email==='string'&&cfg.emails.has(p.email.toLowerCase()));
    stage='lifetime';
    need(Number.isSafeInteger(p.iat)&&Number.isSafeInteger(p.exp)&&p.iat<=t+30&&p.exp>t&&p.exp>p.iat&&p.exp-p.iat<=3600);
+   stage='not_before';
    if(Object.hasOwn(p,'nbf'))need(Number.isSafeInteger(p.nbf)&&p.nbf<=t+30&&p.nbf<p.exp);
    // Issuer and JWKS URL are fixed by configuration, never taken from the token.
    stage='signing_keys';
    const res=await fetchKeys(cfg.issuer+'/cdn-cgi/access/certs',{method:'GET',redirect:'error',signal:AbortSignal.timeout(5000),headers:{Accept:'application/json'}});
+   stage='signing_key_response';
    const doc=await boundedJson(res);need(Array.isArray(doc.keys)&&doc.keys.length>=1&&doc.keys.length<=16);
+   stage='signing_key_selection';
    const matches=doc.keys.filter(x=>x&&x.kid===h.kid);need(matches.length===1);
    const k=matches[0];need(k.kty==='RSA'&&(k.alg===undefined||k.alg==='RS256')&&(k.use===undefined||k.use==='sig')&&!Object.hasOwn(k,'d'));
    const modulus=decode(k.n),exponent=decode(k.e);need(modulus.length>=256&&modulus.length<=512&&exponent.length>=1&&exponent.length<=4);
    stage='signature';
    const signature=decode(sig);need(signature.length===modulus.length);
+   stage='signature_key_import';
    const key=await crypto.subtle.importKey('jwk',{kty:'RSA',n:k.n,e:k.e,alg:'RS256',ext:true},{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
+   stage='signature';
    need(await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,signature,new TextEncoder().encode(header+'.'+payload)));
    // Pseudonymous rate-limit origin; do not log or persist Access email/JWT.
    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(cfg.issuer+'|'+p.sub));
