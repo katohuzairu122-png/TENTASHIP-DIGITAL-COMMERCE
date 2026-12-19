@@ -40,3 +40,22 @@ fieldset{border:0;padding:0;min-width:0}legend{font-weight:700}.toolbar{display:
 @media(max-width:680px){.pcom-shell .hero .wrap{padding:20px 16px}.pcom-shell.pcom-signed-in .hero .wrap{padding:10px 16px}.pcom-shell #main{padding-top:12px}.pcom-shell .pcom-session-actions{flex:1 1 auto}.pcom-shell .pcom-session-actions button{flex:1 1 auto;justify-content:center}}
 
 @media(min-height:481px) and (min-width:768px){.pcom-shell #simple-nav{top:72px}}
+
+/* COMMERCE-UX-01C/D: account entry, profile cards and advanced workspace. */
+.tcdc-pcom #access,.tcdc-merchant #auth{max-width:480px;margin-inline:auto;padding:24px}
+.tcdc-pcom #access button,.tcdc-merchant #auth button{width:100%;justify-content:center}
+.tcdc-pcom #setup{max-width:900px;margin-inline:auto}
+.tcdc-form-group{border:1px solid #d5dedb;border-radius:10px;padding:12px;margin:0 0 16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px}
+.tcdc-form-group legend{padding:0 6px;color:#005b50}
+.tcdc-form-group label,.tcdc-form-group input,.tcdc-form-group select{grid-column:1/-1}
+.tcdc-form-actions{display:flex;gap:8px;flex-wrap:wrap}
+.tcdc-profile-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}
+.tcdc-profile-grid .tcdc-profile-card{border:1px solid #d5dedb;border-radius:10px;padding:14px;background:#fff}
+.tcdc-profile-card button{max-width:100%;white-space:normal;text-align:left}
+.tcdc-merchant #content{display:grid;grid-template-columns:220px minmax(0,1fr);gap:16px;align-items:start;margin-top:16px}
+.tcdc-merchant #nav{position:sticky;top:12px;flex-direction:column;align-items:stretch;min-width:0}
+.tcdc-merchant #nav button{width:100%;justify-content:flex-start;text-align:left;margin:0;white-space:normal}
+.tcdc-merchant #view{min-width:0;margin:0}
+.tcdc-workspace .metric{background:#fff;border-radius:10px;padding:12px}
+.tcdc-workspace .metric strong{color:#005b50;font-variant-numeric:tabular-nums}
+@media(max-width:767px){.tcdc-pcom #access,.tcdc-merchant #auth{padding:16px}.tcdc-merchant #content{grid-template-columns:minmax(0,1fr)}.tcdc-merchant #nav{position:static;flex-direction:row;flex-wrap:wrap}.tcdc-merchant #nav button{width:auto;flex:1 1 28%;justify-content:center;text-align:center}.tcdc-form-actions button{flex:1 1 auto}}
