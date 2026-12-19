@@ -34,7 +34,23 @@ with tempfile.TemporaryDirectory() as tmp:
                 finally:
                     shell.close()
                 d=dict(account_name='Synthetic seller',phone='+256000000000',business_name='Synthetic shop',legal_identity='individual',workspace='personal',operating_model='home',activity='mixed',country='UG',timezone='Africa/Kampala',request_key=secrets.token_hex(24),email='synthetic@example.test',password='password-12345');r=page.request.post(base+'/api/v1/pcom/register',data=d);assert r.status==201,r.text()
-                page.goto(base+'/merchant/personal',timeout=10000);page.get_by_label('Email',exact=True).fill(d['email']);page.get_by_label('Password (at least 12 characters)').fill(d['password']);page.get_by_role('button',name='Sign in to existing account').click();page.get_by_role('button',name='Open business').click();page.get_by_role('button',name='Catalogue',exact=True).click();page.get_by_label('Catalogue name').fill('Synthetic catalogue');page.get_by_role('button',name='Save create catalogue',exact=True).click();expect(page.locator('#simple-view')).to_contain_text('Draft revision')
+                page.goto(base+'/merchant/personal',timeout=10000)
+                expect(page.get_by_role('heading',name='Start your business')).to_be_visible()
+                page.get_by_label('Email',exact=True).fill(d['email']);page.get_by_label('Password (at least 12 characters)').fill(d['password']);page.get_by_role('button',name='Sign in to existing account').click()
+                expect(page.locator('#profiles')).to_be_visible();expect(page.get_by_role('heading',name='Your commerce workspace')).to_be_visible();expect(page.get_by_role('button',name='Sign out')).to_be_visible()
+                page.get_by_role('button',name='Manage operational locations').click()
+                expect(page.locator('#locations')).to_be_visible();expect(page.locator('#profiles')).to_be_hidden();expect(page.locator('#simple-workspace')).to_be_hidden()
+                page.get_by_role('button',name='Back to profiles').click();expect(page.locator('#profiles')).to_be_visible();expect(page.locator('#locations')).to_be_hidden()
+                page.get_by_role('button',name='Add another commercial profile').click();expect(page.locator('#setup')).to_be_visible();expect(page.locator('#profiles')).to_be_hidden()
+                page.get_by_role('button',name='Back to profiles').click();expect(page.locator('#profiles')).to_be_visible();expect(page.locator('#setup')).to_be_hidden()
+                page.get_by_role('button',name='Open business').click();expect(page.get_by_text('Published catalogues',exact=True)).to_be_visible()
+                expect(page.locator('#profiles')).to_be_hidden();expect(page.locator('#locations')).to_be_hidden();expect(page.get_by_role('button',name='Back to profiles')).to_be_visible()
+                for width in (320,360,375,390,430,768,1024,1280,1440,1920):
+                    page.set_viewport_size({'width':width,'height':850})
+                    assert page.locator('#simple-nav').evaluate('(el)=>el.getBoundingClientRect().bottom<=innerHeight'),width
+                    assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),width
+                page.set_viewport_size({'width':375,'height':850})
+                page.get_by_role('button',name='Catalogue',exact=True).click();page.get_by_label('Catalogue name').fill('Synthetic catalogue');page.get_by_role('button',name='Save create catalogue',exact=True).click();expect(page.locator('#simple-view')).to_contain_text('Draft revision')
                 add=page.locator('form').filter(has=page.get_by_role('heading',name='Add product or service',exact=True));add.get_by_label('Name',exact=True).fill('Synthetic shirt');add.get_by_role('button',name='Save add product or service').click();expect(page.get_by_role('heading',name='Synthetic shirt')).to_be_visible()
                 price=page.locator('form').filter(has=page.get_by_role('heading',name='Description and price',exact=True));price.get_by_label('Currency',exact=True).select_option('USD');price.get_by_label('Price in currency units (blank: price on request)',exact=True).fill('12.99');page.evaluate("()=>{document.getElementById('status').textContent='';}")
                 # Saving re-renders the whole view and re-enables submits only after the status line is written; clear it first, then wait for that write so the next form's input is not typed into a form that is about to be replaced.
@@ -68,6 +84,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 expect(feedback).to_be_in_viewport()
                 page.get_by_role('button',name='Preview attached photo 1').click()
                 expect(page.get_by_role('img',name='Synthetic photo')).to_be_visible()
+                assert page.locator('.tcdc-brandbar').evaluate('(el)=>el.getBoundingClientRect().top===0'), 'branding stays visible during catalogue scroll'
                 # A valid, high-entropy JPEG meets the input budget but expands beyond the PNG budget.
                 import random
                 noisy=Image.frombytes('RGB',(1024,1024),random.Random(42).randbytes(1024*1024*3))
@@ -82,11 +99,13 @@ with tempfile.TemporaryDirectory() as tmp:
                 page.get_by_role('button',name='Preview attached photo 2').click()
                 expect(page.get_by_role('img',name='Synthetic textured JPEG')).to_be_visible()
                 page.get_by_role('button',name='Orders',exact=True).click();expect(page.get_by_text('No orders yet.')).to_be_visible();page.get_by_role('button',name='Appointments',exact=True).click();expect(page.get_by_text('No appointment requests yet.')).to_be_visible()
-                for width in (320,360,375,390,430,768,1024,1280,1440,1920):
+                for width in (320,375,768,1280):
                     page.set_viewport_size({'width':width,'height':850});assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'),width
                 expect(page.locator('#simple-nav')).to_be_visible()
                 assert page.locator('#simple-nav').evaluate("el=>getComputedStyle(el).flexDirection")=='column'
                 page.set_viewport_size({'width':390,'height':850})
                 assert page.locator('#simple-nav').evaluate("el=>getComputedStyle(el).flexDirection")=='row'
+                page.get_by_role('button',name='Back to profiles').click();expect(page.locator('#profiles')).to_be_visible();expect(page.locator('#simple-workspace')).to_be_hidden()
+                page.get_by_role('button',name='Sign out').click();expect(page.get_by_role('heading',name='Start your business')).to_be_visible();expect(page.locator('#session-actions')).to_be_hidden();expect(page.locator('#access')).to_be_visible()
                 assert not errors,errors;print('PASS B03-FINAL mobile merchant browser flow');browser.close()
         finally:srv.shutdown();thread.join()
