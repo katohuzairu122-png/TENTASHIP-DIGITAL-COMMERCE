@@ -278,3 +278,6 @@ Append 0033 geographic zone revision/consent, owner-attested failed-delivery rec
 
 ## IPT-05 Final-IV
 Variable booking demand uses immutable request payload. Latest append-only capacity weights define active membership; owner may revise across branches within one business only while affected resources are idle. Preserve base membership history; no migration edits or production activation. See docs/IPT05-FINAL-IV-CAPACITY.md.
+
+## STAGING-BRAND-01 — Commerce identity
+Keep the official Tentaship speech-bubble/network mark unchanged; extend the parent identity with the Commerce wordmark, not a replacement logo. The seven native static HTML shells share the same compact lockup and explicit STAGING / TEST label. The original vector geometry and colors are preserved inline to avoid new asset bindings or remotely loaded content. Existing development and transaction warnings remain. This static environment label is deliberate for restricted staging and local synthetic acceptance; before any production release, environment-aware labeling must be reviewed and implemented. Dynamic guest storefront templates are outside this asset-only change. No changes to authorization, bindings, secrets, database or commerce activation are permitted by this branding operation.
