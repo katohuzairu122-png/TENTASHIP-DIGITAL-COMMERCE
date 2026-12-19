@@ -12,7 +12,7 @@ const maxBytes=2048;
 function fail(){throw Error('custody_escrow_invalid');}
 function hex(s,n){return typeof s==='string'&&s.length===2*n&&/^[a-f0-9]+$/.test(s);}
 function phrase(p){if(!Buffer.isBuffer(p)||p.length<20||p.length>128||p.some(b=>b<32||b>126))fail();}
-function fingerprint(key){return createHash('sha256').update('TCDC:staging:key-id:v1:').update(key).digest('hex').slice(0,32);}
+export function fingerprint(key){return createHash('sha256').update('TCDC:staging:key-id:v1:').update(key).digest('hex').slice(0,32);}
 function aad(id){return Buffer.from(format+'\0'+scope+'\0'+id);}
 function derive(p,salt){phrase(p);return scryptSync(p,salt,32,{N:131072,r:8,p:1,maxmem:192*1024*1024});}
 export function sealCustody(key,p){
@@ -63,7 +63,7 @@ export async function readEscrow(path){
 }
 // TTY-only, ASCII printable passphrases. Never echo, put in a command argument,
 // environment, file, clipboard, or log. Escape and Ctrl-C cancel safely.
-async function hidden(prompt){
+export async function hidden(prompt){
  const input=process.stdin,output=process.stderr;
  if(!input.isTTY||!output.isTTY||typeof input.setRawMode!=='function')throw Error('interactive_private_terminal_required');
  output.write(prompt);const previous=input.isRaw,bytes=Buffer.alloc(128);let i=0;
