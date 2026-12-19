@@ -285,3 +285,6 @@ Keep the official Tentaship speech-bubble/network mark unchanged; extend the par
 
 ## Commerce UX 01C/D
 Preserve the existing native HTML/CSS/JS application, DOM IDs, in-memory sessions and server-side authorization. Account entry, grouped onboarding, profile cards and advanced merchant layout share the scoped workspace design. The advanced merchant HTML remains a local/rehearsal interface unless the authoritative Worker explicitly supports its route; do not expand staging routing as a styling change. Validate existing browser flows before merge. No production activation.
+
+## Commerce UX 01E/F
+Existing catalogue, inventory, order, appointment and quotation modules retain their handlers and authorization. Scoped record styling, private tracking panels, finance summary cards and discovery/storefront presentation are implemented. No new payment, availability, publication or discovery capability is authorized. Native Worker storefront styling is scoped to its existing rendered route. Batch 3 depends on 01C/D; hosted CI and live visual acceptance remain required.
