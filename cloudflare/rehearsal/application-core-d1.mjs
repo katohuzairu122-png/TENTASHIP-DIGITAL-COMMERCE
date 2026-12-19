@@ -185,6 +185,14 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(!await db.prepare("SELECT 1 AS ok WHERE "+GUARD).first())return reply(503,{error:'storage_unavailable'});
     const token=(req.headers.get('authorization')||'').startsWith('Bearer ')?req.headers.get('authorization').slice(7):'';
     const ip=stagingOrigin??origin(req);if(typeof ip!=='string'||!ip||ip.length>128)return reply(403,{error:'invalid_origin'});
+    // Normalize authenticated staging browser navigation only. Never forward
+    // query values or interpret them as credentials, and keep API/mutation
+    // query rejection and the local rehearsal contract unchanged.
+    if(environment==='restricted-staging'&&['GET','HEAD'].includes(req.method)){
+      if(url.pathname==='/')return new Response(null,{status:303,headers:{...headers,Location:'/merchant/personal'}});
+      if(url.search&&Object.hasOwn(assets,url.pathname)&&assets[url.pathname][1]==='text/html; charset=utf-8')
+        return new Response(null,{status:303,headers:{...headers,Location:url.pathname}});
+    }
     if(url.search)return reply(400,{error:'invalid_request'});
     const media=/^\/media\/([a-f0-9]{32})$/.exec(url.pathname),privateMedia=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/images\/([a-f0-9]{32})$/.exec(url.pathname);
     if(loadMedia&&(media||privateMedia)){
