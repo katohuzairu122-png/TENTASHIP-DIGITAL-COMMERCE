@@ -1,0 +1,21 @@
+name: TCDC offline staging custody escrow
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  escrow:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --check cloudflare/tools/staging-custody.mjs
+      - run: node --check cloudflare/tools/staging-custody-install.mjs
+      - run: node --test cloudflare/tools/staging-custody.test.mjs cloudflare/tools/staging-custody-install.test.mjs
