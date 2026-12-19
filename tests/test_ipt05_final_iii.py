@@ -1,3 +1,7 @@
+try:
+    from migration_count import MIGRATION_COUNT
+except ImportError:
+    from tests.migration_count import MIGRATION_COUNT
 import sys,tempfile,unittest,sqlite3
 from pathlib import Path
 from tcdc.config import Config
@@ -24,6 +28,6 @@ class FinalIIIResolutionTests(unittest.TestCase):
             with connect(cfg.database) as c:self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],32)
             migrate(cfg.database)
             with connect(cfg.database) as c:
-                self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],33)
+                self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],MIGRATION_COUNT)
                 for table in ('checkout_zone_agreements','delivery_zone_revisions','order_return_resolutions','mobile_service_destinations'):
                     self.assertEqual(c.execute('SELECT COUNT(*) FROM '+table).fetchone()[0],0)

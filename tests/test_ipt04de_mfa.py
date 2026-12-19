@@ -1,3 +1,7 @@
+try:
+    from migration_count import MIGRATION_COUNT
+except ImportError:
+    from tests.migration_count import MIGRATION_COUNT
 import base64
 import concurrent.futures
 import io
@@ -152,5 +156,5 @@ class MFATests(unittest.TestCase):
             self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],28)
         migrate(cfg.database)
         with connect(cfg.database) as c:
-            self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],33)
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],MIGRATION_COUNT)
             self.assertEqual(c.execute('SELECT COUNT(*) FROM institutional_sessions').fetchone()[0],0)

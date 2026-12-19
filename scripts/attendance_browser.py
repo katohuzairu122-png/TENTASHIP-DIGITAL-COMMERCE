@@ -133,11 +133,12 @@ with sync_playwright() as p:
     check('guest status localized (ar, rtl)', 'الحضور' in gt2 and g.evaluate("document.documentElement.dir") == 'rtl', gt2)
     g.locator('.lang-switch select').select_option('en')
     g.screenshot(path=out + '/06-guest.png')
-    # The directly seeded resource has no PCOM service-schedule rule (the API needs operator review), so the
-    # pre-existing schedule panel 404s; that is a fixture artefact. Any other failed API call is a defect.
+    # The Worker-native runtime has no /pcom/services route yet (service schedule API exists only in the local
+    # Python runtime). The panel now degrades with a note; those 404s are the only tolerated failed API calls.
     other = [f for f in failed if '/pcom/services/' not in f[1]]
     check('no unexpected failed API calls', not other, json.dumps(other))
-    check('no page errors other than the seeded-schedule 404', all(e.endswith('not_found') for e in errors) and len(errors) <= len(failed), '; '.join(errors))
+    check('no page errors', not errors, '; '.join(errors))
+    check('schedule gap shown as a note', 'Service schedule settings are not available' in page.inner_text('body'))
     br.close()
 bad = [r for r in results if not r[1]]
 print('TOTAL', len(results), 'FAILED', len(bad))
