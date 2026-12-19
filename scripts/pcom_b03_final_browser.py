@@ -16,6 +16,22 @@ with tempfile.TemporaryDirectory() as tmp:
         try:
             with sync_playwright() as p:
                 browser=p.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox']);page=browser.new_page(viewport={'width':375,'height':850});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+                # Verify the same parent brand, Commerce lockup and non-production label on every native static shell.
+                shell=browser.new_page(viewport={'width':320,'height':850})
+                try:
+                    for route in ('/merchant/personal','/platform','/platform/governance','/track-request','/merchant/orders','/track-order','/merchant/finance','/track-finance'):
+                        response=shell.goto(base+route,timeout=10000);assert response and response.ok,route
+                        brand=shell.locator('.tcdc-brandbar')
+                        expect(brand).to_have_count(1)
+                        expect(brand.locator('.tcdc-brand-mark')).to_be_visible()
+                        expect(brand.locator('.tcdc-brand-parent')).to_have_text('Tentaship')
+                        expect(brand.locator('.tcdc-brand-product')).to_have_text('Commerce')
+                        expect(brand.locator('.tcdc-brand-environment')).to_have_text('STAGING / TEST')
+                        for width in (320,375,768,1280):
+                            shell.set_viewport_size({'width':width,'height':850})
+                            assert brand.evaluate("(el)=>Array.from(el.querySelectorAll('.tcdc-brand-mark,.tcdc-brand-wordmark,.tcdc-brand-environment')).every(child=>{const r=child.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth})"),(route,width)
+                finally:
+                    shell.close()
                 d=dict(account_name='Synthetic seller',phone='+256000000000',business_name='Synthetic shop',legal_identity='individual',workspace='personal',operating_model='home',activity='mixed',country='UG',timezone='Africa/Kampala',request_key=secrets.token_hex(24),email='synthetic@example.test',password='password-12345');r=page.request.post(base+'/api/v1/pcom/register',data=d);assert r.status==201,r.text()
                 page.goto(base+'/merchant/personal',timeout=10000);page.get_by_label('Email',exact=True).fill(d['email']);page.get_by_label('Password (at least 12 characters)').fill(d['password']);page.get_by_role('button',name='Sign in to existing account').click();page.get_by_role('button',name='Open business').click();page.get_by_role('button',name='Catalogue',exact=True).click();page.get_by_label('Catalogue name').fill('Synthetic catalogue');page.get_by_role('button',name='Save create catalogue',exact=True).click();expect(page.locator('#simple-view')).to_contain_text('Draft revision')
                 add=page.locator('form').filter(has=page.get_by_role('heading',name='Add product or service',exact=True));add.get_by_label('Name',exact=True).fill('Synthetic shirt');add.get_by_role('button',name='Save add product or service').click();expect(page.get_by_role('heading',name='Synthetic shirt')).to_be_visible()
