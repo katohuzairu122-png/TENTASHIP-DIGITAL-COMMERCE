@@ -129,7 +129,7 @@ def main():
     from tcdc.pg_runtime import PgTestConfig
     from tcdc.pg_pool import PgPool
     with TemporaryDirectory() as tmp:
-        with pg_connect() as raw:check(initialize(raw,'tcdc_ipt05_delivery')==33,'schema')
+        with pg_connect() as raw:check(initialize(raw,'tcdc_ipt05_delivery')==34,'schema')
         pool=PgPool(maximum=4)
         try:
             print(json.dumps(run(PgTestConfig('test',Path(tmp),schema='tcdc_ipt05_delivery',pool=pool)),sort_keys=True))
