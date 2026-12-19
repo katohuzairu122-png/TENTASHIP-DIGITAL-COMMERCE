@@ -17,4 +17,5 @@ jobs:
         with:
           node-version: 24
       - run: node --check cloudflare/tools/staging-custody.mjs
-      - run: node --test cloudflare/tools/staging-custody.test.mjs
+      - run: node --check cloudflare/tools/staging-custody-install.mjs
+      - run: node --test cloudflare/tools/staging-custody.test.mjs cloudflare/tools/staging-custody-install.test.mjs
