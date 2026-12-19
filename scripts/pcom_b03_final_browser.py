@@ -27,6 +27,15 @@ with tempfile.TemporaryDirectory() as tmp:
                         expect(brand.locator('.tcdc-brand-parent')).to_have_text('Tentaship')
                         expect(brand.locator('.tcdc-brand-product')).to_have_text('Commerce')
                         expect(brand.locator('.tcdc-brand-environment')).to_have_text('STAGING / TEST')
+                        assert shell.locator('main').count()==1,route
+                        assert shell.locator('h1').count()==1,route
+                        shell.keyboard.press('Tab')
+                        expect(shell.locator('.skip')).to_be_focused()
+                        shell.keyboard.press('Enter')
+                        if route in ('/platform','/platform/governance'):
+                            expect(shell.locator('#workspace')).to_be_hidden()
+                            expect(shell.get_by_label('Authenticator code')).to_be_visible()
+                            expect(shell.get_by_label('Password',exact=True)).to_have_attribute('type','password')
                         for width in (320,360,375,390,430,768,1024,1280,1440,1920):
                             shell.set_viewport_size({'width':width,'height':850})
                             assert shell.evaluate('document.documentElement.scrollWidth <= innerWidth'),(route,width)
