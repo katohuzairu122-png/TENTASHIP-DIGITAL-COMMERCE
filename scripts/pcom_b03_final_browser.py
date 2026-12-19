@@ -27,8 +27,9 @@ with tempfile.TemporaryDirectory() as tmp:
                         expect(brand.locator('.tcdc-brand-parent')).to_have_text('Tentaship')
                         expect(brand.locator('.tcdc-brand-product')).to_have_text('Commerce')
                         expect(brand.locator('.tcdc-brand-environment')).to_have_text('STAGING / TEST')
-                        for width in (320,375,768,1280):
+                        for width in (320,360,375,390,430,768,1024,1280,1440,1920):
                             shell.set_viewport_size({'width':width,'height':850})
+                            assert shell.evaluate('document.documentElement.scrollWidth <= innerWidth'),(route,width)
                             assert brand.evaluate("(el)=>Array.from(el.querySelectorAll('.tcdc-brand-mark,.tcdc-brand-wordmark,.tcdc-brand-environment')).every(child=>{const r=child.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth})"),(route,width)
                 finally:
                     shell.close()
@@ -81,7 +82,11 @@ with tempfile.TemporaryDirectory() as tmp:
                 page.get_by_role('button',name='Preview attached photo 2').click()
                 expect(page.get_by_role('img',name='Synthetic textured JPEG')).to_be_visible()
                 page.get_by_role('button',name='Orders',exact=True).click();expect(page.get_by_text('No orders yet.')).to_be_visible();page.get_by_role('button',name='Appointments',exact=True).click();expect(page.get_by_text('No appointment requests yet.')).to_be_visible()
-                for width in (320,375,768,1280):
+                for width in (320,360,375,390,430,768,1024,1280,1440,1920):
                     page.set_viewport_size({'width':width,'height':850});assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'),width
+                expect(page.locator('#simple-nav')).to_be_visible()
+                assert page.locator('#simple-nav').evaluate("el=>getComputedStyle(el).flexDirection")=='column'
+                page.set_viewport_size({'width':390,'height':850})
+                assert page.locator('#simple-nav').evaluate("el=>getComputedStyle(el).flexDirection")=='row'
                 assert not errors,errors;print('PASS B03-FINAL mobile merchant browser flow');browser.close()
         finally:srv.shutdown();thread.join()
