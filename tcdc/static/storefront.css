@@ -43,3 +43,7 @@
  .tcdc-workspace .panel{padding:12px}
  .tcdc-workspace section{margin:12px 0}
 }
+
+.tcdc-workspace .tcdc-workspace-links{position:sticky;top:0;z-index:1;background:#f4f6f5;padding:8px 0;margin:0 0 16px;border-bottom:1px solid var(--shell-border)}
+.tcdc-workspace .tcdc-workspace-links a[aria-current=page]{background:#005b50;color:#fff;border-color:#005b50}
+@media(max-width:680px){.tcdc-workspace .tcdc-workspace-links{position:static;margin-bottom:12px}.tcdc-workspace .tcdc-workspace-links a{flex:1 1 auto;justify-content:center}}
