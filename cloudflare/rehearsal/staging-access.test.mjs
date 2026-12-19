@@ -98,3 +98,24 @@ test('diagnostics distinguish signed claim and key failures without exposing cre
  }});
  assert.equal(await verify(req(token())),null);assert.equal(calls,1);assert.equal(stages.at(-1),'signing_key_response');
 });
+
+test('authenticated staging navigation canonicalizes only known HTML pages and root',async()=>{
+ let assetCalls=0;
+ const db={prepare(){return {first:async()=>({ok:1})};},batch:async()=>[]};
+ const opts={db,custody:randomBytes(32),origin:()=> 'fixture',loadAsset:async()=>{assetCalls++;return '<html>fixture</html>';}};
+ const authorizeStaging=createStagingBoundary(env,{now:()=>t,fetchKeys:async()=>Response.json({keys:[jwk]})});
+ const app=createD1Core({...opts,environment:'restricted-staging',authorizeStaging});
+ const jwt=token();
+ for(const [path,location] of [['/','/merchant/personal'],['/?next=https://evil.example','/merchant/personal'],['/merchant/personal?opaque=fixture','/merchant/personal'],['/platform/governance?opaque=fixture','/platform/governance']]){
+  const r=await app(req(jwt,{path}));assert.equal(r.status,303);assert.equal(r.headers.get('location'),location);assert.equal(await r.text(),'');assert.equal(r.headers.get('cache-control'),'no-store');
+ }
+ const head=await app(req(jwt,{path:'/merchant/personal?opaque=fixture',method:'HEAD'}));assert.equal(head.status,303);assert.equal(await head.text(),'');
+ for(const path of ['/api/v1/auth/register?opaque=fixture','/assets/orders.js?opaque=fixture','/unknown?opaque=fixture'])assert.equal((await app(req(jwt,{path}))).status,400);
+ assert.equal((await app(req(jwt,{path:'/merchant/personal?opaque=fixture',method:'POST',headers:{Origin:'https://'+host}}))).status,400);
+ assert.equal((await app(req(undefined,{path:'/merchant/personal?opaque=fixture'}))).status,403);
+ assert.equal((await app(req(undefined,{path:'/'}))).status,403);
+ assert.equal(assetCalls,0);
+ assert.equal((await app(req(jwt,{path:'/merchant/personal'}))).status,200);assert.equal(assetCalls,1);
+ const local=createD1Core({...opts,environment:'test'});
+ assert.equal((await local(req(undefined,{url:'http://localhost',path:'/merchant/personal?opaque=fixture'}))).status,400);
+});
