@@ -117,3 +117,95 @@ test('native workerd fetch, D1, private R2, static asset binding and persistent 
  await mf.dispose();mf=open({TCDC_ENVIRONMENT:'production'});
  assert.equal((await call('/merchant/orders')).status,503);
 });
+
+
+test('STAGING-04A/B native Worker authored variants, media persistence, reservations and orders',async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'tcdc-04ab-'));let mf;
+ t.after(async()=>{if(mf)await mf.dispose();await rm(dir,{recursive:true,force:true});});
+ const script=await buildWorker(),namespace=id(902),custody=randomBytes(32).toString('hex');
+ function open(){return new Miniflare({modules:true,script,compatibilityDate:'2025-04-01',compatibilityFlags:['nodejs_compat'],host:'127.0.0.1',port:0,
+  d1Databases:{DB:'acceptance-db'},r2Buckets:{MEDIA:'acceptance-media'},d1Persist:join(dir,'d1'),r2Persist:join(dir,'r2'),
+  bindings:{TCDC_ENVIRONMENT:'test',TCDC_RUNTIME:'isolated-worker-v1',TCDC_NAMESPACE:namespace,TCDC_MFA_CUSTODY:custody,TCDC_EXPIRY_ENABLED:'0'},
+  serviceBindings:{ASSETS:async req=>{const name=new URL(req.url).pathname.slice(1);if(!['pcom-identity.html','pcom-identity.js'].includes(name))return new Response(null,{status:404});return new Response(await readFile(new URL('../../tcdc/static/'+name,import.meta.url)));}}
+ });}
+ mf=open();let db=await mf.getD1Database('DB');
+ for(const m of JSON.parse(execFileSync('python',['cloudflare/rehearsal/split-migrations.py'],{encoding:'utf8'})))await db.batch(m.statements.map(s=>db.prepare(s)));
+ await initializeEnvironment(db,await mf.getR2Bucket('MEDIA'),namespace,'test');
+ const call=(p,method='GET',d,token)=>mf.dispatchFetch('http://localhost'+p,{method,headers:{...(token?{Authorization:'Bearer '+token}:{}),...(d===undefined?{}:{'Content-Type':'application/json'})},...(d===undefined?{}:{body:JSON.stringify(d)})});
+ async function ok(p,method,d,token,status=200){const r=await call(p,method,d,token);assert.equal(r.status,status,await r.clone().text());return r.json();}
+ const credentials={email:'staging-04ab@example.invalid',password:'synthetic-password'};
+ const profile={account_name:'Acceptance fixture',phone:'+256000000000',business_name:'Synthetic acceptance',legal_identity:'individual',workspace:'personal',operating_model:'home',activity:'products',country:'UG',timezone:'Africa/Kampala',request_key:'a'.repeat(32)};
+ const registered=await ok('/api/v1/pcom/register','POST',{...profile,...credentials},null,201);
+ const b=registered.profile.id,branch=registered.profile.default_location.id,{access_token:token}=await ok('/api/v1/auth/login','POST',credentials);
+ const base='/api/v1/businesses/'+b;
+ const catalogue=await ok(base+'/catalogues','POST',{name:'Synthetic footwear'},token,201),k=catalogue.id,path=base+'/catalogues/'+k;
+ const e=(await ok(path+'/entries','POST',{name:'Synthetic shoe',kind:'product'},token,201)).id,entry=path+'/entries/'+e;
+ const details={description:'Synthetic only',price:{currency:'UGX',amount_minor:45000},variants:[{sku:'S40',options:{Size:'40'},amount_minor:50000},{sku:'S41',options:{Size:'41'},amount_minor:null}]};
+ await ok(entry+'/details','PUT',{expected_revision:2,details},token);
+ const base64='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGMQ0bD5DwACRAF4aig0hQAAAABJRU5ErkJggg==',upload={expected_revision:3,alt:'Synthetic photo',base64};
+ assert.equal((await call(entry+'/images','POST',upload)).status,401);
+ assert.equal((await call(entry+'/images','POST',{...upload,base64:'AAAA'},token)).status,400);
+ const image=await ok(entry+'/images','POST',upload,token,201);
+ assert.equal(image.width,1);assert.equal(image.revision,4);
+ assert.equal((await call(entry+'/images','POST',upload,token)).status,409);
+ assert.equal((await call('/media/'+image.id)).status,404);
+ const privatePath=base+'/images/'+image.id;
+ const privateImage=await call(privatePath,'GET',undefined,token);assert.equal(privateImage.status,200);
+ const imageBytes=Buffer.from(await privateImage.arrayBuffer());assert.equal(sha(imageBytes),await db.prepare('SELECT sha256 FROM product_media_objects WHERE id=?').bind(image.id).first('sha256'));
+ assert.equal((await call(privatePath,'GET',undefined,'z'.repeat(43))).status,404);
+ const changed={...details,description:'Saved after photo',media:[{kind:'image',url:image.url,alt:'Synthetic photo'}]};
+ const bad={...changed,media:[{kind:'image',url:'/media/'+id(999),alt:'Foreign'}]};
+ assert.equal((await call(entry+'/details','PUT',{expected_revision:4,details:bad},token)).status,409);
+ await ok(entry+'/details','PUT',{expected_revision:4,details:changed},token);
+ const stock=base+'/branches/'+branch+'/inventory';
+ const item=await ok(stock,'POST',{catalogue_id:k,entry_id:e,variant_sku:'S40',on_hand:5,threshold:1},token,201),i=item.item_id;
+ assert.equal(item.available,5);
+ assert.equal((await call(entry+'/details','PUT',{expected_revision:5,details:{...changed,variants:[{sku:'S40',options:{Size:'39'}}]}},token)).status,409);
+ assert.equal((await call(path+'/publish','POST',{expected_revision:5},token)).status,409);
+ assert.equal((await call(path+'/ordering','PUT',{enabled:true},token)).status,409);
+ // Only the disposable fixture grants eligibility, never the live staging DB.
+ await db.prepare("UPDATE pcom_profiles SET contact_review=1,identity_review=1,eligibility_review=1,publication=1,orders=1,requests=1 WHERE business_id=?").bind(b).run();
+ await ok(path+'/publish','POST',{expected_revision:5},token);
+ await ok(path+'/ordering','PUT',{enabled:true},token);
+ assert.equal((await call('/media/'+image.id)).status,200);
+ // Reopen both native storage bindings, then verify persisted content and stock.
+ await mf.dispose();mf=open();db=await mf.getD1Database('DB');
+ const draft=await ok(path,'GET',undefined,token);
+ assert.equal(draft.draft.entries[0].details.description,'Saved after photo');
+ assert.equal(draft.draft.entries[0].details.variants.find(v=>v.sku==='S40').amount_minor,50000);
+ assert.equal(draft.draft.entries[0].details.media[0].url,image.url);
+ const reopened=await call(privatePath,'GET',undefined,token);assert.equal(reopened.status,200);assert.deepEqual(Buffer.from(await reopened.arrayBuffer()),imageBytes);
+ const stockItem=stock+'/'+i;
+ assert.equal((await ok(stockItem,'GET',undefined,token)).available,5);
+ const reservation=stockItem+'/reservations',holdBody={quantity:2,request_key:'synthetic-hold',ttl_seconds:600};
+ const hold=await ok(reservation,'POST',holdBody,token);
+ assert.equal((await ok(reservation,'POST',holdBody,token)).id,hold.id);
+ assert.equal((await call(reservation,'POST',{...holdBody,quantity:3},token)).status,409);
+ assert.equal((await call(reservation,'POST',{...holdBody,request_key:'oversell',quantity:4},token)).status,409);
+ const held=await ok(stockItem,'GET',undefined,token);assert.equal(held.available,3);assert.equal(held.reserved,2);
+ assert.equal((await call(stockItem+'/reconcile','POST',{expected_revision:held.revision,on_hand:1,reason:'Below reservation'},token)).status,409);
+ const store='/api/v1/public/commerce/store/'+k;
+ const basket={version:1,lines:[{entry_id:e,variant_sku:'S40',quantity:3}]},guestSecret='1'.repeat(64);
+ assert.equal((await ok(store+'/quote','POST',basket)).totals[0].amount_minor,150000);
+ const order=await ok(store+'/orders','POST',{...basket,request_token:guestSecret},null,201);
+ assert.equal((await ok(store+'/orders','POST',{...basket,request_token:guestSecret})).id,order.id);
+ const competing=await ok(store+'/orders','POST',{...basket,request_token:'2'.repeat(64)},null,201);
+ const accept=o=>call(base+'/orders/'+o.id+'/transition','POST',{state:'accepted',expected_revision:1,branch_id:branch},token);
+ const decisions=await Promise.all([accept(order),accept(competing)]);
+ assert.deepEqual(decisions.map(r=>r.status).sort(),[200,409]);
+ const winner=decisions[0].status===200?order:competing,winnerSecret=winner.id===order.id?guestSecret:'2'.repeat(64),loser=winner.id===order.id?competing:order;
+ const after=await ok(stockItem,'GET',undefined,token);assert.equal(after.on_hand,2);assert.equal(after.reserved,2);assert.equal(after.available,0);
+ const guest='/api/v1/public/orders/'+winner.id;
+ assert.equal((await ok(guest,'GET',undefined,winnerSecret)).state,'accepted');
+ assert.equal((await call(guest,'GET',undefined,'3'.repeat(64))).status,404);
+ assert.equal((await call(guest+'/cancel','POST',{expected_revision:2},winnerSecret)).status,409);
+ await ok(reservation+'/'+hold.id+'/release','POST',{},token);
+ assert.equal((await ok(stockItem,'GET',undefined,token)).available,2);
+ const transition=base+'/orders/'+winner.id+'/transition';
+ for(const [state,expected_revision] of [['in_progress',2],['ready',3],['fulfilled',4]])assert.equal((await ok(transition,'POST',{state,expected_revision},token)).state,state);
+ assert.equal((await ok(base+'/orders/'+loser.id+'/transition','POST',{state:'rejected',expected_revision:1},token)).state,'rejected');
+ assert.equal(await db.prepare('SELECT COUNT(*) n FROM order_allocation_receipts WHERE business_id=?').bind(b).first('n'),1);
+ assert.equal(await db.prepare('SELECT on_hand FROM inventory_stock WHERE item_id=?').bind(i).first('on_hand'),2);
+ assert.equal((await ok(guest,'GET',undefined,winnerSecret)).state,'fulfilled');
+ assert.equal((await db.prepare('PRAGMA foreign_key_check').all()).results.length,0);
+});

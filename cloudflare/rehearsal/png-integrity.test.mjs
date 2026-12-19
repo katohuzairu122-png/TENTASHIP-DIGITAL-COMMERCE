@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {inspectPng} from './png-integrity.mjs';
+import {inspectPng,canonicalUploadPng} from './png-integrity.mjs';
 
 const png = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGMQ0bD5DwACRAF4aig0hQAAAABJRU5ErkJggg==',
@@ -70,3 +70,13 @@ for(const [name,parts] of [
 ]){
   test('reject '+name,()=>assert.equal(inspectPng(Buffer.concat(parts)),null));
 }
+
+test('authoring rebuilds PNG and strips untrusted ancillary metadata',async()=>{
+ const tagged=Buffer.concat([header,chunk('tEXt',Buffer.from('Comment\0private metadata')),data,end]);
+ const result=await canonicalUploadPng(tagged);
+ assert.equal(result.width,1);assert.equal(result.height,1);
+ assert.deepEqual(inspectPng(result.png),{width:1,height:1,chunks:3});
+ assert.equal(Buffer.from(result.png).includes(Buffer.from('private metadata')),false);
+ await assert.rejects(canonicalUploadPng(Buffer.concat([header,chunk('IDAT',Buffer.from('not deflate')),end])),/invalid_raster/);
+ await assert.rejects(canonicalUploadPng(Buffer.concat([png,Buffer.from('tail')])),/invalid_raster/);
+});
