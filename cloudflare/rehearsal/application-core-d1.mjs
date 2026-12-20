@@ -1,4 +1,5 @@
 import {reconcileFinance} from './checkout-finance-http-d1.mjs';
+import {serviceRule} from './service-rules-d1.mjs';
 // Explicit isolated test composition. No public deployment, fallback or generic SQL endpoint.
 // Uses the existing institutional HTTP contract and D1-only command implementations.
 import {GUARD,AUTH,hashToken,revokeMerchantSession} from './commercial-d1.mjs';
@@ -171,6 +172,8 @@ function commerceRoute(path,method){
  const attAnalytics=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/attendance-analytics$/.exec(path);
  // Read-only. POST carries the filter because query strings are rejected globally.
  if(attAnalytics)return ['POST',['from','to','branch_id?','kind?','outcome?'],(db,k,d,ip,t)=>attendanceAnalytics(db,t,attAnalytics[1],d)];
+ const service=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/services\/([a-f0-9]{32})$/.exec(path);
+ if(service)return method==='PUT'?['PUT',['entry_id','timezone','mode','duration','buffer_before','buffer_after','windows','closed_dates','expected_revision'],(db,k,d,ip,t)=>serviceRule(db,t,service[1],service[2],d)]:['GET',[],(db,k,d,ip,t)=>serviceRule(db,t,service[1],service[2])];
  const resources=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/booking-resources$/.exec(path);
  if(resources)return method==='POST'?['POST',['catalogue_id','branch_id','kind','label'],(db,k,d,ip,t)=>bookingResources(db,t,resources[1],d),201]:['GET',[],(db,k,d,ip,t)=>bookingResources(db,t,resources[1])];
  const alert=/^\/api\/v1\/public\/requests\/([a-f0-9]{32})\/alerts$/.exec(path);
@@ -356,6 +359,8 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(code==='invalid_origin')
       return reply(403,{error:code});
 
+    if(['invalid_service_rule','overlapping_windows'].includes(code))return reply(400,{error:code});
+    if(['service_rule_changed','service_binding_immutable'].includes(code))return reply(409,{error:code});
     if(code==='not_found')return reply(404,{error:code});
     if(code==='authentication_required')return reply(401,{error:code});
     if(['invalid_email','invalid_password','invalid_reference','invalid_basket','invalid_transition','invalid_order','unsupported_order_line','duplicate_line','invalid_variant','unsupported_variant_options'].includes(code))return reply(400,{error:code});
