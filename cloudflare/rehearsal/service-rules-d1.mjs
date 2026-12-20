@@ -3,7 +3,7 @@
 import {AUTH,GUARD,atomic,hashToken,requireId,randomId} from './commercial-d1.mjs';
 const integer=(x,lo,hi)=>Number.isSafeInteger(x)&&x>=lo&&x<=hi;
 const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join(',')===keys.slice().sort().join(',');
-function validate(d){
+export function validateServiceRule(d){
  if(!exact(d,['entry_id','timezone','mode','duration','buffer_before','buffer_after','windows','closed_dates','expected_revision']))throw Error('invalid_service_rule');
  requireId(d.entry_id);
  if(!['appointment','walk_in','hybrid','mobile'].includes(d.mode))throw Error('invalid_service_rule');
@@ -13,7 +13,7 @@ function validate(d){
  const windows=d.windows.map(w=>{if(!exact(w,['day','start_minute','end_minute'])||!integer(w.day,0,6)||!integer(w.start_minute,0,1439)||!integer(w.end_minute,w.start_minute+1,1440))throw Error('invalid_service_rule');return w;}).sort((a,b)=>a.day-b.day||a.start_minute-b.start_minute);
  for(let i=1;i<windows.length;i++)if(windows[i].day===windows[i-1].day&&windows[i].start_minute<windows[i-1].end_minute)throw Error('overlapping_windows');
  if(!Array.isArray(d.closed_dates)||d.closed_dates.length>100)throw Error('invalid_service_rule');
- const closed=[...new Set(d.closed_dates.map(x=>{if(typeof x!=='string'||!/^\\d{4}-\\d{2}-\\d{2}$/.test(x)||!Number.isFinite(Date.parse(x))||new Date(x).toISOString().slice(0,10)!==x)throw Error('invalid_service_rule');return x;}))].sort();
+ const closed=[...new Set(d.closed_dates.map(x=>{if(typeof x!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(x)||!Number.isFinite(Date.parse(x))||new Date(x).toISOString().slice(0,10)!==x)throw Error('invalid_service_rule');return x;}))].sort();
  return {windows:JSON.stringify(windows),closed:JSON.stringify(closed)};
 }
 const view=x=>x?{...x,windows:JSON.parse(x.windows),closed_dates:JSON.parse(x.closed_dates)}:{configured:false,revision:0};
@@ -23,7 +23,7 @@ export async function serviceRule(db,token,b,r,d=null){
  const access=await db.prepare(scope).bind(b,r,b,hash).first();
  if(!access)throw Error('not_found');
  if(d===null){const x=await db.prepare("SELECT * FROM pcom_service_rules WHERE business_id=? AND resource_id=? AND "+GUARD).bind(b,r).first();return view(x);}
- const v=validate(d),old=await db.prepare("SELECT * FROM pcom_service_rules WHERE business_id=? AND resource_id=? AND "+GUARD).bind(b,r).first();
+ const v=validateServiceRule(d),old=await db.prepare("SELECT * FROM pcom_service_rules WHERE business_id=? AND resource_id=? AND "+GUARD).bind(b,r).first();
  if((old?.revision??0)!==d.expected_revision)throw Error('service_rule_changed');
  if(old&&old.entry_id!==d.entry_id)throw Error('service_binding_immutable');
  const audit=randomId();

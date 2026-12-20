@@ -1,5 +1,5 @@
 # TCDC-CI-04 — native runtime work in progress
 
-The service-rule module is a guarded implementation draft. It is deliberately not imported into the Worker route table. CircleCI pipeline #7 exposed the route and found a browser regression: the merchant UI lost its existing unavailable-schedule note before the native booking allocation path was implemented. This follow-up restores the prior route behavior.
+The service-rule module remains inactive until native booking allocation, conflict checks and UI behavior are integrated. Pipeline #7 demonstrated the browser regression caused by exposing the route prematurely; commit 391242c restored the existing behavior. The corrected draft now validates calendar dates and has focused Node tests. The direct tests cover input normalization only, not D1 writes or authenticated HTTP acceptance.
 
-Remaining work: native booking submission and publication discovery for service rules, atomic allocation and conflict protection, walk-in transitions, shared capacity, tenant and revision tests, three-browser acceptance, and hosted verification. The source module has passed syntax validation only; it is not certified or active. No staging or production change.
+Remaining: service rule transaction and tenant tests; public discovery; booking submission, confirmation and reschedule with immutable allocations, shared capacity and concurrency; walk-in queue transitions; three-browser acceptance; hosted CircleCI pass; development register reconciliation. No deployment, migration or release approval is implied.
