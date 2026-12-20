@@ -7,12 +7,17 @@ parameters:
 jobs:
   python-regression:
     docker:
-      - image: cimg/python:3.13-node
+      # Python's runtime must expose SQLite unixepoch() for backup/restore acceptance.
+      - image: python:3.13-bookworm
     resource_class: medium
     environment:
       CI: "true"
     steps:
       - checkout
+      - run:
+          name: Verify linked SQLite supports recovery SQL
+          command: |
+            python -c 'import sqlite3; print("SQLite", sqlite3.sqlite_version); assert sqlite3.connect(":memory:").execute("SELECT unixepoch()").fetchone()[0] is not None'
       - run:
           name: Supplemental offline verification
           command: timeout 25m bash scripts/ci/supplemental-verify.sh circleci
