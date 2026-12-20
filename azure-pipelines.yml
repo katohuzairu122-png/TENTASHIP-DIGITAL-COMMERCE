@@ -1,0 +1,24 @@
+trigger: none
+pr: none
+
+pool:
+  vmImage: ubuntu-latest
+
+jobs:
+- job: VerifyRepository
+  displayName: Verify Azure checkout
+  timeoutInMinutes: 15
+  steps:
+  - checkout: self
+    clean: true
+    fetchDepth: 0
+    persistCredentials: false
+
+  - bash: |
+      set -euo pipefail
+      git log -1 --oneline
+      git fsck --connectivity-only
+      python3 --version
+      node --version
+      npm --version
+    displayName: Verify source and tools
