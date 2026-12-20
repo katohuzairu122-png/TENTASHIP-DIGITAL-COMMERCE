@@ -1,5 +1,5 @@
-# TCDC-CI-04 — native runtime work in progress
+# TCDC-CI-04 — native runtime in progress
 
-The service-rule module remains inactive until native booking allocation, conflict checks and UI behavior are integrated. Pipeline #7 demonstrated the browser regression caused by exposing the route prematurely; commit 391242c restored the existing behavior. The corrected draft now validates calendar dates and has focused Node tests. The direct tests cover input normalization only, not D1 writes or authenticated HTTP acceptance.
+Service rule configuration and service interval validation are implemented as inactive modules. The interval function checks allowed mode, minute-aligned duration, local windows, closed dates, buffers and rejects timezone transitions conservatively. Focused tests run in the native CircleCI glob.
 
-Remaining: service rule transaction and tenant tests; public discovery; booking submission, confirmation and reschedule with immutable allocations, shared capacity and concurrency; walk-in queue transitions; three-browser acceptance; hosted CircleCI pass; development register reconciliation. No deployment, migration or release approval is implied.
+The route remains inactive because generic request submission/confirmation deliberately excludes personal Commerce profiles with service rules. Before activating: add service-specific request submission and immutable D1 allocation, occupancy and shared-capacity checks inside the same atomic command; handle reschedule and walk-ins; verify tenant/revision races with D1 fixtures; update browser acceptance for the working UI. Do not claim staging or production readiness from these pure tests.
