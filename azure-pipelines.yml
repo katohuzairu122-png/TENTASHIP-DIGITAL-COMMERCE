@@ -1,0 +1,26 @@
+# Manual supplemental CI only. No UI trigger overrides.
+trigger: none
+pr: none
+jobs:
+  - job: local_d1_acceptance
+    condition: and(succeeded(), eq(variables['Build.Reason'], 'Manual'))
+    timeoutInMinutes: 30
+    pool:
+      vmImage: ubuntu-24.04
+    steps:
+      - checkout: self
+        clean: true
+        fetchDepth: 1
+        persistCredentials: false
+      - task: UseNode@1
+        inputs:
+          version: '22.x'
+          checkLatest: false
+      - task: UsePythonVersion@0
+        inputs:
+          versionSpec: '3.13'
+          addToPath: true
+      - bash: timeout 25m bash scripts/ci/supplemental-verify.sh azure
+        displayName: Supplemental offline verification
+        env:
+          CI: 'true'
