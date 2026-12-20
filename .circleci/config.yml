@@ -4,6 +4,9 @@ parameters:
   run_supplemental_ci:
     type: boolean
     default: false
+  run_commerce_extended:
+    type: boolean
+    default: false
 jobs:
   python-regression:
     docker:
@@ -22,8 +25,33 @@ jobs:
           name: Supplemental offline verification
           command: timeout 25m bash scripts/ci/supplemental-verify.sh circleci
           no_output_timeout: 12m
+  native-worker-d1-r2:
+    docker:
+      - image: python:3.13-bookworm
+    resource_class: medium
+    steps:
+      - checkout
+      - run:
+          name: Native Workers, D1, R2 and security acceptance
+          command: timeout 25m bash scripts/ci/commerce-extended-verify.sh native
+          no_output_timeout: 10m
+  commerce-browser:
+    docker:
+      - image: python:3.11-bookworm
+    resource_class: medium
+    steps:
+      - checkout
+      - run:
+          name: Authenticated merchant and guest browser acceptance
+          command: timeout 30m bash scripts/ci/commerce-extended-verify.sh browser
+          no_output_timeout: 10m
 workflows:
   supplemental-verification:
     when: << pipeline.parameters.run_supplemental_ci >>
     jobs:
       - python-regression
+  commerce-extended-verification:
+    when: << pipeline.parameters.run_commerce_extended >>
+    jobs:
+      - native-worker-d1-r2
+      - commerce-browser
