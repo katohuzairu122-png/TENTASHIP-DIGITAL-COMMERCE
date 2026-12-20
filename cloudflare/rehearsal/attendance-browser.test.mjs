@@ -32,7 +32,7 @@ test('attendance browser acceptance',{skip:process.env.TCDC_D1_BROWSER!=='1'},as
  await ins('past-table','confirmed',ts-7200,ts-3600,'table',tableRes);await ins('past-room','confirmed',ts-7200,ts-3600,'room',roomRes);
  await ins('past-a','confirmed',ts-7200,ts-3600);await ins('past-b','confirmed',ts-14400,ts-10800);await ins('future','confirmed',ts+3600,ts+7200);
  const dir=process.env.TCDC_EVIDENCE_DIR||'/tmp/att-evidence';
- let out;try{out=await promisify(execFile)('python',['scripts/attendance_browser.py',base,cred.email,cred.password,secrets['past-a'].id,secrets['past-a'].secret,secrets['past-b'].id,secrets['future'].id,dir],{timeout:240000});}catch(e){console.log(e.stdout);throw e;}
+ let out;try{out=await promisify(execFile)('python',['scripts/attendance_browser.py',base,cred.email,cred.password,secrets['past-a'].id,secrets['past-a'].secret,secrets['past-b'].id,secrets['future'].id,dir],{timeout:240000});}catch(e){console.log(e.stdout||'');console.error(e.stderr||'');throw new Error('Attendance browser acceptance subprocess failed (exit '+(e.code??'unknown')+')');}
  
 
  console.log(out.stdout);

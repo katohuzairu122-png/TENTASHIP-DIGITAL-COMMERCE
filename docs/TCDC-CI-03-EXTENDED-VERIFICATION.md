@@ -18,3 +18,7 @@ Confirm both jobs succeed on an exact intended commit; record evidence in PR #61
 ## Integrated application validation candidate
 
 This isolated branch combines exact PR #60 head 2407ca274fbfe5a5c0296622c2d1aa97b007a94e (which already contains PR #59 head) with federation commit 60e38b6664a9af4d8a39d1e4a0e31076159b2481. Both parent histories are retained; neither original PR, main, nor staging is changed. Include the additional QR dependencies and Chromium/Firefox/WebKit attendance matrix present in the candidate's existing GitHub workflows. Run with the same manual flags. Engine evidence is isolated in disposable directories. Any failures remain unresolved until repaired and retested.
+
+## Cross-browser defect reconciliation
+
+Pipeline #5 verified the native and Python jobs but failed the browser job at the WebKit Escape-dismissal assertion (Chromium and Firefox attendance completed). Explicit Escape/cancel handling and deterministic forward/reverse Tab focus traversal preserve the in-flight submission lock. The browser acceptance now checks both Escape and Cancel without recording attendance, focus restoration and keyboard wrap. Child-process failure logs omit the command arguments. Hosted revalidation is required on the repaired SHA.
