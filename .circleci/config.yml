@@ -1,0 +1,24 @@
+# Manual supplemental CI only. GitHub remains the authoritative release gate.
+version: 2.1
+parameters:
+  run_supplemental_ci:
+    type: boolean
+    default: false
+jobs:
+  python-regression:
+    docker:
+      - image: cimg/python:3.13-node
+    resource_class: medium
+    environment:
+      CI: "true"
+    steps:
+      - checkout
+      - run:
+          name: Supplemental offline verification
+          command: timeout 25m bash scripts/ci/supplemental-verify.sh circleci
+          no_output_timeout: 12m
+workflows:
+  supplemental-verification:
+    when: << pipeline.parameters.run_supplemental_ci >>
+    jobs:
+      - python-regression
