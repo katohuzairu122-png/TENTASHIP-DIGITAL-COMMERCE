@@ -19,20 +19,28 @@ export function validateServiceRule(d){
 const view=x=>x?{...x,windows:JSON.parse(x.windows),closed_dates:JSON.parse(x.closed_dates)}:{configured:false,revision:0};
 export async function serviceRule(db,token,b,r,d=null){
  requireId(b);requireId(r);const hash=await hashToken(token);
+ // Read authorization and the rule in the same D1 transaction. Never perform
+ // an unscoped read after checking a session in a separate request.
  const scope="SELECT r.catalogue_id FROM booking_resources r WHERE r.business_id=? AND r.id=? AND r.kind='appointment' AND EXISTS(SELECT 1 FROM pcom_profiles p WHERE p.business_id=r.business_id) AND EXISTS("+AUTH+")";
- const access=await db.prepare(scope).bind(b,r,b,hash).first();
- if(!access)throw Error('not_found');
- if(d===null){const x=await db.prepare("SELECT * FROM pcom_service_rules WHERE business_id=? AND resource_id=? AND "+GUARD).bind(b,r).first();return view(x);}
- const v=validateServiceRule(d),old=await db.prepare("SELECT * FROM pcom_service_rules WHERE business_id=? AND resource_id=? AND "+GUARD).bind(b,r).first();
+ const reads=await atomic(db,[
+  db.prepare(scope).bind(b,r,b,hash),
+  db.prepare("SELECT s.* FROM pcom_service_rules s WHERE s.business_id=? AND s.resource_id=? AND EXISTS("+scope+")").bind(b,r,b,r,b,hash)
+ ]);
+ if(reads[0].results.length!==1)throw Error('not_found');
+ const old=reads[1].results[0];
+ if(d===null)return view(old);
+ const v=validateServiceRule(d);
  if((old?.revision??0)!==d.expected_revision)throw Error('service_rule_changed');
  if(old&&old.entry_id!==d.entry_id)throw Error('service_binding_immutable');
  const audit=randomId();
- // The conditional insert and audit witness commit in one D1 batch. A
- // concurrent revision change cannot turn the caller's stale rule into a write.
+ // Insert the authorization witness FIRST. A losing same-revision writer
+ // must not create an audit row merely because the winner reached that revision.
+ // The witness is possible only for a live scoped actor, matching entry and CAS.
+ const witness="EXISTS(SELECT 1 FROM identity_audit a WHERE a.id=? AND a.business_id=? AND a.target_id=? AND a.action='pcom.service.configure')";
  const rows=await atomic(db,[
- db.prepare("INSERT INTO pcom_service_rules(business_id,resource_id,entry_id,timezone,mode,duration,buffer_before,buffer_after,windows,closed_dates,revision) SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM catalogue_entries e WHERE e.business_id=? AND e.catalogue_id=? AND e.id=? AND e.kind='service') AND EXISTS("+AUTH+") AND COALESCE((SELECT revision FROM pcom_service_rules WHERE business_id=? AND resource_id=?),0)=? AND (NOT EXISTS(SELECT 1 FROM pcom_service_rules WHERE business_id=? AND resource_id=?) OR (SELECT entry_id FROM pcom_service_rules WHERE business_id=? AND resource_id=?)=?) ON CONFLICT(business_id,resource_id) DO UPDATE SET timezone=excluded.timezone,mode=excluded.mode,duration=excluded.duration,buffer_before=excluded.buffer_before,buffer_after=excluded.buffer_after,windows=excluded.windows,closed_dates=excluded.closed_dates,revision=excluded.revision RETURNING *").bind(b,r,d.entry_id,d.timezone,d.mode,d.duration,d.buffer_before,d.buffer_after,v.windows,v.closed,d.expected_revision+1,b,access.catalogue_id,d.entry_id,b,hash,b,r,d.expected_revision,b,r,b,r,d.entry_id),
- db.prepare("INSERT INTO identity_audit(id,business_id,actor_id,action,target_id,created_at) SELECT ?,?,a.user_id,'pcom.service.configure',?,unixepoch() FROM ("+AUTH+") a WHERE EXISTS(SELECT 1 FROM pcom_service_rules WHERE business_id=? AND resource_id=? AND revision=?) AND "+GUARD).bind(audit,b,r,b,hash,b,r,d.expected_revision+1)
+  db.prepare("INSERT INTO identity_audit(id,business_id,actor_id,action,target_id,created_at) SELECT ?,r.business_id,a.user_id,'pcom.service.configure',r.id,unixepoch() FROM booking_resources r JOIN ("+AUTH+") a WHERE r.business_id=? AND r.id=? AND r.kind='appointment' AND EXISTS(SELECT 1 FROM pcom_profiles p WHERE p.business_id=r.business_id) AND EXISTS(SELECT 1 FROM catalogue_entries e WHERE e.business_id=r.business_id AND e.catalogue_id=r.catalogue_id AND e.id=? AND e.kind='service') AND COALESCE((SELECT revision FROM pcom_service_rules s WHERE s.business_id=r.business_id AND s.resource_id=r.id),0)=? AND NOT EXISTS(SELECT 1 FROM pcom_service_rules s WHERE s.business_id=r.business_id AND s.resource_id=r.id AND s.entry_id<>?)").bind(audit,b,hash,b,r,d.entry_id,d.expected_revision,d.entry_id),
+  db.prepare("INSERT INTO pcom_service_rules(business_id,resource_id,entry_id,timezone,mode,duration,buffer_before,buffer_after,windows,closed_dates,revision) SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE "+witness+" ON CONFLICT(business_id,resource_id) DO UPDATE SET timezone=excluded.timezone,mode=excluded.mode,duration=excluded.duration,buffer_before=excluded.buffer_before,buffer_after=excluded.buffer_after,windows=excluded.windows,closed_dates=excluded.closed_dates,revision=excluded.revision RETURNING *").bind(b,r,d.entry_id,d.timezone,d.mode,d.duration,d.buffer_before,d.buffer_after,v.windows,v.closed,d.expected_revision+1,audit,b,r)
  ]);
- if(rows[0].results.length!==1)throw Error('service_rule_changed');
- return view(rows[0].results[0]);
+ if(rows[1].results.length!==1)throw Error('service_rule_changed');
+ return view(rows[1].results[0]);
 }
