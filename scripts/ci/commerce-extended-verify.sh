@@ -32,7 +32,7 @@ export PATH="$tmp/${archive%.tar.xz}/bin:$PATH"
 node -e 'if (process.versions.node.split(".")[0] !== "22") throw new Error("Expected Node 22")'
 node --version
 python --version
-npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund miniflare@4.20250404.0 esbuild@0.25.2
+npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund miniflare@4.20250404.0 esbuild@0.25.2 qrcode-generator@1.4.4 jsqr@1.4.0
 if [[ "$mode" == native ]]; then
   python scripts/cf_staging_reconcile_test.py
   # Covers the existing D1 acceptance suite plus atomic compatibility.
