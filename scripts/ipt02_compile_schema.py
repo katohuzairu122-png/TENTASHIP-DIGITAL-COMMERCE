@@ -34,11 +34,19 @@ def statements(text):
 
 
 def convert(statement):
+    statement = re.sub(r'\A(?:\s*--[^\n]*\n)+', '', statement).strip()
+    # SQLite-only spellings reviewed for migration 0034: unixepoch() and typeof(col)='integer' (guaranteed by BIGINT columns).
+    statement = statement.replace('unixepoch()', '(EXTRACT(EPOCH FROM clock_timestamp())::bigint)')
+    statement = re.sub(r"typeof\(\s*\w+\s*\)\s*=\s*'integer'", 'TRUE', statement)
     if statement.startswith('CREATE TRIGGER '):
+        head, sep, rest = statement.partition('BEGIN')
+        statement = re.sub(r'\s+', ' ', head).strip() + ' ' + sep + rest
         match = re.fullmatch(r'CREATE TRIGGER (\w+) (BEFORE|AFTER) (UPDATE(?: OF [\w,]+)?|DELETE|INSERT) ON (\w+)(?: WHEN (.*?))? BEGIN\s*(.*?)\s*END;', statement, re.S)
         if not match:
             raise ValueError('Unsupported trigger syntax')
         name, timing, event, table, condition, body = match.groups()
+        # Guarded form: SELECT RAISE(ABORT,'msg') WHERE <condition>;  ->  IF <condition> THEN RAISE ...; END IF;
+        body = re.sub(r"SELECT RAISE\(ABORT,'([^']+)'\)\s+WHERE\s+(.*?);(?=\s*(?:SELECT RAISE|\Z))", lambda m: f"IF {m[2]} THEN RAISE EXCEPTION '{m[1]}' USING ERRCODE = '23514'; END IF;", body, flags=re.S)
         body = re.sub(r"SELECT RAISE\(ABORT,'([^']+)'\);", r"RAISE EXCEPTION '\1' USING ERRCODE = '23514';", body)
         body = body.replace('lower(hex(randomblob(16)))', "replace(gen_random_uuid()::text, '-', '')")
         body = body.replace('MAX(NEW.created_at,starts_at-3600)', 'GREATEST(NEW.created_at,starts_at-3600)')

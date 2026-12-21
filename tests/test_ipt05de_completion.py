@@ -1,3 +1,7 @@
+try:
+    from migration_count import MIGRATION_COUNT
+except ImportError:
+    from tests.migration_count import MIGRATION_COUNT
 import sys,tempfile,unittest,sqlite3
 from pathlib import Path
 from tcdc.config import Config
@@ -25,5 +29,5 @@ class CapacityQuoteTests(unittest.TestCase):
             with connect(cfg.database) as c:self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],29)
             migrate(cfg.database)
             with connect(cfg.database) as c:
-                self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],33)
+                self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],MIGRATION_COUNT)
                 self.assertEqual(c.execute('SELECT COUNT(*) FROM booking_capacity_groups').fetchone()[0],0)

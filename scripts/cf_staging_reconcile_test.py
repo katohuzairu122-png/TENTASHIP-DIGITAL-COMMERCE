@@ -35,6 +35,27 @@ class StagingReconciliation(unittest.TestCase):
                         ("0"*64,self.ms[0]["name"]))
         with self.assertRaisesRegex(ValueError,"receipt checksum mismatch"):
             reconcile(self.query,self.ms,registered_namespace=ns)
+    def test_receipt_tampering(self):
+        ns = "a"*32
+        def registered():
+            self.db.execute("DELETE FROM schema_migrations")
+            self.db.executemany("INSERT INTO schema_migrations(version,sha256) VALUES (?,?)",[(m["name"],m["digest"]) for m in self.ms])
+            self.db.execute("INSERT OR REPLACE INTO system_metadata VALUES ('worker_namespace',?)",(ns,))
+        self.db.executescript(receipt_sql(self.ms))
+        self.db.execute("INSERT INTO system_metadata VALUES ('worker_namespace',?)",(ns,))
+        self.db.execute("DELETE FROM schema_migrations WHERE version=?",(self.ms[5]["name"],))
+        with self.assertRaisesRegex(ValueError,"non-pristine table: schema_migrations|receipt checksum mismatch"):
+            reconcile(self.query,self.ms,registered_namespace=ns)
+        registered()
+        self.db.execute("INSERT INTO schema_migrations(version,sha256) VALUES ('0099_extra.sql',?)",("1"*64,))
+        with self.assertRaisesRegex(ValueError,"non-pristine table: schema_migrations|receipt checksum mismatch"):
+            reconcile(self.query,self.ms,registered_namespace=ns)
+        registered()
+        self.db.execute("UPDATE schema_migrations SET sha256=? WHERE version=?",("f"*64,self.ms[-1]["name"]))
+        with self.assertRaisesRegex(ValueError,"receipt checksum mismatch"):
+            reconcile(self.query,self.ms,registered_namespace=ns)
+        registered()
+        self.assertTrue(reconcile(self.query,self.ms,registered_namespace=ns)["receipts_verified"])
     def test_wrong_seed(self):
         self.db.execute("UPDATE system_metadata SET value='wrong' WHERE key='product'")
         with self.assertRaisesRegex(ValueError,"seed mismatch"):

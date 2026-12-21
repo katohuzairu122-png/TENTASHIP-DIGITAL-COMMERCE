@@ -31,5 +31,6 @@
   "0030_shared_capacity.sql": "f48c4900d14d044ca309bf48489febcf94bc453f49b0a763d2b48bf2df035053",
   "0031_delivery_controls.sql": "d2d05a1c08c0498a3962644a0af9b875577ae4d833c6509cc64e31e9c02cfac6",
   "0032_branch_operations.sql": "20201fa3b241c770eddde98d997b99d9460aceab967d01e9496c0f5ca0a6a6a5",
-  "0033_commercial_resolution.sql": "3db1eabdd1154fd5889625186f26cb7ac350b924e3e2376f636a24061af6e865"
+  "0033_commercial_resolution.sql": "3db1eabdd1154fd5889625186f26cb7ac350b924e3e2376f636a24061af6e865",
+  "0034_booking_attendance_outcomes.sql": "319b5fb2e4f40b12def7301a6b603f631313ba68a3a5cc08ed42c2824ebea956"
 }

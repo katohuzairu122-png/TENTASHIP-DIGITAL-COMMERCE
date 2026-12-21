@@ -90,6 +90,302 @@ test('D1 private onboarding, catalogue publication, stock and public rendering',
  await ok(path+'/publish','POST',{expected_revision:3},token);
  assert.equal((await ok('/api/v1/public/catalogues/'+k)).version,1);
  const page=await call('/shop/'+b);assert.equal(page.status,200);const html=await page.text();assert.ok(html.includes('&lt;Synthetic catalogue&gt;'));assert.ok(!html.includes('<script>'));assert.ok(!html.includes(profile.phone));
+
+ // SWEEP-01C discovery acceptance.
+ const discoveryPath=base+'/pcom/discovery';
+ const discoveryPublic='/api/v1/public/discovery';
+
+ const initialConsent=await ok(
+   discoveryPath,'GET',undefined,token
+ );
+ assert.deepEqual(initialConsent,{
+   enabled:false,revision:null
+ });
+
+ assert.equal(
+   (await call(discoveryPath,'GET',undefined)).status,
+   401
+ );
+
+ assert.deepEqual(
+   await ok(discoveryPublic),
+   {items:[],next_cursor:null}
+ );
+
+ // Managers may inspect consent but cannot change it.
+ assert.deepEqual(
+   await ok(discoveryPath,'GET',undefined,otherToken),
+   initialConsent
+ );
+
+ assert.equal(
+   (await call(discoveryPath,'PUT',{
+     enabled:true,expected_revision:null
+   },otherToken)).status,
+   404
+ );
+
+ const enabled=await ok(discoveryPath,'PUT',{
+   enabled:true,expected_revision:null
+ },token);
+
+ assert.equal(enabled.enabled,true);
+ assert.match(enabled.revision,/^[a-f0-9]{32}$/);
+
+ // Repeated identical requests are idempotent.
+ assert.deepEqual(
+   await ok(discoveryPath,'PUT',{
+     enabled:true,expected_revision:enabled.revision
+   },token),
+   enabled
+ );
+
+ // Stale revisions must not modify consent.
+ assert.equal(
+   (await call(discoveryPath,'PUT',{
+     enabled:false,expected_revision:null
+   },token)).status,
+   409
+ );
+
+ const discovered=await ok(discoveryPublic);
+
+ assert.equal(discovered.items.length,1);
+ assert.equal(discovered.items[0].path,'/shop/'+b);
+ assert.equal(discovered.next_cursor,null);
+
+ const serialized=JSON.stringify(discovered);
+
+ assert.ok(!serialized.includes(profile.phone));
+ assert.ok(!serialized.includes(otherCred.email));
+ assert.ok(!serialized.includes(otherToken));
+
+ const filtered=await ok(
+   discoveryPublic+'?country=UG'
+ );
+ assert.equal(filtered.items.length,1);
+
+ assert.equal(
+   (await ok(discoveryPublic+'?country=KW')).items.length,
+   0
+ );
+
+ assert.equal(
+   (await ok(discoveryPublic+'?q=nonexistent-result')).items.length,
+   0
+ );
+
+ assert.equal(
+   (await call(discoveryPublic+'?country=invalid')).status,
+   400
+ );
+
+ assert.equal(
+   (await call(discoveryPublic+'?q=a&q=b')).status,
+   400
+ );
+
+ assert.equal(
+   (await call(discoveryPublic+'?unsupported=true')).status,
+   400
+ );
+
+ assert.equal(
+   (await call(discoveryPublic,'POST',{})).status,
+   405
+ );
+
+
+ // SWEEP-01C bounded discovery input.
+ assert.equal(
+   (await call(
+     discoveryPublic+'?q='+'a'.repeat(121)
+   )).status,
+   400
+ );
+
+ assert.equal(
+   (await call(
+     discoveryPublic+'?q='+'%20'.repeat(600)
+   )).status,
+   400
+ );
+
+ assert.equal(
+   (await call(
+     discoveryPublic+'?after=invalid'
+   )).status,
+   400
+ );
+
+ assert.equal(
+   (await call(
+     discoveryPublic+'?activity=unsupported'
+   )).status,
+   400
+ );
+
+ assert.equal(
+   (await call(
+     discoveryPublic+'?model=unsupported'
+   )).status,
+   400
+ );
+
+ // Existing audit timestamps have second-level resolution.
+ await new Promise(resolve=>setTimeout(resolve,1100));
+
+ const disabled=await ok(discoveryPath,'PUT',{
+   enabled:false,
+   expected_revision:enabled.revision
+ },token);
+
+ assert.equal(disabled.enabled,false);
+ assert.notEqual(disabled.revision,enabled.revision);
+
+ assert.deepEqual(
+   await ok(discoveryPublic),
+   {items:[],next_cursor:null}
+ );
+
+ // Withdrawal from discovery does not unpublish a storefront.
+ assert.equal((await call('/shop/'+b)).status,200);
+
+ assert.equal((await call('/discover')).status,200);
+ assert.equal((await call('/assets/discovery.js')).status,200);
+
+
+ // SWEEP-01C storefront QR acceptance.
+ {
+   const qrPath='/api/v1/businesses/'+b+'/pcom/storefront/qr';
+
+   const anonymous=await call(qrPath);
+   assert.equal(anonymous.status,401);
+
+
+    const qrForeignCredentials = {
+        ...otherCred,
+        email: 'qr-isolation-' + crypto.randomUUID() + '@example.com'
+    };
+
+    const qrRegistration = await call(
+        '/api/v1/auth/register',
+        'POST',
+        qrForeignCredentials
+    );
+
+    assert.equal(qrRegistration.status, 201);
+
+    const {access_token: qrForeignToken} = await ok(
+        '/api/v1/auth/login',
+        'POST', qrForeignCredentials
+    );
+
+    assert.ok(qrForeignToken);
+    assert.notEqual(qrForeignToken, token);
+
+    const foreignStore = await call(
+        '/api/v1/businesses/' + b + '/pcom/storefront',
+        'GET', undefined, qrForeignToken
+    );
+
+    assert.equal(foreignStore.status, 404);
+
+    const foreign = await call(
+        qrPath, 'GET', undefined, qrForeignToken
+    );
+
+    assert.equal(foreign.status, 404);
+
+
+   const wrongMethod=await call(
+       qrPath,'POST',{},token
+   );
+   assert.equal(wrongMethod.status,405);
+
+   const query=await call(
+       qrPath+'?destination=https://example.invalid',
+       'GET',undefined,token
+   );
+   assert.equal(query.status,400);
+
+   const qr=await call(
+       qrPath,'GET',undefined,token
+   );
+
+   assert.equal(qr.status,200);
+
+   assert.match(
+       qr.headers.get('content-type'),
+       /^image\/svg\+xml/
+   );
+
+   assert.match(
+       qr.headers.get('content-disposition'),
+       /^attachment;/
+   );
+
+   assert.equal(
+       qr.headers.get('cache-control'),
+       'no-store'
+   );
+
+   const svg=await qr.text();
+
+   assert.ok(svg.startsWith('<svg'));
+   assert.ok(svg.includes('viewBox='));
+   assert.ok(!svg.includes('<script'));
+   assert.ok(!svg.includes(otherToken));
+ }
+
+ // SWEEP-01C discovery concurrency and withdrawal.
+ {
+   const endpoint='/api/v1/businesses/'+b+'/pcom/discovery';
+   const before=await ok(endpoint,'GET',undefined,token);
+
+   await new Promise(resolve=>setTimeout(resolve,1100));
+
+   const payload={
+     enabled:!before.enabled,
+     expected_revision:before.revision
+   };
+
+   const attempts=await Promise.all([
+     call(endpoint,'PUT',payload,token),
+     call(endpoint,'PUT',payload,token)
+   ]);
+
+   assert.deepEqual(
+     attempts.map(r=>r.status).sort((a,b)=>a-b),
+     [200,409]
+   );
+
+   const current=await ok(endpoint,'GET',undefined,token);
+
+   assert.equal(current.enabled,payload.enabled);
+   assert.notEqual(current.revision,before.revision);
+
+   const replay=await ok(endpoint,'PUT',{
+     enabled:current.enabled,
+     expected_revision:current.revision
+   },token);
+
+   assert.deepEqual(replay,current);
+
+   if(!current.enabled){
+     await new Promise(resolve=>setTimeout(resolve,1100));
+
+     await ok(endpoint,'PUT',{
+       enabled:true,
+       expected_revision:current.revision
+     },token);
+   }
+
+   const visible=await ok('/api/v1/public/discovery');
+
+   assert.ok(visible.items.some(x=>x.path==='/shop/'+b));
+ }
+
  const redirect=await call('/s/synthetic-author');assert.equal(redirect.status,302);assert.equal(redirect.headers.get('location'),'/shop/'+b);
  const qr=await ok(base+'/qr','POST',{catalogue_id:k,kind:'product',target_id:e,label:'Product link'},token,201);
  const head=await call('/q/'+qr.id,'HEAD');assert.equal(head.status,200);
@@ -100,6 +396,28 @@ test('D1 private onboarding, catalogue publication, stock and public rendering',
  const commerce=await call('/commerce/store/'+k);assert.equal(commerce.status,200);assert.ok((await commerce.text()).includes('/assets/commerce.js'));
  assert.equal((await call('/assets/commerce.js')).status,200);
  await ok(path+'/unpublish','POST',{},token);assert.equal((await call('/shop/'+b)).status,404);
+
+ // SWEEP-01C publication withdrawal acceptance.
+ {
+   const result=await ok('/api/v1/public/discovery');
+
+   assert.ok(!result.items.some(x=>x.path==='/shop/'+b));
+
+   const qr=await call(
+     '/api/v1/businesses/'+b+'/pcom/storefront/qr',
+     'GET',undefined,token
+   );
+
+   assert.equal(qr.status,404);
+
+   const consent=await ok(
+     '/api/v1/businesses/'+b+'/pcom/discovery',
+     'GET',undefined,token
+   );
+
+   assert.equal(consent.enabled,true);
+ }
+
  assert.equal((await ok(base+'/overview','GET',undefined,token)).catalogues,1);
  assert.equal((await call('/merchant/personal')).status,200);
  const group=await ok(path+'/groups','POST',{name:'Collection',kind:'collection'},token,201);

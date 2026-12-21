@@ -6,7 +6,8 @@ baseline=json.loads((root/'docs/IPT01-IMPORT-MANIFEST.json').read_text())['sourc
 expected={Path(k).name:v for k,v in baseline.items() if k.startswith('migrations/') and k.endswith('.sql')}
 expected.update(json.loads((root/'docs/IPT-MIGRATION-EXTENSIONS.json').read_text()))
 files=sorted((root/'migrations').glob('*.sql'))
-assert len(files)==33 and set(expected)=={p.name for p in files}
+assert len(files)==len(expected) and set(expected)=={p.name for p in files}
+assert [int(p.name[:4]) for p in files]==list(range(1,len(files)+1))
 out=[]
 for p in files:
     raw=p.read_bytes()

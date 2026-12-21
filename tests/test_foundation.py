@@ -1,3 +1,7 @@
+try:
+    from migration_count import MIGRATION_COUNT
+except ImportError:
+    from tests.migration_count import MIGRATION_COUNT
 import os, tempfile, unittest, json, shutil
 from pathlib import Path
 from unittest.mock import patch
@@ -20,7 +24,7 @@ class FoundationTests(unittest.TestCase):
         return *result,body
     def test_migration_repeat(self):
         migrate(self.c.database)
-        with connect(self.c.database) as c: self.assertEqual(c.execute('SELECT count(*) FROM schema_migrations').fetchone()[0],33)
+        with connect(self.c.database) as c: self.assertEqual(c.execute('SELECT count(*) FROM schema_migrations').fetchone()[0],MIGRATION_COUNT)
     def test_migration_drift(self):
         p=self.root/'migration'; shutil.copytree(MIGRATIONS,p); f=p/'0001_foundation.sql'; f.write_text(f.read_text()+'\n')
         with self.assertRaises(ValueError): migrate(self.c.database,p)

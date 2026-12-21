@@ -1,3 +1,7 @@
+try:
+    from migration_count import MIGRATION_COUNT
+except ImportError:
+    from tests.migration_count import MIGRATION_COUNT
 import json, secrets, sqlite3, tempfile, unittest, shutil
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
@@ -56,5 +60,5 @@ class PCOMFoundationTests(unittest.TestCase):
             with self.assertRaises(sqlite3.IntegrityError):c.execute('DELETE FROM pcom_profile_events')
     def test_upgrade_preserves_legacy_and_release_no_go(self):
         p=self.cfg.root/'old-migrations';p.mkdir();[shutil.copy(f,p) for f in [f for f in sorted(MIGRATIONS.glob('*.sql')) if int(f.name.split('_')[0])<=21]];db=self.cfg.root/'old.sqlite';migrate(db,p);u=Identity(db).register('old@example.test','password-12345','old')['id'];b=Identity(db).create_business(u,'Legacy')['id'];migrate(db);migrate(db)
-        with connect(db) as c:self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],33);self.assertEqual(c.execute('SELECT name FROM businesses WHERE id=?',(b,)).fetchone()[0],'Legacy');self.assertEqual(c.execute('SELECT COUNT(*) FROM pcom_profiles').fetchone()[0],0)
+        with connect(db) as c:self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],MIGRATION_COUNT);self.assertEqual(c.execute('SELECT name FROM businesses WHERE id=?',(b,)).fetchone()[0],'Legacy');self.assertEqual(c.execute('SELECT COUNT(*) FROM pcom_profiles').fetchone()[0],0)
         d=disposition(self.cfg);self.assertFalse(d['release_ready']);self.assertFalse(d['pcom_public_activation_authorized']);self.assertEqual(d['candidate'],'0.38.0')

@@ -82,6 +82,99 @@ test('D1 delivery zone consent, variant allocation and failed dispatch retry',as
   const finance=merchant+'/finance',payment={action:'offline_receipt',amount_minor:550,currency:'USD',request_key:'9'.repeat(64)};
   const receipt=await call(finance,payment,token);assert.equal(receipt.status,200,await receipt.clone().text());
   assert.equal((await receipt.json()).declared_received_minor,550);
+
+  // SWEEP-01C native reconciliation acceptance.
+
+  const reconciliationPath=merchant+'/reconcile';
+
+  const externalTotals={
+    currency:'USD',
+    external_received_minor:550,
+    external_refunded_minor:0
+  };
+
+  const beforeResponse=await call(finance,undefined,token);
+  assert.equal(beforeResponse.status,200);
+  const beforeReconciliation=await beforeResponse.json();
+
+  const matching=await call(
+    reconciliationPath,externalTotals,token
+  );
+
+  assert.equal(
+    matching.status,200,await matching.clone().text()
+  );
+
+  const matched=await matching.json();
+
+  assert.equal(matched.matches_declarations,true);
+  assert.equal(matched.receipt_difference_minor,0);
+  assert.equal(matched.refund_difference_minor,0);
+  assert.equal(matched.money_moved,false);
+  assert.equal(matched.provider_verified,false);
+
+  const discrepancy=await call(
+    reconciliationPath,{
+      ...externalTotals,
+      external_received_minor:600,
+      external_refunded_minor:25
+    },token
+  );
+
+  assert.equal(
+    discrepancy.status,200,
+    await discrepancy.clone().text()
+  );
+
+  const difference=await discrepancy.json();
+
+  assert.equal(difference.matches_declarations,false);
+  assert.equal(difference.receipt_difference_minor,50);
+  assert.equal(difference.refund_difference_minor,25);
+
+  const invalidCurrency=await call(
+    reconciliationPath,{
+      ...externalTotals,currency:'KWD'
+    },token
+  );
+
+  assert.equal(invalidCurrency.status,400);
+
+  const invalidRefund=await call(
+    reconciliationPath,{
+      ...externalTotals,
+      external_refunded_minor:551
+    },token
+  );
+
+  assert.equal(invalidRefund.status,400);
+
+  const anonymous=await call(
+    reconciliationPath,externalTotals
+  );
+
+  assert.equal(anonymous.status,401);
+
+  const repeated=await call(
+    reconciliationPath,externalTotals,token
+  );
+
+  assert.equal(repeated.status,200);
+  assert.deepEqual(await repeated.json(),matched);
+
+  const afterResponse=await call(finance,undefined,token);
+  assert.equal(afterResponse.status,200);
+  const afterReconciliation=await afterResponse.json();
+
+  assert.deepEqual(
+    afterReconciliation,beforeReconciliation
+  );
+
+  console.log(
+    'PASS: Native reconciliation and unchanged finance view'
+  );
+
+
   assert.equal((await call(finance,payment,token)).status,200);
   assert.equal((await call(finance,{...payment,request_key:'8'.repeat(64)},token)).status,409);
   const guestFinance=await (await call(customer+'/finance',undefined,payload.request_token)).json();

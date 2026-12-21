@@ -5,12 +5,12 @@ const newKey=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),n=>n.toSt
 async function api(path,method='GET',body){const headers={};if(token)headers.Authorization='Bearer '+token;if(body!==undefined)headers['Content-Type']='application/json';const r=await fetch('/api/v1'+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});const j=await r.json();if(!r.ok){if(r.status===401&&token)reset();throw Error(j.error||'Request failed');}return j;}
 // Only the selected signed-in task panel is visible; authentication and authorization remain server-owned.
 function signedInScreen(screen,moveFocus=true){
- document.body.classList.add('pcom-signed-in');$('pcom-page-title').textContent='Your commerce workspace';
+ document.body.classList.add('pcom-signed-in');$('pcom-page-title').textContent=TCDC_I18N.t('shell.pageWorkspace');
  $('session-actions').hidden=false;$('back-profiles').hidden=screen==='profiles';
  for(const id of ['profiles','simple-workspace','locations','setup'])$(id).hidden=id!==screen;
  if(moveFocus){const heading=$({profiles:'profiles-title','simple-workspace':'simple-title',locations:'locations-title',setup:'setup-title'}[screen]);heading.focus({preventScroll:true});window.scrollTo(0,0);}
 }
-function reset(){document.body.classList.remove('pcom-signed-in');$('pcom-page-title').textContent='Start your business';$('session-actions').hidden=true;$('back-profiles').hidden=true;token=null;selected=null;key=null;mode='register';$('password').value='';$('phone').value='';$('account-name').value='';$('account-name').readOnly=false;$('phone').readOnly=false;$('setup').hidden=true;$('profiles').hidden=true;$('locations').hidden=true;$('simple-workspace').hidden=true;$('simple-view').replaceChildren();active=null;$('access').hidden=false;$('profile-list').replaceChildren();$('location-list').replaceChildren();}
+function reset(){document.body.classList.remove('pcom-signed-in');$('pcom-page-title').textContent=TCDC_I18N.t('shell.pageStart');$('session-actions').hidden=true;$('back-profiles').hidden=true;token=null;selected=null;key=null;mode='register';$('password').value='';$('phone').value='';$('account-name').value='';$('account-name').readOnly=false;$('phone').readOnly=false;$('setup').hidden=true;$('profiles').hidden=true;$('locations').hidden=true;$('simple-workspace').hidden=true;$('simple-view').replaceChildren();active=null;$('access').hidden=false;$('profile-list').replaceChildren();$('location-list').replaceChildren();}
 function lockButton(b){if(!b.disabled){b.disabled=true;b.dataset.busyLock='1';}}
 async function run(f){if(busy)return;busy=true;document.querySelectorAll('button').forEach(lockButton);try{await f();}catch(e){status(e.message+' — refresh the workspace before retrying a stale change.');}finally{busy=false;document.querySelectorAll('[data-busy-lock]').forEach(b=>{delete b.dataset.busyLock;b.disabled=false;});}}
 function showForm(m){mode=m;key=newKey();$('setup-title').textContent=m==='register'?'Create account and private business':'Create another private business';$('setup').hidden=false;if(m==='profile')signedInScreen('setup');else $('setup-title').focus();}
@@ -106,14 +106,107 @@ async function renderQuotations(root,url){
   root.append(a);
  }
 }
+
+// Attendance (merchant only): strings come from the shared localization registry (i18n.js / i18n-attendance.js).
+const ATT=new Proxy({},{get:(_,k)=>typeof k==='string'?TCDC_I18N.t('att.'+k):undefined});
+const attErr=code=>({request_unavailable_or_stale:ATT.stale,not_found:ATT.denied,authentication_required:ATT.denied,invalid_request:ATT.invalid_request,storage_unavailable:ATT.storage_unavailable})[code];
+const attWhen=(t,tz)=>TCDC_I18N.dateTime(t,tz);
+function attendanceRecord(parent,att,tz){
+ const box=node('div');box.className='attendance-record';box.setAttribute('role','group');box.setAttribute('aria-label',ATT.recordLabel);
+ box.append(node('p',TCDC_I18N.t('att.line',{state:ATT[att.outcome||att.status]})));
+ if(att.recorded_at)box.append(node('p',att.recorded_by_role?TCDC_I18N.t('att.recordedBy',{when:attWhen(att.recorded_at,tz),role:att.recorded_by_role}):TCDC_I18N.t('att.recordedAt',{when:attWhen(att.recorded_at,tz)})));
+ if(att.reason)box.append(node('p',TCDC_I18N.t('att.reasonLine',{reason:att.reason})));
+ box.append(node('p',ATT.permanent));
+ parent.append(box);
+}
+// Accessible modal confirmation. Native <dialog> traps focus; Escape and Cancel close it.
+function confirmAttendance(opener,outcome,submit,done){
+ const dlg=document.createElement('dialog');dlg.className='attendance-dialog';dlg.setAttribute('aria-labelledby','attendance-dialog-title');dlg.setAttribute('aria-describedby','attendance-dialog-warning');
+ const title=node('h3',TCDC_I18N.t('att.confirmTitle',{action:outcome==='attended'?ATT.markAttended:ATT.markNoShow}));title.id='attendance-dialog-title';
+ const warning=node('p',ATT.warning);warning.id='attendance-dialog-warning';
+ const label=node('label',ATT.reasonLabel),reason=document.createElement('textarea');reason.maxLength=1000;reason.rows=3;label.append(reason);
+ const counter=node('p','0 / 1000');counter.setAttribute('aria-live','polite');reason.oninput=()=>{counter.textContent=reason.value.length+' / 1000';};
+ const msg=node('p','');msg.setAttribute('role','alert');
+ const ok=document.createElement('button');ok.type='button';ok.textContent=outcome==='attended'?ATT.confirmAttended:ATT.confirmNoShow;ok.className='primary';
+ const cancel=document.createElement('button');cancel.type='button';cancel.textContent=ATT.cancel;
+ let sending=false;
+ const close=()=>{if(sending)return;dlg.close();};
+ cancel.onclick=close;dlg.addEventListener('cancel',e=>{e.preventDefault();close();});
+ dlg.addEventListener('close',()=>{dlg.remove();if(opener.isConnected)opener.focus();});
+ ok.onclick=async()=>{
+  if(sending)return;sending=true;ok.disabled=cancel.disabled=reason.disabled=true;dlg.setAttribute('aria-busy','true');msg.textContent=ATT.saving;
+  let rec;
+  try{rec=await submit(reason.value.trim()||undefined);}
+  catch(e){sending=false;dlg.removeAttribute('aria-busy');msg.textContent=attErr(e.message)||ATT.stale;cancel.disabled=false;
+   if(e.message==='request_unavailable_or_stale'||e.message==='not_found'){cancel.textContent=ATT.closeRefresh;cancel.onclick=()=>{dlg.close();renderSimple();};}else{ok.disabled=false;reason.disabled=false;}return;}
+  sending=false;dlg.close();await done(rec);
+ };
+ // Keep Tab/Shift+Tab inside the dialog in every engine (some engines hand focus to browser chrome).
+ dlg.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close();return;}if(e.key!=='Tab')return;const f=[...dlg.querySelectorAll('textarea,button')].filter(x=>!x.disabled);e.preventDefault();if(!f.length)return;const i=f.indexOf(document.activeElement);const next=i<0?(e.shiftKey?f.length-1:0):(i+(e.shiftKey?-1:1)+f.length)%f.length;f[next].focus();});
+ dlg.append(title,warning,label,counter,msg,ok,cancel);document.body.append(dlg);dlg.showModal();reason.focus();
+}
+function attendanceControls(parent,r,url,tz){
+ const att=r.attendance;if(!att)return;
+ const line=node('p',TCDC_I18N.t('att.line',{state:ATT[att.outcome||att.status]||ATT.unavailable}));line.className='attendance-state';parent.append(line);
+ if(att.status==='not_yet_eligible')parent.append(node('p',ATT.not_yet_eligible));
+ if(att.status==='attended'||att.status==='no_show'){
+  action(parent,ATT.showRecord,async()=>{const v=await api(url+'/commercial-requests/'+r.id);attendanceRecord(parent,v.attendance,tz);});
+  return;
+ }
+ if(att.status!=='awaiting_recording')return;
+ for(const [outcome,label] of [['attended',ATT.markAttended],['no_show',ATT.markNoShow]]){
+  const b=node('button',label);b.type='button';b.onclick=()=>confirmAttendance(b,outcome,
+   // Rejects on any server refusal so the dialog can report it; success is shown only after the permanent record is committed.
+   reason=>api(url+'/commercial-requests/'+r.id,'POST',{action:'record_attendance',expected_revision:r.revision,outcome,...(reason?{reason}:{})}),
+   async rec=>{await renderSimple();$('simple-title').focus();status(TCDC_I18N.t('att.recordedToast',{state:ATT[rec.outcome]}));});
+  parent.append(b);
+ }
+}
+async function renderAttendance(root,url){
+ root.append(node('h3',ATT.heading),node('p',ATT.intro+' '+ATT.noPenalty));
+ const ls=(await api(url+'/pcom/locations')).items||[];
+ await renderBookingAttendance(root,url);
+ const today=new Date(),iso=d=>d.toISOString().slice(0,10),start=new Date(today.getTime()-29*86400000);
+ const f=node('form');f.className='merchant-form';f.append(node('h4',ATT.filters));
+ const from=field(f,ATT.from,iso(start),null,'date'),to=field(f,ATT.to,iso(today),null,'date');
+ const branch=field(f,ATT.location,'',[['',ATT.allLocations],...ls.map(l=>[l.id,l.private_label])]);
+ const kind=field(f,ATT.bookingType,'',[['',ATT.allTypes],['appointment',ATT.appointment],['table',ATT.table],['room',ATT.room]]);
+ const outcome=field(f,ATT.outcome,'',[['',ATT.allOutcomes],['attended',ATT.attended],['no_show',ATT.no_show],['awaiting',ATT.awaitingOpt]]);
+ const go=node('button',ATT.show);go.className='primary';f.append(go);
+ const out=node('div');out.setAttribute('aria-live','polite');out.id='attendance-results';
+ f.onsubmit=e=>{e.preventDefault();run(async()=>{
+  out.replaceChildren(node('p',ATT.loading));out.setAttribute('aria-busy','true');
+  try{
+   const body={from:from.value,to:to.value,...(branch.value?{branch_id:branch.value}:{}),...(kind.value?{kind:kind.value}:{}),...(outcome.value?{outcome:outcome.value}:{})};
+   const d=await api(url+'/attendance-analytics','POST',body);out.replaceChildren();
+   const i=d.indicators,val=m=>m.status==='available'?TCDC_I18N.number(m.value)+'%':ATT.unavailableValue,N=TCDC_I18N.number;
+   if(i.eligible===0){out.append(node('p',ATT.empty));return;}
+   const grid=node('div');grid.className='metrics';
+   for(const [label,value] of [[ATT.eligible,N(i.eligible)],[ATT.recorded,N(i.recorded)],[ATT.attended,N(i.attended)],[ATT.no_show,N(i.no_show)],[ATT.awaiting,N(i.awaiting)],[ATT.attendanceRate,val(i.attendance_rate)],[ATT.noShowRate,val(i.no_show_rate)],[ATT.coverage,val(i.recording_coverage)]]){const m=node('div');m.className='metric';m.append(node('span',label),node('strong',String(value)));grid.append(m);}
+   out.append(grid);
+   const table=(title,rows,name)=>{const wrap=node('div');wrap.className='analytics-scroll';const t=node('table');t.className='analytics-table';t.append(node('caption',title));const h=node('tr');for(const c of [name,ATT.colEligible,ATT.colAttended,ATT.colNoShow,ATT.colAwaiting,ATT.colRate])h.append(Object.assign(node('th',c),{scope:'col'}));t.append(h);for(const r of rows){const tr=node('tr');for(const c of [r.label,N(r.eligible),N(r.attended),N(r.no_show),N(r.awaiting),val(r.attendance_rate)])tr.append(node('td',String(c)));t.append(tr);}wrap.append(t);return wrap;};
+   out.append(table(ATT.byType,d.by_kind.map(k=>({...k,label:ATT[k.kind]||k.kind})),ATT.colType),table(ATT.byLocation,d.by_branch.map(b=>({...b,label:ls.find(l=>l.id===b.branch_id)?.private_label||b.name||ATT.location})),ATT.colLocation));
+  }catch(e){out.replaceChildren(node('p',({not_found:ATT.denied,invalid_analytics_filter:ATT.checkFilters,authentication_required:ATT.denied})[e.message]||ATT.loadFailed));}
+  finally{out.removeAttribute('aria-busy');}
+ });};
+ root.append(f,out);
+}
+// Table and room bookings share the appointment attendance controls (merchant-only; no new authority).
+async function renderBookingAttendance(root,url){
+ const items=(await api(url+'/commercial-requests')).items.filter(r=>r.kind==='table'||r.kind==='room');
+ const box=node('section');box.className='record';box.append(node('h4',ATT.bookings));
+ if(!items.length)box.append(node('p',ATT.noBookings));
+ for(const r of items){const a=node('article');a.className='record';const tz=r.payload?.timezone||'UTC';a.append(node('h5',TCDC_I18N.t('att.booking',{kind:ATT[r.kind],id:r.id.slice(0,8),state:r.state})));if(r.starts_at)a.append(node('p',attWhen(r.starts_at,tz)+' – '+attWhen(r.ends_at,tz)+' ('+tz+')'));attendanceControls(a,r,url,tz);box.append(a);}
+ root.append(box);
+}
 async function renderAppointments(root,url){
  root.append(node('h3','Appointments and walk-ins'),node('p','Service schedules use the merchant time zone. Existing confirmed appointments remain protected. Latest 100 commercial requests.'));action(root,'Refresh appointments',renderSimple);
  const requests=(await api(url+'/commercial-requests')).items.filter(r=>r.kind==='appointment');if(!requests.length)root.append(node('p','No appointment requests yet.'));
- for(const r of requests){const a=node('article');a.className='record';const tz=r.payload?.timezone||'UTC',fmt=t=>new Date(t*1000).toLocaleString(undefined,{timeZone:tz,timeZoneName:'short'});a.append(node('h4','Appointment '+r.id.slice(0,8)+' · '+r.state),node('p',r.payload?.label||'Appointment resource'),node('p',fmt(r.starts_at)+' – '+fmt(r.ends_at)+' ('+tz+')'));if(r.payload?.service_mode==='mobile'&&['submitted','confirmed'].includes(r.state))action(a,'Reveal private destination',async()=>{const v=await api(url+'/commercial-requests/'+r.id+'/mobile-destination');a.append(node('p',v.destination+' · '+v.phone));});const actions=r.state==='submitted'?['confirm','reject']:r.state==='confirmed'?['cancel',...(r.ends_at<=Date.now()/1000?['complete']:[])]:[];for(const x of actions)action(a,x,async()=>{await api(url+'/commercial-requests/'+r.id,'POST',{action:x,expected_revision:r.revision});await renderSimple();status('Appointment updated.');});root.append(a);}
+ for(const r of requests){const a=node('article');a.className='record';const tz=r.payload?.timezone||'UTC',fmt=t=>new Date(t*1000).toLocaleString(undefined,{timeZone:tz,timeZoneName:'short'});a.append(node('h4','Appointment '+r.id.slice(0,8)+' · '+r.state),node('p',r.payload?.label||'Appointment resource'),node('p',fmt(r.starts_at)+' – '+fmt(r.ends_at)+' ('+tz+')'));if(r.payload?.service_mode==='mobile'&&['submitted','confirmed'].includes(r.state))action(a,'Reveal private destination',async()=>{const v=await api(url+'/commercial-requests/'+r.id+'/mobile-destination');a.append(node('p',v.destination+' · '+v.phone));});attendanceControls(a,r,url,tz);const actions=r.state==='submitted'?['confirm','reject']:r.state==='confirmed'?['cancel',...(r.ends_at<=Date.now()/1000?['complete']:[])]:[];for(const x of actions)action(a,x,async()=>{await api(url+'/commercial-requests/'+r.id,'POST',{action:x,expected_revision:r.revision});await renderSimple();status('Appointment updated.');});root.append(a);}
  const cats=(await api(url+'/catalogues')).items.filter(c=>c.status!=='archived'),ls=(await api(url+'/pcom/locations')).items||[];
  if(cats.length&&ls.length)form(root,'Create appointment resource',[['Catalogue',cats[0].id,cats.map(c=>[c.id,c.name])],['Location',ls[0].id,ls.map(l=>[l.id,l.private_label])],['Public resource label (no private address)']],([catalogue_id,branch_id,label])=>api(url+'/booking-resources','POST',{catalogue_id,branch_id,label,kind:'appointment'}));
  for(const r of (await api(url+'/booking-resources')).items.filter(r=>r.kind==='appointment')){
-  const a=node('article');a.className='record';a.append(node('h4',r.label));root.append(a);const path=url+'/pcom/services/'+r.id,rule=await api(path),cat=cats.find(c=>c.id===r.catalogue_id);if(!cat){a.append(node('p','Catalogue unavailable.'));continue;}const entries=(await api(url+'/catalogues/'+cat.id)).draft.entries.filter(e=>e.kind==='service');
+  const a=node('article');a.className='record';a.append(node('h4',r.label));root.append(a);const path=url+'/pcom/services/'+r.id,cat=cats.find(c=>c.id===r.catalogue_id);let rule;try{rule=await api(path);}catch(e){if(e.message!=='not_found')throw e;a.append(node('p','Service schedule settings are not available in this runtime. Appointment requests and attendance are unaffected.'));continue;}if(!cat){a.append(node('p','Catalogue unavailable.'));continue;}const entries=(await api(url+'/catalogues/'+cat.id)).draft.entries.filter(e=>e.kind==='service');
   if(!entries.length){a.append(node('p','Add a service to this catalogue before configuring the personal service schedule.'));continue;}
   const bound=entries.find(e=>e.id===rule.entry_id);if(rule.entry_id&&!bound){a.append(node('p','Bound service is absent from the draft. Restore it before accepting new requests.'));}else{
    customForm(a,'Service schedule',f=>{const item=field(f,'Service',rule.entry_id||entries[0].id,(rule.entry_id?[bound]:entries).map(e=>[e.id,e.name]));const mode=field(f,'Service mode',rule.mode||'appointment',[['appointment','Appointment only'],['walk_in','Walk-ins only'],['hybrid','Appointments and walk-ins'],['mobile','Mobile appointments']]);const tz=field(f,'Business time zone (IANA)',rule.timezone||ls.find(l=>l.id===r.branch_id)?.timezone||'UTC');const duration=field(f,'Service duration in minutes',String(rule.duration||30));const before=field(f,'Preparation buffer (minutes)',String(rule.buffer_before??0));const after=field(f,'Cleanup / travel buffer (minutes)',String(rule.buffer_after??0));const closed=field(f,'Closed local dates (YYYY-MM-DD, comma separated)',(rule.closed_dates||[]).join(', '));const windows=windowRows(f,rule.windows||[],'day');return ()=>({entry_id:item.value,mode:mode.value,timezone:tz.value,duration:amount(duration.value),buffer_before:amount(before.value),buffer_after:amount(after.value),closed_dates:closed.value.split(',').map(s=>s.trim()).filter(Boolean),windows:windows(),expected_revision:rule.revision});},d=>api(path,'PUT',d));
@@ -124,10 +217,10 @@ async function renderAppointments(root,url){
 
 const amount=v=>{if(!/^\d{1,13}$/.test(v)||Number(v)>1e12)throw Error('Enter a valid whole minor-unit amount');return Number(v);};
 async function openWorkspace(p){view().replaceChildren();active=p;tab='home';catId='';locId='';$('simple-title').textContent=p.name;signedInScreen('simple-workspace');await renderSimple();}
-async function renderSimple(){const root=view();root.replaceChildren();root.dataset.module=tab;const nav=$('simple-nav');nav.replaceChildren();const url=base();const classification=active.participation.classification;const tabs=[['home','Home'],['catalogue','Catalogue'],...(['products','mixed'].includes(classification.activity)?[['stock','Stock'],['orders','Orders']]:[]),...(['services','mixed'].includes(classification.activity)?[['appointments','Appointments']]:[]),['quotations','Quotations'],['alerts','Alerts'],['menu','Menu']];if(!tabs.some(([v])=>v===tab))tabs.splice(tabs.length-1,0,[tab,tab==='orders'?'Orders':'Appointments']);for(const [v,t] of tabs){const b=action(nav,t,async()=>{tab=v;await renderSimple();});if(tab===v)b.setAttribute('aria-current','page');}
+async function renderSimple(){const root=view();root.replaceChildren();root.dataset.module=tab;const nav=$('simple-nav');nav.replaceChildren();const url=base();const classification=active.participation.classification;const N=k=>TCDC_I18N.t('shell.'+k);const tabs=[['home',N('home')],['catalogue',N('catalogue')],...(['products','mixed'].includes(classification.activity)?[['stock',N('stock')],['orders',N('orders')]]:[]),...(['services','mixed'].includes(classification.activity)?[['appointments',N('appointments')],['attendance',ATT.tab]]:[]),['quotations',N('quotations')],['alerts',N('alerts')],['menu',N('menu')]];if(!tabs.some(([v])=>v===tab))tabs.splice(tabs.length-1,0,[tab,tab==='orders'?N('orders'):N('appointments')]);for(const [v,t] of tabs){const b=action(nav,t,async()=>{tab=v;await renderSimple();});if(tab===v)b.setAttribute('aria-current','page');}
 if(tab==='home'){const eligibility=await api(url+'/pcom'),store=await api(url+'/pcom/storefront');const d=await api(url+'/overview');const setup=node('section');setup.className='record';setup.append(node('h3','Your storefront setup'),node('p','1. Create a catalogue and add products or services. 2. Reserve a storefront address. 3. Obtain publication approval and publish. 4. Enable orders or bookings, then share your link or QR.'),node('p',eligibility.local_capabilities.publication?'Publication permission available.':'Publication approval required. You can prepare your catalogue now.'),node('p',store.public?'Your storefront is published.':store.configured?'Storefront address reserved; not yet public.':'Storefront address not configured.'));if(store.public){const a=node('a','Open customer storefront');a.href=store.path;setup.append(a);}action(setup,'Continue storefront setup',async()=>{tab='catalogue';catId=store.catalogue_id||'';await renderSimple();});root.append(setup);const g=node('div');g.className='metrics';for(const [label,n] of [['Published catalogues',d.published_catalogues],['New orders',d.attention.new_orders],['New requests',d.attention.new_requests],['Low stock',d.attention.low_stock]]){const m=node('div');m.className='metric';m.append(node('span',label),node('strong',n));g.append(m);}root.append(g,node('p','Counts at refresh. Alerts are available in the local inbox.'));action(root,'Refresh',renderSimple);action(root,'Manage catalogue',async()=>{tab='catalogue';await renderSimple();});return;}
 if(tab==='alerts'){const d=await api(url+'/pcom/alerts/unread');root.append(node('h3','Alerts ('+d.unread+' unread)'),node('p','Local inbox. Refresh for new events; no email, SMS or push delivery. Latest 100 unread events; mark read to reveal older unread events.'));action(root,'Refresh alerts',renderSimple);for(const a of d.items){const row=node('article');row.className='record';row.append(node('h4',a.kind+' · '+a.state.replaceAll('_',' ')),node('p','Reference '+a.subject_id.slice(0,8)+' · '+new Date(a.due_at*1000).toLocaleString()));if(!a.is_read)action(row,'Mark read',async()=>{await api(url+'/pcom/alerts','POST',{id:a.id});await renderSimple();});root.append(row);}return;}
-if(tab==='orders'){await renderOrders(root,url);return;}if(tab==='appointments'){await renderAppointments(root,url);return;}if(tab==='quotations'){await renderQuotations(root,url);return;}if(tab==='menu'){const p=await api(url+'/pcom'),e=await api(url+'/pcom/entitlements');active.participation=p;root.append(node('h3','Growth and entitlements'),node('p',e.tier?'Local tier: '+e.tier+' · '+e.listings_used+' / '+e.listing_limit+' listings':'No PCOM tier assigned; local compatibility only.'),node('p','No approved prices or paid subscription. Workspace changes do not grant capabilities.'));if(active.role==='owner'){form(root,'Change workspace',[['Workspace',p.classification.workspace,[['personal','Personal'],['microbusiness','Microbusiness'],['business','Business'],['enterprise','Enterprise']]]],async([workspace])=>{const next=await api(url+'/pcom','PUT',{...p.classification,workspace,expected_revision:p.revision});active.participation=next;});}action(root,'All order history',async()=>{tab='orders';await renderSimple();});action(root,'All appointment history',async()=>{tab='appointments';await renderSimple();});action(root,'Manage private locations',()=>locations(active));const a=node('a','Advanced console (separate sign-in)');a.href='/merchant';root.append(a);return;}
+if(tab==='orders'){await renderOrders(root,url);return;}if(tab==='appointments'){await renderAppointments(root,url);return;}if(tab==='attendance'){await renderAttendance(root,url);return;}if(tab==='quotations'){await renderQuotations(root,url);return;}if(tab==='menu'){const p=await api(url+'/pcom'),e=await api(url+'/pcom/entitlements');active.participation=p;root.append(node('h3','Growth and entitlements'),node('p',e.tier?'Local tier: '+e.tier+' · '+e.listings_used+' / '+e.listing_limit+' listings':'No PCOM tier assigned; local compatibility only.'),node('p','No approved prices or paid subscription. Workspace changes do not grant capabilities.'));if(active.role==='owner'){form(root,'Change workspace',[['Workspace',p.classification.workspace,[['personal','Personal'],['microbusiness','Microbusiness'],['business','Business'],['enterprise','Enterprise']]]],async([workspace])=>{const next=await api(url+'/pcom','PUT',{...p.classification,workspace,expected_revision:p.revision});active.participation=next;});}action(root,'All order history',async()=>{tab='orders';await renderSimple();});action(root,'All appointment history',async()=>{tab='appointments';await renderSimple();});action(root,'Manage private locations',()=>locations(active));const a=node('a','Advanced console (separate sign-in)');a.href='/merchant';root.append(a);return;}
 const cats=(await api(url+'/catalogues')).items.filter(c=>c.status!=='archived');if(tab==='catalogue')form(root,'Create catalogue',[['Catalogue name']],async([name])=>{catId=(await api(url+'/catalogues','POST',{name})).id;});if(!cats.length){root.append(node('p','Create a catalogue first.'));return;}catId=cats.some(c=>c.id===catId)?catId:cats[0].id;const picker=field(root,'Catalogue',catId,cats.map(c=>[c.id,c.name]));picker.onchange=()=>run(async()=>{catId=picker.value;await renderSimple();});const path=url+'/catalogues/'+catId,d=await api(path);root.append(node('p','Catalogue status: '+d.status+' · Draft revision '+d.revision));
 if(tab==='catalogue'){
 const sf=await api(url+'/pcom/storefront');
@@ -154,10 +247,14 @@ const locationsData=await api(url+'/pcom/locations');if(locationsData.legacy_bra
 
 $('cancel-setup').onclick=()=>{if(busy)return;key=null;if(mode==='profile'&&token){run(()=>list());return;}$('setup').hidden=true;$('new-account').focus();};
 $('new-account').onclick=()=>{if(!$('login').reportValidity())return;showForm('register');};
-$('login').onsubmit=e=>{e.preventDefault();run(async()=>{const r=await api('/auth/login','POST',{email:$('email').value,password:$('password').value});token=r.access_token;$('password').value='';$('access').hidden=true;$('setup').hidden=true;const a=await api('/pcom/account');$('account-name').value=a.account_name||'';$('phone').value=a.phone||'';$('account-name').readOnly=a.enrolled;$('phone').readOnly=a.enrolled;await list();status('Signed in. Session held in memory.');});};
+$('login').onsubmit=e=>{e.preventDefault();run(async()=>{const r=await api('/auth/login','POST',{email:$('email').value,password:$('password').value});token=r.access_token;$('password').value='';$('access').hidden=true;$('setup').hidden=true;const a=await api('/pcom/account');$('account-name').value=a.account_name||'';$('phone').value=a.phone||'';$('account-name').readOnly=a.enrolled;$('phone').readOnly=a.enrolled;await list();status(TCDC_I18N.t('shell.signedIn'));});};
 $('add-profile').onclick=()=>showForm('profile');
 $('back-profiles').onclick=()=>run(()=>list());
 $('profile-form').onsubmit=e=>{e.preventDefault();run(async()=>{const body={account_name:$('account-name').value,phone:$('phone').value,business_name:$('business-name').value,legal_identity:$('legal').value,workspace:$('workspace').value,operating_model:$('operating').value,activity:$('activity').value,country:$('country').value.toUpperCase(),timezone:$('timezone').value,request_key:key};if(mode==='register'){if(!$('login').reportValidity())return;await api('/pcom/register','POST',{...body,email:$('email').value,password:$('password').value});reset();status('Private account and commercial profile created. Sign in to continue.');}else{const r=await api('/pcom/profiles','POST',body);$('setup').hidden=true;$('account-name').readOnly=true;$('phone').readOnly=true;await list(r.id);status('Private commercial profile saved.');}});};
 $('location-form').onsubmit=e=>{e.preventDefault();run(async()=>{if(!selected)return;await api('/businesses/'+selected.id+'/pcom/locations','POST',{kind:$('location-kind').value,private_label:$('private-label').value,timezone:$('location-timezone').value});$('private-label').value='';await locations(selected,false);status('Private operational location added.');});};
-$('sign-out').onclick=()=>run(async()=>{try{await api('/auth/logout','POST',{});}finally{reset();status('Signed out.');}});
+$('sign-out').onclick=()=>run(async()=>{try{await api('/auth/logout','POST',{});}finally{reset();status(TCDC_I18N.t('shell.signedOut'));}});
+TCDC_I18N.mountSwitcher(document.getElementById('lang-slot'));
+status(TCDC_I18N.t('shell.localOnly'));
+TCDC_I18N.onChange(()=>{$('pcom-page-title').textContent=TCDC_I18N.t(document.body.classList.contains('pcom-signed-in')?'shell.pageWorkspace':'shell.pageStart');if(token&&active&&document.body.classList.contains('pcom-signed-in')&&!$('simple-workspace').hidden)run(renderSimple);});
 })();
+

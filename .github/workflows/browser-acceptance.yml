@@ -25,7 +25,7 @@ jobs:
       - name: Install test dependencies
         run: |
           python -m pip install -r requirements.txt playwright==1.51.0
-          python -m playwright install --with-deps chromium
+          python -m playwright install --with-deps chromium firefox webkit
       - name: Resolve installed browser
         id: browser_setup
         run: python -c "from playwright.sync_api import sync_playwright; import os; p=sync_playwright().start(); open(os.environ['GITHUB_ENV'],'a').write('CHROMIUM_PATH='+p.chromium.executable_path+'\n'); p.stop()"
@@ -50,5 +50,13 @@ jobs:
         env:
           TCDC_D1_BROWSER: '1'
         run: |
-          npm install --no-save --package-lock=false --ignore-scripts miniflare@4.20250404.0
+          npm install --no-save --package-lock=false --ignore-scripts miniflare@4.20250404.0 qrcode-generator@1.4.4 jsqr@1.4.0
           node --test cloudflare/rehearsal/order-http.test.mjs
+      - name: Attendance workspace, guest tracking and responsive checks against D1
+        env:
+          TCDC_D1_BROWSER: '1'
+        run: |
+          for engine in chromium firefox webkit; do
+            echo "== $engine"
+            TCDC_BROWSER=$engine TCDC_EVIDENCE_DIR="$RUNNER_TEMP/attendance-$engine" node --test cloudflare/rehearsal/attendance-browser.test.mjs || exit 1
+          done

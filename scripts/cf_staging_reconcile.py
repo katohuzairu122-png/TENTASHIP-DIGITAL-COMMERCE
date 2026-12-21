@@ -6,6 +6,7 @@ after exact schema/seed equality, no existing namespace, and a clean FK check.
 The target must remain isolated with no concurrent writers.
 """
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -36,9 +37,21 @@ def migrations():
     result = json.loads(subprocess.check_output(
         [sys.executable, str(ROOT / "cloudflare/rehearsal/split-migrations.py")],
         cwd=ROOT, text=True))
-    require(len(result) == 33 and sum(len(x["statements"]) for x in result) == 207,
-            "unexpected migration baseline")
-    return result
+    # This preflight verifies the authorized historical staging
+    # baseline, not unapplied development migrations.
+    require(len(result) >= 33, "missing historical migration baseline")
+    historical = result[:33]
+    require(
+        len(historical) == 33
+        and sum(len(x["statements"]) for x in historical) == 207,
+        "unexpected historical staging migration baseline"
+    )
+    require(
+        all(m["name"].startswith(f"{i:04d}_")
+            for i, m in enumerate(historical, 1)),
+        "invalid historical staging migration sequence"
+    )
+    return historical
 
 def local_baseline(ms):
     db = sqlite3.connect(":memory:")
@@ -76,7 +89,7 @@ def canonical_rows(rows):
 def reconcile(query, ms, *, registered_namespace=None):
     if registered_namespace is not None:
         require(re.fullmatch(r'[a-f0-9]{32}',registered_namespace), 'invalid expected namespace')
-    with local_baseline(ms) as local:
+    with contextlib.closing(local_baseline(ms)) as local:
         if registered_namespace is not None:
             local.executescript(receipt_sql(ms))
             local.execute("INSERT INTO system_metadata VALUES ('worker_namespace',?)", (registered_namespace,))

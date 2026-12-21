@@ -1,3 +1,7 @@
+try:
+    from migration_count import MIGRATION_COUNT
+except ImportError:
+    from tests.migration_count import MIGRATION_COUNT
 import concurrent.futures
 import io
 import json
@@ -106,6 +110,6 @@ class NamedIdentityTests(unittest.TestCase):
         user=Identity(db).register('old@example.test',self.p,'local')['id']
         migrate(db)
         with connect(db) as c:
-            self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],33)
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],MIGRATION_COUNT)
             self.assertEqual(c.execute('SELECT id FROM users').fetchone()[0],user)
             self.assertEqual(c.execute('SELECT COUNT(*) FROM institutional_accounts').fetchone()[0],0)

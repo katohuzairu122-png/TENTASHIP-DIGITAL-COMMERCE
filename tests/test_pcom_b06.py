@@ -1,3 +1,7 @@
+try:
+    from migration_count import MIGRATION_COUNT
+except ImportError:
+    from tests.migration_count import MIGRATION_COUNT
 import secrets,unittest
 from datetime import datetime,timezone,timedelta
 from concurrent.futures import ThreadPoolExecutor
@@ -81,6 +85,8 @@ class ServiceTests(unittest.TestCase):
         cfg=Config('test',root)
         with connect(self.cfg.database) as source, connect(cfg.database) as dest:source.backup(dest)
         with connect(cfg.database) as c:
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM booking_attendance_outcomes').fetchone()[0],0)
+            c.execute('DROP TABLE booking_attendance_outcomes');c.execute("DELETE FROM schema_migrations WHERE version='0034_booking_attendance_outcomes.sql'")
             for name in ('pcom_alert_order','pcom_alert_request','pcom_alert_fulfilment'):c.execute('DROP TRIGGER '+name)
             for name in ('pcom_alert_reads','pcom_alerts','pcom_entitlement_events','pcom_entitlements'):c.execute('DROP TABLE '+name)
             for table in ('checkout_zone_agreements','delivery_zone_revisions','order_return_resolutions','mobile_service_destinations'):
@@ -114,4 +120,4 @@ class ServiceTests(unittest.TestCase):
             before=dict(c.execute('SELECT * FROM commercial_requests WHERE id=?',(a['id'],)).fetchone())
         migrate(cfg.database);migrate(cfg.database)
         with connect(cfg.database) as c:
-            self.assertEqual(dict(c.execute('SELECT * FROM commercial_requests WHERE id=?',(a['id'],)).fetchone()),before);self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],33);self.assertFalse(c.execute('PRAGMA foreign_key_check').fetchall())
+            self.assertEqual(dict(c.execute('SELECT * FROM commercial_requests WHERE id=?',(a['id'],)).fetchone()),before);self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],MIGRATION_COUNT);self.assertFalse(c.execute('PRAGMA foreign_key_check').fetchall())
