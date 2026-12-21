@@ -131,7 +131,7 @@ function confirmAttendance(opener,outcome,submit,done){
  const cancel=document.createElement('button');cancel.type='button';cancel.textContent=ATT.cancel;
  let sending=false;
  const close=()=>{if(sending)return;dlg.close();};
- cancel.onclick=close;dlg.addEventListener('cancel',e=>{if(sending)e.preventDefault();});
+ cancel.onclick=close;dlg.addEventListener('cancel',e=>{e.preventDefault();close();});
  dlg.addEventListener('close',()=>{dlg.remove();if(opener.isConnected)opener.focus();});
  ok.onclick=async()=>{
   if(sending)return;sending=true;ok.disabled=cancel.disabled=reason.disabled=true;dlg.setAttribute('aria-busy','true');msg.textContent=ATT.saving;
@@ -142,7 +142,7 @@ function confirmAttendance(opener,outcome,submit,done){
   sending=false;dlg.close();await done(rec);
  };
  // Keep Tab/Shift+Tab inside the dialog in every engine (some engines hand focus to browser chrome).
- dlg.addEventListener('keydown',e=>{if(e.key!=='Tab')return;const f=[...dlg.querySelectorAll('textarea,button')].filter(x=>!x.disabled);if(!f.length)return;const first=f[0],last=f[f.length-1];if(e.shiftKey&&(document.activeElement===first||!dlg.contains(document.activeElement))){e.preventDefault();last.focus();}else if(!e.shiftKey&&(document.activeElement===last||!dlg.contains(document.activeElement))){e.preventDefault();first.focus();}});
+ dlg.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close();return;}if(e.key!=='Tab')return;const f=[...dlg.querySelectorAll('textarea,button')].filter(x=>!x.disabled);e.preventDefault();if(!f.length)return;const i=f.indexOf(document.activeElement);const next=i<0?(e.shiftKey?f.length-1:0):(i+(e.shiftKey?-1:1)+f.length)%f.length;f[next].focus();});
  dlg.append(title,warning,label,counter,msg,ok,cancel);document.body.append(dlg);dlg.showModal();reason.focus();
 }
 function attendanceControls(parent,r,url,tz){
