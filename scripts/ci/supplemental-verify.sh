@@ -27,7 +27,7 @@ case "$provider" in
     ;;
   azure)
     node -e 'if (process.versions.node.split(".")[0] !== "22") throw new Error("Expected Node 22")'
-    npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund miniflare@4.20250404.0 esbuild@0.25.2
+    npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund miniflare@4.20250404.0 esbuild@0.25.2 qrcode-generator@1.4.4 jsqr@1.4.0
     python scripts/cf_staging_reconcile_test.py
     node --test cloudflare/rehearsal/png-integrity.test.mjs cloudflare/rehearsal/d1-runtime.test.mjs cloudflare/rehearsal/commercial-d1.test.mjs cloudflare/rehearsal/identity-publication-stock.test.mjs cloudflare/rehearsal/commerce-lifecycle.test.mjs cloudflare/rehearsal/finance-governance.test.mjs cloudflare/rehearsal/order-allocation.test.mjs cloudflare/rehearsal/order-submit.test.mjs cloudflare/rehearsal/delivery-variants.test.mjs cloudflare/rehearsal/booking-quote.test.mjs cloudflare/rehearsal/licence-mfa.test.mjs cloudflare/rehearsal/institutional-enrollment.test.mjs cloudflare/rehearsal/application-d1.test.mjs cloudflare/rehearsal/order-http.test.mjs cloudflare/rehearsal/authoring-http.test.mjs cloudflare/rehearsal/governance-security.test.mjs cloudflare/rehearsal/expiry-jobs.test.mjs cloudflare/rehearsal/native-worker.test.mjs cloudflare/rehearsal/infrastructure-recovery.test.mjs cloudflare/rehearsal/staging-access.test.mjs
     ;;
