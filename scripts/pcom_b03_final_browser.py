@@ -27,6 +27,15 @@ with tempfile.TemporaryDirectory() as tmp:
                         expect(brand.locator('.tcdc-brand-parent')).to_have_text('Tentaship')
                         expect(brand.locator('.tcdc-brand-product')).to_have_text('Commerce')
                         expect(brand.locator('.tcdc-brand-environment')).to_have_text('STAGING / TEST')
+                        assert shell.locator('main').count()==1,route
+                        assert shell.locator('h1').count()==1,route
+                        shell.keyboard.press('Tab')
+                        expect(shell.locator('.skip')).to_be_focused()
+                        shell.keyboard.press('Enter')
+                        if route in ('/platform','/platform/governance'):
+                            expect(shell.locator('#workspace')).to_be_hidden()
+                            expect(shell.get_by_label('Authenticator code')).to_be_visible()
+                            expect(shell.get_by_label('Password',exact=True)).to_have_attribute('type','password')
                         for width in (320,360,375,390,430,768,1024,1280,1440,1920):
                             shell.set_viewport_size({'width':width,'height':850})
                             assert shell.evaluate('document.documentElement.scrollWidth <= innerWidth'),(route,width)
@@ -100,6 +109,11 @@ with tempfile.TemporaryDirectory() as tmp:
                 expect(page.get_by_role('img',name='Synthetic textured JPEG')).to_be_visible()
                 page.get_by_role('button',name='Orders',exact=True).click();expect(page.get_by_text('No orders yet.')).to_be_visible();page.get_by_role('button',name='Appointments',exact=True).click();expect(page.get_by_text('No appointment requests yet.')).to_be_visible()
                 for width in (320,375,768,1280):
+                    page.set_viewport_size({'width':width,'height':850});assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'),width
+                expect(page.locator('#simple-view')).to_have_attribute('data-module','appointments')
+                page.get_by_role('button',name='Quotations',exact=True).click()
+                expect(page.locator('#simple-view')).to_have_attribute('data-module','quotations')
+                for width in (320,390,768,1280,1920):
                     page.set_viewport_size({'width':width,'height':850});assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'),width
                 expect(page.locator('#simple-nav')).to_be_visible()
                 assert page.locator('#simple-nav').evaluate("el=>getComputedStyle(el).flexDirection")=='column'
