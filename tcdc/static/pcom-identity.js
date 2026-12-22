@@ -22,7 +22,7 @@ function accountSecurity(){
  const cur=mk(L('Current password'),'current-password'),next=mk(L('New password (12–128 characters)'),'new-password');
  const save=node('button',L('Change password'));save.className='primary';f.append(save);
  f.onsubmit=e=>{e.preventDefault();run(async()=>{await api('/auth/password','POST',{current_password:cur.value,new_password:next.value});cur.value='';next.value='';reset();status(L('Password changed. All sessions were ended; sign in again.'));});};
- const all=node('button',L('Sign out everywhere'));all.type='button';
+ const all=node('button',L('End all sessions'));all.type='button';
  all.onclick=()=>run(async()=>{if(!confirm(L('End every session of this account, including this one?')))return;await api('/auth/sessions/revoke-all','POST',{});reset();status(L('All sessions were ended; sign in again.'));});
  a.append(f,all);return a;
 }
