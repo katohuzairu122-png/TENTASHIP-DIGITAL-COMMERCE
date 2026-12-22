@@ -2,7 +2,7 @@ import {reconcileFinance} from './checkout-finance-http-d1.mjs';
 // Explicit isolated test composition. No public deployment, fallback or generic SQL endpoint.
 // Uses the existing institutional HTTP contract and D1-only command implementations.
 import {GUARD,AUTH,hashToken,revokeMerchantSession} from './commercial-d1.mjs';
-import {registerMerchant,loginMerchant} from './identity-d1.mjs';
+import {registerMerchant,loginMerchant,changePassword,revokeAllSessions} from './identity-d1.mjs';
 import {estimateStoreOrder,submitStoreOrder,estimatePersonalCheckout} from './order-submit-d1.mjs';
 import {merchantOrders,transitionMerchantOrder,guestOrder,guestOrderAlerts,cancelGuestOrder} from './order-http-d1.mjs';
 import {confirmInstitutionalEnrollment} from './institutional-enrollment-d1.mjs';
@@ -76,6 +76,8 @@ const assets=Object.freeze({
 const merchantAuth={
  '/api/v1/auth/register':['POST',['email','password'],(db,k,d,ip)=>registerMerchant(db,d.email,d.password,ip),201],
  '/api/v1/auth/login':['POST',['email','password'],(db,k,d,ip)=>loginMerchant(db,d.email,d.password,ip)],
+ '/api/v1/auth/password':['POST',['current_password','new_password'],(db,k,d,ip,t)=>changePassword(db,t,d.current_password,d.new_password,ip)],
+ '/api/v1/auth/sessions/revoke-all':['POST',[],(db,k,d,ip,t)=>revokeAllSessions(db,t)],
  '/api/v1/auth/logout':['POST',[],async(db,k,d,ip,t)=>{await revokeMerchantSession(db,t);return {status:'logged_out'};}]
 };
 const profileFields=['account_name','phone','business_name','legal_identity','workspace','operating_model','activity','country','timezone','request_key'];
