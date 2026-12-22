@@ -184,3 +184,133 @@ test('injected event failure rolls back confirmation, allocation and authorizati
  await f.db.prepare('DROP TRIGGER fixture_reject_confirmation').run();
  assert.equal((await f.confirm(q.id)).state,'confirmed');
 });
+
+
+test('native service HTTP acceptance: configuration, bypass prevention, authorization and concurrent confirmation',async t=>{
+ const {createD1Application}=await import('./application-d1.mjs');
+ const f=await fixture(t,'service-http-acceptance');
+
+ const app=createD1Application({
+  db:f.db,
+  custody:new Uint8Array(32),
+  environment:'test',
+  origin:()=> 'service-http-fixture'
+ });
+
+ async function call(method,path,token='',data){
+  const headers={};
+  if(token)headers.authorization='Bearer '+token;
+  if(data!==undefined)headers['content-type']='application/json';
+  const response=await app(new Request('http://127.0.0.1'+path,{
+   method,
+   headers,
+   ...(data===undefined?{}:{body:JSON.stringify(data)})
+  }));
+  return {status:response.status,body:await response.json()};
+ }
+
+ const config='/api/v1/businesses/'+business+'/booking-resources/'+resource+'/service-rule';
+ const store='/api/v1/public/commerce/store/'+catalogue+'/requests';
+ const merchant=q=>'/api/v1/businesses/'+business+'/commercial-requests/'+q;
+ const guest=q=>'/api/v1/public/requests/'+q;
+
+ // Configuration read and authorization.
+ const initial=await call('GET',config,tokens.owner);
+ assert.equal(initial.status,200);
+ assert.equal(initial.body.revision,0);
+
+ for(const token of [tokens.staff,tokens.other,tokens.expired]){
+  assert.equal((await call('GET',config,token)).status,404);
+  assert.equal((await call('PUT',config,token,calendar())).status,404);
+ }
+
+ const configured=await call('PUT',config,tokens.owner,calendar());
+ assert.equal(configured.status,200);
+ assert.equal(configured.body.revision,1);
+
+ assert.equal((await call('PUT',config,tokens.owner,calendar())).status,409);
+
+ // Missing revision must not enter the generic engine.
+ const omitted=f.data();
+ delete omitted.details.service_rule_revision;
+
+ const bypass=await call('POST',store,'',omitted);
+ assert.equal(bypass.status,400);
+ assert.equal(await f.count('SELECT COUNT(*) n FROM commercial_requests'),0);
+
+ // Stale revision.
+ const stale=f.data();
+ stale.details.service_rule_revision=2;
+
+ assert.equal((await call('POST',store,'',stale)).status,409);
+
+ // Invalid service duration.
+ const invalid=f.data();
+ invalid.details.ends_at+=60;
+
+ assert.equal((await call('POST',store,'',invalid)).status,400);
+
+ // Valid native submission and idempotent replay.
+ const d=f.data();
+ const first=await call('POST',store,'',d);
+ assert.equal(first.status,201,JSON.stringify(first.body));
+
+ const replay=await call('POST',store,'',d);
+ assert.equal(replay.status,200);
+ assert.equal(replay.body.id,first.body.id);
+
+ // Guest request isolation.
+ assert.equal((await call('GET',guest(first.body.id),d.request_token)).status,200);
+
+ const deniedGuest=await call('GET',guest(first.body.id),'f'.repeat(64));
+ assert.ok(deniedGuest.status>=400);
+
+ // Native rescheduling remains closed.
+ const reschedule=await call('POST',guest(first.body.id),d.request_token,{
+  action:'propose_reschedule',
+  expected_revision:1,
+  starts_at:d.details.starts_at+7200,
+  ends_at:d.details.ends_at+7200,
+  replacement_token:'f'.repeat(64)
+ });
+ assert.equal(reschedule.status,409);
+
+ // Competing buffered intervals.
+ const second=await call('POST',store,'',f.data(3600));
+ assert.equal(second.status,201,JSON.stringify(second.body));
+
+ const action={action:'confirm',expected_revision:1};
+
+ for(const token of [tokens.staff,tokens.other,tokens.expired]){
+  const denied=await call('POST',merchant(first.body.id),token,action);
+  assert.ok(denied.status>=400);
+ }
+
+ const outcomes=await Promise.all([
+  call('POST',merchant(first.body.id),tokens.owner,action),
+  call('POST',merchant(second.body.id),tokens.manager,action)
+ ]);
+
+ assert.equal(outcomes.filter(x=>x.status===200).length,1,JSON.stringify(outcomes));
+ assert.equal(outcomes.filter(x=>x.status===409).length,1);
+
+ assert.equal(await f.count('SELECT COUNT(*) n FROM pcom_service_allocations'),1);
+
+ assert.equal(await f.count(
+  "SELECT COUNT(*) n FROM commercial_requests WHERE state='confirmed'"
+ ),1);
+
+ assert.equal(await f.count(
+  "SELECT COUNT(*) n FROM identity_audit WHERE action='pcom.service.confirm'"
+ ),1);
+
+ const winner=outcomes.find(x=>x.status===200).body;
+
+ const unsupported=await call('POST',merchant(winner.id),tokens.owner,{
+  action:'cancel',
+  expected_revision:winner.revision
+ });
+
+ assert.equal(unsupported.status,409);
+ assert.equal(await f.count('SELECT COUNT(*) n FROM pcom_service_allocations'),1);
+});

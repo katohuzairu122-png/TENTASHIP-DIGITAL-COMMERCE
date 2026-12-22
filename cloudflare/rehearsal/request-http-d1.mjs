@@ -49,8 +49,25 @@ export async function requestView(db,t,b,id=null){
  }return {items:rows};
 }
 export async function submitRequestHttp(db,k,d,ip){
- const nativeService=d.kind==='appointment'&&
-  d.details&&Object.hasOwn(d.details,'service_rule_revision');
+ // Classify appointments using authoritative D1 resource configuration.
+ // Client fields cannot select a less restrictive booking engine.
+ let nativeService=false;
+ if(d.kind==='appointment'){
+  requireId(k);
+  requireId(d.branch_id);
+  need(d.details&&typeof d.details==='object'&&!Array.isArray(d.details),'invalid_request');
+  requireId(d.details.resource_id);
+  const classification=await db.prepare(
+   "SELECT EXISTS(SELECT 1 FROM pcom_service_rules s WHERE s.business_id=r.business_id AND s.resource_id=r.id) AS native_service FROM booking_resources r JOIN catalogues c ON c.business_id=r.business_id AND c.id=r.catalogue_id WHERE c.id=? AND r.branch_id=? AND r.id=? AND r.kind='appointment' AND "+GUARD
+  ).bind(k,d.branch_id,d.details.resource_id).first();
+  need(classification,'request_unavailable_or_stale');
+  nativeService=classification.native_service===1;
+  if(nativeService){
+   need(Object.hasOwn(d.details,'service_rule_revision'),'invalid_request');
+  }else{
+   need(!Object.hasOwn(d.details,'service_rule_revision'),'invalid_request');
+  }
+ }
  const r=d.kind==='quote'
   ?await submitQuoteRequest(db,k,d,ip)
   :nativeService
