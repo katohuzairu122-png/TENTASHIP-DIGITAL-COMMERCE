@@ -314,3 +314,215 @@ test('native service HTTP acceptance: configuration, bypass prevention, authoriz
  assert.equal(unsupported.status,409);
  assert.equal(await f.count('SELECT COUNT(*) n FROM pcom_service_allocations'),1);
 });
+
+
+test('public native service discovery and availability enforce live booking eligibility',async t=>{
+ const {
+  discoverNativeServices,
+  nativeServiceAvailability
+ }=await import('./service-booking-d1.mjs');
+
+ const f=await fixture(t,'native-discovery');
+
+ const discovery=()=>discoverNativeServices(f.db,catalogue);
+
+ const input=f.data();
+
+ const availability={
+  branch_id:branch,
+  version:input.version,
+  ...input.details
+ };
+
+ const check=(d=availability,k=catalogue)=>
+  nativeServiceAvailability(f.db,k,d,'discovery-fixture');
+
+ // No native rule means no discoverable native service.
+ assert.equal((await discovery()).services.length,0);
+
+ await serviceRule(f.db,tokens.owner,business,resource,calendar());
+
+ const result=await discovery();
+
+ assert.equal(result.services.length,1);
+
+ const item=result.services[0];
+
+ assert.equal(item.id,entry);
+ assert.equal(item.resource_id,resource);
+ assert.equal(item.branch_id,branch);
+ assert.equal(item.service_rule_revision,1);
+ assert.equal(item.version,1);
+ assert.equal(item.duration,60);
+ assert.equal(item.booking_engine,'native_service');
+
+ for(const key of [
+  'business_id','snapshot','request_hash',
+  'payload_hash','customer_id','audit'
+ ]){
+  assert.equal(Object.hasOwn(item,key),false);
+ }
+
+ assert.equal(
+  (await discoverNativeServices(f.db,otherCatalogue)).services.length,
+  0
+ );
+
+ assert.deepEqual(await check(),{
+  available:true,
+  advisory:true,
+  reservation_created:false
+ });
+
+ assert.equal(
+  await f.count('SELECT COUNT(*) n FROM commercial_requests'),
+  0
+ );
+
+ assert.equal(
+  await f.count('SELECT COUNT(*) n FROM pcom_service_allocations'),
+  0
+ );
+
+ // Cross-tenant and stale revision checks.
+ await assert.rejects(
+  check(availability,otherCatalogue),
+  /service_unavailable/
+ );
+
+ await assert.rejects(
+  check({...availability,service_rule_revision:2}),
+  /service_unavailable/
+ );
+
+ await assert.rejects(
+  check({...availability,version:2}),
+  /service_unavailable/
+ );
+
+ await assert.rejects(
+  check({...availability,branch_id:otherBranch}),
+  /service_unavailable/
+ );
+
+ // Invalid duration.
+ await assert.rejects(
+  check({...availability,ends_at:availability.ends_at+60}),
+  /service_duration_restricted/
+ );
+
+ // Submitted requests do not reserve capacity.
+ const submitted=await f.submit(input);
+
+ assert.equal((await check()).available,true);
+
+ await f.confirm(submitted.id);
+
+ // Confirmed allocations and buffers prevent conflicting slots.
+ assert.equal((await check()).available,false);
+
+ const adjacent={
+  ...availability,
+  starts_at:availability.starts_at+3600,
+  ends_at:availability.ends_at+3600
+ };
+
+ assert.equal((await check(adjacent)).available,false);
+
+ const clear={
+  ...availability,
+  starts_at:availability.starts_at+4800,
+  ends_at:availability.ends_at+4800
+ };
+
+ assert.equal((await check(clear)).available,true);
+
+ // Publication revocation takes effect immediately.
+ await f.db.prepare(
+  'UPDATE pcom_profiles SET publication=0, orders=0, appointments=0, requests=0 WHERE business_id=?'
+ ).bind(business).run();
+
+ assert.equal((await discovery()).services.length,0);
+
+ await assert.rejects(check(),/service_unavailable/);
+
+ assert.equal(
+  await f.count('SELECT COUNT(*) n FROM pcom_service_allocations'),
+  1
+ );
+});
+
+test('public native service discovery and availability HTTP routes',async t=>{
+ const {createD1Application}=await import('./application-d1.mjs');
+
+ const f=await fixture(t,'native-discovery-http');
+
+ await serviceRule(f.db,tokens.owner,business,resource,calendar());
+
+ const app=createD1Application({
+  db:f.db,
+  custody:new Uint8Array(32),
+  environment:'test',
+  origin:()=> 'native-discovery-http'
+ });
+
+ const path='/api/v1/public/commerce/store/'+catalogue+'/services';
+
+ const response=await app(new Request('http://127.0.0.1'+path));
+
+ assert.equal(response.status,200);
+
+ const result=await response.json();
+
+ assert.equal(result.services.length,1);
+ assert.equal(result.services[0].resource_id,resource);
+
+ const input=f.data();
+
+ const body={
+  branch_id:branch,
+  version:input.version,
+  ...input.details
+ };
+
+ async function availability(d){
+  return app(new Request(
+   'http://127.0.0.1'+path+'/availability',{
+    method:'POST',
+    headers:{'content-type':'application/json'},
+    body:JSON.stringify(d)
+   }
+  ));
+ }
+
+ const valid=await availability(body);
+
+ assert.equal(valid.status,200);
+ assert.equal((await valid.json()).available,true);
+
+ const stale=await availability({
+  ...body,service_rule_revision:2
+ });
+
+ assert.equal(stale.status,409);
+
+ const invalid=await availability({
+  ...body,ends_at:body.ends_at+60
+ });
+
+ assert.equal(invalid.status,400);
+
+ const submitted=await f.submit(input);
+
+ await f.confirm(submitted.id);
+
+ const occupied=await availability(body);
+
+ assert.equal(occupied.status,200);
+ assert.equal((await occupied.json()).available,false);
+
+ assert.equal(
+  await f.count('SELECT COUNT(*) n FROM pcom_service_allocations'),
+  1
+ );
+});

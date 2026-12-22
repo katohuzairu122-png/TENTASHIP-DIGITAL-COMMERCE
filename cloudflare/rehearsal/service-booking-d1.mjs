@@ -78,3 +78,119 @@ export async function confirmServiceBooking(db,token,b,id,expected){
  ]);
  need(result[4].results.length===1);return result[4].results[0];
 }
+
+
+// Public projection only. Never disclose request identities,
+// customer records, internal audit data or occupied intervals.
+export async function discoverNativeServices(db,k){
+ requireId(k);
+
+ const result=await db.prepare(
+  "SELECT "+projection+",br.id AS resource_id,br.branch_id"+
+  links+" WHERE c.id=? AND "+eligible+
+  " ORDER BY br.label,br.id LIMIT 100"
+ ).bind(k).all();
+
+ const services=[];
+
+ for(const row of result.results){
+  const snapshot=JSON.parse(row.snapshot);
+  const entry=snapshot.entries?.find(
+   e=>e.id===row.entry_id&&e.kind==='service'
+  );
+
+  if(!entry)continue;
+
+  services.push({
+   id:row.entry_id,
+   name:entry.name,
+   resource_id:row.resource_id,
+   resource_label:row.label,
+   branch_id:row.branch_id,
+   version:row.public_version,
+   service_rule_revision:row.revision,
+   timezone:row.timezone,
+   mode:row.mode,
+   duration:row.duration,
+   buffer_before:row.buffer_before,
+   buffer_after:row.buffer_after,
+   booking_engine:'native_service'
+  });
+ }
+
+ return {services};
+}
+
+// Availability is advisory, not an allocation or reservation.
+// Submission and confirmation independently recheck all gates.
+export async function nativeServiceAvailability(db,k,d,ip){
+ requireId(k);
+
+ need(exact(d,
+  'branch_id,ends_at,resource_id,service_rule_revision,starts_at,version'
+ ),'invalid_request');
+
+ requireId(d.branch_id);
+ requireId(d.resource_id);
+
+ need(
+  integer(d.version,1,1e9)&&
+  integer(d.service_rule_revision,1,2147483647)&&
+  integer(d.starts_at,1,4102444800)&&
+  integer(d.ends_at,d.starts_at+60,4102444800),
+  'invalid_request'
+ );
+
+ await limitRequests(
+  db,'service-availability:'+trustedOrigin(ip),30
+ );
+
+ const rule=await db.prepare(
+  "SELECT "+projection+links+
+  " WHERE c.id=? AND br.id=? AND br.branch_id=?"+
+  " AND c.public_version=? AND s.revision=? AND "+eligible
+ ).bind(
+  k,d.resource_id,d.branch_id,
+  d.version,d.service_rule_revision
+ ).first();
+
+ need(rule,'service_unavailable');
+ checkPublished(rule);
+
+ const unavailable=()=>({
+  available:false,
+  advisory:true,
+  reservation_created:false
+ });
+
+ let interval;
+
+ try{
+  interval=serviceInterval(rule,d.starts_at,d.ends_at);
+ }catch(e){
+  if([
+   'outside_service_window',
+   'ambiguous_service_time',
+   'service_mode_restricted'
+  ].includes(e.message))return unavailable();
+  throw e;
+ }
+
+ const row=await db.prepare(
+  "WITH slot(lo,hi,starts,ends) AS (VALUES(?,?,?,?))"+
+  " SELECT 1 AS available"+links+" CROSS JOIN slot"+
+  " WHERE c.id=? AND br.id=? AND br.branch_id=?"+
+  " AND c.public_version=? AND "+sameRule+
+  " AND "+eligible+" AND "+future+" AND "+noOverlap
+ ).bind(
+  ...slotParams(interval,d.starts_at,d.ends_at),
+  k,d.resource_id,d.branch_id,d.version,
+  ...ruleParams(rule)
+ ).first();
+
+ return {
+  available:!!row,
+  advisory:true,
+  reservation_created:false
+ };
+}

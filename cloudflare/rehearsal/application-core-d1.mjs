@@ -24,6 +24,7 @@ import {discoverStoreRequests,bookingResources} from './booking-submission-d1.mj
 import {requestAlerts} from './request-http-d1.mjs';
 import {attendanceAnalytics} from './booking-attendance-analytics-d1.mjs';
 import {serviceRule} from './service-rules-d1.mjs';
+import {discoverNativeServices,nativeServiceAvailability} from './service-booking-d1.mjs';
 import {previewRequestHttp} from './request-http-d1.mjs';
 import {readNamedPlatform,changeNamedPlatform} from './institutional-mfa-d1.mjs';
 import {privacyCases,policyDrafts,policyReviews,incidentUpdates,auditPage} from './delegated-governance-d1.mjs';
@@ -132,6 +133,19 @@ function authoringRoute(path,method){
  return null;
 }
 function commerceRoute(path,method){
+ const nativeDiscovery=/^\/api\/v1\/public\/commerce\/store\/([a-f0-9]{32})\/services$/.exec(path);
+ if(nativeDiscovery)return [
+  'GET',[],
+  db=>discoverNativeServices(db,nativeDiscovery[1])
+ ];
+
+ const nativeAvailability=/^\/api\/v1\/public\/commerce\/store\/([a-f0-9]{32})\/services\/availability$/.exec(path);
+ if(nativeAvailability)return [
+  'POST',
+  ['branch_id','resource_id','version','service_rule_revision','starts_at','ends_at'],
+  (db,k,d,ip)=>nativeServiceAvailability(db,nativeAvailability[1],d,ip)
+ ];
+
  const serviceConfig=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/booking-resources\/([a-f0-9]{32})\/service-rule$/.exec(path);
  if(serviceConfig){
   const [,b,r]=serviceConfig;
