@@ -23,6 +23,7 @@ import {renderCommerce} from './storefront-commerce-d1.mjs';
 import {discoverStoreRequests,bookingResources} from './booking-submission-d1.mjs';
 import {requestAlerts} from './request-http-d1.mjs';
 import {attendanceAnalytics} from './booking-attendance-analytics-d1.mjs';
+import {serviceRule,serviceQueue} from './service-schedule-d1.mjs';
 import {previewRequestHttp} from './request-http-d1.mjs';
 import {readNamedPlatform,changeNamedPlatform} from './institutional-mfa-d1.mjs';
 import {privacyCases,policyDrafts,policyReviews,incidentUpdates,auditPage} from './delegated-governance-d1.mjs';
@@ -173,6 +174,9 @@ function commerceRoute(path,method){
  if(attAnalytics)return ['POST',['from','to','branch_id?','kind?','outcome?'],(db,k,d,ip,t)=>attendanceAnalytics(db,t,attAnalytics[1],d)];
  const resources=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/booking-resources$/.exec(path);
  if(resources)return method==='POST'?['POST',['catalogue_id','branch_id','kind','label'],(db,k,d,ip,t)=>bookingResources(db,t,resources[1],d),201]:['GET',[],(db,k,d,ip,t)=>bookingResources(db,t,resources[1])];
+ const service=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/services\/([a-f0-9]{32})(\/walkins)?$/.exec(path);
+ if(service){const [,b,r,q]=service;if(q)return method==='POST'?['POST',['action','id?','expected_revision?'],(db,k,d,ip,t)=>serviceQueue(db,t,b,r,d)]:['GET',[],(db,k,d,ip,t)=>serviceQueue(db,t,b,r)];
+  return method==='PUT'?['PUT',['entry_id','timezone','mode','duration','buffer_before','buffer_after','windows','closed_dates','expected_revision'],(db,k,d,ip,t)=>serviceRule(db,t,b,r,d)]:['GET',[],(db,k,d,ip,t)=>serviceRule(db,t,b,r)];}
  const alert=/^\/api\/v1\/public\/requests\/([a-f0-9]{32})\/alerts$/.exec(path);
  if(alert)return ['GET',[],(db,k,d,ip,t)=>requestAlerts(db,t,alert[1])];
  const config=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/catalogues\/([a-f0-9]{32})\/(ordering|request-modes)$/.exec(path);
@@ -331,7 +335,8 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(['settings_unavailable','quote_unavailable','quote_offer_unavailable_or_stale','request_unavailable_or_stale','booking_unavailable_or_stale','reschedule_unavailable_or_stale','quote_conversion_unavailable','price_changed','unsupported_request_transition'].includes(code))return reply(409,{error:code});
     if(['invalid_group_kind','duplicate_variant','invalid_schedule','invalid_qr','invalid_context','invalid_status'].includes(code))return reply(400,{error:code});
     if(code==='qr_unavailable')return reply(409,{error:code});
-    if(code==='invalid_analytics_filter')return reply(400,{error:code});
+    if(['invalid_analytics_filter','invalid_service_rule','invalid_closed_dates','invalid_walkin_action'].includes(code))return reply(400,{error:code});
+    if(['service_rule_unavailable_or_stale','service_rule_required','service_mode_restricted','service_duration_restricted','ambiguous_service_time','outside_service_window','service_unavailable','walkin_unavailable_or_stale','walkin_transition_not_allowed'].includes(code))return reply(409,{error:code});
     if(['invalid_resource','invalid_controls','invalid_review'].includes(code))return reply(400,{error:code});
     if(code==='platform_forbidden')return reply(403,{error:code});
     if(['platform_forbidden_or_stale','review_prerequisites_required','consent_stale'].includes(code))return reply(409,{error:code});

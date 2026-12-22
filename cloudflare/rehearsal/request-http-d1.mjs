@@ -16,6 +16,7 @@ import {acceptQuote,advanceRequest,counterQuote} from './commerce-lifecycle-d1.m
 import {confirmWeightedBooking,proposeBookingReschedule,approveBookingReschedule} from './booking-capacity-d1.mjs';
 import {submitQuoteRequest,authorizeQuoteConversion,convertAuthorizedQuote} from './quote-conversion-d1.mjs';
 import {submitBookingOrReservation,confirmProductReservation,cancelProductReservation} from './booking-submission-d1.mjs';
+import {confirmServiceBooking,approveServiceReschedule} from './service-schedule-d1.mjs';
 const sha=x=>createHash('sha256').update(x).digest('hex');
 function guestHash(t){need(typeof t==='string'&&/^[a-f0-9]{64}$/.test(t));return sha(t);}
 function safe(r){
@@ -63,14 +64,15 @@ export async function merchantRequestAction(db,t,b,id,d){
  else if(d.action==='offer'){exact(d,'action,expected_revision,offer');await offerQuote(db,t,b,id,d.expected_revision,d.offer);}
  else{
   exact(d,'action,expected_revision');
-  if(d.action==='confirm')await confirmWeightedBooking(db,t,b,id,d.expected_revision);
+  const service=['appointment'].includes(current.kind)&&current.resource_id?await db.prepare("SELECT 1 FROM pcom_service_rules WHERE business_id=? AND resource_id=?").bind(b,current.resource_id).first():null;
+  if(d.action==='confirm')await(service?confirmServiceBooking:confirmWeightedBooking)(db,t,b,id,d.expected_revision);
   else if(d.action==='approve_reschedule'){
-   const result=await approveBookingReschedule(db,t,b,id,d.expected_revision);return requestView(db,t,b,result.id);
+   const result=await(service?approveServiceReschedule:approveBookingReschedule)(db,t,b,id,d.expected_revision);return requestView(db,t,b,result.id);
   }else{
    need(d.action==='reject'||(['cancel','complete'].includes(d.action)&&['appointment','table','room'].includes(current.kind)),'unsupported_request_transition');
-   // Advanced service allocations require their own lifecycle. Never release
-   // capacity through a generic command for those records.
-   if(d.action!=='reject')need(!await db.prepare("SELECT 1 FROM pcom_service_allocations WHERE business_id=? AND request_id=?").bind(b,id).first(),'unsupported_request_transition');
+   // Service allocations are immutable snapshots. Cancelling or completing the request
+   // only changes its state; the calendar conflict query ignores cancelled requests and
+   // completed ones keep their padded interval, so no generic command can corrupt capacity.
    await advanceRequest(db,t,b,id,d.action,d.expected_revision);
   }
  }
