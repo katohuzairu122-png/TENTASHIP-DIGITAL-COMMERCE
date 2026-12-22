@@ -23,6 +23,7 @@ import {renderCommerce} from './storefront-commerce-d1.mjs';
 import {discoverStoreRequests,bookingResources} from './booking-submission-d1.mjs';
 import {requestAlerts} from './request-http-d1.mjs';
 import {attendanceAnalytics} from './booking-attendance-analytics-d1.mjs';
+import {serviceRule} from './service-rules-d1.mjs';
 import {previewRequestHttp} from './request-http-d1.mjs';
 import {readNamedPlatform,changeNamedPlatform} from './institutional-mfa-d1.mjs';
 import {privacyCases,policyDrafts,policyReviews,incidentUpdates,auditPage} from './delegated-governance-d1.mjs';
@@ -131,6 +132,14 @@ function authoringRoute(path,method){
  return null;
 }
 function commerceRoute(path,method){
+ const serviceConfig=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/booking-resources\/([a-f0-9]{32})\/service-rule$/.exec(path);
+ if(serviceConfig){
+  const [,b,r]=serviceConfig;
+  return method==='PUT'
+   ? ['PUT',['entry_id','timezone','mode','duration','buffer_before','buffer_after','windows','closed_dates','expected_revision'],(db,k,d,ip,t)=>serviceRule(db,t,b,r,d)]
+   : ['GET',[],(db,k,d,ip,t)=>serviceRule(db,t,b,r)];
+ }
+
  const expiryJob=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/branches\/([a-f0-9]{32})\/inventory\/expiry-jobs$/.exec(path);
  if(expiryJob)return ['POST',['limit?'],(db,k,d,ip,t)=>enqueueExpiryJob(db,t,expiryJob[1],expiryJob[2],d.limit??100),202];
  const sweep=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/branches\/([a-f0-9]{32})\/inventory\/sweep$/.exec(path);
@@ -331,6 +340,8 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(['settings_unavailable','quote_unavailable','quote_offer_unavailable_or_stale','request_unavailable_or_stale','booking_unavailable_or_stale','reschedule_unavailable_or_stale','quote_conversion_unavailable','price_changed','unsupported_request_transition'].includes(code))return reply(409,{error:code});
     if(['invalid_group_kind','duplicate_variant','invalid_schedule','invalid_qr','invalid_context','invalid_status'].includes(code))return reply(400,{error:code});
     if(code==='qr_unavailable')return reply(409,{error:code});
+    if(['invalid_service_rule','overlapping_windows'].includes(code))return reply(400,{error:code});
+    if(['service_rule_changed','service_binding_immutable'].includes(code))return reply(409,{error:code});
     if(code==='invalid_analytics_filter')return reply(400,{error:code});
     if(['invalid_resource','invalid_controls','invalid_review'].includes(code))return reply(400,{error:code});
     if(code==='platform_forbidden')return reply(403,{error:code});
