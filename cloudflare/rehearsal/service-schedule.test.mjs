@@ -252,3 +252,21 @@ test('personal workspaces without a service rule still cannot book; generic tena
   assert.ok((await f.guest(base())).status>=400);
   assert.equal(await f.count('SELECT COUNT(*) n FROM commercial_requests'),0);
 });
+
+test('concurrency and idempotency: one winner for a contested slot, exact retry returns the same request',async t=>{
+  const f=await personal(t,'svc-concurrency');await mkResource(f);
+  assert.equal((await body(await f.put(RES,rule()))).status,200);
+  const s=base();
+  const g1=await f.guest(s),g2=await f.guest(s);assert.equal(g1.status,201);assert.equal(g2.status,201,'submission never reserves');
+  // Exact retry with the same private key is idempotent; a different payload with that key is a conflict.
+  const key=sha('retry-key');
+  const send=(start)=>f.call('/api/v1/public/commerce/store/'+ids.catA+'/requests','POST',{kind:'appointment',version:1,branch_id:ids.brA1,request_token:key,details:{resource_id:RES,starts_at:start,ends_at:start+1800}});
+  const first=await body(await send(s+7200)),again=await body(await send(s+7200));
+  assert.equal(first.status,201);assert.equal(again.status,200);assert.equal(again.body.id,first.body.id);
+  assert.equal((await body(await send(s+9000))).status,409,'same key, different payload');
+  // Race both confirmations: exactly one allocation and one confirmed request.
+  const [a,b]=await Promise.all([f.act(g1.body.id,'confirm',1),f.act(g2.body.id,'confirm',1)]).then(r=>Promise.all(r.map(body)));
+  assert.deepEqual([a.status,b.status].sort(),[200,409]);
+  assert.equal(await f.count("SELECT COUNT(*) n FROM pcom_service_allocations"),1);
+  assert.equal(await f.count("SELECT COUNT(*) n FROM commercial_requests WHERE state='confirmed'"),1);
+});

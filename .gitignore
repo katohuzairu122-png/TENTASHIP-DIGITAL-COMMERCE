@@ -42,3 +42,6 @@ docs/*.txt
 secrets-private/
 *.secret
 *.credentials
+
+# NEW-TDC source packages are build outputs, never committed
+dist/
