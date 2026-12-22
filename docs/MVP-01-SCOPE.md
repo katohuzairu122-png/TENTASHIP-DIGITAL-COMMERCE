@@ -10,7 +10,7 @@ LC = launch-critical · LS = launch-supporting · PM = post-MVP · EXT = externa
 |---|---|---|
 | Registration, login, logout | Implemented (Worker-native) | LC |
 | Authenticated password change + sign out everywhere | **Added in MVP-01** (`/api/v1/auth/password`, `/auth/sessions/revoke-all`; atomic, rate-limited, UI in profile list) | LC |
-| Self-service account recovery / email verification | Not implemented; needs email delivery provider | EXT + OWN (blocks public launch, not controlled staging) |
+| Self-service account recovery / email verification | Implemented in NEW-TDC-04 behind a disabled-by-default delivery abstraction; live delivery needs a provider | EXT + OWN (blocks public launch, not controlled staging) |
 | Personal-workspace onboarding, profiles, locations | Implemented | LC |
 | Catalogue, products/services, variants, media (R2), design | Implemented | LC |
 | Inventory, holds, reconciliation, low-stock | Implemented | LC |

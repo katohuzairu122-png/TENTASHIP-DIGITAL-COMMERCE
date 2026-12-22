@@ -5,5 +5,6 @@
   "0031_delivery_controls.sql": "0e8a2a3765a9ec85076534cdd7a79a29447ddb04ad1e30a03b38bb0cc2b6a889",
   "0032_branch_operations.sql": "fcd4ab465c789ce7663c2486c511113581db02cec328ef08123f79d2be27b2a0",
   "0033_commercial_resolution.sql": "3ec601587bb84621f7eab6e2d7b5f50602baf277cec939ddf5e0856dc1345597",
-  "0034_booking_attendance_outcomes.sql": "7e698d49fb68659a920fff9f12154375797c2e37719ad8e526a18adbc0d39ffc"
+  "0034_booking_attendance_outcomes.sql": "7e698d49fb68659a920fff9f12154375797c2e37719ad8e526a18adbc0d39ffc",
+  "0035_account_recovery.sql": "57c50340c049a2eca7867eba908086f2d566609ba0e0b0b08266105ba38a3ba0"
 }

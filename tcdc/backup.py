@@ -72,6 +72,7 @@ def rehearse(cfg,source,destination):
             c.execute('DELETE FROM sessions');c.execute('UPDATE platform_credentials SET revoked_at=COALESCE(revoked_at,unixepoch())');
             if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='integration_keys'").fetchone():c.execute('UPDATE integration_keys SET revoked_at=COALESCE(revoked_at,unixepoch())')
             c.execute('UPDATE identity_challenges SET consumed_at=COALESCE(consumed_at,unixepoch())')
+            if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='account_challenges'").fetchone():c.execute('UPDATE account_challenges SET consumed_at=COALESCE(consumed_at,unixepoch())')
             if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='institutional_accounts'").fetchone():
                 if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='institutional_mfa_factors'").fetchone():
                     c.execute('DELETE FROM institutional_sessions')

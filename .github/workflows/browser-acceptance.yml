@@ -58,5 +58,5 @@ jobs:
         run: |
           for engine in chromium firefox webkit; do
             echo "== $engine"
-            TCDC_BROWSER=$engine TCDC_EVIDENCE_DIR="$RUNNER_TEMP/attendance-$engine" node --test cloudflare/rehearsal/attendance-browser.test.mjs || exit 1
+            TCDC_BROWSER=$engine TCDC_EVIDENCE_DIR="$RUNNER_TEMP/attendance-$engine" node --test cloudflare/rehearsal/attendance-browser.test.mjs && TCDC_BROWSER=$engine TCDC_EVIDENCE_DIR="$RUNNER_TEMP/recovery-$engine" node --test cloudflare/rehearsal/account-recovery-browser.test.mjs || exit 1
           done

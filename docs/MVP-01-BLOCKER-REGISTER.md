@@ -2,7 +2,7 @@
 
 | ID | Item | Class | Blocks | State |
 |---|---|---|---|---|
-| B-1 | Email delivery provider for verification and self-service recovery | EXT + OWN | Public launch; not controlled staging with synthetic users | Open — no provider activated |
+| B-1 | Email delivery provider for verification and self-service recovery | EXT + OWN | Public launch; not controlled staging with synthetic users | Partly closed by NEW-TDC-04: flows, migration 0035 and tests implemented against a delivery abstraction; delivery is disabled by default and no provider is activated. Remaining: domain onboarding, `send_email` binding, Owner authorization, live-delivery test |
 | B-2 | Payment provider, legal jurisdiction, tax invoices (OD-06) | OWN | Any real money movement | Open — offline declarations only |
 | B-3 | Stack/infrastructure/budget/regions ratification (OD-01/02) | OWN | Staging deployment, production | Open |
 | B-4 | Privacy roles, retention, support access (OD-07) | OWN | Real customer data | Open |

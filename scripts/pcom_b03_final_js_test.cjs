@@ -8,7 +8,7 @@ const calls=[];const id='a'.repeat(32),cat='b'.repeat(32),entry='c'.repeat(32);l
 // window properties are global properties, including TCDC_I18N. Keep the
 // fixture in English for the inherited UI assertions; explicitly test RTL.
 const scrolls=[],preferences=new Map();
-const context={document,navigator:{language:'en-US'},localStorage:{getItem:k=>preferences.get(k)??null,setItem:(k,v)=>preferences.set(k,String(v))},scrollTo:(...args)=>scrolls.push(args),fetch:mock,crypto:require('node:crypto').webcrypto,btoa,confirm:()=>true,console};
+const context={document,navigator:{language:'en-US'},localStorage:{getItem:k=>preferences.get(k)??null,setItem:(k,v)=>preferences.set(k,String(v))},scrollTo:(...args)=>scrolls.push(args),fetch:mock,crypto:require('node:crypto').webcrypto,btoa,confirm:()=>true,location:{hash:'',pathname:'/merchant/personal',search:''},history:{replaceState(){}},console};
 context.window=context;
 vm.createContext(context);
 const html=fs.readFileSync('tcdc/static/pcom-identity.html','utf8');

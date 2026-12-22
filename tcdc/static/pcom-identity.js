@@ -13,7 +13,7 @@ function signedInScreen(screen,moveFocus=true){
 }
 function reset(){document.body.classList.remove('pcom-signed-in');$('pcom-page-title').textContent=TCDC_I18N.t('shell.pageStart');$('session-actions').hidden=true;$('back-profiles').hidden=true;token=null;selected=null;key=null;mode='register';$('password').value='';$('phone').value='';$('account-name').value='';$('account-name').readOnly=false;$('phone').readOnly=false;$('setup').hidden=true;$('profiles').hidden=true;$('locations').hidden=true;$('simple-workspace').hidden=true;$('simple-view').replaceChildren();active=null;$('access').hidden=false;$('profile-list').replaceChildren();$('location-list').replaceChildren();}
 function lockButton(b){if(!b.disabled){b.disabled=true;b.dataset.busyLock='1';}}
-async function run(f){if(busy)return;busy=true;document.querySelectorAll('button').forEach(lockButton);try{await f();}catch(e){status(TCDC_I18N.errorText(e)+' — '+L('Refresh the workspace before retrying a stale change.'));}finally{busy=false;document.querySelectorAll('[data-busy-lock]').forEach(b=>{delete b.dataset.busyLock;b.disabled=false;});}}
+async function run(f){if(busy)return;busy=true;document.querySelectorAll('button').forEach(lockButton);try{await f();}catch(e){status(TCDC_I18N.errorText(e)+(e.message==='invalid_recovery_token'||e.message==='rate_limited'?'':' — '+L('Refresh the workspace before retrying a stale change.')));}finally{busy=false;document.querySelectorAll('[data-busy-lock]').forEach(b=>{delete b.dataset.busyLock;b.disabled=false;});}}
 function showForm(m){mode=m;key=newKey();$('setup-title').textContent=m==='register'?L('Create account and private business'):L('Create another private business');$('setup').hidden=false;if(m==='profile')signedInScreen('setup');else $('setup-title').focus();}
 function accountSecurity(){
  const a=node('article');a.className='record tcdc-profile-card';a.id='account-security';a.append(node('h3',L('Account security')));
@@ -24,7 +24,10 @@ function accountSecurity(){
  f.onsubmit=e=>{e.preventDefault();run(async()=>{await api('/auth/password','POST',{current_password:cur.value,new_password:next.value});cur.value='';next.value='';reset();status(L('Password changed. All sessions were ended; sign in again.'));});};
  const all=node('button',L('End all sessions'));all.type='button';
  all.onclick=()=>run(async()=>{if(!confirm(L('End every session of this account, including this one?')))return;await api('/auth/sessions/revoke-all','POST',{});reset();status(L('All sessions were ended; sign in again.'));});
- a.append(f,all);return a;
+ const ver=node('p');ver.id='email-verification';const verBtn=node('button',L('Send verification email'));verBtn.type='button';verBtn.hidden=true;
+ api('/auth/account').then(d=>{ver.textContent=d.email+' — '+(d.email_verified?L('Email verified'):L('Email not yet verified'));verBtn.hidden=d.email_verified;}).catch(()=>{});
+ verBtn.onclick=()=>run(async()=>{const r=await api('/auth/verify-email/request','POST',{});status(r.delivery==='disabled'?L('Email delivery is not enabled in this environment.'):L('Verification email requested. Check your inbox.'));});
+ a.append(ver,verBtn,f,all);return a;
 }
 async function list(preferred){const d=await api('/pcom/profiles');const root=$('profile-list');root.replaceChildren();for(const p of d.items){const a=node('article');a.className='record tcdc-profile-card';a.append(node('h3',p.name),node('p',p.role+' · '+p.participation.classification.workspace+' · '+(p.participation.local_capabilities.publication?L('Local publication eligible'):L('Private / review required'))));const b=node('button',L('Manage operational locations'));b.type='button';b.onclick=()=>run(()=>locations(p));if(['owner','manager'].includes(p.role)){a.append(b);const open=node('button',L('Open business'));open.type='button';open.onclick=()=>run(()=>openWorkspace(p));a.append(open);}root.append(a);}if(!d.items.length)root.append(node('p',L('No PCOM profiles yet. Create one to begin.')));root.append(accountSecurity());if(preferred){const p=d.items.find(x=>x.id===preferred);if(p){await openWorkspace(p);return;}}active=null;selected=null;view().replaceChildren();$('location-list').replaceChildren();signedInScreen('profiles');}
 async function locations(p,moveFocus=true){selected=p;const d=await api('/businesses/'+p.id+'/pcom/locations');$('location-profile').textContent=p.name;const root=$('location-list');root.replaceChildren();for(const l of d.items){const a=node('article');a.className='record';a.append(node('h3',l.private_label),node('p',l.kind.replaceAll('_',' ')+' · '+l.timezone+(l.is_default?' · Default':'')),node('p',l.operational_label+' · No public address or pickup enabled'));root.append(a);}if(d.legacy_branches_require_review)root.append(node('p',L('Existing legacy locations require a separate privacy review.')));$('location-form').hidden=p.role!=='owner'||d.legacy_branches_require_review;signedInScreen('locations',moveFocus);}
@@ -265,6 +268,28 @@ $('back-profiles').onclick=()=>run(()=>list());
 $('profile-form').onsubmit=e=>{e.preventDefault();run(async()=>{const body={account_name:$('account-name').value,phone:$('phone').value,business_name:$('business-name').value,legal_identity:$('legal').value,workspace:$('workspace').value,operating_model:$('operating').value,activity:$('activity').value,country:$('country').value.toUpperCase(),timezone:$('timezone').value,request_key:key};if(mode==='register'){if(!$('login').reportValidity())return;await api('/pcom/register','POST',{...body,email:$('email').value,password:$('password').value});reset();status(L('Private account and commercial profile created. Sign in to continue.'));}else{const r=await api('/pcom/profiles','POST',body);$('setup').hidden=true;$('account-name').readOnly=true;$('phone').readOnly=true;await list(r.id);status(L('Private commercial profile saved.'));}});};
 $('location-form').onsubmit=e=>{e.preventDefault();run(async()=>{if(!selected)return;await api('/businesses/'+selected.id+'/pcom/locations','POST',{kind:$('location-kind').value,private_label:$('private-label').value,timezone:$('location-timezone').value});$('private-label').value='';await locations(selected,false);status(L('Private operational location added.'));});};
 $('sign-out').onclick=()=>run(async()=>{try{await api('/auth/logout','POST',{});}finally{reset();status(TCDC_I18N.t('shell.signedOut'));}});
+// Account recovery and email confirmation. The secret arrives in the URL fragment, is moved into memory and removed from the address bar immediately.
+function linkSecret(name){const m=new RegExp('^#'+name+'=([A-Za-z0-9_-]{43})$').exec(location.hash);if(m)history.replaceState(null,'',location.pathname+location.search);return m?m[1]:null;}
+function recoveryPanel(kind,secret){
+ const p=node('section');p.className='panel';p.id='recovery';const h=node('h2',kind==='reset'?L('Choose a new password'):kind==='verify'?L('Confirm your email address'):L('Forgot password?'));h.tabIndex=-1;p.append(h);
+ const f=node('form');p.append(f);
+ const field=(label,type,auto)=>{const l=node('label',label),i=document.createElement('input');i.type=type;i.required=true;i.autocomplete=auto;l.append(i);f.append(l);return i;};
+ const go=node('button',kind==='reset'?L('Set new password'):kind==='verify'?L('Confirm email address'):L('Send reset link'));go.className='primary';
+ const back=node('button',L('Back to sign in'));back.type='button';back.onclick=()=>{$('recovery-slot').replaceChildren();$('access').hidden=false;$('email').focus();};
+ let email=null,pw=null;
+ if(kind==='request'){email=field(L('Email address'),'email','username');email.maxLength=254;}
+ if(kind==='reset'){pw=field(L('New password (12–128 characters)'),'password','new-password');pw.minLength=12;pw.maxLength=128;}
+ f.append(go,back);
+ f.onsubmit=e=>{e.preventDefault();run(async()=>{
+  if(kind==='request'){await api('/auth/recovery/request','POST',{email:email.value});email.value='';status(L('If an account exists for that address, a reset link was sent. Check your inbox.'));}
+  else if(kind==='reset'){await api('/auth/recovery/reset','POST',{token:secret,new_password:pw.value});pw.value='';$('recovery-slot').replaceChildren();$('access').hidden=false;status(L('Password reset. Sign in with your new password.'));}
+  else{await api('/auth/verify-email/confirm','POST',{token:secret});$('recovery-slot').replaceChildren();$('access').hidden=false;status(L('Email address confirmed.'));}
+ });};
+ $('access').hidden=true;$('recovery-slot').replaceChildren(p);h.focus();return p;
+}
+const forgot=document.createElement('button');forgot.type='button';forgot.id='forgot-password';forgot.textContent=L('Forgot password?');forgot.onclick=()=>{if(!busy)recoveryPanel('request');};$('access').append(forgot);TCDC_I18N.onChange(()=>{forgot.textContent=L('Forgot password?');});
+function openEmailLink(){const r=linkSecret('recover'),v=r?null:linkSecret('verify');if(token||busy)return;if(r)recoveryPanel('reset',r);else if(v)recoveryPanel('verify',v);}
+openEmailLink();if(typeof addEventListener==='function')addEventListener('hashchange',openEmailLink);
 TCDC_I18N.mountSwitcher(document.getElementById('lang-slot'));
 status(TCDC_I18N.t('shell.localOnly'));
 TCDC_I18N.onChange(()=>{$('pcom-page-title').textContent=TCDC_I18N.t(document.body.classList.contains('pcom-signed-in')?'shell.pageWorkspace':'shell.pageStart');if(token&&active&&document.body.classList.contains('pcom-signed-in')&&!$('simple-workspace').hidden)run(renderSimple);});
