@@ -342,6 +342,7 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(code==='qr_unavailable')return reply(409,{error:code});
     if(['invalid_service_rule','overlapping_windows'].includes(code))return reply(400,{error:code});
     if(['service_rule_changed','service_binding_immutable'].includes(code))return reply(409,{error:code});
+    if(['service_booking_unavailable_or_stale','service_unavailable'].includes(code))return reply(409,{error:code});
     if(code==='invalid_analytics_filter')return reply(400,{error:code});
     if(['invalid_resource','invalid_controls','invalid_review'].includes(code))return reply(400,{error:code});
     if(code==='platform_forbidden')return reply(403,{error:code});

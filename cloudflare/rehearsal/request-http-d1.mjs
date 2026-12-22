@@ -16,6 +16,7 @@ import {acceptQuote,advanceRequest,counterQuote} from './commerce-lifecycle-d1.m
 import {confirmWeightedBooking,proposeBookingReschedule,approveBookingReschedule} from './booking-capacity-d1.mjs';
 import {submitQuoteRequest,authorizeQuoteConversion,convertAuthorizedQuote} from './quote-conversion-d1.mjs';
 import {submitBookingOrReservation,confirmProductReservation,cancelProductReservation} from './booking-submission-d1.mjs';
+import {submitServiceBooking,confirmServiceBooking} from './service-booking-d1.mjs';
 const sha=x=>createHash('sha256').update(x).digest('hex');
 function guestHash(t){need(typeof t==='string'&&/^[a-f0-9]{64}$/.test(t));return sha(t);}
 function safe(r){
@@ -48,7 +49,13 @@ export async function requestView(db,t,b,id=null){
  }return {items:rows};
 }
 export async function submitRequestHttp(db,k,d,ip){
- const r=d.kind==='quote'?await submitQuoteRequest(db,k,d,ip):await submitBookingOrReservation(db,k,d,ip);
+ const nativeService=d.kind==='appointment'&&
+  d.details&&Object.hasOwn(d.details,'service_rule_revision');
+ const r=d.kind==='quote'
+  ?await submitQuoteRequest(db,k,d,ip)
+  :nativeService
+   ?await submitServiceBooking(db,k,d,ip)
+   :await submitBookingOrReservation(db,k,d,ip);
  return {...await requestView(db,d.request_token,null,r.id),created:r.created};
 }
 function exact(d,keys){need(Object.keys(d).sort().join(',')===keys,'invalid_request');}
@@ -58,6 +65,18 @@ export async function merchantRequestAction(db,t,b,id,d){
   return recordBookingAttendance(db,t,b,id,attendance);
  }
  const current=await requestView(db,t,b,id);
+ const nativeService=current.kind==='appointment'&&
+  Object.hasOwn(current.payload,'service_rule_revision');
+
+ if(nativeService&&d.action==='confirm'){
+  exact(d,'action,expected_revision');
+  await confirmServiceBooking(db,t,b,id,d.expected_revision);
+  return requestView(db,t,b,id);
+ }
+
+ if(nativeService){
+  need(d.action==='reject','unsupported_request_transition');
+ }
  if(current.kind==='product'&&d.action==='confirm'){exact(d,'action,expected_revision,ttl_seconds');await confirmProductReservation(db,t,b,id,d.expected_revision,d.ttl_seconds);}
  else if(current.kind==='product'&&d.action==='cancel'){exact(d,'action,expected_revision');await cancelProductReservation(db,t,b,id,d.expected_revision);}
  else if(d.action==='offer'){exact(d,'action,expected_revision,offer');await offerQuote(db,t,b,id,d.expected_revision,d.offer);}
@@ -84,7 +103,12 @@ export async function guestRequestAction(db,t,id,d){
  }
 
  if(d.action==='accept'){exact(d,'action,expected_revision');await acceptQuote(db,id,t,d.expected_revision);}
- else if(d.action==='propose_reschedule'){exact(d,'action,ends_at,expected_revision,replacement_token,starts_at');await proposeBookingReschedule(db,id,t,d.expected_revision,d.starts_at,d.ends_at,d.replacement_token);}
+ else if(d.action==='propose_reschedule'){
+  exact(d,'action,ends_at,expected_revision,replacement_token,starts_at');
+  const current=await requestView(db,t,null,id);
+  need(!(current.kind==='appointment'&&Object.hasOwn(current.payload,'service_rule_revision')),'unsupported_request_transition');
+  await proposeBookingReschedule(db,id,t,d.expected_revision,d.starts_at,d.ends_at,d.replacement_token);
+ }
  else if(d.action==='cancel'){
   exact(d,'action,expected_revision');need(Number.isSafeInteger(d.expected_revision)&&d.expected_revision>=1,'invalid_revision');
   const r=await atomic(db,[db.prepare("UPDATE commercial_requests SET state='cancelled',revision=revision+1,updated_at=unixepoch() WHERE id=? AND request_hash=? AND revision=? AND state IN ('submitted','offered') AND "+GUARD+" RETURNING id").bind(id,guestHash(t),d.expected_revision),db.prepare("INSERT INTO commercial_request_events(business_id,request_id,actor_id,state,details,created_at) SELECT business_id,id,NULL,state,'{}',updated_at FROM commercial_requests WHERE id=? AND changes()=1").bind(id)]);
