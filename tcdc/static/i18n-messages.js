@@ -1,0 +1,1974 @@
+// Message catalogue for the personal workspace and guest flows (en source, fr, ar). Provisional; no native-speaker review.
+// Source strings are the English literals used by the UI; untranslated strings fall back to English.
+TCDC_I18N.messages([
+[
+"Request failed",
+"La requête a échoué",
+"فشل الطلب"
+],
+[
+"Create account and private business",
+"Créer un compte et une entreprise privée",
+"إنشاء حساب ونشاط تجاري خاص"
+],
+[
+"Create another private business",
+"Créer une autre entreprise privée",
+"إنشاء نشاط تجاري خاص آخر"
+],
+[
+"Local publication eligible",
+"Éligible à la publication locale",
+"مؤهل للنشر المحلي"
+],
+[
+"Private / review required",
+"Privé / examen requis",
+"خاص / يتطلب مراجعة"
+],
+[
+"Manage operational locations",
+"Gérer les lieux opérationnels",
+"إدارة المواقع التشغيلية"
+],
+[
+"Open business",
+"Ouvrir l'entreprise",
+"فتح النشاط التجاري"
+],
+[
+"No PCOM profiles yet. Create one to begin.",
+"Aucun profil pour l'instant. Créez-en un pour commencer.",
+"لا توجد ملفات تعريف بعد. أنشئ ملفًا للبدء."
+],
+[
+"Existing legacy locations require a separate privacy review.",
+"Les anciens lieux nécessitent un examen de confidentialité distinct.",
+"تتطلب المواقع القديمة مراجعة خصوصية منفصلة."
+],
+[
+"Choose a PNG or JPEG photo first.",
+"Choisissez d'abord une photo PNG ou JPEG.",
+"اختر صورة PNG أو JPEG أولاً."
+],
+[
+"Choose a PNG or JPEG photo.",
+"Choisissez une photo PNG ou JPEG.",
+"اختر صورة PNG أو JPEG."
+],
+[
+"The selected file must be between 1 byte and 512 KiB. Reduce the photo size and select it again.",
+"Le fichier doit faire entre 1 octet et 512 Kio. Réduisez la photo et sélectionnez-la de nouveau.",
+"يجب أن يتراوح حجم الملف بين 1 بايت و512 كيلوبايت. صغّر الصورة ثم اخترها مجددًا."
+],
+[
+"This photo could not be decoded. Choose a different PNG or JPEG.",
+"Cette photo n'a pas pu être décodée. Choisissez un autre PNG ou JPEG.",
+"تعذّر فك ترميز هذه الصورة. اختر صورة PNG أو JPEG أخرى."
+],
+[
+"Photo dimensions exceed four megapixels. Resize the original photo and select it again.",
+"Les dimensions dépassent quatre mégapixels. Redimensionnez la photo et sélectionnez-la de nouveau.",
+"تتجاوز أبعاد الصورة أربعة ميغابكسل. غيّر حجم الصورة الأصلية ثم اخترها مجددًا."
+],
+[
+"Photo processing is unavailable in this browser.",
+"Le traitement des photos n'est pas disponible dans ce navigateur.",
+"معالجة الصور غير متاحة في هذا المتصفح."
+],
+[
+"The browser could not prepare a PNG. Choose another photo.",
+"Le navigateur n'a pas pu préparer un PNG. Choisissez une autre photo.",
+"تعذّر على المتصفح تجهيز صورة PNG. اختر صورة أخرى."
+],
+[
+"The converted photo is too large. Select a smaller photo.",
+"La photo convertie est trop volumineuse. Sélectionnez une photo plus petite.",
+"الصورة المحوّلة كبيرة جدًا. اختر صورة أصغر."
+],
+[
+"Save",
+"Enregistrer",
+"حفظ"
+],
+[
+"Saved.",
+"Enregistré.",
+"تم الحفظ."
+],
+[
+"Amount exceeds limit",
+"Le montant dépasse la limite",
+"المبلغ يتجاوز الحد"
+],
+[
+"Enabled",
+"Activé",
+"مفعّل"
+],
+[
+"Disabled",
+"Désactivé",
+"معطّل"
+],
+[
+"Select a PNG or JPEG up to 512 KiB",
+"Sélectionnez un PNG ou JPEG jusqu'à 512 Kio",
+"اختر صورة PNG أو JPEG حتى 512 كيلوبايت"
+],
+[
+"Availability window",
+"Plage de disponibilité",
+"فترة التوفر"
+],
+[
+"Day",
+"Jour",
+"اليوم"
+],
+[
+"Monday",
+"Lundi",
+"الاثنين"
+],
+[
+"Tuesday",
+"Mardi",
+"الثلاثاء"
+],
+[
+"Wednesday",
+"Mercredi",
+"الأربعاء"
+],
+[
+"Thursday",
+"Jeudi",
+"الخميس"
+],
+[
+"Friday",
+"Vendredi",
+"الجمعة"
+],
+[
+"Saturday",
+"Samedi",
+"السبت"
+],
+[
+"Sunday",
+"Dimanche",
+"الأحد"
+],
+[
+"Start (HH:MM)",
+"Début (HH:MM)",
+"البداية (ساعة:دقيقة)"
+],
+[
+"End (HH:MM; 24:00 allowed)",
+"Fin (HH:MM ; 24:00 autorisé)",
+"النهاية (ساعة:دقيقة؛ 24:00 مسموح)"
+],
+[
+"Remove window",
+"Supprimer la plage",
+"إزالة الفترة"
+],
+[
+"Use HH:MM",
+"Utilisez HH:MM",
+"استخدم الصيغة ساعة:دقيقة"
+],
+[
+"Add availability window",
+"Ajouter une plage de disponibilité",
+"إضافة فترة توفر"
+],
+[
+"The photo was not accepted. Select a valid PNG or JPEG up to 512 KiB.",
+"La photo n'a pas été acceptée. Sélectionnez un PNG ou JPEG valide jusqu'à 512 Kio.",
+"لم تُقبل الصورة. اختر صورة PNG أو JPEG صالحة حتى 512 كيلوبايت."
+],
+[
+"The prepared image format was rejected. Try a different PNG or JPEG.",
+"Le format de l'image préparée a été refusé. Essayez un autre PNG ou JPEG.",
+"رُفض تنسيق الصورة المجهزة. جرّب صورة PNG أو JPEG أخرى."
+],
+[
+"The prepared image is too large. Select a smaller photo.",
+"L'image préparée est trop volumineuse. Sélectionnez une photo plus petite.",
+"الصورة المجهزة كبيرة جدًا. اختر صورة أصغر."
+],
+[
+"This catalogue changed or is no longer editable. Reopen the catalogue and try again.",
+"Ce catalogue a changé ou n'est plus modifiable. Rouvrez-le et réessayez.",
+"تغيّر هذا الكتالوج أو لم يعد قابلاً للتعديل. أعد فتحه وحاول مجددًا."
+],
+[
+"The product or business has reached its photo limit.",
+"Le produit ou l'entreprise a atteint sa limite de photos.",
+"بلغ المنتج أو النشاط التجاري حد الصور."
+],
+[
+"Enter a photo description of at most 200 characters.",
+"Saisissez une description de photo de 200 caractères maximum.",
+"أدخل وصفًا للصورة لا يتجاوز 200 حرف."
+],
+[
+"Photo storage is temporarily unavailable. Reopen the catalogue before retrying.",
+"Le stockage des photos est temporairement indisponible. Rouvrez le catalogue avant de réessayer.",
+"تخزين الصور غير متاح مؤقتًا. أعد فتح الكتالوج قبل المحاولة مجددًا."
+],
+[
+"The product details exceed their allowed size.",
+"Les détails du produit dépassent la taille autorisée.",
+"تفاصيل المنتج تتجاوز الحجم المسموح."
+],
+[
+"Photo could not be saved. Reopen the catalogue before retrying.",
+"La photo n'a pas pu être enregistrée. Rouvrez le catalogue avant de réessayer.",
+"تعذّر حفظ الصورة. أعد فتح الكتالوج قبل المحاولة مجددًا."
+],
+[
+"Attach product or service photo",
+"Joindre une photo du produit ou du service",
+"إرفاق صورة للمنتج أو الخدمة"
+],
+[
+"Photo (PNG/JPEG, max 512 KiB)",
+"Photo (PNG/JPEG, 512 Kio max)",
+"صورة (PNG/JPEG، الحد الأقصى 512 كيلوبايت)"
+],
+[
+"Photo description",
+"Description de la photo",
+"وصف الصورة"
+],
+[
+"Save attach product or service photo",
+"Enregistrer la photo du produit ou du service",
+"حفظ صورة المنتج أو الخدمة"
+],
+[
+"Preparing and saving photo…",
+"Préparation et enregistrement de la photo…",
+"جارٍ تجهيز الصورة وحفظها…"
+],
+[
+"Photo saved, but the workspace could not reload. Reopen the catalogue to verify it before retrying.",
+"Photo enregistrée, mais l'espace de travail n'a pas pu se recharger. Rouvrez le catalogue pour la vérifier avant de réessayer.",
+"تم حفظ الصورة لكن تعذّر إعادة تحميل مساحة العمل. أعد فتح الكتالوج للتحقق قبل المحاولة مجددًا."
+],
+[
+"Photo saved. Reopen the catalogue to verify it.",
+"Photo enregistrée. Rouvrez le catalogue pour la vérifier.",
+"تم حفظ الصورة. أعد فتح الكتالوج للتحقق منها."
+],
+[
+"Photo saved. Use Preview attached photo to view it.",
+"Photo enregistrée. Utilisez l'aperçu de la photo jointe pour la voir.",
+"تم حفظ الصورة. استخدم معاينة الصورة المرفقة لعرضها."
+],
+[
+"Orders",
+"Commandes",
+"الطلبات"
+],
+[
+"Latest 100 orders. Refresh to see new requests. No payment is taken.",
+"100 dernières commandes. Actualisez pour voir les nouvelles demandes. Aucun paiement n'est prélevé.",
+"آخر 100 طلب. حدّث لرؤية الطلبات الجديدة. لا يتم سحب أي دفعة."
+],
+[
+"Refresh orders",
+"Actualiser les commandes",
+"تحديث الطلبات"
+],
+[
+"Show all orders",
+"Afficher toutes les commandes",
+"عرض كل الطلبات"
+],
+[
+"Show production orders",
+"Afficher les commandes sur mesure",
+"عرض طلبات الإنتاج"
+],
+[
+"No made-to-order requests in the latest 100 orders.",
+"Aucune demande sur mesure parmi les 100 dernières commandes.",
+"لا توجد طلبات حسب الطلب ضمن آخر 100 طلب."
+],
+[
+"No orders yet.",
+"Aucune commande pour l'instant.",
+"لا توجد طلبات بعد."
+],
+[
+"Order ",
+"Commande ",
+"الطلب "
+],
+[
+"Made to order · ",
+"Sur mesure · ",
+"حسب الطلب · "
+],
+[
+"Estimated ready: ",
+"Prêt estimé : ",
+"الجاهزية المتوقعة: "
+],
+[
+"Estimated lead time: ",
+"Délai estimé : ",
+"المدة المتوقعة: "
+],
+[
+"Collection — agree handover privately",
+"Retrait — convenez de la remise en privé",
+"استلام — اتفق على التسليم بشكل خاص"
+],
+[
+"Payment: ",
+"Paiement : ",
+"الدفع: "
+],
+[
+"Delivery fee ",
+"Frais de livraison ",
+"رسوم التوصيل "
+],
+[
+"Failed delivery attempts: ",
+"Tentatives de livraison échouées : ",
+"محاولات التوصيل الفاشلة: "
+],
+[
+"Selected zone: ",
+"Zone sélectionnée : ",
+"المنطقة المختارة: "
+],
+[
+"Record failed delivery attempt",
+"Enregistrer une tentative de livraison échouée",
+"تسجيل محاولة توصيل فاشلة"
+],
+[
+"Reason",
+"Motif",
+"السبب"
+],
+[
+"Recipient unavailable",
+"Destinataire indisponible",
+"المستلم غير متاح"
+],
+[
+"Address unreachable",
+"Adresse inaccessible",
+"العنوان لا يمكن الوصول إليه"
+],
+[
+"Transport issue",
+"Problème de transport",
+"مشكلة في النقل"
+],
+[
+"Other",
+"Autre",
+"أخرى"
+],
+[
+"Fulfilment: ",
+"Traitement : ",
+"التنفيذ: "
+],
+[
+"I have verified the destination is in ",
+"J'ai vérifié que la destination se trouve dans ",
+"تحققت من أن الوجهة في "
+],
+[
+"Recorded received: ",
+"Reçu enregistré : ",
+"المستلم المسجل: "
+],
+[
+"Record payment already received",
+"Enregistrer un paiement déjà reçu",
+"تسجيل دفعة مستلمة مسبقًا"
+],
+[
+"Amount in ",
+"Montant en ",
+"المبلغ بـ "
+],
+[
+"Enter an amount within the remaining balance.",
+"Saisissez un montant dans la limite du solde restant.",
+"أدخل مبلغًا ضمن الرصيد المتبقي."
+],
+[
+"Confirm this payment was already received outside Tentaship. No money will be transferred.",
+"Confirmez que ce paiement a déjà été reçu en dehors de Tentaship. Aucun argent ne sera transféré.",
+"أكّد أن هذه الدفعة استُلمت بالفعل خارج Tentaship. لن يتم تحويل أي أموال."
+],
+[
+"Receipt not recorded.",
+"Reçu non enregistré.",
+"لم يُسجَّل الإيصال."
+],
+[
+"Accept order",
+"Accepter la commande",
+"قبول الطلب"
+],
+[
+"Stock location",
+"Lieu de stock",
+"موقع المخزون"
+],
+[
+"Order updated.",
+"Commande mise à jour.",
+"تم تحديث الطلب."
+],
+[
+"Quotations",
+"Devis",
+"عروض الأسعار"
+],
+[
+"Send a priced offer. The customer must accept and authorize conversion before an order can be created. No payment is taken.",
+"Envoyez une offre chiffrée. Le client doit l'accepter et autoriser la conversion avant la création d'une commande. Aucun paiement n'est prélevé.",
+"أرسل عرضًا مسعّرًا. يجب أن يقبله العميل ويأذن بالتحويل قبل إنشاء الطلب. لا يتم سحب أي دفعة."
+],
+[
+"Refresh quotations",
+"Actualiser les devis",
+"تحديث عروض الأسعار"
+],
+[
+"No quotation requests in the latest 100 requests.",
+"Aucune demande de devis parmi les 100 dernières demandes.",
+"لا توجد طلبات عروض أسعار ضمن آخر 100 طلب."
+],
+[
+"Quotation ",
+"Devis ",
+"عرض السعر "
+],
+[
+"Requested item",
+"Article demandé",
+"العنصر المطلوب"
+],
+[
+"No additional requirements.",
+"Aucune exigence supplémentaire.",
+"لا توجد متطلبات إضافية."
+],
+[
+"Offer expires ",
+"L'offre expire le ",
+"ينتهي العرض في "
+],
+[
+"Send quotation",
+"Envoyer le devis",
+"إرسال عرض السعر"
+],
+[
+"Currency",
+"Devise",
+"العملة"
+],
+[
+"Terms",
+"Conditions",
+"الشروط"
+],
+[
+"Valid for days",
+"Valable (jours)",
+"صالح لمدة (أيام)"
+],
+[
+"Total for ",
+"Total pour ",
+"الإجمالي لـ "
+],
+[
+"Enter positive total and validity of 1–30 days.",
+"Saisissez un total positif et une validité de 1 à 30 jours.",
+"أدخل إجماليًا موجبًا ومدة صلاحية من 1 إلى 30 يومًا."
+],
+[
+"Reject request",
+"Refuser la demande",
+"رفض الطلب"
+],
+[
+"Create order from authorized quotation",
+"Créer une commande à partir du devis autorisé",
+"إنشاء طلب من عرض السعر المعتمد"
+],
+[
+"Order created. Review before accepting.",
+"Commande créée. Vérifiez avant d'accepter.",
+"تم إنشاء الطلب. راجعه قبل القبول."
+],
+[
+"Awaiting customer order authorization. Cash checkout quotations may require explicit checkout on the customer side.",
+"En attente de l'autorisation de commande du client. Les devis à paiement comptant peuvent exiger un passage en caisse explicite côté client.",
+"بانتظار تفويض العميل للطلب. قد تتطلب عروض الدفع النقدي إتمام الشراء صراحةً من جانب العميل."
+],
+[
+"Converted order ",
+"Commande convertie ",
+"الطلب المحوَّل "
+],
+[
+"Appointments and walk-ins",
+"Rendez-vous et clients sans rendez-vous",
+"المواعيد والزبائن بدون موعد"
+],
+[
+"Service schedules use the merchant time zone. Existing confirmed appointments remain protected. Latest 100 commercial requests.",
+"Les horaires de service utilisent le fuseau horaire du commerçant. Les rendez-vous confirmés restent protégés. 100 dernières demandes.",
+"تستخدم جداول الخدمة المنطقة الزمنية للتاجر. تبقى المواعيد المؤكدة محمية. آخر 100 طلب تجاري."
+],
+[
+"Refresh appointments",
+"Actualiser les rendez-vous",
+"تحديث المواعيد"
+],
+[
+"No appointment requests yet.",
+"Aucune demande de rendez-vous pour l'instant.",
+"لا توجد طلبات مواعيد بعد."
+],
+[
+"Appointment ",
+"Rendez-vous ",
+"الموعد "
+],
+[
+"Appointment resource",
+"Ressource de rendez-vous",
+"مورد المواعيد"
+],
+[
+"Reveal private destination",
+"Afficher la destination privée",
+"إظهار الوجهة الخاصة"
+],
+[
+"Appointment updated.",
+"Rendez-vous mis à jour.",
+"تم تحديث الموعد."
+],
+[
+"Create appointment resource",
+"Créer une ressource de rendez-vous",
+"إنشاء مورد مواعيد"
+],
+[
+"Catalogue",
+"Catalogue",
+"الكتالوج"
+],
+[
+"Location",
+"Lieu",
+"الموقع"
+],
+[
+"Public resource label (no private address)",
+"Libellé public de la ressource (sans adresse privée)",
+"تسمية المورد العامة (بدون عنوان خاص)"
+],
+[
+"Service schedule settings are not available in this runtime. Appointment requests and attendance are unaffected.",
+"Les réglages d'horaires de service ne sont pas disponibles pour cette entreprise. Les demandes de rendez-vous et la présence ne sont pas affectées.",
+"إعدادات جدول الخدمة غير متاحة لهذا النشاط. لا تتأثر طلبات المواعيد والحضور."
+],
+[
+"Catalogue unavailable.",
+"Catalogue indisponible.",
+"الكتالوج غير متاح."
+],
+[
+"Add a service to this catalogue before configuring the personal service schedule.",
+"Ajoutez un service à ce catalogue avant de configurer l'horaire de service.",
+"أضف خدمة إلى هذا الكتالوج قبل ضبط جدول الخدمة."
+],
+[
+"Bound service is absent from the draft. Restore it before accepting new requests.",
+"Le service associé est absent du brouillon. Rétablissez-le avant d'accepter de nouvelles demandes.",
+"الخدمة المرتبطة غير موجودة في المسودة. أعدها قبل قبول طلبات جديدة."
+],
+[
+"Service schedule",
+"Horaire de service",
+"جدول الخدمة"
+],
+[
+"Service",
+"Service",
+"الخدمة"
+],
+[
+"Service mode",
+"Mode de service",
+"نمط الخدمة"
+],
+[
+"Appointment only",
+"Sur rendez-vous uniquement",
+"بموعد فقط"
+],
+[
+"Walk-ins only",
+"Sans rendez-vous uniquement",
+"بدون موعد فقط"
+],
+[
+"Mobile appointments",
+"Rendez-vous mobiles",
+"مواعيد متنقلة"
+],
+[
+"Business time zone (IANA)",
+"Fuseau horaire de l'entreprise (IANA)",
+"المنطقة الزمنية للنشاط (IANA)"
+],
+[
+"Service duration in minutes",
+"Durée du service en minutes",
+"مدة الخدمة بالدقائق"
+],
+[
+"Preparation buffer (minutes)",
+"Marge de préparation (minutes)",
+"هامش التحضير (دقائق)"
+],
+[
+"Cleanup / travel buffer (minutes)",
+"Marge de nettoyage / déplacement (minutes)",
+"هامش التنظيف / التنقل (دقائق)"
+],
+[
+"Closed local dates (YYYY-MM-DD, comma separated)",
+"Dates locales de fermeture (AAAA-MM-JJ, séparées par des virgules)",
+"تواريخ الإغلاق المحلية (سنة-شهر-يوم، مفصولة بفواصل)"
+],
+[
+"Walk-in queue",
+"File des clients sans rendez-vous",
+"طابور الزبائن بدون موعد"
+],
+[
+"Confirmed appointments take priority. No customer names or addresses are collected.",
+"Les rendez-vous confirmés sont prioritaires. Aucun nom ni adresse de client n'est collecté.",
+"للمواعيد المؤكدة الأولوية. لا تُجمع أسماء العملاء أو عناوينهم."
+],
+[
+"Add anonymous walk-in ticket",
+"Ajouter un ticket anonyme",
+"إضافة تذكرة مجهولة"
+],
+[
+"Ticket ",
+"Ticket ",
+"التذكرة "
+],
+[
+"Enter a valid whole minor-unit amount",
+"Saisissez un montant valide en unités mineures entières",
+"أدخل مبلغًا صحيحًا صالحًا بالوحدات الصغرى"
+],
+[
+"Your storefront setup",
+"Configuration de votre vitrine",
+"إعداد واجهة متجرك"
+],
+[
+"Publication permission available.",
+"Autorisation de publication disponible.",
+"إذن النشر متاح."
+],
+[
+"Publication approval required. You can prepare your catalogue now.",
+"Approbation de publication requise. Vous pouvez préparer votre catalogue dès maintenant.",
+"مطلوب موافقة على النشر. يمكنك تجهيز الكتالوج الآن."
+],
+[
+"Your storefront is published.",
+"Votre vitrine est publiée.",
+"تم نشر واجهة متجرك."
+],
+[
+"Storefront address reserved; not yet public.",
+"Adresse de vitrine réservée ; pas encore publique.",
+"تم حجز عنوان الواجهة؛ غير عام بعد."
+],
+[
+"Storefront address not configured.",
+"Adresse de vitrine non configurée.",
+"لم يتم ضبط عنوان الواجهة."
+],
+[
+"Open customer storefront",
+"Ouvrir la vitrine client",
+"فتح واجهة العملاء"
+],
+[
+"Continue storefront setup",
+"Poursuivre la configuration de la vitrine",
+"متابعة إعداد الواجهة"
+],
+[
+"Published catalogues",
+"Catalogues publiés",
+"الكتالوجات المنشورة"
+],
+[
+"New orders",
+"Nouvelles commandes",
+"طلبات جديدة"
+],
+[
+"New requests",
+"Nouvelles demandes",
+"طلبات جديدة"
+],
+[
+"Low stock",
+"Stock faible",
+"مخزون منخفض"
+],
+[
+"Counts at refresh. Alerts are available in the local inbox.",
+"Compteurs à l'actualisation. Les alertes sont dans la boîte locale.",
+"الأعداد وقت التحديث. التنبيهات متاحة في الصندوق المحلي."
+],
+[
+"Refresh",
+"Actualiser",
+"تحديث"
+],
+[
+"Manage catalogue",
+"Gérer le catalogue",
+"إدارة الكتالوج"
+],
+[
+"Alerts (",
+"Alertes (",
+"التنبيهات ("
+],
+[
+"Refresh alerts",
+"Actualiser les alertes",
+"تحديث التنبيهات"
+],
+[
+"Reference ",
+"Référence ",
+"المرجع "
+],
+[
+"Mark read",
+"Marquer comme lu",
+"وضع علامة مقروء"
+],
+[
+"Growth and entitlements",
+"Croissance et droits",
+"النمو والاستحقاقات"
+],
+[
+"Local tier: ",
+"Niveau local : ",
+"المستوى المحلي: "
+],
+[
+"No PCOM tier assigned; local compatibility only.",
+"Aucun niveau attribué ; compatibilité locale uniquement.",
+"لم يُعيَّن مستوى؛ توافق محلي فقط."
+],
+[
+"No approved prices or paid subscription. Workspace changes do not grant capabilities.",
+"Aucun prix approuvé ni abonnement payant. Les changements d'espace n'accordent aucune capacité.",
+"لا أسعار معتمدة ولا اشتراك مدفوع. تغييرات مساحة العمل لا تمنح قدرات."
+],
+[
+"Change workspace",
+"Changer d'espace de travail",
+"تغيير مساحة العمل"
+],
+[
+"Workspace",
+"Espace de travail",
+"مساحة العمل"
+],
+[
+"Personal",
+"Personnel",
+"شخصي"
+],
+[
+"Microbusiness",
+"Micro-entreprise",
+"نشاط متناهي الصغر"
+],
+[
+"Business",
+"Entreprise",
+"نشاط تجاري"
+],
+[
+"Enterprise",
+"Grande entreprise",
+"مؤسسة"
+],
+[
+"All order history",
+"Historique complet des commandes",
+"سجل الطلبات كاملاً"
+],
+[
+"All appointment history",
+"Historique complet des rendez-vous",
+"سجل المواعيد كاملاً"
+],
+[
+"Manage private locations",
+"Gérer les lieux privés",
+"إدارة المواقع الخاصة"
+],
+[
+"Advanced console (separate sign-in)",
+"Console avancée (connexion distincte)",
+"وحدة التحكم المتقدمة (تسجيل دخول منفصل)"
+],
+[
+"Create catalogue",
+"Créer un catalogue",
+"إنشاء كتالوج"
+],
+[
+"Catalogue name",
+"Nom du catalogue",
+"اسم الكتالوج"
+],
+[
+"Create a catalogue first.",
+"Créez d'abord un catalogue.",
+"أنشئ كتالوجًا أولاً."
+],
+[
+"Catalogue status: ",
+"Statut du catalogue : ",
+"حالة الكتالوج: "
+],
+[
+"Permanent storefront",
+"Vitrine permanente",
+"واجهة دائمة"
+],
+[
+"Storefront address",
+"Adresse de la vitrine",
+"عنوان الواجهة"
+],
+[
+"Short address (lowercase letters, digits, hyphens)",
+"Adresse courte (minuscules, chiffres, traits d'union)",
+"عنوان مختصر (أحرف صغيرة وأرقام وشرطات)"
+],
+[
+"Discovery enabled when storefront is published.",
+"Découverte activée une fois la vitrine publiée.",
+"يُفعَّل الاكتشاف عند نشر الواجهة."
+],
+[
+"Not listed in public discovery. Direct published links remain available.",
+"Non listé dans la découverte publique. Les liens directs publiés restent disponibles.",
+"غير مدرج في الاكتشاف العام. تبقى الروابط المنشورة المباشرة متاحة."
+],
+[
+"Public discovery",
+"Découverte publique",
+"الاكتشاف العام"
+],
+[
+"List business and published items in public search",
+"Lister l'entreprise et les articles publiés dans la recherche publique",
+"إدراج النشاط والعناصر المنشورة في البحث العام"
+],
+[
+"Local cash checkout and flat delivery fee (minor units)",
+"Paiement comptant local et frais de livraison fixes (unités mineures)",
+"الدفع النقدي المحلي ورسوم التوصيل الثابتة (وحدات صغرى)"
+],
+[
+"Cash on collection",
+"Paiement au retrait",
+"الدفع عند الاستلام من المتجر"
+],
+[
+"Cash on delivery",
+"Paiement à la livraison",
+"الدفع عند التسليم"
+],
+[
+"Delivery fee (integer minor units)",
+"Frais de livraison (unités mineures entières)",
+"رسوم التوصيل (وحدات صغرى صحيحة)"
+],
+[
+"Delivery currency (blank for zero fee)",
+"Devise de livraison (vide si gratuit)",
+"عملة التوصيل (فارغ إن كان مجانيًا)"
+],
+[
+"Enter an integer fee in minor units",
+"Saisissez des frais entiers en unités mineures",
+"أدخل رسومًا صحيحة بالوحدات الصغرى"
+],
+[
+"Geographic delivery zones (JSON: code, label, currency, amount_minor)",
+"Zones de livraison géographiques (JSON : code, libellé, devise, amount_minor)",
+"مناطق التوصيل الجغرافية (JSON: الرمز، التسمية، العملة، amount_minor)"
+],
+[
+"Zones",
+"Zones",
+"المناطق"
+],
+[
+"Published storefront",
+"Vitrine publiée",
+"واجهة منشورة"
+],
+[
+"Private storefront — publish to enable links",
+"Vitrine privée — publiez pour activer les liens",
+"واجهة خاصة — انشر لتفعيل الروابط"
+],
+[
+"Permanent link",
+"Lien permanent",
+"رابط دائم"
+],
+[
+"Short link",
+"Lien court",
+"رابط مختصر"
+],
+[
+"Shareable ",
+"Partageable ",
+"قابل للمشاركة "
+],
+[
+"Copy ",
+"Copier ",
+"نسخ "
+],
+[
+"Select and copy the displayed address.",
+"Sélectionnez et copiez l'adresse affichée.",
+"حدّد العنوان المعروض وانسخه."
+],
+[
+"Link copied.",
+"Lien copié.",
+"تم نسخ الرابط."
+],
+[
+"Download storefront QR",
+"Télécharger le QR de la vitrine",
+"تنزيل رمز QR للواجهة"
+],
+[
+"QR unavailable",
+"QR indisponible",
+"رمز QR غير متاح"
+],
+[
+"Download",
+"Télécharger",
+"تنزيل"
+],
+[
+"Rename catalogue",
+"Renommer le catalogue",
+"إعادة تسمية الكتالوج"
+],
+[
+"Name",
+"Nom",
+"الاسم"
+],
+[
+"Publishing shares this draft with guests; it does not activate payments. Institutional eligibility applies.",
+"La publication partage ce brouillon avec les visiteurs ; elle n'active aucun paiement. L'éligibilité institutionnelle s'applique.",
+"النشر يشارك هذه المسودة مع الزوار؛ ولا يفعّل المدفوعات. تنطبق الأهلية المؤسسية."
+],
+[
+"Publish current draft",
+"Publier le brouillon actuel",
+"نشر المسودة الحالية"
+],
+[
+"Published. Open your storefront and share the direct link or QR.",
+"Publié. Ouvrez votre vitrine et partagez le lien direct ou le QR.",
+"تم النشر. افتح واجهتك وشارك الرابط المباشر أو رمز QR."
+],
+[
+"Open published catalogue",
+"Ouvrir le catalogue publié",
+"فتح الكتالوج المنشور"
+],
+[
+"Withdraw catalogue",
+"Retirer le catalogue",
+"سحب الكتالوج"
+],
+[
+"Withdraw this catalogue from public access?",
+"Retirer ce catalogue de l'accès public ?",
+"سحب هذا الكتالوج من الوصول العام؟"
+],
+[
+"Withdrawn.",
+"Retiré.",
+"تم السحب."
+],
+[
+"Customer ordering",
+"Commande client",
+"طلبات العملاء"
+],
+[
+"Order requests",
+"Demandes de commande",
+"طلبات الشراء"
+],
+[
+"Customer quotation requests",
+"Demandes de devis des clients",
+"طلبات عروض أسعار العملاء"
+],
+[
+"Customer appointment requests",
+"Demandes de rendez-vous des clients",
+"طلبات مواعيد العملاء"
+],
+[
+"Appointments",
+"Rendez-vous",
+"المواعيد"
+],
+[
+"Add product or service",
+"Ajouter un produit ou un service",
+"إضافة منتج أو خدمة"
+],
+[
+"Type",
+"Type",
+"النوع"
+],
+[
+"Product",
+"Produit",
+"منتج"
+],
+[
+"Made-to-order production",
+"Production sur mesure",
+"إنتاج حسب الطلب"
+],
+[
+"Supply mode",
+"Mode d'approvisionnement",
+"نمط التوريد"
+],
+[
+"Ordinary merchant-confirmed or tracked stock",
+"Stock ordinaire confirmé par le commerçant ou suivi",
+"مخزون عادي يؤكده التاجر أو متتبَّع"
+],
+[
+"Made to order",
+"Sur mesure",
+"حسب الطلب"
+],
+[
+"Estimated calendar days from acceptance",
+"Jours calendaires estimés après acceptation",
+"أيام تقويمية تقديرية من القبول"
+],
+[
+"Maximum units per variant",
+"Unités maximum par variante",
+"الحد الأقصى للوحدات لكل متغير"
+],
+[
+"Edit name",
+"Modifier le nom",
+"تعديل الاسم"
+],
+[
+"Description and price",
+"Description et prix",
+"الوصف والسعر"
+],
+[
+"Description",
+"Description",
+"الوصف"
+],
+[
+"Price in currency units (blank: price on request)",
+"Prix en unités monétaires (vide : prix sur demande)",
+"السعر بوحدات العملة (فارغ: السعر عند الطلب)"
+],
+[
+"Customer-facing availability note (advisory)",
+"Note de disponibilité visible par les clients (indicative)",
+"ملاحظة التوفر الظاهرة للعملاء (استرشادية)"
+],
+[
+"Availability",
+"Disponibilité",
+"التوفر"
+],
+[
+"Ask the seller",
+"Demander au vendeur",
+"اسأل البائع"
+],
+[
+"In stock",
+"En stock",
+"متوفر"
+],
+[
+"Temporarily unavailable",
+"Temporairement indisponible",
+"غير متاح مؤقتًا"
+],
+[
+"Edit variant identity",
+"Modifier l'identité de la variante",
+"تعديل هوية المتغير"
+],
+[
+"Option ",
+"Option ",
+"الخيار "
+],
+[
+"Edit variant price",
+"Modifier le prix de la variante",
+"تعديل سعر المتغير"
+],
+[
+"Variant price (blank: base price)",
+"Prix de la variante (vide : prix de base)",
+"سعر المتغير (فارغ: السعر الأساسي)"
+],
+[
+"Set a base price first",
+"Définissez d'abord un prix de base",
+"حدّد سعرًا أساسيًا أولاً"
+],
+[
+"Remove variant ",
+"Supprimer la variante ",
+"إزالة المتغير "
+],
+[
+"Remove this variant?",
+"Supprimer cette variante ?",
+"إزالة هذا المتغير؟"
+],
+[
+"Variant removed.",
+"Variante supprimée.",
+"تمت إزالة المتغير."
+],
+[
+"Add variation",
+"Ajouter une variante",
+"إضافة متغير"
+],
+[
+"Option name (e.g. Size)",
+"Nom de l'option (ex. Taille)",
+"اسم الخيار (مثل المقاس)"
+],
+[
+"Option value",
+"Valeur de l'option",
+"قيمة الخيار"
+],
+[
+"Second option name (optional)",
+"Nom de la deuxième option (facultatif)",
+"اسم الخيار الثاني (اختياري)"
+],
+[
+"Second option value (optional)",
+"Valeur de la deuxième option (facultatif)",
+"قيمة الخيار الثاني (اختياري)"
+],
+[
+"Use distinct option names and complete values",
+"Utilisez des noms d'options distincts et des valeurs complètes",
+"استخدم أسماء خيارات مختلفة وقيمًا كاملة"
+],
+[
+"Preview attached photo ",
+"Aperçu de la photo jointe ",
+"معاينة الصورة المرفقة "
+],
+[
+"Photo unavailable",
+"Photo indisponible",
+"الصورة غير متاحة"
+],
+[
+"Detach media ",
+"Détacher le média ",
+"فصل الوسائط "
+],
+[
+"Detach this media from the draft?",
+"Détacher ce média du brouillon ?",
+"فصل هذه الوسائط عن المسودة؟"
+],
+[
+"Media detached; previously published version unchanged until republished.",
+"Média détaché ; la version déjà publiée reste inchangée jusqu'à une nouvelle publication.",
+"تم فصل الوسائط؛ تبقى النسخة المنشورة سابقًا دون تغيير حتى إعادة النشر."
+],
+[
+"Legacy locations require privacy review.",
+"Les anciens lieux nécessitent un examen de confidentialité.",
+"تتطلب المواقع القديمة مراجعة خصوصية."
+],
+[
+"Private operational location",
+"Lieu opérationnel privé",
+"موقع تشغيلي خاص"
+],
+[
+"Update stock",
+"Mettre à jour le stock",
+"تحديث المخزون"
+],
+[
+"On hand",
+"En stock physique",
+"الكمية المتوفرة"
+],
+[
+"Stock availability (location local time)",
+"Disponibilité du stock (heure locale du lieu)",
+"توفر المخزون (التوقيت المحلي للموقع)"
+],
+[
+"Availability mode",
+"Mode de disponibilité",
+"نمط التوفر"
+],
+[
+"Always available",
+"Toujours disponible",
+"متاح دائمًا"
+],
+[
+"Weekly windows (empty = closed)",
+"Plages hebdomadaires (vide = fermé)",
+"فترات أسبوعية (فارغ = مغلق)"
+],
+[
+"Initialize stock",
+"Initialiser le stock",
+"تهيئة المخزون"
+],
+[
+"Quantity",
+"Quantité",
+"الكمية"
+],
+[
+"Low-stock threshold",
+"Seuil de stock faible",
+"حد المخزون المنخفض"
+],
+[
+"Stock list truncated; use advanced console for review.",
+"Liste de stock tronquée ; utilisez la console avancée.",
+"قائمة المخزون مقتطعة؛ استخدم وحدة التحكم المتقدمة للمراجعة."
+],
+[
+"Private account and commercial profile created. Sign in to continue.",
+"Compte privé et profil commercial créés. Connectez-vous pour continuer.",
+"تم إنشاء الحساب الخاص والملف التجاري. سجّل الدخول للمتابعة."
+],
+[
+"Private commercial profile saved.",
+"Profil commercial privé enregistré.",
+"تم حفظ الملف التجاري الخاص."
+],
+[
+"Private operational location added.",
+"Lieu opérationnel privé ajouté.",
+"تمت إضافة موقع تشغيلي خاص."
+],
+[
+"1. Create a catalogue and add products or services. 2. Reserve a storefront address. 3. Obtain publication approval and publish. 4. Enable orders or bookings, then share your link or QR.",
+"1. Créez un catalogue et ajoutez des produits ou services. 2. Réservez une adresse de vitrine. 3. Obtenez l'approbation de publication et publiez. 4. Activez les commandes ou réservations, puis partagez votre lien ou QR.",
+"1. أنشئ كتالوجًا وأضف منتجات أو خدمات. 2. احجز عنوان الواجهة. 3. احصل على موافقة النشر وانشر. 4. فعّل الطلبات أو الحجوزات ثم شارك رابطك أو رمز QR."
+],
+[
+"Local inbox. Refresh for new events; no email, SMS or push delivery. Latest 100 unread events; mark read to reveal older unread events.",
+"Boîte locale. Actualisez pour les nouveaux événements ; aucun envoi par e-mail, SMS ou notification. 100 derniers événements non lus ; marquez-les comme lus pour voir les plus anciens.",
+"صندوق محلي. حدّث لرؤية الأحداث الجديدة؛ لا إرسال عبر البريد أو الرسائل أو الإشعارات. آخر 100 حدث غير مقروء؛ ضع علامة مقروء لإظهار الأقدم."
+],
+[
+"Reserve a storefront link for this catalogue. Published content only. The first catalogue binding is permanent; old aliases stay reserved.",
+"Réservez un lien de vitrine pour ce catalogue. Contenu publié uniquement. Le premier rattachement est permanent ; les anciens alias restent réservés.",
+"احجز رابط واجهة لهذا الكتالوج. المحتوى المنشور فقط. الربط الأول دائم؛ وتبقى الأسماء المستعارة القديمة محجوزة."
+],
+[
+"Remove currency-specific discounts, bulk prices and variant prices in advanced settings first",
+"Supprimez d'abord les remises par devise, prix de gros et prix de variantes dans les réglages avancés",
+"أزل أولاً الخصومات الخاصة بالعملة وأسعار الجملة وأسعار المتغيرات من الإعدادات المتقدمة"
+],
+[
+"Availability note is published with the catalogue; it is not a stock guarantee or checkout restriction. Use Stock to control actual availability.",
+"La note de disponibilité est publiée avec le catalogue ; ce n'est ni une garantie de stock ni une restriction de commande. Utilisez Stock pour gérer la disponibilité réelle.",
+"تُنشر ملاحظة التوفر مع الكتالوج؛ وهي ليست ضمان مخزون ولا قيدًا على الشراء. استخدم المخزون للتحكم بالتوفر الفعلي."
+],
+[
+"Refresh the workspace before retrying a stale change.",
+"Actualisez l'espace de travail avant de réessayer une modification obsolète.",
+"حدّث مساحة العمل قبل إعادة محاولة تغيير قديم."
+],
+[
+"The request could not be completed.",
+"La demande n'a pas pu être traitée.",
+"تعذّر إكمال الطلب."
+]
+]);
+TCDC_I18N.messages([["No variant", "Aucune variante", "بدون متغير"], ["Mon", "Lun", "الاثنين"], ["Tue", "Mar", "الثلاثاء"], ["Wed", "Mer", "الأربعاء"], ["Thu", "Jeu", "الخميس"], ["Fri", "Ven", "الجمعة"], ["Sat", "Sam", "السبت"], ["Sun", "Dim", "الأحد"], ["Enter the complete reference and key.", "Saisissez la référence et la clé complètes.", "أدخل المرجع والمفتاح كاملين."], ["Refresh the request before changing it.", "Actualisez la demande avant de la modifier.", "حدّث الطلب قبل تعديله."], ["Request ", "Demande ", "الطلب "], ["Order reference: ", "Référence de commande : ", "مرجع الطلب: "], ["Order conversion authorized; awaiting merchant action.", "Conversion en commande autorisée ; en attente du commerçant.", "تم تفويض التحويل إلى طلب؛ بانتظار إجراء التاجر."], ["Conversion authorization revoked.", "Autorisation de conversion révoquée.", "تم إلغاء تفويض التحويل."], ["Refresh the request to see current conversion status.", "Actualisez la demande pour voir l'état de conversion.", "حدّث الطلب لرؤية حالة التحويل الحالية."], ["Authorize creation of an order for ", "Autoriser la création d'une commande pour ", "تفويض إنشاء طلب بقيمة "], ["Product reservation", "Réservation de produit", "حجز منتج"], ["Appointment", "Rendez-vous", "موعد"], ["Table booking", "Réservation de table", "حجز طاولة"], ["Room booking", "Réservation de chambre", "حجز غرفة"], ["Quotation", "Devis", "عرض سعر"], ["No request modes enabled.", "Aucun mode de demande activé.", "لا توجد أنماط طلب مفعّلة."], ["Choose a valid capacity amount.", "Choisissez une capacité valide.", "اختر سعة صالحة."], ["Request submitted. Save the reference and private key below.", "Demande envoyée. Conservez la référence et la clé privée ci-dessous.", "تم إرسال الطلب. احفظ المرجع والمفتاح الخاص أدناه."], ["Enter a valid ", "Saisissez un(e) ", "أدخل "]]);
+TCDC_I18N.messages([["Enter a valid {currency} amount with at most {digits} decimal places","Saisissez un montant valide en {currency} avec au plus {digits} décimales","أدخل مبلغًا صالحًا بعملة {currency} بحد أقصى {digits} منازل عشرية"]]);
+TCDC_I18N.errorMessages([
+[
+"authentication_required",
+"Sign in to continue.",
+"Connectez-vous pour continuer.",
+"سجّل الدخول للمتابعة."
+],
+[
+"invalid_credentials",
+"The email or password is not correct.",
+"L'e-mail ou le mot de passe est incorrect.",
+"البريد الإلكتروني أو كلمة المرور غير صحيحة."
+],
+[
+"not_found",
+"Not found or not available to you.",
+"Introuvable ou inaccessible.",
+"غير موجود أو غير متاح لك."
+],
+[
+"rate_limited",
+"Too many attempts. Wait a moment and retry.",
+"Trop de tentatives. Patientez puis réessayez.",
+"محاولات كثيرة. انتظر قليلاً ثم أعد المحاولة."
+],
+[
+"rate_limited_or_unavailable",
+"Too many attempts or service unavailable. Retry shortly.",
+"Trop de tentatives ou service indisponible. Réessayez bientôt.",
+"محاولات كثيرة أو الخدمة غير متاحة. أعد المحاولة قريبًا."
+],
+[
+"storage_unavailable",
+"Storage is temporarily unavailable. Retry shortly.",
+"Le stockage est temporairement indisponible. Réessayez bientôt.",
+"التخزين غير متاح مؤقتًا. أعد المحاولة قريبًا."
+],
+[
+"stale_revision",
+"This record changed. Refresh and retry.",
+"Cet enregistrement a changé. Actualisez et réessayez.",
+"تغيّر هذا السجل. حدّث الصفحة وأعد المحاولة."
+],
+[
+"stale_workspace_revision",
+"The workspace changed. Refresh and retry.",
+"L'espace de travail a changé. Actualisez et réessayez.",
+"تغيّرت مساحة العمل. حدّث الصفحة وأعد المحاولة."
+],
+[
+"invalid_request",
+"The request is not valid.",
+"La requête n'est pas valide.",
+"الطلب غير صالح."
+],
+[
+"invalid_revision",
+"The record version is not valid.",
+"La version de l'enregistrement n'est pas valide.",
+"إصدار السجل غير صالح."
+],
+[
+"invalid_email",
+"Enter a valid email address.",
+"Saisissez une adresse e-mail valide.",
+"أدخل بريدًا إلكترونيًا صالحًا."
+],
+[
+"invalid_password",
+"The password does not meet the requirements.",
+"Le mot de passe ne respecte pas les exigences.",
+"كلمة المرور لا تستوفي المتطلبات."
+],
+[
+"invalid_phone",
+"Enter a valid phone number.",
+"Saisissez un numéro de téléphone valide.",
+"أدخل رقم هاتف صالحًا."
+],
+[
+"invalid_name",
+"Enter a valid name.",
+"Saisissez un nom valide.",
+"أدخل اسمًا صالحًا."
+],
+[
+"invalid_timezone",
+"Enter a valid IANA time zone, for example Africa/Kampala.",
+"Saisissez un fuseau horaire IANA valide, par exemple Africa/Kampala.",
+"أدخل منطقة زمنية IANA صالحة، مثل Africa/Kampala."
+],
+[
+"invalid_service_rule",
+"The service schedule is not valid. Check duration, buffers and windows.",
+"L'horaire de service n'est pas valide. Vérifiez durée, marges et plages.",
+"جدول الخدمة غير صالح. تحقق من المدة والهوامش والفترات."
+],
+[
+"invalid_closed_dates",
+"Closed dates must be valid YYYY-MM-DD dates.",
+"Les dates de fermeture doivent être valides (AAAA-MM-JJ).",
+"يجب أن تكون تواريخ الإغلاق بصيغة سنة-شهر-يوم وصحيحة."
+],
+[
+"invalid_walkin_action",
+"That walk-in action is not valid.",
+"Cette action de file n'est pas valide.",
+"إجراء الطابور غير صالح."
+],
+[
+"service_rule_unavailable_or_stale",
+"The service schedule changed or is unavailable. Refresh and retry.",
+"L'horaire de service a changé ou est indisponible. Actualisez et réessayez.",
+"تغيّر جدول الخدمة أو أصبح غير متاح. حدّث الصفحة وأعد المحاولة."
+],
+[
+"service_rule_required",
+"Configure the service schedule first.",
+"Configurez d'abord l'horaire de service.",
+"اضبط جدول الخدمة أولاً."
+],
+[
+"service_mode_restricted",
+"This service mode is not available for that action.",
+"Ce mode de service n'est pas disponible pour cette action.",
+"نمط الخدمة هذا غير متاح لهذا الإجراء."
+],
+[
+"service_duration_restricted",
+"The booking length must equal the service duration.",
+"La durée de la réservation doit égaler celle du service.",
+"يجب أن تساوي مدة الحجز مدة الخدمة."
+],
+[
+"ambiguous_service_time",
+"That time is too close to a clock change to schedule safely.",
+"Cet horaire est trop proche d'un changement d'heure.",
+"هذا الوقت قريب جدًا من تغيير الساعة ولا يمكن جدولته بأمان."
+],
+[
+"outside_service_window",
+"That time is outside the service's open hours.",
+"Cet horaire est hors des heures d'ouverture du service.",
+"هذا الوقت خارج ساعات عمل الخدمة."
+],
+[
+"service_unavailable",
+"This service is not currently available.",
+"Ce service n'est pas disponible actuellement.",
+"هذه الخدمة غير متاحة حاليًا."
+],
+[
+"walkin_unavailable_or_stale",
+"The queue changed or the resource is busy. Refresh and retry.",
+"La file a changé ou la ressource est occupée. Actualisez et réessayez.",
+"تغيّر الطابور أو المورد مشغول. حدّث الصفحة وأعد المحاولة."
+],
+[
+"walkin_transition_not_allowed",
+"That ticket cannot move to that state.",
+"Ce ticket ne peut pas passer à cet état.",
+"لا يمكن نقل التذكرة إلى هذه الحالة."
+],
+[
+"booking_unavailable_or_stale",
+"The slot is taken or the booking changed. Refresh and retry.",
+"Le créneau est pris ou la réservation a changé. Actualisez et réessayez.",
+"الموعد محجوز أو تغيّر الحجز. حدّث الصفحة وأعد المحاولة."
+],
+[
+"reschedule_unavailable_or_stale",
+"The new time is unavailable or the proposal is out of date.",
+"Le nouvel horaire est indisponible ou la proposition est obsolète.",
+"الوقت الجديد غير متاح أو أن الاقتراح قديم."
+],
+[
+"invalid_reschedule",
+"The proposed time is not valid.",
+"L'horaire proposé n'est pas valide.",
+"الوقت المقترح غير صالح."
+],
+[
+"request_unavailable_or_stale",
+"The request changed or is no longer available. Refresh and retry.",
+"La demande a changé ou n'est plus disponible. Actualisez et réessayez.",
+"تغيّر الطلب أو لم يعد متاحًا. حدّث الصفحة وأعد المحاولة."
+],
+[
+"unsupported_request_transition",
+"That action is not allowed for this request.",
+"Cette action n'est pas autorisée pour cette demande.",
+"هذا الإجراء غير مسموح لهذا الطلب."
+],
+[
+"order_unavailable_or_stale",
+"The order changed or is unavailable. Refresh and retry.",
+"La commande a changé ou est indisponible. Actualisez et réessayez.",
+"تغيّر الطلب أو أصبح غير متاح. حدّث الصفحة وأعد المحاولة."
+],
+[
+"publication_changed",
+"The catalogue was republished. Reload and review.",
+"Le catalogue a été republié. Rechargez et vérifiez.",
+"أُعيد نشر الكتالوج. أعد التحميل وراجع."
+],
+[
+"publication_unavailable",
+"Publishing is not available right now.",
+"La publication n'est pas disponible actuellement.",
+"النشر غير متاح حاليًا."
+],
+[
+"catalogue_unavailable",
+"The catalogue changed or is not editable.",
+"Le catalogue a changé ou n'est pas modifiable.",
+"تغيّر الكتالوج أو لا يمكن تعديله."
+],
+[
+"storefront_unavailable",
+"The storefront address is unavailable.",
+"L'adresse de la vitrine est indisponible.",
+"عنوان الواجهة غير متاح."
+],
+[
+"invalid_storefront_alias",
+"Use 3–40 lowercase letters, digits or hyphens.",
+"Utilisez 3 à 40 minuscules, chiffres ou traits d'union.",
+"استخدم من 3 إلى 40 حرفًا صغيرًا أو رقمًا أو شرطة."
+],
+[
+"stock_unavailable",
+"Stock is unavailable or insufficient.",
+"Le stock est indisponible ou insuffisant.",
+"المخزون غير متاح أو غير كافٍ."
+],
+[
+"idempotency_conflict",
+"This request key was already used for a different request.",
+"Cette clé de requête a déjà servi pour une autre demande.",
+"استُخدم مفتاح الطلب هذا مسبقًا لطلب مختلف."
+],
+[
+"price_changed",
+"Prices changed. Review and try again.",
+"Les prix ont changé. Vérifiez et réessayez.",
+"تغيّرت الأسعار. راجع وأعد المحاولة."
+],
+[
+"quote_unavailable_or_stale",
+"The quotation changed or expired.",
+"Le devis a changé ou a expiré.",
+"تغيّر عرض السعر أو انتهت صلاحيته."
+],
+[
+"quote_offer_unavailable_or_stale",
+"The offer changed or expired.",
+"L'offre a changé ou a expiré.",
+"تغيّر العرض أو انتهت صلاحيته."
+],
+[
+"invalid_offer",
+"Enter a valid offer total and validity.",
+"Saisissez un total et une validité d'offre valides.",
+"أدخل إجماليًا ومدة صلاحية صالحين للعرض."
+],
+[
+"finance_unavailable_or_balance_exceeded",
+"The amount exceeds the remaining balance or is unavailable.",
+"Le montant dépasse le solde restant ou est indisponible.",
+"المبلغ يتجاوز الرصيد المتبقي أو غير متاح."
+],
+[
+"fulfilment_unavailable_or_stale",
+"Fulfilment changed or is unavailable. Refresh and retry.",
+"Le traitement a changé ou est indisponible. Actualisez et réessayez.",
+"تغيّر التنفيذ أو أصبح غير متاح. حدّث الصفحة وأعد المحاولة."
+],
+[
+"delivery_unavailable_or_stale",
+"Delivery changed or is unavailable. Refresh and retry.",
+"La livraison a changé ou est indisponible. Actualisez et réessayez.",
+"تغيّر التوصيل أو أصبح غير متاح. حدّث الصفحة وأعد المحاولة."
+],
+[
+"checkout_mode_disabled",
+"This checkout mode is not enabled.",
+"Ce mode de paiement n'est pas activé.",
+"نمط إتمام الشراء هذا غير مفعّل."
+],
+[
+"explicit_checkout_consent_required",
+"Confirm the checkout terms to continue.",
+"Confirmez les conditions de commande pour continuer.",
+"أكّد شروط إتمام الشراء للمتابعة."
+],
+[
+"invalid_customer_details",
+"Enter valid customer details.",
+"Saisissez des informations client valides.",
+"أدخل بيانات عميل صالحة."
+],
+[
+"invalid_customer_phone",
+"Enter a valid contact phone.",
+"Saisissez un téléphone de contact valide.",
+"أدخل هاتف تواصل صالحًا."
+],
+[
+"entry_media_limit",
+"The product or business has reached its photo limit.",
+"Le produit ou l'entreprise a atteint sa limite de photos.",
+"بلغ المنتج أو النشاط التجاري حد الصور."
+],
+[
+"invalid_raster",
+"The image could not be accepted. Choose a different PNG or JPEG.",
+"L'image n'a pas été acceptée. Choisissez un autre PNG ou JPEG.",
+"تعذّر قبول الصورة. اختر صورة PNG أو JPEG أخرى."
+],
+[
+"invalid_upload",
+"The upload is not valid.",
+"Le téléversement n'est pas valide.",
+"الرفع غير صالح."
+],
+[
+"encoded_image_size_limit",
+"The image is too large after processing.",
+"L'image est trop volumineuse après traitement.",
+"الصورة كبيرة جدًا بعد المعالجة."
+],
+[
+"media_unavailable",
+"Photos are temporarily unavailable.",
+"Les photos sont temporairement indisponibles.",
+"الصور غير متاحة مؤقتًا."
+],
+[
+"invalid_product_details",
+"The product details are not valid.",
+"Les détails du produit ne sont pas valides.",
+"تفاصيل المنتج غير صالحة."
+],
+[
+"unsupported_product_details",
+"These product details are not supported.",
+"Ces détails de produit ne sont pas pris en charge.",
+"تفاصيل المنتج هذه غير مدعومة."
+],
+[
+"invalid_location",
+"Enter a valid location.",
+"Saisissez un lieu valide.",
+"أدخل موقعًا صالحًا."
+],
+[
+"location_unavailable",
+"The location is unavailable.",
+"Le lieu est indisponible.",
+"الموقع غير متاح."
+],
+[
+"profile_unavailable",
+"The profile is unavailable or changed.",
+"Le profil est indisponible ou a changé.",
+"الملف غير متاح أو تغيّر."
+],
+[
+"account_unavailable",
+"That account is unavailable.",
+"Ce compte est indisponible.",
+"هذا الحساب غير متاح."
+],
+[
+"material_classification_unavailable",
+"That classification change needs institutional review.",
+"Ce changement de classification nécessite un examen institutionnel.",
+"تغيير التصنيف هذا يتطلب مراجعة مؤسسية."
+],
+[
+"unchanged_classification",
+"Nothing was changed.",
+"Rien n'a été modifié.",
+"لم يتغيّر شيء."
+],
+[
+"invalid_classification",
+"Choose valid classification values.",
+"Choisissez des valeurs de classification valides.",
+"اختر قيم تصنيف صالحة."
+],
+[
+"invalid_country_code",
+"Enter a two-letter country code.",
+"Saisissez un code pays à deux lettres.",
+"أدخل رمز بلد من حرفين."
+],
+[
+"invalid_request_key",
+"The request key is not valid.",
+"La clé de requête n'est pas valide.",
+"مفتاح الطلب غير صالح."
+],
+[
+"request_key_conflict",
+"This request was already submitted differently.",
+"Cette demande a déjà été soumise différemment.",
+"سبق إرسال هذا الطلب بشكل مختلف."
+],
+[
+"platform_forbidden",
+"You do not have permission for that action.",
+"Vous n'avez pas l'autorisation pour cette action.",
+"ليست لديك صلاحية لهذا الإجراء."
+],
+[
+"invalid_status",
+"That status is not valid.",
+"Ce statut n'est pas valide.",
+"هذه الحالة غير صالحة."
+],
+[
+"invalid_quote",
+"The quotation request is not valid.",
+"La demande de devis n'est pas valide.",
+"طلب عرض السعر غير صالح."
+],
+[
+"invalid_order",
+"The order is not valid.",
+"La commande n'est pas valide.",
+"الطلب غير صالح."
+],
+[
+"invalid_basket",
+"The basket is not valid.",
+"Le panier n'est pas valide.",
+"السلة غير صالحة."
+],
+[
+"invalid_variant",
+"Choose a valid option.",
+"Choisissez une option valide.",
+"اختر خيارًا صالحًا."
+],
+[
+"duplicate_variant",
+"Option combinations must be unique.",
+"Les combinaisons d'options doivent être uniques.",
+"يجب أن تكون تركيبات الخيارات فريدة."
+],
+[
+"invalid_settings",
+"The settings are not valid.",
+"Les réglages ne sont pas valides.",
+"الإعدادات غير صالحة."
+],
+[
+"settings_unavailable",
+"Settings are unavailable or changed.",
+"Les réglages sont indisponibles ou ont changé.",
+"الإعدادات غير متاحة أو تغيّرت."
+],
+[
+"invalid_delivery_fee",
+"Enter a valid delivery fee.",
+"Saisissez des frais de livraison valides.",
+"أدخل رسوم توصيل صالحة."
+],
+[
+"invalid_delivery_zones",
+"The delivery zones are not valid.",
+"Les zones de livraison ne sont pas valides.",
+"مناطق التوصيل غير صالحة."
+],
+[
+"invalid_discovery_filter",
+"The search filter is not valid.",
+"Le filtre de recherche n'est pas valide.",
+"عامل تصفية البحث غير صالح."
+]
+]);
+TCDC_I18N.stateWords([
+[
+"submitted",
+"submitted",
+"soumis",
+"مُرسل"
+],
+[
+"confirmed",
+"confirmed",
+"confirmé",
+"مؤكد"
+],
+[
+"rejected",
+"rejected",
+"refusé",
+"مرفوض"
+],
+[
+"cancelled",
+"cancelled",
+"annulé",
+"ملغى"
+],
+[
+"offered",
+"offered",
+"proposé",
+"معروض"
+],
+[
+"accepted",
+"accepted",
+"accepté",
+"مقبول"
+],
+[
+"completed",
+"completed",
+"terminé",
+"مكتمل"
+],
+[
+"waiting",
+"waiting",
+"en attente",
+"بالانتظار"
+],
+[
+"serving",
+"serving",
+"en service",
+"قيد الخدمة"
+],
+[
+"ready",
+"ready",
+"prêt",
+"جاهز"
+],
+[
+"fulfilled",
+"fulfilled",
+"traité",
+"منفَّذ"
+],
+[
+"dispatched",
+"dispatched",
+"expédié",
+"مُرسَل"
+],
+[
+"in_progress",
+"in progress",
+"en cours",
+"قيد التنفيذ"
+],
+[
+"draft",
+"draft",
+"brouillon",
+"مسودة"
+],
+[
+"published",
+"published",
+"publié",
+"منشور"
+],
+[
+"archived",
+"archived",
+"archivé",
+"مؤرشف"
+],
+[
+"owner",
+"owner",
+"propriétaire",
+"مالك"
+],
+[
+"manager",
+"manager",
+"gestionnaire",
+"مدير"
+],
+[
+"staff",
+"staff",
+"personnel",
+"موظف"
+]
+]);

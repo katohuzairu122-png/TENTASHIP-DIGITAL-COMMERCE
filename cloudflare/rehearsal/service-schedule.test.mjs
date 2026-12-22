@@ -80,7 +80,7 @@ test('service rule: authorization, tenant isolation, validation, revisions and b
   // Unknown resource, other tenant's resource id, malformed path never reveal anything.
   assert.equal((await body(await f.put(id(777),rule()))).status,409);
   assert.equal((await body(await f.put(RES,rule(),tok.ownerB,ids.bizB))).status,409);
-  const invalid=[['timezone',{timezone:'+01:00'}],['mode',{mode:'drive_thru'}],['duration low',{duration:4}],['duration high',{duration:481}],['buffer',{buffer_before:121}],['fraction',{duration:30.5}],['windows overlap',{windows:[{day:0,start_minute:0,end_minute:100},{day:0,start_minute:50,end_minute:200}]}],['closed',{closed_dates:['2027-13-01']}],['unknown service',{entry_id:id(9999)}],['negative revision',{expected_revision:-1}],['stale revision',{expected_revision:3}]];
+  const invalid=[['mobile fails closed',{mode:'mobile'}],['timezone',{timezone:'+01:00'}],['mode',{mode:'drive_thru'}],['duration low',{duration:4}],['duration high',{duration:481}],['buffer',{buffer_before:121}],['fraction',{duration:30.5}],['windows overlap',{windows:[{day:0,start_minute:0,end_minute:100},{day:0,start_minute:50,end_minute:200}]}],['closed',{closed_dates:['2027-13-01']}],['unknown service',{entry_id:id(9999)}],['negative revision',{expected_revision:-1}],['stale revision',{expected_revision:3}]];
   for(const [label,over] of invalid){const r=await body(await f.put(RES,rule(over)));assert.ok([400,404,409].includes(r.status),label+' '+r.status);}
   assert.equal((await f.db.prepare('SELECT COUNT(*) n FROM pcom_service_rules').first('n')),0);
   const extra=await body(await f.put(RES,{...rule(),role:'owner'}));assert.equal(extra.status,400);

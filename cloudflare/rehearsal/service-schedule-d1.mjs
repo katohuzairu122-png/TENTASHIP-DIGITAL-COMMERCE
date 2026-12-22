@@ -108,6 +108,7 @@ export async function serviceRule(db,token,b,r,d=null){
   }
   need(d&&Object.keys(d).sort().join(',')==='buffer_after,buffer_before,closed_dates,duration,entry_id,expected_revision,mode,timezone,windows','invalid_service_rule');
   need(typeof d.entry_id==='string'&&ID.test(d.entry_id)&&int(d.expected_revision,0,1e9)&&MODES.includes(d.mode),'invalid_service_rule');
+  need(d.mode!=='mobile','service_mode_restricted'); // mobile needs private destination custody, which the Worker does not implement yet (fail closed)
   const tz=zone(d.timezone),windows=normalizeWindows(d.windows),closed=closedDates(d.closed_dates);
   need(int(d.duration,5,480)&&int(d.buffer_before,0,120)&&int(d.buffer_after,0,120),'invalid_service_rule');
   const audit=randomId(),next=d.expected_revision+1;

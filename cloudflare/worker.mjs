@@ -12,7 +12,7 @@ function assertBindings(env){
  if(staging)stagingConfig(env);
  if((!local&&!staging)||!(/^[a-f0-9]{32}$/.test(env.TCDC_NAMESPACE??''))||!(/^[a-f0-9]{64}$/.test(env.TCDC_MFA_CUSTODY??''))||typeof env.DB?.prepare!=='function'||typeof env.DB?.batch!=='function'||typeof env.MEDIA?.get!=='function'||typeof env.MEDIA?.put!=='function'||typeof env.ASSETS?.fetch!=='function')throw Error('isolated_worker_bindings_required');
 }
-const allowed=new Set(['discovery.html','discovery.js','transactions-native.html','transactions.js','governance.html','governance.js','platform.html','platform.js','requests.html','requests.js','commerce.js','pcom-identity.html','pcom-identity.js','merchant.css','finance.html','finance.js','orders.html','orders.js','track.html','track.js','storefront.css','i18n.js','i18n-attendance.js','i18n-shell.js']);
+const allowed=new Set(['discovery.html','discovery.js','transactions-native.html','transactions.js','governance.html','governance.js','platform.html','platform.js','requests.html','requests.js','commerce.js','pcom-identity.html','pcom-identity.js','merchant.css','finance.html','finance.js','orders.html','orders.js','track.html','track.js','storefront.css','i18n.js','i18n-attendance.js','i18n-shell.js','i18n-messages.js']);
 export default {
  async fetch(req,env){
   try{
