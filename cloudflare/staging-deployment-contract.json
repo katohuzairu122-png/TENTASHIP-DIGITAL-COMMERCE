@@ -256,5 +256,74 @@
     "approvedTesterCount": 1,
     "cacheBypassVerified": true,
     "cacheRuleId": "512021e67d324bfd9a32d5bf3f614db9"
+  },
+  "finalExecution": {
+    "recordedAt": "2026-12-23",
+    "executedBy": "Owner workstation via scripts/staging-exec (Git Bash); agent made no remote change",
+    "sourceCommit": "a623e4fd095c9bf9e7b63a78d1f44408a9df24f6",
+    "bundleSha256": "da01723e26d88d6937c62e37c322a143b355096592ecc32c0c4ab50c07570dfa",
+    "backup": {
+      "exportSha256": "a826669e2e742de6b6dfa3b616eb2f2e962454740291e900bd4fcffa295bf394",
+      "userTablesExported": 98,
+      "receiptRowsExported": 33,
+      "timeTravelBookmarkSha256": "c1e2e019aff6559e9f134141e3ba992bc344e60580e72b6171e0e43acbbf9e77",
+      "storedPrivately": "owner workstation, never committed"
+    },
+    "migrations": {
+      "applied": [
+        "0034_booking_attendance_outcomes.sql",
+        "0035_account_recovery.sql",
+        "0036_merchant_mfa.sql",
+        "0037_mfa_enforcement.sql",
+        "0038_request_messages.sql",
+        "0039_contact_location.sql"
+      ],
+      "receiptsAfter": 39,
+      "lastReceipt": "0039_contact_location.sql",
+      "foreignKeyViolations": 0,
+      "tablesAfter": 115,
+      "usersPreserved": 2,
+      "sessionsPreserved": 2,
+      "mfaFactors": 0,
+      "mfaPolicyRows": 1,
+      "orders": 0,
+      "requests": 0
+    },
+    "deployment": {
+      "previousVersionId": "fb88fb58-1bb5-4095-aef2-b4dd53e7a351",
+      "newVersionId": "e295e29a-bb1b-48c7-a05d-090550842b8d",
+      "uploadedBundleIdenticalToVerified": true,
+      "staticAssets": 25,
+      "bindingsPlusVariablesChecked": "3 bindings + 7 variables",
+      "secretNamesPresent": [
+        "TCDC_MFA_CUSTODY",
+        "TCDC_STAGING_ACCESS_EMAILS"
+      ],
+      "routesInConfig": false,
+      "workersDevServes": false,
+      "previewUrlsEnabled": false
+    },
+    "unauthenticatedProbes": {
+      "paths": [
+        "/api/v1/health",
+        "/merchant/personal",
+        "/discover",
+        "/transactions",
+        "/track-order",
+        "/s/probe"
+      ],
+      "result": "all 302 to Access login; none returned 200",
+      "workersDevStatus": 404
+    },
+    "independentReadOnlyCheck": "2026-12-23 D1 query from agent session: 39 receipts, last 0039, users 2, sessions 2, factors 0, policy rows 1, orders 0, requests 0",
+    "stillUnverified": [
+      "Cloudflare deployment ID",
+      "live asset/module counts read from Cloudflare",
+      "Access policy unchanged after deploy (not re-read by agent)",
+      "FINAL-02 synthetic acceptance (owner)",
+      "mobile usability"
+    ],
+    "rollbackRule": "Forward-fix only once any MFA factor, order or request exists; never re-promote a pre-0037 version",
+    "status": "VERIFIED — OWNER STAGING ACCEPTANCE REQUIRED; production NO-GO"
   }
 }
