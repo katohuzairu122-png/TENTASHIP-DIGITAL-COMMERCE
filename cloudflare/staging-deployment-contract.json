@@ -215,8 +215,18 @@
           "destinations": [
             "commerce-staging.tentaship.com"
           ],
-          "note": "Applications list labels the policy \"KATO HUZAIRU\"; the application detail shows the legacy reusable policy \"Owner authorized staging tester\" with the contract policy ID. Treated as one policy; Owner to confirm the name difference is only a label."
+          "policyName": "KATO HUZAIRU",
+          "policyNameSource": "Owner, verified through the Cloudflare API on 2026-12-23; replaces the earlier label question"
         }
+      },
+      "executionPreparation": {
+        "authorization": "Owner FINAL-01C/D authorization 2026-12-23",
+        "preparedSourceCommit": "a623e4fd095c9bf9e7b63a78d1f44408a9df24f6",
+        "workerBundleSha256": "fb4b10a5ffba338fc886d6747a7a6f4ad103fc1f79264c7633dad5fd14581f0a",
+        "scripts": "scripts/staging-exec/",
+        "runbook": "docs/TCDC-STAGING-FINAL-01CD-RUNBOOK.md",
+        "executedByAgent": false,
+        "openItem": "Worker modified_on 2026-12-23T12:23Z after version fb88fb58 (2026-12-19); preflight script re-verifies the live version"
       }
     }
   },
