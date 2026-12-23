@@ -9,7 +9,7 @@ Staging only (`tentaship-commerce-staging`, D1 `tentaship-commerce-db-staging`).
 | Item | Value |
 |---|---|
 | Source commit | `20f54a9d5dd1a59dd48cebbc575bbce896c46fb0` — merge commit of PR #74; pinned in `lib.sh` |
-| Bundle sha256 | `53028dbc2e0de32cae69c6676981b8cbe7bd519a842b92e9ae415d41c90afb52` — clean build of that commit (esbuild 0.25.2, qrcode-generator 1.4.4); reproduced twice locally; preflight rebuilds and refuses on mismatch |
+| Bundle sha256 | `a290088ccf2a6e02acf035966ccba36acb7f0189924dff704814fc9c42f7dcbb` — in-tree clean build of that commit exactly as `00_preflight.sh` does (`npm install` of esbuild 0.25.2 and qrcode-generator 1.4.4 inside the extracted tree); reproduced on Linux and on the Owner's Windows host. `scripts/staging_package.py` builds with a symlinked `node_modules`, which changes two module-path labels and therefore the hash; it is not the pin source. Preflight rebuilds and refuses on mismatch |
 | 0040 sha256 | `55b62d302787760e15d354aacd7331e8e9d66d0986dac152cb1b6f03a9edf389` |
 | 0041 sha256 | `f42c12b1dda8eff18c18c6842114571b56100abceca66214a3287cda1c1d9ea7` |
 | Baseline | 39 receipts, last `0039_contact_location.sql`; baseline Worker version is read live by preflight (never assumed) |
