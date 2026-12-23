@@ -135,11 +135,9 @@
       },
       "deploymentIdNote": "wrangler deployments list does not print deployment IDs; value unverified",
       "stillUnverified": [
-        "ASSETS binding is not shown in the Settings bindings list (confirm it exists; the Worker requires env.ASSETS)",
-        "full TCDC_ACCESS_AUD value (screenshot truncated) and that it equals the Access application AUD tag",
-        "custom domain, workers.dev and preview URL flags (Domains tab / Settings \u2192 Domains & Routes)",
-        "Access application, tester policy count, absence of bypass or service-token policy",
-        "deployed static asset and module counts (earlier records: 17 assets, 34 modules)"
+        "deployment ID (not printed by wrangler deployments list)",
+        "static asset and module counts of the live version (earlier records: 17 assets, 34 modules; wrangler versions view does not print them)",
+        "DNS zone and record state for tentaship.com (connector 403)"
       ],
       "forbiddenRollbackTargetsAfter0037": [
         "71154223-dcb8-4545-995a-9be7d16c2546",
@@ -181,6 +179,44 @@
         "observability": "logs, traces and issues off",
         "placement": "default",
         "gitBuilds": "not connected"
+      },
+      "ownerEvidence": {
+        "source": "Owner-run wrangler versions view plus Cloudflare dashboard (Worker Domains, Zero Trust Access application) and Owner statement of Access API inspection, 2026-12-23",
+        "bindingsVerified": [
+          "DB (D1 124c227f-2cd6-4373-b02d-cc5f5eafe50e)",
+          "MEDIA (R2 tentaship-commerce-media-staging)",
+          "ASSETS (assets)"
+        ],
+        "variablesVerified": 7,
+        "secretNamesVerified": 2,
+        "handlers": [
+          "fetch",
+          "scheduled"
+        ],
+        "cronTriggers": 0,
+        "compatibilityDate": "2025-04-01",
+        "compatibilityFlags": [
+          "nodejs_compat"
+        ],
+        "accessAudMatchesTCDC_ACCESS_AUD": true,
+        "customDomain": "commerce-staging.tentaship.com",
+        "workersDevDisabled": true,
+        "previewUrlsDisabled": true,
+        "access": {
+          "application": "Tentaship Commerce Restricted Staging",
+          "policies": 1,
+          "policyAction": "allow",
+          "policyId": "41924e07-6331-4142-9827-7cd135f1d743",
+          "authorizedTesterEmails": 1,
+          "bypassPolicies": 0,
+          "serviceAuthPolicies": 0,
+          "publicPathOverrides": 0,
+          "sessionDuration": "1h",
+          "destinations": [
+            "commerce-staging.tentaship.com"
+          ],
+          "note": "Applications list labels the policy \"KATO HUZAIRU\"; the application detail shows the legacy reusable policy \"Owner authorized staging tester\" with the contract policy ID. Treated as one policy; Owner to confirm the name difference is only a label."
+        }
       }
     }
   },
