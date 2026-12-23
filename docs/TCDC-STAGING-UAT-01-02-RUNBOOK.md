@@ -8,8 +8,8 @@ Staging only (`tentaship-commerce-staging`, D1 `tentaship-commerce-db-staging`).
 ## Pinned inputs (fill at authorization time)
 | Item | Value |
 |---|---|
-| Source commit | `__PIN_SOURCE_COMMIT__` — the merge commit of PR #74; replace in `lib.sh` after merge, then rebuild the bundle |
-| Bundle sha256 | `__PIN_BUNDLE_SHA256__` — from `scripts/staging_package.py` output on that commit |
+| Source commit | `20f54a9d5dd1a59dd48cebbc575bbce896c46fb0` — merge commit of PR #74; pinned in `lib.sh` |
+| Bundle sha256 | `53028dbc2e0de32cae69c6676981b8cbe7bd519a842b92e9ae415d41c90afb52` — clean build of that commit (esbuild 0.25.2, qrcode-generator 1.4.4); reproduced twice locally; preflight rebuilds and refuses on mismatch |
 | 0040 sha256 | `55b62d302787760e15d354aacd7331e8e9d66d0986dac152cb1b6f03a9edf389` |
 | 0041 sha256 | `f42c12b1dda8eff18c18c6842114571b56100abceca66214a3287cda1c1d9ea7` |
 | Baseline | 39 receipts, last `0039_contact_location.sql`; baseline Worker version is read live by preflight (never assumed) |
