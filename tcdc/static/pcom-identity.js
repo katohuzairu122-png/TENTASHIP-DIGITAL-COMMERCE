@@ -1,5 +1,6 @@
 'use strict';(()=>{
 const L=TCDC_I18N.tr,LC=TCDC_I18N.trc;
+const thumbCache=new Map();
 const $=id=>document.getElementById(id), status=t=>{$('status').textContent=LC(t);};let token=null,mode='register',selected=null,busy=false,key=null;
 const node=(tag,t)=>{const n=document.createElement(tag);if(t!==undefined)n.textContent=LC(t);if(tag==='button'&&busy)lockButton(n);return n;};
 const newKey=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),n=>n.toString(16).padStart(2,'0')).join('');
@@ -11,7 +12,7 @@ function signedInScreen(screen,moveFocus=true){
  for(const id of ['profiles','simple-workspace','locations','setup'])$(id).hidden=id!==screen;
  if(moveFocus){const heading=$({profiles:'profiles-title','simple-workspace':'simple-title',locations:'locations-title',setup:'setup-title'}[screen]);heading.focus({preventScroll:true});window.scrollTo(0,0);}
 }
-function reset(){document.body.classList.remove('pcom-signed-in');$('pcom-page-title').textContent=TCDC_I18N.t('shell.pageStart');$('session-actions').hidden=true;$('back-profiles').hidden=true;token=null;selected=null;key=null;mode='register';$('password').value='';$('phone').value='';$('account-name').value='';$('account-name').readOnly=false;$('phone').readOnly=false;$('setup').hidden=true;$('profiles').hidden=true;$('locations').hidden=true;$('simple-workspace').hidden=true;$('simple-view').replaceChildren();active=null;$('access').hidden=false;$('profile-list').replaceChildren();$('location-list').replaceChildren();}
+function reset(){thumbCache.clear();document.body.classList.remove('pcom-signed-in');$('pcom-page-title').textContent=TCDC_I18N.t('shell.pageStart');$('session-actions').hidden=true;$('back-profiles').hidden=true;token=null;selected=null;key=null;mode='register';$('password').value='';$('phone').value='';$('account-name').value='';$('account-name').readOnly=false;$('phone').readOnly=false;$('setup').hidden=true;$('profiles').hidden=true;$('locations').hidden=true;$('simple-workspace').hidden=true;$('simple-view').replaceChildren();active=null;$('access').hidden=false;$('profile-list').replaceChildren();$('location-list').replaceChildren();}
 function lockButton(b){if(!b.disabled){b.disabled=true;b.dataset.busyLock='1';}}
 async function run(f){if(busy)return;busy=true;document.querySelectorAll('button').forEach(lockButton);status('');try{await f();}catch(e){status(TCDC_I18N.errorText(e)+(['invalid_recovery_token','rate_limited','mfa_required','invalid_credentials'].includes(e.message)?'':' — '+L('Refresh the workspace before retrying a stale change.')));}finally{busy=false;document.querySelectorAll('[data-busy-lock]').forEach(b=>{delete b.dataset.busyLock;b.disabled=false;});}}
 function showForm(m){mode=m;key=newKey();$('setup-title').textContent=m==='register'?L('Create account and private business'):L('Create another private business');$('setup').hidden=false;if(m==='profile')signedInScreen('setup');else $('setup-title').focus();}
@@ -51,7 +52,7 @@ function accountSecurity(){
 function enrolmentOnly(){const root=$('profile-list');root.replaceChildren();const n=node('p',L('Set up two-step verification to continue. Your session can do nothing else until it is on.'));n.id='mfa-required-notice';root.append(n,accountSecurity()[1]);signedInScreen('profiles');$('back-profiles').hidden=true;}
 async function list(preferred){const d=await api('/pcom/profiles');const root=$('profile-list');root.replaceChildren();for(const p of d.items){const a=node('article');a.className='record tcdc-profile-card';a.append(node('h3',p.name),node('p',p.role+' · '+p.participation.classification.workspace+' · '+(p.participation.local_capabilities.publication?L('Local publication eligible'):L('Private / review required'))));const b=node('button',L('Manage operational locations'));b.type='button';b.onclick=()=>run(()=>locations(p));if(['owner','manager'].includes(p.role)){a.append(b);const open=node('button',L('Open business'));open.type='button';open.onclick=()=>run(()=>openWorkspace(p));a.append(open);}root.append(a);}if(!d.items.length)root.append(node('p',L('No PCOM profiles yet. Create one to begin.')));root.append(...accountSecurity());if(preferred){const p=d.items.find(x=>x.id===preferred);if(p){await openWorkspace(p);return;}}active=null;selected=null;view().replaceChildren();$('location-list').replaceChildren();signedInScreen('profiles');}
 async function locations(p,moveFocus=true){selected=p;const d=await api('/businesses/'+p.id+'/pcom/locations');$('location-profile').textContent=p.name;const root=$('location-list');root.replaceChildren();for(const l of d.items){const a=node('article');a.className='record';a.append(node('h3',l.private_label),node('p',l.kind.replaceAll('_',' ')+' · '+l.timezone+(l.is_default?' · Default':'')),node('p',l.operational_label+' · No public address or pickup enabled'));root.append(a);}if(d.legacy_branches_require_review)root.append(node('p',L('Existing legacy locations require a separate privacy review.')));$('location-form').hidden=p.role!=='owner'||d.legacy_branches_require_review;signedInScreen('locations',moveFocus);}
-let active=null,tab='home',catId='',locId='',productionOnly=false,entryQuery='',entryLimit=25,openEntry='',advOpen=false,lastCurrency='';
+let active=null,tab='home',catId='',locId='',productionOnly=false,entryQuery='',entryLimit=25,editing='',catFilter='all',advOpen=false,lastCurrency='';
 const view=()=>$('simple-view');
 const base=()=>'/businesses/'+active.id;
 function action(parent,label,fn){const b=node('button',label);b.type='button';b.onclick=()=>run(fn);parent.append(b);return b;}
@@ -59,23 +60,23 @@ function action(parent,label,fn){const b=node('button',label);b.type='button';b.
 async function browserPhoto(file){
  if(!file)throw Error(L('Choose a PNG or JPEG photo first.'));
  if(!['image/png','image/jpeg'].includes(file.type))throw Error(L('Choose a PNG or JPEG photo.'));
- if(file.size===0||file.size>524288)throw Error(L('The selected file must be between 1 byte and 512 KiB. Reduce the photo size and select it again.'));
+ if(file.size===0||file.size>25*1024*1024)throw Error(L('The selected photo is empty or larger than 25 MB. Choose a smaller photo.'));
  let bitmap;
  try{bitmap=await createImageBitmap(file);}catch{throw Error(L('This photo could not be decoded. Choose a different PNG or JPEG.'));}
  try{
-  if(!bitmap.width||!bitmap.height||bitmap.width*bitmap.height>4000000)throw Error(L('Photo dimensions exceed four megapixels. Resize the original photo and select it again.'));
+  if(!bitmap.width||!bitmap.height||bitmap.width*bitmap.height>120e6)throw Error(L('Photo dimensions are too large. Choose a smaller photo.'));
+  // Phone photos are large: fit them inside 1024 px, then shrink in small steps until the PNG fits the server budget.
+  // The server still validates, decodes and canonically re-encodes every upload.
   let scale=Math.min(1,1024/bitmap.width,1024/bitmap.height);
   const canvas=node('canvas');
-  // JPEG-to-PNG conversion can grow substantially. Bound output and retry
-  // at smaller dimensions, leaving headroom for server canonicalization.
-  for(let attempt=0;attempt<8;attempt++){
+  for(let attempt=0;attempt<14;attempt++){
    canvas.width=Math.max(1,Math.floor(bitmap.width*scale));canvas.height=Math.max(1,Math.floor(bitmap.height*scale));
    const ctx=canvas.getContext('2d',{alpha:false});if(!ctx)throw Error(L('Photo processing is unavailable in this browser.'));
    ctx.fillStyle='#ffffff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
    const png=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
    if(!png||png.type!=='image/png')throw Error(L('The browser could not prepare a PNG. Choose another photo.'));
    if(png.size<=480*1024)return imageData(png);
-   scale*=0.7;
+   scale*=0.85;
   }
   throw Error(L('The converted photo is too large. Select a smaller photo.'));
  }finally{bitmap.close();}
@@ -103,52 +104,227 @@ function photoError(e){
 }
 
 const CURRENCY_BY_COUNTRY={UG:'UGX',KW:'KWD',KE:'KES',AE:'AED',SA:'SAR',QA:'QAR',IN:'INR',BD:'BDT',GB:'GBP',JP:'JPY',US:'USD'};
-const AVAILABILITY=[['In stock','In stock'],['Temporarily unavailable','Out of stock'],['Made to order','Available to order'],['Ask the seller','Ask the seller']];
-function drawThumb(file,target){return createImageBitmap(file).then(bitmap=>{try{const c=node('canvas'),w=Math.min(160,bitmap.width),h=Math.round(bitmap.height*w/bitmap.width);c.width=w;c.height=h;c.setAttribute('role','img');c.setAttribute('aria-label',L('Selected picture preview'));c.getContext('2d').drawImage(bitmap,0,0,w,h);target.replaceChildren(c);}finally{bitmap.close();}}).catch(()=>target.replaceChildren(node('p',L('Picture selected.'))));}
-function quickAdd(root,x){
- const {url,path,catId,classification}=x,f=node('form');f.className='merchant-form quick-add';f.append(node('h3',L('Add an item')),node('p',L('Picture first, then the basics. Everything else is optional and can be added later under Edit details.')));
- const cam=field(f,L('Take a picture (Camera)'),'',null,'file');cam.accept='image/*';cam.setAttribute('capture','environment');
- const gal=field(f,L('Or choose from gallery'),'',null,'file');gal.accept='image/png,image/jpeg';
- const prev=node('div');prev.className='thumb';f.append(prev);
- const chosen=()=>cam.files[0]||gal.files[0]||null;
- for(const i of [cam,gal])i.onchange=()=>{const o=i===cam?gal:cam;o.value='';const file=chosen();if(file)drawThumb(file,prev);else prev.replaceChildren();};
- const act=classification.activity,kind=act==='mixed'?field(f,L('Type'),'product',[['product',L('Product')],['service',L('Service')]]):{value:act==='services'?'service':'product'};
- const name=field(f,L('Item name'));name.maxLength=120;name.required=true;
- const desc=field(f,L('Short description (optional)'));desc.maxLength=300;
- const cur=lastCurrency||CURRENCY_BY_COUNTRY[classification.country]||'USD';
- const price=field(f,L('Price (optional — leave blank for “Request price”)'),'');price.inputMode='decimal';
- const currency=field(f,L('Currency'),cur,currencies.map(c=>[c,c]));
- const avail=field(f,L('Availability'),'In stock',AVAILABILITY.map(([v,t])=>[v,L(t)]));
- const qty=field(f,L('Quantity in stock (optional — tracks stock)'),'');qty.inputMode='numeric';
+// TCDC-UAT-01: beginner-first catalogue. One product list, one add/edit form and one action menu replace the former stacked
+// forms. Authorization, revision checks and publication stay server-owned; the draft revision is never shown to the merchant.
+const SOLD_OUT='Temporarily unavailable';
+const isSoldOut=e=>e.details?.specifications?.Availability===SOLD_OUT;
+const groupDigits=s=>{const [i,f]=s.split('.');return i.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(f?'.'+f:'');};
+const priceText=e=>{const p=e.details?.price;return p?p.currency+' '+groupDigits(major(p.amount_minor,p.currency)):L('Request price');};
+const businessCurrency=(entries,cls)=>entries.map(e=>e.details?.price?.currency).find(Boolean)||lastCurrency||CURRENCY_BY_COUNTRY[cls.country]||'USD';
+const whole=v=>{if(!/^\d{1,9}$/.test(v.trim()))throw Error(L('Enter a whole number for quantity.'));return Number(v.trim());};
+async function freshEntry(path,id){const c=await api(path);return {revision:c.revision,entry:c.draft.entries.find(e=>e.id===id)};}
+const putDetails=(path,id,revision,old,changes)=>api(path+'/entries/'+id+'/details','PUT',{expected_revision:revision,details:details(old,changes)});
+// Thumbnails are authenticated fetches drawn to a canvas (the page CSP blocks blob: and data: images). One at a time, cached per session.
+let thumbChain=Promise.resolve();
+function productThumb(entry,size=56){
+ const box=node('span');box.className='p-thumb';box.setAttribute('aria-hidden','true');
+ const m=(entry.details?.media||[]).find(x=>x.kind==='image'&&/^\/media\/[a-f0-9]{32}$/.test(x.url));
+ if(!m){box.classList.add('empty');box.textContent='\u{1F4F7}';return box;}
+ const c=node('canvas');c.width=c.height=size*2;box.append(c);
+ const cached=thumbCache.get(m.url);if(cached){c.getContext('2d').putImageData(cached,0,0);return box;}
+ const biz=base();
+ thumbChain=thumbChain.then(async()=>{
+  if(!c.isConnected)return;
+  try{
+   const res=await fetch('/api/v1'+biz+'/images/'+m.url.slice(7),{headers:{Authorization:'Bearer '+token},cache:'no-store'});if(!res.ok)return;
+   const bmp=await createImageBitmap(await res.blob());
+   try{const ctx=c.getContext('2d'),s=Math.min(bmp.width,bmp.height);ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(bmp,(bmp.width-s)/2,(bmp.height-s)/2,s,s,0,0,c.width,c.height);thumbCache.set(m.url,ctx.getImageData(0,0,c.width,c.height));}finally{bmp.close();}
+  }catch{/* a missing thumbnail never blocks product management */}
+ });
+ return box;
+}
+function previewFile(file,target){return createImageBitmap(file).then(bitmap=>{try{const c=node('canvas'),w=Math.min(240,bitmap.width),h=Math.max(1,Math.round(bitmap.height*w/bitmap.width));c.width=w;c.height=h;c.setAttribute('role','img');c.setAttribute('aria-label',L('Selected picture preview'));c.getContext('2d').drawImage(bitmap,0,0,w,h);target.replaceChildren(c);}finally{bitmap.close();}}).catch(()=>target.replaceChildren(node('p',L('Picture selected.'))));}
+// The publish contract only accepts a draft catalogue, so updating a live menu withdraws and republishes it back to back.
+async function publishDraft(path){
+ let c=await api(path),withdrawn=false;
+ if(c.status==='published'){await api(path+'/unpublish','POST',{});withdrawn=true;c=await api(path);}
+ try{await api(path+'/publish','POST',{expected_revision:c.revision});}
+ catch(e){if(withdrawn)throw Error(L('Your menu was withdrawn while updating and is not live yet. Press Publish menu to put it back. ')+TCDC_I18N.errorText(e));throw e;}
+}
+async function replacePicture(path,id,name,b64){
+ let cur=await freshEntry(path,id);if(!cur.entry)throw Error('not_found');
+ await api(path+'/entries/'+id+'/images','POST',{expected_revision:cur.revision,alt:name,base64:b64});
+ cur=await freshEntry(path,id);const media=cur.entry.details?.media||[];
+ if(media.length>1)await putDetails(path,id,cur.revision,cur.entry.details,{media:media.slice(-1)});
+}
+async function shareProduct(e,x){
+ const item=x.sf?.items?.find(i=>i.id===e.id),href=item?item.path:(x.d.status==='published'?'/store/'+x.catId:null);
+ if(!href)throw Error(L('Add this product to your menu first, then share it.'));
+ const full=new URL(href,window.location.origin).href;
+ if(navigator.share){try{await navigator.share({title:e.name,url:full});return;}catch(er){if(er?.name==='AbortError')return;}}
+ if(navigator.clipboard){await navigator.clipboard.writeText(full);status(L('Link copied.'));return;}
+ status(full);
+}
+function productMenu(row,e,x){
+ const {path}=x,btn=node('button','\u22EE');btn.type='button';btn.className='kebab';btn.setAttribute('aria-label',L('Actions for ')+e.name);btn.setAttribute('aria-haspopup','true');btn.setAttribute('aria-expanded','false');
+ const menu=node('div');menu.className='p-menu';menu.hidden=true;menu.setAttribute('role','group');menu.setAttribute('aria-label',L('Actions for ')+e.name);
+ const item=(label,fn)=>{const b=node('button',label);b.type='button';b.onclick=()=>run(async()=>{await fn();});menu.append(b);return b;};
+ const done=async note=>{await renderSimple();status(note);};
+ item(L('Edit product'),async()=>{editing=e.id;await renderSimple();});
+ const pick=document.createElement('input');pick.type='file';pick.accept='image/png,image/jpeg';pick.hidden=true;pick.setAttribute('aria-label',L('Change picture')+': '+e.name);
+ pick.onchange=()=>run(async()=>{const f=pick.files[0];if(!f)return;await replacePicture(path,e.id,e.name,await browserPhoto(f));await done(L('Picture saved to your draft. Update your menu to show it to customers.'));});
+ menu.append(pick);item(L('Change picture'),async()=>{pick.click();});
+ item(isSoldOut(e)?L('Mark as available'):L('Mark as sold out'),async()=>{
+  const cur=await freshEntry(path,e.id);if(!cur.entry)throw Error('not_found');const old=cur.entry.details||{};
+  const next=isSoldOut(e)?(old.production?'Made to order':'In stock'):SOLD_OUT;
+  await putDetails(path,e.id,cur.revision,old,{specifications:{...old.specifications,Availability:next}});
+  await done(isSoldOut(e)?L('Marked as available. Update your menu to show it to customers.'):L('Marked as sold out. Update your menu to show it to customers.'));
+ });
+ if(x.live&&!x.live.has(e.id)||!x.live&&x.d.status!=='published')if(active.participation.local_capabilities?.publication)item(L('Add to menu'),async()=>{await publishDraft(path);await done(L('Saved and added to your menu.'));});
+ item(L('Duplicate product'),async()=>{
+  const cur=await freshEntry(path,e.id);if(!cur.entry)throw Error('not_found');const old=cur.entry.details||{};
+  const made=await api(path+'/entries','POST',{name:(cur.entry.name.slice(0,100)+' '+L('(copy)')).trim(),kind:cur.entry.kind});
+  await putDetails(path,made.id,(await api(path)).revision,{},{...details(old),sku:'',media:[]});
+  editing=made.id;await done(L('Copy created. Add a picture and change the details, then save.'));
+ });
+ item(L('Share product'),()=>shareProduct(e,x));
+ btn.onclick=()=>{const open=menu.hidden;for(const m of document.querySelectorAll('.p-menu')){m.hidden=true;}for(const k of document.querySelectorAll('.kebab')){k.setAttribute('aria-expanded','false');}menu.hidden=!open;btn.setAttribute('aria-expanded',String(open));if(open)menu.querySelector('button')?.focus();};
+ menu.onkeydown=ev=>{if(ev.key==='Escape'){menu.hidden=true;btn.setAttribute('aria-expanded','false');btn.focus();}};
+ row.append(btn,menu);
+}
+function variantRows(box,variants){
+ const rows=[];
+ const add=(v={})=>{
+  const fs=node('fieldset');fs.className='variant-row';fs.append(node('legend',L('Variation')));
+  const names=Object.keys(v.options||{}),rest=Object.fromEntries(names.slice(2).map(k=>[k,v.options[k]]));
+  const r={fs,rest,sku:field(fs,L('SKU'),v.sku||''),k1:field(fs,L('Option name (e.g. Size)'),names[0]||''),v1:field(fs,L('Option value'),names[0]?v.options[names[0]]:''),k2:field(fs,L('Second option name (optional)'),names[1]||''),v2:field(fs,L('Second option value (optional)'),names[1]?v.options[names[1]]:''),price:field(fs,L('Variant price (blank: base price)'),v.amount_minor==null?'':v.__major||'')};
+  const rm=node('button',L('Remove variation'));rm.type='button';rm.onclick=()=>{fs.remove();rows.splice(rows.indexOf(r),1);};fs.append(rm);rows.push(r);box.append(fs);return r;
+ };
+ for(const v of variants)add(v);
+ return {add,read:(cur,hasBase)=>rows.flatMap(r=>{
+  const g=x=>x.value.trim();if(![r.sku,r.k1,r.v1,r.k2,r.v2,r.price].some(g))return [];
+  if(!g(r.sku)||!g(r.k1)||!g(r.v1)||Boolean(g(r.k2))!==Boolean(g(r.v2))||g(r.k2).toLowerCase()===g(r.k1).toLowerCase())throw Error(L('Use distinct option names and complete values'));
+  if(g(r.price)&&!hasBase)throw Error(L('Set a base price first'));
+  return [{sku:g(r.sku),options:{[g(r.k1)]:g(r.v1),...(g(r.k2)?{[g(r.k2)]:g(r.v2)}:{}),...r.rest},amount_minor:g(r.price)?minor(g(r.price),cur):null}];
+ }),hasPrices:()=>rows.some(r=>r.price.value.trim())};
+}
+// The single add/edit form: picture, name, optional price and description, availability, then two save actions. Specialist settings are collapsed.
+function productEditor(root,x,entry){
+ const {url,classification,entries}=x,isNew=!entry,old=entry?.details||{},oldPrice=old.price,act=classification.activity;let path=x.path;
+ const f=node('form');f.className='merchant-form product-editor';
+ const back=node('button',L('Back to products'));back.type='button';back.className='link-back';back.onclick=()=>run(async()=>{editing='';await renderSimple();});
+ f.append(back,node('h3',isNew?L('Add product'):L('Edit product')));
+ const cur0=oldPrice?.currency||businessCurrency(entries,classification);
+ const pic=node('label');pic.className='pic-drop';
+ const picIn=document.createElement('input');picIn.type='file';picIn.accept='image/png,image/jpeg';picIn.className='visually-hidden';picIn.setAttribute('aria-label',L('Product picture'));
+ const prompt=node('span',isNew?L('Add a picture'):L('Change picture'));prompt.className='pic-prompt';const hint=node('span',L('Take a photo or choose from gallery'));hint.className='pic-hint';
+ const prev=node('span');prev.className='p-preview';if(entry&&(old.media||[]).length)prev.append(productThumb(entry,96));
+ pic.append(picIn,prev,prompt,hint);f.append(pic);
+ picIn.onchange=()=>{const file=picIn.files[0];if(file){prompt.textContent=L('Change picture');previewFile(file,prev);}};
+ const name=field(f,L('Product name'),entry?.name||'');name.required=true;name.maxLength=120;name.placeholder=L('e.g. Men’s shoes');
+ const price=field(f,L('Price (')+cur0+')',oldPrice?major(oldPrice.amount_minor,oldPrice.currency):'');price.inputMode='decimal';price.placeholder=L('Leave blank if negotiable');
+ const dl=node('label',L('Short description (optional)')),desc=node('textarea');desc.rows=3;desc.maxLength=300;desc.value=old.description||'';desc.setAttribute('aria-label',L('Short description (optional)'));desc.placeholder=L('Sizes, colours or other details');dl.append(desc);f.append(dl);
+ const sw=node('label');sw.className='switch';const avail=document.createElement('input');avail.type='checkbox';avail.setAttribute('role','switch');avail.checked=isNew?true:!isSoldOut(entry);avail.setAttribute('aria-label',L('Available for sale'));sw.append(avail,node('span',L('Available for sale')));f.append(sw);
+ // Specialist settings: collapsed by default and never required.
+ const more=node('button',L('More options'));more.type='button';more.className='more-toggle';more.setAttribute('aria-expanded','false');
+ const adv=node('div');adv.className='editor-advanced';adv.hidden=true;more.onclick=()=>{adv.hidden=!adv.hidden;more.setAttribute('aria-expanded',String(!adv.hidden));};f.append(more,adv);
+ const currency=field(adv,L('Currency'),cur0,currencies.map(c=>[c,c]));
+ currency.onchange=()=>{const t=L('Price (')+currency.value+')';price.setAttribute('aria-label',t);if(price.parentElement)price.parentElement.firstChild.nodeValue=t;};
+ const kind=act==='mixed'&&isNew?field(adv,L('Type'),'product',[['product',L('Product')],['service',L('Service')]]):{value:entry?entry.kind:act==='services'?'service':'product'};
+ const isProduct=()=>kind.value==='product';
+ const qty=isNew?field(adv,L('Quantity in stock (optional — tracks stock)'),''):null;if(qty)qty.inputMode='numeric';
+ if(!isNew)adv.append(node('p',L('Stock quantities are managed under More › Stock and availability.')));
+ const sku=field(adv,L('SKU (optional)'),old.sku||'');sku.maxLength=64;
+ const wording=field(adv,L('Availability wording shown to customers'),isSoldOut({details:old})?'In stock':old.specifications?.Availability||'In stock',[['In stock',L('In stock')],['Made to order',L('Made to order')],['Ask the seller',L('Ask the seller')]]);
+ const made=document.createElement('input');made.type='checkbox';made.checked=Boolean(old.production);made.setAttribute('aria-label',L('Made-to-order production'));const ml=node('label');ml.className='switch';ml.append(made,node('span',L('Made-to-order production')));adv.append(ml);
+ const days=field(adv,L('Estimated calendar days from acceptance'),String(old.production?.lead_time_days||7)),maxq=field(adv,L('Maximum units per variant'),String(old.production?.max_quantity||10));
+ const syncMade=()=>{for(const e of [days,maxq])(e.parentElement||e).hidden=!made.checked;};made.onchange=syncMade;syncMade();
+ adv.append(node('h4',L('Variations')));const vbox=node('div');adv.append(vbox);
+ const vars=variantRows(vbox,(old.variants||[]).map(v=>({...v,__major:v.amount_minor==null||!oldPrice?'':major(v.amount_minor,oldPrice.currency)})));
+ const addv=node('button',L('Add variation'));addv.type='button';addv.onclick=()=>{vars.add().sku.focus();};adv.append(addv);
  const out=node('p');out.setAttribute('role','status');out.setAttribute('aria-live','polite');out.className='quick-status';
- const bar=node('div');bar.className='quick-actions';
  async function save(mode){
   const nm=name.value.trim();if(!nm){out.textContent=L('Enter an item name.');name.focus();return;}
-  let priceDoc=null,onHand=null;
+  const cur=currency.value;let priceDoc=null,onHand=null,variants,b64=null;
   try{
-   if(price.value.trim()!=='')priceDoc={currency:currency.value,amount_minor:minor(price.value,currency.value),discount_minor:null,bulk:[]};
-   if(qty.value.trim()!==''){if(!/^\d{1,9}$/.test(qty.value.trim()))throw Error(L('Enter a whole number for quantity.'));onHand=Number(qty.value.trim());}
+   const changedCur=oldPrice&&oldPrice.currency!==cur;
+   if(changedCur&&(oldPrice.discount_minor!=null||(oldPrice.bulk||[]).length||vars.hasPrices()))throw Error(L('Remove currency-specific discounts, bulk prices and variant prices in advanced settings first'));
+   if(price.value.trim()!=='')priceDoc={currency:cur,amount_minor:minor(price.value,cur),discount_minor:oldPrice?.discount_minor??null,bulk:oldPrice?.bulk||[]};
+   variants=vars.read(cur,Boolean(priceDoc));
+   if(qty&&qty.value.trim()!==''&&isProduct())onHand=whole(qty.value);
+   if(picIn.files[0])b64=await browserPhoto(picIn.files[0]);
   }catch(e){out.textContent=TCDC_I18N.errorText(e);return;}
-  const file=chosen();lastCurrency=currency.value;
-  const rev=async()=>(await api(path)).revision;let id=null,stage=L('creating the item');
-  out.textContent=L('Saving…');
+  const production=made.checked&&isProduct()?{mode:'made_to_order',lead_time_days:whole(days.value),max_quantity:whole(maxq.value)}:null;
+  const changes=base=>({description:desc.value.trim(),sku:sku.value.trim(),specifications:{...(base.specifications||{}),Availability:avail.checked?wording.value:SOLD_OUT},price:priceDoc,variants,...(production?{production}:base.production?{production:null}:{})});
+  lastCurrency=cur;out.textContent=L('Saving…');
+  const rev=async()=>(await api(path)).revision;let id=entry?.id||null,stage=L('creating the item');
   try{
-   id=(await api(path+'/entries','POST',{name:nm,kind:kind.value})).id;
-   stage=L('saving details');await api(path+'/entries/'+id+'/details','PUT',{expected_revision:await rev(),details:details({},{description:desc.value.trim(),specifications:{Availability:avail.value},price:priceDoc})});
-   if(file){stage=L('saving the picture');await api(path+'/entries/'+id+'/images','POST',{expected_revision:await rev(),alt:nm,base64:await browserPhoto(file)});}
-   if(onHand!==null&&kind.value==='product'){stage=L('setting the stock quantity');const locs=await api(url+'/pcom/locations'),loc=locs.items.find(l=>l.is_default)||locs.items[0];if(!loc)throw Error('not_found');await api(url+'/branches/'+loc.id+'/inventory','POST',{catalogue_id:catId,entry_id:id,on_hand:onHand,threshold:0});}
+   if(isNew){
+    if(!path){stage=L('creating your catalogue');const c=await api(url+'/catalogues','POST',{name:L('My products')});catId=c.id;path=url+'/catalogues/'+c.id;}
+    id=(await api(path+'/entries','POST',{name:nm,kind:kind.value})).id;
+    stage=L('saving details');await putDetails(path,id,await rev(),{},changes({}));
+    if(b64){stage=L('saving the picture');await api(path+'/entries/'+id+'/images','POST',{expected_revision:await rev(),alt:nm,base64:b64});}
+    if(onHand!==null){stage=L('setting the stock quantity');const locs=await api(url+'/pcom/locations'),loc=locs.items.find(l=>l.is_default)||locs.items[0];if(!loc)throw Error('not_found');await api(url+'/branches/'+loc.id+'/inventory','POST',{catalogue_id:catId,entry_id:id,on_hand:onHand,threshold:0});}
+   }else{
+    let c=await freshEntry(path,id);if(!c.entry)throw Error('not_found');
+    if(nm!==c.entry.name){stage=L('saving the name');await api(path+'/entries/'+id,'PATCH',{name:nm,expected_revision:c.revision});c=await freshEntry(path,id);}
+    stage=L('saving details');await putDetails(path,id,c.revision,c.entry.details||{},changes(c.entry.details||{}));
+    if(b64){stage=L('saving the picture');await replacePicture(path,id,nm,b64);}
+   }
   }catch(e){
-   const msg=id?L('Item saved, but there was a problem ')+stage+L('. Open Edit details on the item to finish it. ')+TCDC_I18N.errorText(e):TCDC_I18N.errorText(e);
-   if(id){openEntry=id;await renderSimple();status(msg);}else out.textContent=msg;return;
+   const msg=id&&isNew?L('Item saved, but there was a problem ')+stage+L('. It is open so you can finish it. ')+TCDC_I18N.errorText(e):TCDC_I18N.errorText(e);
+   if(id&&isNew){editing=id;await renderSimple();status(msg);}else out.textContent=msg;return;
   }
-  let note=L('Saved to your catalogue.');
-  if(mode==='publish'){try{await api(path+'/publish','POST',{expected_revision:await rev()});note=L('Saved and added to your menu.');tab='menu';}catch(e){note=L('Saved to your catalogue, but the menu was not published: ')+TCDC_I18N.errorText(e);}}
-  await renderSimple();status(note);
-  if(mode==='another'||mode==='draft'){const n=document.querySelector('.quick-add input[aria-label="'+L('Item name')+'"]');n?.focus();}
+  let note=mode==='publish'?L('Saved and added to your menu.'):L('Saved to your catalogue.');
+  if(mode==='publish'){try{await publishDraft(path);}catch(e){note=L('Saved to your catalogue, but the menu was not published: ')+TCDC_I18N.errorText(e);}}
+  editing='';await renderSimple();status(note);
  }
- for(const [mode,label,cls] of [['publish',L('Save & add to menu'),'primary'],['another',L('Save & add another'),''],['draft',L('Save to catalogue'),'']]){const b=node('button',label);b.type='button';if(cls)b.className=cls;b.onclick=()=>run(()=>save(mode));bar.append(b);}
- f.onsubmit=e=>{e.preventDefault();run(()=>save('another'));};
- f.append(bar,out);root.append(f);
+ const bar=node('div');bar.className='quick-actions';
+ for(const [mode,label,cls] of [['publish',L('Save & publish'),'primary'],['draft',L('Save as draft'),'']]){const b=node('button',label);b.type='button';if(cls)b.className=cls;b.onclick=()=>run(()=>save(mode));bar.append(b);}
+ f.onsubmit=e=>{e.preventDefault();run(()=>save('publish'));};
+ f.append(bar,out);root.append(f);name.focus({preventScroll:true});
+}
+async function catalogueHome(root,x){
+ const {url,path,d,catId}=x,entries=d.draft.entries;
+ let sf=null;if(path){try{sf=await api(url+'/pcom/storefront');}catch{sf=null;}}
+ const bound=Boolean(sf&&sf.configured&&sf.catalogue_id===catId),live=bound&&sf.public?new Set(sf.items.map(i=>i.id)):null;
+ x={...x,entries,sf,live,bound};
+ if(editing){const target=editing==='new'?null:entries.find(e=>e.id===editing);if(editing==='new'||target)return productEditor(root,x,target||null);editing='';}
+ const head=node('div');head.className='p-head';head.append(node('h3',L('My products')));
+ const add=node('button',L('Add product'));add.type='button';add.className='primary';add.onclick=()=>run(async()=>{editing='new';await renderSimple();});head.append(add);root.append(head);
+ if(!entries.length){
+  const empty=node('section');empty.className='record p-empty';empty.append(node('h4',L('Add your first product')),node('p',L('A picture, a name and a price is all you need. It takes about 30 seconds.')));root.append(empty);
+ }else{
+  const live1=d.status==='published',canPublish=Boolean(active.participation.local_capabilities?.publication);
+  const bar=node('div');bar.className='p-menu-status';bar.append(node('span',live1?L('Your menu is live.'):L('Your menu is not published yet.')));
+  if(canPublish)action(bar,live1?L('Update menu with latest changes'):L('Publish menu'),async()=>{await publishDraft(path);await renderSimple();status(L('Menu published. Customers now see the latest items.'));});
+  root.append(bar);
+  const sq=node('input');sq.type='search';sq.value=entryQuery;sq.className='p-search';sq.placeholder=L('Search your products');sq.setAttribute('aria-label',L('Search your products'));
+  const chips=node('div');chips.className='p-chips';chips.setAttribute('role','group');chips.setAttribute('aria-label',L('Filter products'));
+  const box=node('ul');box.className='p-list';const foot=node('p');foot.className='p-foot';foot.setAttribute('role','status');
+  const paint=()=>{
+   box.replaceChildren();const q=entryQuery.toLowerCase();
+   const match=entries.filter(e=>(!q||e.name.toLowerCase().includes(q))&&(catFilter==='all'||(catFilter==='sold')===isSoldOut(e)));
+   for(const e of match.slice(0,entryLimit)){
+    const li=node('li');li.className='p-row';const main=node('button');main.type='button';main.className='p-main';main.setAttribute('aria-label',L('Edit product')+': '+e.name);main.onclick=()=>run(async()=>{editing=e.id;await renderSimple();});
+    const text=node('span');text.className='p-text';const nm=node('span',e.name);nm.className='p-name';const pr=node('span',priceText(e));pr.className='p-price';
+    const stText=[isSoldOut(e)?L('Sold out'):L('Available'),live?(live.has(e.id)?L('On menu'):L('Not on menu yet')):null].filter(Boolean).join(' · ');const st=node('span',stText);st.className='p-status '+(isSoldOut(e)?'sold':'ok');
+    text.append(nm,pr,st);main.append(productThumb(e),text);li.append(main);productMenu(li,e,x);box.append(li);
+   }
+   foot.textContent=match.length?match.length+' '+(match.length===1?L('product'):L('products')):L('No products match your search.');
+   if(match.length>entryLimit){const li=node('li'),more=node('button',L('Show more items')+' ('+(match.length-entryLimit)+')');more.type='button';more.onclick=()=>{entryLimit+=25;paint();};li.append(more);box.append(li);}
+  };
+  for(const [v,label] of [['all',L('All products')],['available',L('Available')],['sold',L('Sold out')]]){const b=node('button',label);b.type='button';b.setAttribute('aria-pressed',String(catFilter===v));b.onclick=()=>{catFilter=v;for(const k of chips.children)k.setAttribute('aria-pressed',String(k===b));entryLimit=25;paint();};chips.append(b);}
+  sq.oninput=()=>{entryQuery=sq.value.trim();entryLimit=25;paint();};
+  root.append(sq,chips,box,foot);paint();
+ }
+ await catalogueSettings(root,x);
+}
+async function catalogueSettings(root,x){
+const {url,path,d,classification}=x;
+if(!path)return;
+const adv=node('section');adv.hidden=!advOpen;adv.className='advanced-settings';const advToggle=node('button',L('Publishing and storefront settings'));advToggle.type='button';advToggle.setAttribute('aria-expanded',String(advOpen));advToggle.onclick=()=>{advOpen=!advOpen;adv.hidden=!advOpen;advToggle.setAttribute('aria-expanded',String(advOpen));};root.append(advToggle,adv);
+const sf=await api(url+'/pcom/storefront');
+adv.append(node('h3',L('Permanent storefront')),node('p',L('Reserve a storefront link for this catalogue. Published content only. The first catalogue binding is permanent; old aliases stay reserved.')));
+if(active.role==='owner'&&(!sf.configured||sf.catalogue_id===catId)){form(adv,L('Storefront address'),[[L('Short address (lowercase letters, digits, hyphens)'),sf.alias||'']],([alias])=>api(url+'/pcom/storefront','PUT',{catalogue_id:catId,alias,expected_revision:sf.revision}));}
+if(sf.configured){const discovery=await api(url+'/pcom/discovery');adv.append(node('p',discovery.enabled?L('Discovery enabled when storefront is published.'):L('Not listed in public discovery. Direct published links remain available.')));if(active.role==='owner')form(adv,L('Public discovery'),[[L('List business and published items in public search'),discovery.enabled?'yes':'no',yesNo]],([v])=>api(url+'/pcom/discovery','PUT',{enabled:v==='yes',expected_revision:discovery.revision}));const check=await api(url+'/pcom/checkout');form(adv,L('Local cash checkout and flat delivery fee (minor units)'),[[L('Cash on collection'),check.collection?'yes':'no',yesNo],[L('Cash on delivery'),check.delivery?'yes':'no',yesNo],[L('Delivery fee (integer minor units)'),String(check.delivery_fee_minor)],[L('Delivery currency (blank for zero fee)'),check.delivery_currency||'']],([c,d,fee,currency])=>{if(!/^\d+$/.test(fee)||!Number.isSafeInteger(Number(fee)))throw Error(L('Enter an integer fee in minor units'));return api(url+'/pcom/checkout','PUT',{collection:c==='yes',delivery:d==='yes',delivery_fee_minor:Number(fee),delivery_currency:currency.trim()||null,expected_revision:check.revision});});form(adv,L('Geographic delivery zones (JSON: code, label, currency, amount_minor)'),[[L('Zones'),JSON.stringify(check.delivery_zones||[])]],([zones])=>api(url+'/pcom/checkout','PUT',{collection:check.collection,delivery:check.delivery,expected_revision:check.revision,delivery_zones:JSON.parse(zones)}));adv.append(node('p',sf.public?L('Published storefront'):L('Private storefront — publish to enable links')));if(sf.public){for(const [label,href] of [[L('Permanent link'),sf.path],[L('Short link'),sf.alias_path],...sf.items.map(x=>[x.name,x.path])]){const line=node('p'),a=node('a',label+' — '+href);a.href=href;line.append(a);if(label===L('Permanent link')||label===L('Short link')){const full=new URL(href,window.location.origin).href;const input=field(line,L('Shareable ')+label.toLowerCase(),full);input.readOnly=true;action(line,L('Copy ')+label.toLowerCase(),async()=>{if(!navigator.clipboard)throw Error(L('Select and copy the displayed address.'));await navigator.clipboard.writeText(full);status(L('Link copied.'));});}adv.append(line);}action(adv,L('Download storefront QR'),async()=>{const response=await fetch('/api/v1'+url+'/pcom/storefront/qr',{headers:{Authorization:'Bearer '+token}});if(!response.ok)throw Error(L('QR unavailable'));const blob=await response.blob(),href=URL.createObjectURL(blob),a=node('a',L('Download'));a.href=href;a.download='tentaship-storefront.svg';a.click();setTimeout(()=>URL.revokeObjectURL(href),1000);});}}
+form(adv,L('Rename catalogue'),[[L('Name'),d.name]],([name])=>api(path,'PATCH',{name,expected_revision:d.revision}));
+adv.append(node('p',L('Publishing shares this draft with guests; it does not activate payments. Institutional eligibility applies.')));
+action(adv,L('Publish current draft'),async()=>{await api(path+'/publish','POST',{expected_revision:d.revision});await renderSimple();status(L('Published. Open your storefront and share the direct link or QR.'));});
+if(d.status==='published'){const a=node('a',L('Open published catalogue'));a.href='/store/'+catId;adv.append(a);action(adv,L('Withdraw catalogue'),async()=>{if(!confirm(L('Withdraw this catalogue from public access?')))return;await api(path+'/unpublish','POST',{});await renderSimple();status(L('Withdrawn.'));});}
+const ordering=await api(path+'/ordering');form(adv,L('Customer ordering'),[[L('Order requests'),ordering.enabled?'yes':'no',yesNo]],([v])=>api(path+'/ordering','PUT',{enabled:v==='yes'}));
+const modes=await api(path+'/request-modes');if(['quotations','mixed','products','services'].includes(classification.activity))form(adv,L('Customer quotation requests'),[[L('Quotations'),modes.quote?'yes':'no',yesNo]],([v])=>api(path+'/request-modes','PUT',{kind:'quote',enabled:v==='yes'}));if(['services','mixed'].includes(classification.activity))form(adv,L('Customer appointment requests'),[[L('Appointments'),modes.appointment?'yes':'no',yesNo]],([v])=>api(path+'/request-modes','PUT',{kind:'appointment',enabled:v==='yes'}));
+form(adv,L('Create catalogue'),[[L('Catalogue name')]],async([name])=>{catId=(await api(url+'/catalogues','POST',{name})).id;});
 }
 async function menuView(root,x){
  const {url,path,d,catId}=x,sf=await api(url+'/pcom/storefront'),modes=await api(path+'/request-modes'),p=await api(url+'/pcom');
@@ -168,23 +344,6 @@ async function menuView(root,x){
  if(!modes.quote)root.append(node('p',L('Customers cannot send you questions or offers yet. Turn on Customer requests below.')));
  form(root,L('Customer requests'),[[L('Availability questions, offers and quotations'),modes.quote?'yes':'no',yesNo]],([v])=>api(path+'/request-modes','PUT',{kind:'quote',enabled:v==='yes'}));
  root.append(node('p',L('Customers reply and negotiate under Messages. No payment is taken online.')));
-}
-function photoForm(parent,entryId,revision,endpoint){
- const f=node('form');f.className='merchant-form';f.append(node('h4',L('Attach product or service photo')));
- const file=field(f,L('Photo (PNG/JPEG, max 512 KiB)'),'',null,'file');file.accept='image/png,image/jpeg';
- const alt=field(f,L('Photo description'));alt.maxLength=200;
- const save=node('button',L('Save'));save.className='primary';save.setAttribute('aria-label',L('Save attach product or service photo'));f.append(save);
- const feedback=node('p');feedback.id='photo-feedback-'+entryId;feedback.className='photo-feedback';feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');feedback.setAttribute('aria-atomic','true');feedback.hidden=true;f.append(feedback);
- f.onsubmit=e=>{e.preventDefault();run(async()=>{
-  showPhotoFeedback(feedback,L('Preparing and saving photo…'),'pending');
-  try{
-   const description=alt.value.trim();if(!description||[...description].length>200)throw Error(L('Enter a photo description of at most 200 characters.'));
-   await api(endpoint+'/images','POST',{expected_revision:revision,alt:description,base64:await browserPhoto(file.files[0])});
-  }catch(error){const message=photoError(error);if(feedback.isConnected)showPhotoFeedback(feedback,message,'error');throw Error(message);}
-  try{await renderSimple();}catch(error){status(L('Photo saved, but the workspace could not reload. Reopen the catalogue to verify it before retrying.'));const target=$(feedback.id);if(target)showPhotoFeedback(target,L('Photo saved. Reopen the catalogue to verify it.'),'success');return;}
-  status(L('Saved.'));
-  const target=$(feedback.id);if(target)showPhotoFeedback(target,L('Photo saved. Use Preview attached photo to view it.'),'success');
- });};parent.append(f);
 }
 // R04: merchant contact/location settings and external hand-off links. Free wa.me / Google Maps links only; Tentaship does not send, receive or record the chat.
 const COORD=(v,max)=>{const t=String(v).trim();if(!t)return null;if(!/^-?\d{1,3}(\.\d{1,6})?$/.test(t))throw Error(L('Enter coordinates as decimal degrees, for example 29.3375.'));const n=Math.round(Number(t)*1e6);if(Math.abs(n)>max*1e6)throw Error(L('Coordinates are out of range.'));return n;};
@@ -353,7 +512,7 @@ async function renderAppointments(root,url){
 }
 
 const amount=v=>{if(!/^\d{1,13}$/.test(v)||Number(v)>1e12)throw Error(L('Enter a valid whole minor-unit amount'));return Number(v);};
-async function openWorkspace(p){view().replaceChildren();active=p;tab='home';catId='';locId='';$('simple-title').textContent=p.name;signedInScreen('simple-workspace');await renderSimple();}
+async function openWorkspace(p){view().replaceChildren();active=p;tab='home';catId='';locId='';editing='';catFilter='all';entryQuery='';entryLimit=25;thumbCache.clear();$('simple-title').textContent=p.name;signedInScreen('simple-workspace');await renderSimple();}
 const SUBTABS={stock:'more',alerts:'more',growth:'more'};
 async function renderSimple(){
  const root=view();root.setAttribute('aria-busy','true');
@@ -367,39 +526,22 @@ async function renderSimple(){
   action(box,L('Try again'),renderSimple);root.append(box);status('');
  }finally{loading.remove();root.removeAttribute('aria-busy');}
 }
-async function renderTab(){const root=view();root.replaceChildren();root.dataset.module=tab;const nav=$('simple-nav');nav.replaceChildren();const url=base();const classification=active.participation.classification;const N=k=>TCDC_I18N.t('shell.'+k);const prod=['products','mixed'].includes(classification.activity),svc=['services','mixed'].includes(classification.activity);const tabs=[['home',N('home')],['catalogue',N('catalogue')],['menu',L('Menu')],...(prod?[['orders',N('orders')]]:[]),...(svc?[['appointments',N('appointments')],['attendance',ATT.tab]]:[]),['quotations',L('Messages')],['more',L('More')]];const shown=SUBTABS[tab]||tab;if(!tabs.some(([v])=>v===shown))tabs.splice(tabs.length-1,0,[tab,tab==='orders'?N('orders'):N('appointments')]);for(const [v,t] of tabs){const b=action(nav,t,async()=>{tab=v;await renderSimple();});if(shown===v)b.setAttribute('aria-current','page');}
+async function renderTab(){const root=view();root.replaceChildren();root.dataset.module=tab;const nav=$('simple-nav');nav.replaceChildren();const url=base();const classification=active.participation.classification;const N=k=>TCDC_I18N.t('shell.'+k);const prod=['products','mixed'].includes(classification.activity),svc=['services','mixed'].includes(classification.activity);const tabs=[['home',N('home')],['catalogue',N('catalogue')],['menu',L('Menu')],...(prod?[['orders',N('orders')]]:[]),...(svc?[['appointments',N('appointments')],['attendance',ATT.tab]]:[]),['quotations',L('Messages')],['more',L('More')]];const shown=SUBTABS[tab]||tab;if(!tabs.some(([v])=>v===shown))tabs.splice(tabs.length-1,0,[tab,tab==='orders'?N('orders'):N('appointments')]);for(const [v,t] of tabs){const b=action(nav,t,async()=>{tab=v;editing='';await renderSimple();});if(shown===v)b.setAttribute('aria-current','page');}
 if(tab==='home'){const eligibility=await api(url+'/pcom'),store=await api(url+'/pcom/storefront');const d=await api(url+'/overview');const setup=node('section');setup.className='record';setup.append(node('h3',L('Your storefront setup')),node('p',L('1. Create a catalogue and add products or services. 2. Reserve a storefront address. 3. Obtain publication approval and publish. 4. Enable orders or bookings, then share your link or QR.')),node('p',eligibility.local_capabilities.publication?L('Publication permission available.'):L('Publication approval required. You can prepare your catalogue now.')),node('p',store.public?L('Your storefront is published.'):store.configured?L('Storefront address reserved; not yet public.'):L('Storefront address not configured.')));if(store.public){const a=node('a',L('Open customer storefront'));a.href=store.path;setup.append(a);}action(setup,L('Continue storefront setup'),async()=>{tab='catalogue';catId=store.catalogue_id||'';await renderSimple();});root.append(setup);const g=node('div');g.className='metrics';for(const [label,n] of [[L('Published catalogues'),d.published_catalogues],[L('New orders'),d.attention.new_orders],[L('New requests'),d.attention.new_requests],[L('Low stock'),d.attention.low_stock]]){const m=node('div');m.className='metric';m.append(node('span',label),node('strong',n));g.append(m);}root.append(g,node('p',L('Counts at refresh. Alerts are available in the local inbox.')));action(root,L('Refresh'),renderSimple);action(root,L('Manage catalogue'),async()=>{tab='catalogue';await renderSimple();});return;}
 if(tab==='more'){root.append(node('h3',L('More')),node('p',L('Less frequent tools. Your main work is in Catalogue, Menu, Orders and Messages.')));const list=node('div');list.className='more-list';const go=(label,t)=>action(list,label,async()=>{tab=t;await renderSimple();});if(['products','mixed'].includes(classification.activity))go(L('Stock and availability'),'stock');go(L('Contact and location'),'contact');go(L('Alerts'),'alerts');if(!['services','mixed'].includes(classification.activity)){go(L('Appointments'),'appointments');}go(L('Growth and plan'),'growth');action(list,L('Manage private locations'),()=>locations(active));const a=node('a',L('Advanced console (separate sign-in)'));a.href='/merchant';list.append(a);root.append(list);return;}
 if(tab==='contact'){await renderContact(root,url);return;}if(tab==='alerts'){const d=await api(url+'/pcom/alerts/unread');root.append(node('h3',L('Alerts (')+d.unread+' unread)'),node('p',L('Local inbox. Refresh for new events; no email, SMS or push delivery. Latest 100 unread events; mark read to reveal older unread events.')));action(root,L('Refresh alerts'),renderSimple);for(const a of d.items){const row=node('article');row.className='record';row.append(node('h4',a.kind+' · '+a.state.replaceAll('_',' ')),node('p',L('Reference ')+a.subject_id.slice(0,8)+' · '+new Date(a.due_at*1000).toLocaleString()));if(!a.is_read)action(row,L('Mark read'),async()=>{await api(url+'/pcom/alerts','POST',{id:a.id});await renderSimple();});root.append(row);}return;}
 if(tab==='orders'){await renderOrders(root,url);return;}if(tab==='appointments'){await renderAppointments(root,url);return;}if(tab==='attendance'){await renderAttendance(root,url);return;}if(tab==='quotations'){await renderQuotations(root,url);return;}if(tab==='growth'){const p=await api(url+'/pcom'),e=await api(url+'/pcom/entitlements');active.participation=p;root.append(node('h3',L('Growth and entitlements')),node('p',e.tier?L('Local tier: ')+e.tier+' · '+e.listings_used+' / '+e.listing_limit+' listings':L('No PCOM tier assigned; local compatibility only.')),node('p',L('No approved prices or paid subscription. Workspace changes do not grant capabilities.')));if(active.role==='owner'){form(root,L('Change workspace'),[[L('Workspace'),p.classification.workspace,[['personal',L('Personal')],['microbusiness',L('Microbusiness')],['business',L('Business')],['enterprise',L('Enterprise')]]]],async([workspace])=>{const next=await api(url+'/pcom','PUT',{...p.classification,workspace,expected_revision:p.revision});active.participation=next;});}action(root,L('All order history'),async()=>{tab='orders';await renderSimple();});action(root,L('All appointment history'),async()=>{tab='appointments';await renderSimple();});action(root,L('Manage private locations'),()=>locations(active));const a=node('a',L('Advanced console (separate sign-in)'));a.href='/merchant';root.append(a);return;}
-const cats=(await api(url+'/catalogues')).items.filter(c=>c.status!=='archived');if(tab==='catalogue')form(root,L('Create catalogue'),[[L('Catalogue name')]],async([name])=>{catId=(await api(url+'/catalogues','POST',{name})).id;});if(!cats.length){root.append(node('p',L('Create a catalogue first.')));return;}catId=cats.some(c=>c.id===catId)?catId:cats[0].id;const picker=field(root,L('Catalogue'),catId,cats.map(c=>[c.id,c.name]));picker.onchange=()=>run(async()=>{catId=picker.value;await renderSimple();});const path=url+'/catalogues/'+catId,d=await api(path);root.append(node('p',L('Catalogue status: ')+d.status+' · Draft revision '+d.revision));
+const cats=(await api(url+'/catalogues')).items.filter(c=>c.status!=='archived');
+if(!cats.length){
+ // Beginners never configure a catalogue first: the default one is created when the first product is saved.
+ if(tab==='catalogue'){await catalogueHome(root,{url,path:'',d:{status:'draft',draft:{entries:[]}},catId:'',cats,classification});return;}
+ root.append(node('p',L('Add your first product to create your menu.')));action(root,L('Add product'),async()=>{tab='catalogue';editing='new';await renderSimple();});return;
+}
+catId=cats.some(c=>c.id===catId)?catId:cats[0].id;
+if(cats.length>1){const picker=field(root,L('Catalogue'),catId,cats.map(c=>[c.id,c.name]));picker.onchange=()=>run(async()=>{catId=picker.value;editing='';await renderSimple();});}
+const path=url+'/catalogues/'+catId,d=await api(path);
 if(tab==='menu'){await menuView(root,{url,path,d,catId,classification});return;}
-if(tab==='catalogue'){
-quickAdd(root,{url,path,catId,classification});
-const adv=node('section');adv.hidden=!advOpen;adv.className='advanced-settings';const advToggle=node('button',L('Publishing and storefront settings'));advToggle.type='button';advToggle.setAttribute('aria-expanded',String(advOpen));advToggle.onclick=()=>{advOpen=!advOpen;adv.hidden=!advOpen;advToggle.setAttribute('aria-expanded',String(advOpen));};root.append(advToggle,adv);
-const sf=await api(url+'/pcom/storefront');
-adv.append(node('h3',L('Permanent storefront')),node('p',L('Reserve a storefront link for this catalogue. Published content only. The first catalogue binding is permanent; old aliases stay reserved.')));
-if(active.role==='owner'&&(!sf.configured||sf.catalogue_id===catId)){form(adv,L('Storefront address'),[[L('Short address (lowercase letters, digits, hyphens)'),sf.alias||'']],([alias])=>api(url+'/pcom/storefront','PUT',{catalogue_id:catId,alias,expected_revision:sf.revision}));}
-if(sf.configured){const discovery=await api(url+'/pcom/discovery');adv.append(node('p',discovery.enabled?L('Discovery enabled when storefront is published.'):L('Not listed in public discovery. Direct published links remain available.')));if(active.role==='owner')form(adv,L('Public discovery'),[[L('List business and published items in public search'),discovery.enabled?'yes':'no',yesNo]],([v])=>api(url+'/pcom/discovery','PUT',{enabled:v==='yes',expected_revision:discovery.revision}));const check=await api(url+'/pcom/checkout');form(adv,L('Local cash checkout and flat delivery fee (minor units)'),[[L('Cash on collection'),check.collection?'yes':'no',yesNo],[L('Cash on delivery'),check.delivery?'yes':'no',yesNo],[L('Delivery fee (integer minor units)'),String(check.delivery_fee_minor)],[L('Delivery currency (blank for zero fee)'),check.delivery_currency||'']],([c,d,fee,currency])=>{if(!/^\d+$/.test(fee)||!Number.isSafeInteger(Number(fee)))throw Error(L('Enter an integer fee in minor units'));return api(url+'/pcom/checkout','PUT',{collection:c==='yes',delivery:d==='yes',delivery_fee_minor:Number(fee),delivery_currency:currency.trim()||null,expected_revision:check.revision});});form(adv,L('Geographic delivery zones (JSON: code, label, currency, amount_minor)'),[[L('Zones'),JSON.stringify(check.delivery_zones||[])]],([zones])=>api(url+'/pcom/checkout','PUT',{collection:check.collection,delivery:check.delivery,expected_revision:check.revision,delivery_zones:JSON.parse(zones)}));adv.append(node('p',sf.public?L('Published storefront'):L('Private storefront — publish to enable links')));if(sf.public){for(const [label,href] of [[L('Permanent link'),sf.path],[L('Short link'),sf.alias_path],...sf.items.map(x=>[x.name,x.path])]){const line=node('p'),a=node('a',label+' — '+href);a.href=href;line.append(a);if(label===L('Permanent link')||label===L('Short link')){const full=new URL(href,window.location.origin).href;const input=field(line,L('Shareable ')+label.toLowerCase(),full);input.readOnly=true;action(line,L('Copy ')+label.toLowerCase(),async()=>{if(!navigator.clipboard)throw Error(L('Select and copy the displayed address.'));await navigator.clipboard.writeText(full);status(L('Link copied.'));});}adv.append(line);}action(adv,L('Download storefront QR'),async()=>{const response=await fetch('/api/v1'+url+'/pcom/storefront/qr',{headers:{Authorization:'Bearer '+token}});if(!response.ok)throw Error(L('QR unavailable'));const blob=await response.blob(),href=URL.createObjectURL(blob),a=node('a',L('Download'));a.href=href;a.download='tentaship-storefront.svg';a.click();setTimeout(()=>URL.revokeObjectURL(href),1000);});}}
-form(adv,L('Rename catalogue'),[[L('Name'),d.name]],([name])=>api(path,'PATCH',{name,expected_revision:d.revision}));
-adv.append(node('p',L('Publishing shares this draft with guests; it does not activate payments. Institutional eligibility applies.')));
-action(adv,L('Publish current draft'),async()=>{await api(path+'/publish','POST',{expected_revision:d.revision});await renderSimple();status(L('Published. Open your storefront and share the direct link or QR.'));});
-if(d.status==='published'){const a=node('a',L('Open published catalogue'));a.href='/store/'+catId;adv.append(a);action(adv,L('Withdraw catalogue'),async()=>{if(!confirm(L('Withdraw this catalogue from public access?')))return;await api(path+'/unpublish','POST',{});await renderSimple();status(L('Withdrawn.'));});}
-const ordering=await api(path+'/ordering');form(adv,L('Customer ordering'),[[L('Order requests'),ordering.enabled?'yes':'no',yesNo]],([v])=>api(path+'/ordering','PUT',{enabled:v==='yes'}));
-const modes=await api(path+'/request-modes');if(['quotations','mixed','products','services'].includes(classification.activity))form(adv,L('Customer quotation requests'),[[L('Quotations'),modes.quote?'yes':'no',yesNo]],([v])=>api(path+'/request-modes','PUT',{kind:'quote',enabled:v==='yes'}));if(['services','mixed'].includes(classification.activity))form(adv,L('Customer appointment requests'),[[L('Appointments'),modes.appointment?'yes':'no',yesNo]],([v])=>api(path+'/request-modes','PUT',{kind:'appointment',enabled:v==='yes'}));
-form(root,L('Add product or service'),[[L('Name')],[L('Type'),'product',[['product',L('Product')],['service',L('Service')]]]],([name,kind])=>api(path+'/entries','POST',{name,kind}));
-{const sf2=node('form');sf2.className='merchant-form';const sq=field(sf2,L('Search items'),entryQuery);sq.type='search';const sb=node('button',L('Search'));sb.className='primary';sf2.append(sb);sf2.onsubmit=e=>{e.preventDefault();entryQuery=sq.value.trim();entryLimit=25;run(renderSimple);};root.append(node('h3',L('Items')+' ('+d.draft.entries.length+')'),sf2);}
-const matching=d.draft.entries.filter(e=>!entryQuery||e.name.toLowerCase().includes(entryQuery.toLowerCase())),shown=matching.slice(0,entryLimit);
-if(!matching.length)root.append(node('p',d.draft.entries.length?L('No items match your search.'):L('No items yet. Add your first item above.')));
-for(const e of shown){const a0=node('article');a0.className='record';const pr=e.details?.price;a0.append(node('h3',e.name),node('p',[e.kind,pr?pr.currency+' '+major(pr.amount_minor,pr.currency):L('Request price'),e.details?.specifications?.Availability||'',(e.details?.media||[]).length?(e.details.media.length+' '+L('photo(s)')):L('No picture yet')].filter(Boolean).join(' · ')));root.append(a0);const a=node('div');a.className='entry-edit';a.hidden=openEntry!==e.id;const tg=node('button',L('Edit details'));tg.type='button';tg.setAttribute('aria-label',L('Edit details')+': '+e.name);tg.setAttribute('aria-expanded',String(!a.hidden));tg.onclick=()=>{openEntry=a.hidden?e.id:'';a.hidden=!a.hidden;tg.setAttribute('aria-expanded',String(!a.hidden));};a0.append(tg,a);const endpoint=path+'/entries/'+e.id,old=e.details||{},p=old.price;const save=changes=>api(endpoint+'/details','PUT',{expected_revision:d.revision,details:details(old,changes)});if(e.kind==='product')customForm(a,L('Made-to-order production'),f=>{const mode=field(f,L('Supply mode'),old.production?'made_to_order':'ordinary',[['ordinary',L('Ordinary merchant-confirmed or tracked stock')],['made_to_order',L('Made to order')]]);const days=field(f,L('Estimated calendar days from acceptance'),String(old.production?.lead_time_days||7));const max=field(f,L('Maximum units per variant'),String(old.production?.max_quantity||10));return ()=>({production:mode.value==='made_to_order'?{mode:'made_to_order',lead_time_days:amount(days.value),max_quantity:amount(max.value)}:null});},save);
-form(a,L('Edit name'),[[L('Name'),e.name]],([name])=>api(endpoint,'PATCH',{name,expected_revision:d.revision}));
-form(a,L('Description and price'),[[L('Description'),old.description||''],[L('Currency'),p?.currency||'UGX',currencies.map(c=>[c,c])],[L('Price in currency units (blank: price on request)'),p?major(p.amount_minor,p.currency):'']],([description,currency,raw])=>{if(p&&p.currency!==currency&&(p.discount_minor!==null||p.bulk.length||old.variants?.some(v=>v.amount_minor!==null)))throw Error(L('Remove currency-specific discounts, bulk prices and variant prices in advanced settings first'));const price=raw===''?null:{currency,amount_minor:minor(raw,currency),discount_minor:p?.discount_minor??null,bulk:p?.bulk||[]};return save({description,price});});
-form(a,L('Customer-facing availability note (advisory)'),[[L('Availability'),old.specifications?.Availability||L('Ask the seller'),[[L('Ask the seller'),L('Ask the seller')],[L('In stock'),L('In stock')],[L('Made to order'),L('Made to order')],[L('Temporarily unavailable'),L('Temporarily unavailable')]]]],([v])=>save({specifications:{...old.specifications,Availability:v}}));a.append(node('p',L('Availability note is published with the catalogue; it is not a stock guarantee or checkout restriction. Use Stock to control actual availability.')));
-if(e.kind==='product'){for(const [i,v] of (old.variants||[]).entries()){const line=node('div');line.className='record';line.append(node('p',v.sku+' · '+Object.entries(v.options).map(([k,x])=>k+': '+x).join(', ')));form(line,L('Edit variant identity'),[['SKU',v.sku],...Object.entries(v.options).map(([k,x])=>[L('Option ')+k,x])],([sku,...values])=>save({variants:old.variants.map((x,j)=>j===i?{...x,sku,options:Object.fromEntries(Object.keys(v.options).map((k,n)=>[k,values[n]]))}:x)}));form(line,L('Edit variant price'),[[L('Variant price (blank: base price)'),v.amount_minor==null?'':major(v.amount_minor,p.currency)]],([raw])=>{if(raw&&!p)throw Error(L('Set a base price first'));return save({variants:old.variants.map((x,j)=>j===i?{...x,amount_minor:raw?minor(raw,p.currency):null}:x)});});action(line,L('Remove variant ')+v.sku,async()=>{if(!confirm(L('Remove this variant?')))return;await save({variants:old.variants.filter((_,j)=>j!==i)});await renderSimple();status(L('Variant removed.'));});a.append(line);}form(a,L('Add variation'),[['SKU'],[L('Option name (e.g. Size)')],[L('Option value')],[L('Second option name (optional)')],[L('Second option value (optional)')],[L('Variant price (blank: base price)')]],([sku,k,v,k2,v2,raw])=>{if(Boolean(k2.trim())!==Boolean(v2.trim())||k2.trim().toLowerCase()===k.trim().toLowerCase())throw Error(L('Use distinct option names and complete values'));if(raw&&!p)throw Error(L('Set a base price first'));return save({variants:[...(old.variants||[]),{sku,options:{[k]:v,...(k2?{[k2]:v2}:{})},amount_minor:raw?minor(raw,p.currency):null}]});});}
-for(const [i,m] of (old.media||[]).entries()){const row=node('div');row.append(node('p',m.kind+' · '+m.alt));if(m.kind==='image'&&/^\/media\/[a-f0-9]{32}$/.test(m.url)){action(row,L('Preview attached photo ')+(i+1),async()=>{const res=await fetch('/api/v1'+url+'/images/'+m.url.slice(7),{headers:{Authorization:'Bearer '+token},cache:'no-store'});if(!res.ok)throw Error(L('Photo unavailable'));const bitmap=await createImageBitmap(await res.blob());try{const canvas=node('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;canvas.setAttribute('role','img');canvas.setAttribute('aria-label',m.alt);canvas.getContext('2d').drawImage(bitmap,0,0);row.querySelector('canvas')?.remove();row.append(canvas);}finally{bitmap.close();}});}action(row,L('Detach media ')+(i+1),async()=>{if(!confirm(L('Detach this media from the draft?')))return;await save({media:old.media.filter((_,j)=>i!==j)});await renderSimple();status(L('Media detached; previously published version unchanged until republished.'));});a.append(row);}
-photoForm(a,e.id,d.revision,endpoint);}
-if(matching.length>shown.length)action(root,L('Show more items')+' ('+(matching.length-shown.length)+')',async()=>{entryLimit+=25;await renderSimple();});
-return;}
+if(tab==='catalogue'){await catalogueHome(root,{url,path,d,catId,cats,classification});return;}
 
 const locationsData=await api(url+'/pcom/locations');if(locationsData.legacy_branches_require_review){root.append(node('p',L('Legacy locations require privacy review.')));return;}const ls=locationsData.items;if(!ls.length)return;locId=ls.some(l=>l.id===locId)?locId:ls.find(l=>l.is_default)?.id||ls[0].id;const lp=field(root,L('Private operational location'),locId,ls.map(l=>[l.id,l.private_label]));lp.onchange=()=>run(async()=>{locId=lp.value;await renderSimple();});const stockPath=url+'/branches/'+locId+'/inventory',stock=await api(stockPath);for(const i of stock.items.filter(i=>i.catalogue_id===catId)){const a=node('article');a.className='record';a.append(node('h3',d.draft.entries.find(e=>e.id===i.entry_id)?.name||L('Product')),node('p',`${i.variant_key||'Base'} · Available ${i.available} · Reserved ${i.reserved}`));root.append(a);form(a,L('Update stock'),[[L('On hand'),String(i.on_hand)],[L('Reason')]],([n,reason])=>api(stockPath+'/'+i.item_id+'/reconcile','POST',{expected_revision:i.revision,on_hand:amount(n),reason}));customForm(a,L('Stock availability (location local time)'),f=>{const mode=field(f,L('Availability mode'),i.schedule===null?'always':'weekly',[['always',L('Always available')],['weekly',L('Weekly windows (empty = closed)')]]);const windows=windowRows(f,i.schedule||[],'weekday');const reason=field(f,L('Reason'));return ()=>({expected_revision:i.revision,schedule:mode.value==='always'?null:windows(),reason:reason.value});},payload=>api(stockPath+'/'+i.item_id+'/reconcile','POST',payload));}const entries=d.draft.entries.filter(e=>e.kind==='product'&&!e.details?.production).flatMap(e=>e.details?.variants?.length?e.details.variants.map(v=>[JSON.stringify([e.id,v.sku]),e.name+' / '+v.sku]):[[JSON.stringify([e.id,'']),e.name]]);if(entries.length)form(root,L('Initialize stock'),[[L('Product'),entries[0][0],entries],[L('Quantity'),'0'],[L('Low-stock threshold'),'0']],([key,n,threshold])=>{const [entry_id,variant_sku]=JSON.parse(key);return api(stockPath,'POST',{catalogue_id:catId,entry_id,variant_sku,on_hand:amount(n),threshold:amount(threshold)});});if(stock.truncated)root.append(node('p',L('Stock list truncated; use advanced console for review.')));}
 
