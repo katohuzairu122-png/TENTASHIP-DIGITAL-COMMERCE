@@ -86,6 +86,10 @@ class ServiceTests(unittest.TestCase):
         with connect(self.cfg.database) as source, connect(cfg.database) as dest:source.backup(dest)
         with connect(cfg.database) as c:
             self.assertEqual(c.execute('SELECT COUNT(*) FROM booking_attendance_outcomes').fetchone()[0],0)
+            # 0037 (enforcement policy, proofs, custody events, recovery noise) is removed first, together with its trigger.
+            c.execute('DROP TRIGGER sessions_require_mfa_proof')
+            for name in ('account_recovery_noise','merchant_mfa_custody_events','merchant_mfa_login_proofs','merchant_mfa_enrol_sessions','merchant_mfa_policy'):c.execute('DROP TABLE '+name)
+            c.execute("DELETE FROM schema_migrations WHERE version='0037_mfa_enforcement.sql'")
             for name in ('merchant_mfa_events','merchant_mfa_recovery_codes','merchant_mfa_factors'):c.execute('DROP TABLE '+name)
             c.execute("DELETE FROM schema_migrations WHERE version='0036_merchant_mfa.sql'")
             for name in ('account_security_events','account_challenges','account_verifications'):c.execute('DROP TABLE '+name)

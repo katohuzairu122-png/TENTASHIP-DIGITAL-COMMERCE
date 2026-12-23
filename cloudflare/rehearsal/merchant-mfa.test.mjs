@@ -83,8 +83,9 @@ test('password recovery does not bypass the second factor; disabling needs passw
   assert.equal((await c.call('/api/v1/auth/mfa/disable',{password:P2,code:totpCode(seed,now()+30)},tok)).status,200);
   assert.equal(await c.f.db.prepare('SELECT COUNT(*) n FROM merchant_mfa_factors').first('n'),0);
   assert.equal(await c.f.db.prepare('SELECT COUNT(*) n FROM merchant_mfa_recovery_codes').first('n'),0);
-  assert.equal((await c.f.call('/api/v1/auth/login','POST',{email:E,password:P2}).then(J)).status,200);
-  assert.equal((await c.call('/api/v1/auth/mfa/disable',{password:P2,code:'111111'},tok)).status,409,'not enrolled');
+  assert.equal((await c.call('/api/v1/auth/mfa/disable',{password:P2,code:'111111'},tok)).status,401,'disabling a factor revokes every session of the account');
+  const again=await c.f.call('/api/v1/auth/login','POST',{email:E,password:P2}).then(J);assert.equal(again.status,200);
+  assert.equal((await c.call('/api/v1/auth/mfa/disable',{password:P2,code:'111111'},again.body.access_token)).status,409,'not enrolled');
 });
 test('one account cannot enrol, confirm or disable another account\'s factor; owner/manager are flagged as requiring MFA',async t=>{
   const f=await makeFixture(t,'mfa-iso',{mailer:syntheticMailer()});

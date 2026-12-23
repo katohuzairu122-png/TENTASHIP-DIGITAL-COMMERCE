@@ -50,10 +50,10 @@ test('D1 runtime: atomic contention, replay, tenant isolation, rollback and rest
   assert.equal(await db.prepare('SELECT remaining FROM probe_capacity WHERE resource=?').bind(id(2)).first('remaining'),0);
   assert.equal((await claim(db,winner)).status,'accepted');
 });
-test('D1 runtime: 36 verified sequential migrations, manifest, foreign keys and restart',async t=>{
+test('D1 runtime: 37 verified sequential migrations, manifest, foreign keys and restart',async t=>{
   const f=await fixture(t); let db=await f.db();
   const migrations=JSON.parse(execFileSync('python',['cloudflare/rehearsal/split-migrations.py'],{encoding:'utf8'}));
-  assert.equal(migrations.length,36);
+  assert.equal(migrations.length,37);
   await db.prepare('CREATE TABLE schema_migrations(version TEXT PRIMARY KEY, sha256 TEXT NOT NULL, applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)').run();
   async function apply(){
     const applied=await db.prepare('SELECT version,sha256 FROM schema_migrations').all();
@@ -69,12 +69,12 @@ test('D1 runtime: 36 verified sequential migrations, manifest, foreign keys and 
     }
     return count;
   }
-  assert.equal(await apply(),36);
+  assert.equal(await apply(),37);
   assert.equal(await apply(),0);
   assert.equal(await db.prepare("SELECT value FROM system_metadata WHERE key='product'").first('value'),'TCDC');
   assert.equal((await db.prepare('PRAGMA foreign_key_check').all()).results.length,0);
   await assert.rejects(db.prepare("INSERT INTO delivery_zone_revisions VALUES ('missing',1,'[]','missing',0)").run());
   db=await f.restart();
-  assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM schema_migrations').first('n'),36);
+  assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM schema_migrations').first('n'),37);
   assert.equal(await apply(),0);
 });

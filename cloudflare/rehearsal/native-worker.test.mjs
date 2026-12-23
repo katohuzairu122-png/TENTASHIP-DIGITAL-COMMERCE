@@ -26,6 +26,7 @@ test('native workerd fetch, D1, private R2, static asset binding and persistent 
  }
  mf=open();let db=await mf.getD1Database('DB');
  for(const m of JSON.parse(execFileSync('python',['cloudflare/rehearsal/split-migrations.py'],{encoding:'utf8'})))await db.batch(m.statements.map(s=>db.prepare(s)));
+ await db.prepare('UPDATE merchant_mfa_policy SET enforce_privileged=0').run(); // legacy journey tests seed owners without a second factor; enforcement has dedicated tests (mfa-enforcement.test.mjs)
  await initializeEnvironment(db,await mf.getR2Bucket('MEDIA'),namespace,'test');
  const call=(path,method='GET',d,token)=>mf.dispatchFetch('http://localhost'+path,{method,headers:{...(token?{Authorization:'Bearer '+token}:{}),...(d===undefined?{}:{'Content-Type':'application/json'})},...(d===undefined?{}:{body:JSON.stringify(d)})});
  async function ok(path,method,d,token,status=200){const r=await call(path,method,d,token);assert.equal(r.status,status,await r.clone().text());return r.json();}
@@ -140,6 +141,7 @@ test('STAGING-04A/B/C native Worker authored variants, media, named synthetic re
  });}
  mf=open();let db=await mf.getD1Database('DB');
  for(const m of JSON.parse(execFileSync('python',['cloudflare/rehearsal/split-migrations.py'],{encoding:'utf8'})))await db.batch(m.statements.map(s=>db.prepare(s)));
+ await db.prepare('UPDATE merchant_mfa_policy SET enforce_privileged=0').run(); // legacy journey tests seed owners without a second factor; enforcement has dedicated tests (mfa-enforcement.test.mjs)
  await initializeEnvironment(db,await mf.getR2Bucket('MEDIA'),namespace,'test');
  const call=(p,method='GET',d,token)=>mf.dispatchFetch('http://localhost'+p,{method,headers:{...(token?{Authorization:'Bearer '+token}:{}),...(d===undefined?{}:{'Content-Type':'application/json'})},...(d===undefined?{}:{body:JSON.stringify(d)})});
  async function ok(p,method,d,token,status=200){const r=await call(p,method,d,token);assert.equal(r.status,status,await r.clone().text());return r.json();}

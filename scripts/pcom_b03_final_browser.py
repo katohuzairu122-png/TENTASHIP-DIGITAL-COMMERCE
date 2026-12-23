@@ -60,7 +60,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),width
                 page.set_viewport_size({'width':375,'height':850})
                 page.get_by_role('button',name='Catalogue',exact=True).click();page.get_by_label('Catalogue name').fill('Synthetic catalogue');page.get_by_role('button',name='Save create catalogue',exact=True).click();expect(page.locator('#simple-view')).to_contain_text('Draft revision')
-                add=page.locator('form').filter(has=page.get_by_role('heading',name='Add product or service',exact=True));add.get_by_label('Name',exact=True).fill('Synthetic shirt');add.get_by_role('button',name='Save add product or service').click();expect(page.get_by_role('heading',name='Synthetic shirt')).to_be_visible()
+                add=page.locator('form').filter(has=page.get_by_role('heading',name='Add product or service',exact=True));add.get_by_label('Name',exact=True).fill('Synthetic shirt');add.get_by_role('button',name='Save add product or service').click();expect(page.get_by_role('heading',name='Synthetic shirt')).to_be_visible();page.get_by_role('button',name='Edit details: Synthetic shirt').click()
                 price=page.locator('form').filter(has=page.get_by_role('heading',name='Description and price',exact=True));price.get_by_label('Currency',exact=True).select_option('USD');price.get_by_label('Price in currency units (blank: price on request)',exact=True).fill('12.99');page.evaluate("()=>{document.getElementById('status').textContent='';}")
                 # Saving re-renders the whole view and re-enables submits only after the status line is written; clear it first, then wait for that write so the next form's input is not typed into a form that is about to be replaced.
                 price.get_by_role('button',name='Save description and price').click();expect(page.locator('#status')).to_have_text('Saved.');expect(price.get_by_label('Price in currency units (blank: price on request)',exact=True)).to_have_value('12.99')
@@ -111,7 +111,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 for width in (320,375,768,1280):
                     page.set_viewport_size({'width':width,'height':850});assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'),width
                 expect(page.locator('#simple-view')).to_have_attribute('data-module','appointments')
-                page.get_by_role('button',name='Quotations',exact=True).click()
+                page.get_by_role('button',name='Messages',exact=True).click()
                 expect(page.locator('#simple-view')).to_have_attribute('data-module','quotations')
                 for width in (320,390,768,1280,1920):
                     page.set_viewport_size({'width':width,'height':850});assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'),width

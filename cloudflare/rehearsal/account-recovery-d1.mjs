@@ -9,12 +9,15 @@ const SECRET=/^[A-Za-z0-9_-]{43}$/;
 const TTL={verify_email:86400,reset_password:1800};
 const live=purpose=>"token_hash=? AND purpose='"+purpose+"' AND consumed_at IS NULL AND expires_at>unixepoch() AND "+GUARD;
 function newSecret(){const raw=randomBytes(32).toString('base64url');return {raw,digest:sha(raw)};}
-async function session(db,token){
+async function session(db,token,allowEnrol=false){
   if(typeof token!=='string'||!SECRET.test(token))throw Error('authentication_required');
   const hash=await hashToken(token);
-  const row=await db.prepare('SELECT u.id id,u.email email FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>unixepoch() AND '+GUARD).bind(hash).first();
+  const q=t=>'SELECT u.id id,u.email email FROM '+t+' s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>unixepoch() AND '+GUARD;
+  let row=await db.prepare(q('sessions')).bind(hash).first(),scope='full';
+  // Read-only account status is also available to an enrolment-only session so the client can show the enrolment step.
+  if(!row&&allowEnrol){row=await db.prepare(q('merchant_mfa_enrol_sessions')).bind(hash).first();scope='enrol';}
   if(!row)throw Error('authentication_required');
-  return {...row,hash};
+  return {...row,hash,scope};
 }
 async function deliver(mailer,message){
   try{await mailer.send(message);}catch{/* delivery failure must never alter the response or reveal account state */}
@@ -26,9 +29,9 @@ const issue=(db,userId,purpose,digest,event,delivery,extraGuard,extraBinds)=>[
   db.prepare('INSERT INTO account_security_events(user_id,event,delivery,created_at) SELECT user_id,?,?,unixepoch() FROM account_challenges WHERE token_hash=?').bind(event,delivery,digest)
 ];
 export async function accountStatus(db,token){
-  const u=await session(db,token);
+  const u=await session(db,token,true);
   const v=await db.prepare('SELECT verified_at FROM account_verifications WHERE user_id=?').bind(u.id).first();
-  return {email:u.email,email_verified:!!v,mfa:await mfaStatus(db,u.id)};
+  return {email:u.email,email_verified:!!v,mfa:await mfaStatus(db,u.id),session_scope:u.scope==='enrol'?'mfa_enrolment_only':'full'};
 }
 export async function requestVerification(db,token,ip,mailer){
   const u=await session(db,token);
@@ -55,9 +58,14 @@ export async function confirmVerification(db,secret,ip){
   return {status:'email_verified'};
 }
 // Always the same answer for known, unknown and unverified addresses.
-// Timing: known and unknown addresses run one batch of the same statement count, and delivery (the slow, provider-dependent
-// step) is deferred past the response when a `defer` hook is supplied (Worker waitUntil), so response time carries no account state.
-export async function requestRecovery(db,email,ip,mailer,defer=null){
+// Timing (NEW-TDC-07-R01): (1) known and unknown addresses run ONE batch of the same number of WRITE statements (the unknown path writes,
+// touches and deletes a throw-away row), (2) delivery - the slow, provider-dependent step - is deferred past the response when a `defer`
+// hook is supplied (Worker waitUntil), and (3) every request is held to a minimum wall-clock duration so residual database variance below
+// that floor is not observable. This reduces the side channel; it is not a constant-time proof (see docs/NEW-TDC-07-R01-RECOVERY-TIMING.md).
+export const RECOVERY_FLOOR_MS=150;
+const pause=ms=>ms>0?new Promise(r=>setTimeout(r,ms)):null;
+export async function requestRecovery(db,email,ip,mailer,defer=null,floorMs=RECOVERY_FLOOR_MS){
+  const started=Date.now();
   await limit(db,'recovery-ip:'+origin(ip),10);
   const e=credentials(email,'x'.repeat(12));
   await limit(db,'recovery-account:'+sha(e),3);
@@ -68,13 +76,13 @@ export async function requestRecovery(db,email,ip,mailer,defer=null){
     const sending=deliver(mailer,{to:e,purpose:'reset_password',token:raw,expires_at:Math.floor(Date.now()/1000)+TTL.reset_password});
     if(defer)defer(sending);else await sending;
   }else{
-    // Equal-shape no-op batch: same statement count and database round trip, no row touched.
-    await db.batch([
-      db.prepare('UPDATE account_challenges SET consumed_at=consumed_at WHERE token_hash=? AND '+GUARD).bind(digest),
-      db.prepare('SELECT 1 x FROM account_challenges WHERE token_hash=? AND '+GUARD).bind(digest),
-      db.prepare('SELECT 1 x FROM account_challenges WHERE token_hash=? AND '+GUARD).bind(digest)
+    await atomic(db,[
+      db.prepare('INSERT INTO account_recovery_noise SELECT ?,unixepoch() WHERE '+GUARD).bind(digest),
+      db.prepare('UPDATE account_recovery_noise SET created_at=created_at WHERE token_hash=? AND '+GUARD).bind(digest),
+      db.prepare('DELETE FROM account_recovery_noise WHERE token_hash=? AND '+GUARD).bind(digest)
     ]);
   }
+  await pause(floorMs-(Date.now()-started));
   return {status:'accepted'};
 }
 export async function resetPassword(db,secret,next,ip){

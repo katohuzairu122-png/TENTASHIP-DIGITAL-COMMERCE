@@ -22,6 +22,7 @@ import {catalogueSettings,configureCheckout} from './commerce-settings-d1.mjs';
 import {requestView,submitRequestHttp,merchantRequestAction,guestRequestAction,authorizeRequestHttp,convertRequestHttp} from './request-http-d1.mjs';
 import {createGroup,linkCollection,renameEntry,uploadCatalogueImage} from './catalogue-authoring-d1.mjs';
 import {qrView,createQR,changeQR,resolveQR} from './qr-d1.mjs';
+import {renderMenuPage} from './menu-page-d1.mjs';
 import {renderCommerce} from './storefront-commerce-d1.mjs';
 import {discoverStoreRequests,bookingResources} from './booking-submission-d1.mjs';
 import {requestAlerts} from './request-http-d1.mjs';
@@ -78,10 +79,10 @@ const assets=Object.freeze({
 '/assets/discovery.js':['discovery.js','text/javascript; charset=utf-8'],'/platform/governance':['governance.html','text/html; charset=utf-8'],'/assets/governance.js':['governance.js','text/javascript; charset=utf-8'],'/platform':['platform.html','text/html; charset=utf-8'],'/assets/platform.js':['platform.js','text/javascript; charset=utf-8'],'/assets/requests.js':['requests.js','text/javascript; charset=utf-8'],'/track-request':['requests.html','text/html; charset=utf-8'],'/assets/commerce.js':['commerce.js','text/javascript; charset=utf-8'],'/merchant/personal':['pcom-identity.html','text/html; charset=utf-8'],'/assets/pcom-identity.js':['pcom-identity.js','text/javascript; charset=utf-8'],'/assets/merchant.css':['merchant.css','text/css; charset=utf-8'],'/merchant/finance':['finance.html','text/html; charset=utf-8'],'/track-finance':['finance.html','text/html; charset=utf-8'],'/assets/finance.js':['finance.js','text/javascript; charset=utf-8'],'/merchant/orders':['orders.html','text/html; charset=utf-8'],'/track-order':['track.html','text/html; charset=utf-8'],'/assets/orders.js':['orders.js','text/javascript; charset=utf-8'],'/assets/track.js':['track.js','text/javascript; charset=utf-8'],'/assets/storefront.css':['storefront.css','text/css; charset=utf-8'],'/assets/i18n.js':['i18n.js','text/javascript; charset=utf-8'],'/assets/i18n-attendance.js':['i18n-attendance.js','text/javascript; charset=utf-8'],'/assets/i18n-shell.js':['i18n-shell.js','text/javascript; charset=utf-8'],'/assets/i18n-messages.js':['i18n-messages.js','text/javascript; charset=utf-8']});
 const merchantAuth={
  '/api/v1/auth/register':['POST',['email','password'],(db,k,d,ip)=>registerMerchant(db,d.email,d.password,ip),201],
- '/api/v1/auth/login':['POST',['email','password','code?'],(db,k,d,ip)=>loginMerchant(db,d.email,d.password,ip,{key:k,code:d.code})],
- '/api/v1/auth/mfa/start':['POST',['password'],(db,k,d,ip,t)=>mfaStart(db,k,t,d.password,ip)],
- '/api/v1/auth/mfa/confirm':['POST',['code'],(db,k,d,ip,t)=>mfaConfirm(db,k,t,d.code,ip)],
- '/api/v1/auth/mfa/disable':['POST',['password','code'],(db,k,d,ip,t)=>mfaDisable(db,k,t,d.password,d.code,ip)],
+ '/api/v1/auth/login':['POST',['email','password','code?'],(db,k,d,ip,t,m,df,r)=>loginMerchant(db,d.email,d.password,ip,{key:r,code:d.code})],
+ '/api/v1/auth/mfa/start':['POST',['password'],(db,k,d,ip,t,m,df,r)=>mfaStart(db,r,t,d.password,ip)],
+ '/api/v1/auth/mfa/confirm':['POST',['code'],(db,k,d,ip,t,m,df,r)=>mfaConfirm(db,r,t,d.code,ip)],
+ '/api/v1/auth/mfa/disable':['POST',['password','code'],(db,k,d,ip,t,m,df,r)=>mfaDisable(db,r,t,d.password,d.code,ip)],
  '/api/v1/auth/password':['POST',['current_password','new_password'],(db,k,d,ip,t)=>changePassword(db,t,d.current_password,d.new_password,ip)],
  '/api/v1/auth/account':['GET',[],(db,k,d,ip,t)=>accountStatus(db,t)],
  '/api/v1/auth/verify-email/request':['POST',[],(db,k,d,ip,t,m)=>requestVerification(db,t,ip,m)],
@@ -223,6 +224,8 @@ function commerceRoute(path,method){
  return null;
 }
 
+// Audit hook (NEW-TDC-07-R01): is an API path/method served natively by the Worker route table? Read-only; no database access.
+export function workerApiRouteKnown(path,method){return path==='/api/v1/health'||Object.hasOwn(institutional,path)||Object.hasOwn(merchantAuth,path)||(method==='POST'&&/^\/api\/v1\/public\/requests\/[a-f0-9]{32}\/conversion\/revoke$/.test(path))||!!commerceRoute(path,method);}
 const institutional={
  '/api/v1/institutional/enrollment/confirm':['POST',['enrollment','password'],(db,k,d,ip)=>confirmInstitutionalEnrollment(db,d.enrollment,d.password,ip)],
  '/api/v1/institutional/mfa/start':['POST',['email','password','authorization'],(db,k,d,ip)=>startInstitutionalFactor(db,k,d.email,d.password,d.authorization,ip)],
@@ -232,7 +235,7 @@ const institutional={
  '/api/v1/institutional/logout':['POST',[],(db,k,d,ip,t)=>logoutInstitutional(db,k,t)]
 };
 // Explicitly inject trusted origin at transport boundary. Never trust request headers for IP.
-export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=null,authorizeStaging=null,mailer=disabledMailer,defer=null}){
+export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=null,authorizeStaging=null,mailer=disabledMailer,defer=null,mfaRing=null}){
  if(!['test','restricted-staging'].includes(environment)||(environment==='test'&&authorizeStaging!==null)||(environment==='restricted-staging'&&typeof authorizeStaging!=='function')||typeof db?.prepare!=='function'||typeof db?.batch!=='function'||!(custody instanceof Uint8Array)||custody.length!==32||typeof origin!=='function'||typeof loadAsset!=='function'||(loadMedia!==null&&typeof loadMedia!=='function'))throw Error('isolated_test_composition_required');
  return async req=>{
   try{
@@ -316,18 +319,18 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
       const [,kind,id,item]=page;if(kind!=='shop'&&item)return reply(404,{error:'not_found'});
       const snap=kind==='q'?await resolveQR(db,id,req.method==='GET'):kind==='shop'?await publicPersonalCatalogue(db,id):await publicCatalogue(db,id);
       const entries=item?snap.entries.filter(e=>e.id===item):snap.entries;if(item&&!entries.length)return reply(404,{error:'not_found'});
-      const esc=x=>String(x??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-      const design=snap.storefront??{},cards=entries.map(e=>{const d=e.details??{},p=d.price,price=p&&Number.isSafeInteger(p.amount_minor)&&Number.isInteger(p.minor_unit_digits)&&p.minor_unit_digits>=0&&p.minor_unit_digits<=3?esc(p.currency)+' '+((p.discount_minor??p.amount_minor)/10**p.minor_unit_digits).toFixed(p.minor_unit_digits):'Price on request';return '<article class="item"><p class="eyebrow">'+esc(e.kind)+'</p><h3>'+esc(e.name)+'</h3>'+(design.show_prices!==false?'<p class="price">'+price+'</p>':'')+(design.show_descriptions!==false?'<p>'+esc(d.description)+'</p>':'')+'</article>';}).join('');
-      const html='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(snap.name)+'</title><link rel="stylesheet" href="/assets/storefront.css"><body class="tcdc-public-store"><a class="skip" href="#main">Skip to content</a><header class="hero"><div class="wrap"><h1>'+esc(snap.name)+'</h1><p>'+esc(design.tagline)+'</p><p>'+esc(snap.qr_context)+'</p></div></header><main class="wrap" id="main"><div class="items">'+cards+'</div>'+(kind!=='q'?'<p><a href="/commerce/store/'+snap.id+'">Search, compare and prepare basket</a></p>':'')+(kind==='shop'?'<p><a href="/shop/'+id+'/checkout">Guest checkout (if enabled)</a></p>':'')+'<p>No payment taken.</p></main><footer class="wrap">Tentaship Digital Commerce · Version '+esc(snap.version)+'</footer></body></html>';
+      const businessName=(await db.prepare("SELECT b.name FROM catalogues c JOIN businesses b ON b.id=c.business_id WHERE c.id=?").bind(snap.id).first())?.name??null;
+      const html=renderMenuPage({snap:{...snap,entries},kind,id,item,businessName});
       return new Response(req.method==='HEAD'?null:html,{status:200,headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
     }
+    if(url.pathname==='/api/v1/health'){if(!['GET','HEAD'].includes(req.method))return reply(405,{error:'method_not_allowed'},{Allow:'GET, HEAD'});return reply(200,{service:'TCDC',status:'ok'});}
     const match=/^\/api\/v1\/public\/requests\/([a-f0-9]{32})\/conversion\/revoke$/.exec(url.pathname);
     const route=Object.hasOwn(institutional,url.pathname)?institutional[url.pathname]:match?['POST',['expected_revision'],(db,k,d,ip,t)=>revokeConversionConsent(db,match[1],t,d.expected_revision)]:Object.hasOwn(merchantAuth,url.pathname)?merchantAuth[url.pathname]:commerceRoute(url.pathname,req.method);
     if(!route)return reply(404,{error:'not_found'});
     if(req.method!==route[0])return reply(405,{error:'method_not_allowed'},{Allow:route[0]});
     if(route[5]){const h=await hashToken(token);if(!await db.prepare(AUTH).bind(route[5],h).first())return reply(404,{error:'not_found'});}
     const d=route[1].length?await body(req,route[1],route[4]):{};
-    const result=await route[2](db,custody,d,ip,token,mailer,defer);
+    const result=await route[2](db,custody,d,ip,token,mailer,defer,mfaRing??custody);
     return reply(route[3]==='created'?(result.created?201:200):route[3]??200,result);
   }catch(e){
     if(e instanceof HttpFault)return reply(e.status,{error:e.message});

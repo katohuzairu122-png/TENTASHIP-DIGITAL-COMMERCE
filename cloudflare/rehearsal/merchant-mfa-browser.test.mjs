@@ -17,9 +17,13 @@ test('merchant MFA browser acceptance',{skip:process.env.TCDC_D1_BROWSER!=='1'},
  server.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>new Promise(r=>server.close(r)));
  const base='http://127.0.0.1:'+server.address().port,E='mfa-ui@example.invalid',P='synthetic-mfa-ui-pass-1';
  const r=await fetch(base+'/api/v1/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:E,password:P})});assert.equal(r.status,201);
+ const E2='mfa-owner-ui@example.invalid';
+ assert.equal((await fetch(base+'/api/v1/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:E2,password:P})})).status,201);
+ const uid2=await db.prepare('SELECT id FROM users WHERE email=?').bind(E2).first('id'),biz='a'.repeat(32);
+ await db.batch([db.prepare('INSERT INTO businesses VALUES (?,?,unixepoch())').bind(biz,'Synthetic UI Co'),db.prepare("INSERT INTO memberships VALUES (?,?,'owner',NULL)").bind(biz,uid2)]);
  const dir=process.env.TCDC_EVIDENCE_DIR||'/tmp/mfa-evidence';
- let out;try{out=await promisify(execFile)('python',['scripts/mfa_browser.py',base,E,P,dir],{timeout:240000});}catch(e){console.log(e.stdout,e.stderr);throw e;}
+ let out;try{out=await promisify(execFile)('python',['scripts/mfa_browser.py',base,E,P,dir,E2],{timeout:240000});}catch(e){console.log(e.stdout,e.stderr);throw e;}
  console.log(out.stdout);
- assert.equal(await db.prepare('SELECT COUNT(*) n FROM merchant_mfa_factors').first('n'),0,'factor removed after disable');
+ assert.equal(await db.prepare('SELECT COUNT(*) n FROM merchant_mfa_factors').first('n'),1,'first account factor removed after disable; the owner account enrolled under enforcement');
  assert.ok(await db.prepare("SELECT COUNT(*) n FROM merchant_mfa_events WHERE event='mfa_enrolled'").first('n')>=1);
 });

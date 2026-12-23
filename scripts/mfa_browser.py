@@ -2,6 +2,7 @@
 import sys, os, hmac, hashlib, struct, time, base64
 from playwright.sync_api import sync_playwright, expect
 base, email, pw, out = sys.argv[1:5]
+email2 = sys.argv[5] if len(sys.argv) > 5 else None
 os.makedirs(out, exist_ok=True)
 failed = []
 def check(name, ok, detail=''):
@@ -69,9 +70,33 @@ with sync_playwright() as p:
     panel = page.locator('#mfa-panel')
     panel.locator('input[type=password]').fill(pw); panel.locator('input[autocomplete=one-time-code]').fill(codes[2])
     panel.get_by_role('button', name='Turn off two-step verification').click()
-    expect(page.locator('#mfa-panel input[type=password]')).to_have_count(1, timeout=15000)
-    expect(page.locator('#mfa-panel input[autocomplete=one-time-code]')).to_have_count(0, timeout=15000)
+    expect(page.locator('#access')).to_be_visible(timeout=15000)
+    check('disabling ends the session (signed out)', page.locator('#access').is_visible())
+    login(page)
+    expect(page.locator('#mfa-status')).to_contain_text('off', timeout=15000)
     check('disabled with password and recovery code', page.locator('#mfa-panel').get_by_role('button', name='Set up two-step verification').count() == 1)
+    # Mandatory MFA: a privileged account (owner) is held to an enrolment-only session.
+    if email2:
+        page.get_by_role('button', name='Sign out').click(); expect(page.locator('#access')).to_be_visible(timeout=15000)
+        page.locator('#email').fill(email2); page.locator('#password').fill(pw); page.locator('#login button[type=submit]').first.click()
+        expect(page.locator('#mfa-required-notice')).to_be_visible(timeout=15000)
+        check('owner sees only the enrolment step', page.locator('#account-security').count() == 0 and page.locator('#account-mfa').count() == 1)
+        check('no business actions offered before enrolment', page.get_by_role('button', name='Open business').count() == 0)
+        check('back-to-profiles hidden in enrolment-only mode', page.locator('#back-profiles').is_hidden())
+        check('sign-out reachable in enrolment-only mode', page.get_by_role('button', name='Sign out').is_visible())
+        for w in (320, 390, 1024):
+            page.set_viewport_size({'width': w, 'height': 800}); check('enrolment-only screen no overflow at %d' % w, overflow(page) <= 0)
+        panel = page.locator('#mfa-panel'); panel.locator('input[type=password]').fill(pw)
+        panel.get_by_role('button', name='Set up two-step verification').click()
+        expect(page.locator('#mfa-secret')).to_be_visible(timeout=15000)
+        secret2 = page.locator('#mfa-secret').inner_text()
+        panel.locator('input[autocomplete=one-time-code]').fill(totp(secret2, time.time()))
+        panel.get_by_role('button', name='Confirm two-step verification').click()
+        expect(page.locator('#mfa-recovery-codes li')).to_have_count(8, timeout=15000)
+        page.get_by_role('button', name='I saved the codes').click()
+        expect(page.locator('#account-security')).to_be_visible(timeout=15000)
+        check('enrolment upgrades to a full workspace session', page.locator('#account-security').is_visible() and page.locator('#mfa-required-notice').count() == 0)
+        page.screenshot(path=os.path.join(out, 'mfa-%s-enrolment-only-upgrade.png' % engine))
     check('no uncaught page errors', not errors, '; '.join(errors))
     br.close()
 if failed: print('FAILED', failed); sys.exit(1)

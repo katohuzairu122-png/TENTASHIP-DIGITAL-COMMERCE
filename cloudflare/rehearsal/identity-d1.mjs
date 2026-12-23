@@ -43,27 +43,38 @@ export async function loginMerchant(db,email,password,ip,mfa={}){
   if(!timingSafeEqual(Buffer.from(computed),Buffer.from(stored))||!valid)throw Error('invalid_credentials');
   const factor=await db.prepare("SELECT hex(encrypted_seed) seed,last_counter FROM merchant_mfa_factors WHERE user_id=? AND state='confirmed'").bind(user.id).first();
   const token=randomBytes(32).toString('base64url'),hash=await hashToken(token),event=randomId();
-  const steps=[],fence=[];let kind=null;
   if(factor){
     if(mfa.code===undefined||mfa.code===null||mfa.code==='')throw Error('mfa_required');
     const c=classifyCode(mfa.code);if(!c)throw Error('invalid_credentials');
-    kind=c.kind;
+    let fence;
     if(c.kind==='totp'){
       const seed=openSeed(mfa.key,user.id,factor.seed),n=totpCounter(seed,c.code,Math.floor(Date.now()/1000),factor.last_counter);seed.fill(0);
       if(n===null)throw Error('invalid_credentials');
-      fence.push(db.prepare("UPDATE merchant_mfa_factors SET last_counter=? WHERE user_id=? AND state='confirmed' AND last_counter<? AND "+GUARD).bind(n,user.id,n));
-    }else fence.push(db.prepare("UPDATE merchant_mfa_recovery_codes SET used_at=unixepoch() WHERE code_hash=? AND user_id=? AND used_at IS NULL AND "+GUARD).bind(recoveryDigest(c.code),user.id));
+      fence=db.prepare("UPDATE merchant_mfa_factors SET last_counter=? WHERE user_id=? AND state='confirmed' AND last_counter<? AND "+GUARD).bind(n,user.id,n);
+    }else fence=db.prepare("UPDATE merchant_mfa_recovery_codes SET used_at=unixepoch() WHERE code_hash=? AND user_id=? AND used_at IS NULL AND "+GUARD).bind(recoveryDigest(c.code),user.id);
+    // fence -> one-time proof (required by the sessions trigger) -> session -> event; every step proceeds only if the previous changed a row.
+    const results=await atomic(db,[
+      fence,
+      db.prepare('INSERT INTO merchant_mfa_login_proofs SELECT ?,id,unixepoch() FROM users WHERE id=? AND password_hash=? AND changes()=1 AND '+GUARD).bind(hash,user.id,stored),
+      db.prepare('INSERT INTO sessions SELECT ?,id,unixepoch()+3600 FROM users WHERE id=? AND password_hash=? AND changes()=1 AND '+GUARD+' RETURNING expires_at').bind(hash,user.id,stored),
+      db.prepare("INSERT INTO merchant_mfa_events(id,user_id,event,created_at) SELECT ?,?,?,unixepoch() WHERE changes()=1").bind(event,user.id,c.kind==='totp'?'mfa_login':'recovery_code_login'),
+      db.prepare('DELETE FROM sessions WHERE expires_at<=unixepoch() AND '+GUARD),
+      db.prepare('DELETE FROM merchant_mfa_login_proofs WHERE created_at<unixepoch()-7200 AND '+GUARD)
+    ]);
+    if(results[2].results.length!==1)throw Error('invalid_credentials');
+    return {access_token:token,token_type:'Bearer',expires_at:results[2].results[0].expires_at};
   }
-  const gate=factor?' AND changes()=1':'';
+  // No factor. Privileged accounts (owner/manager) get an enrolment-only session while the policy is enforced; the decision is made
+  // inside the statements, so a concurrent membership or policy change cannot yield a full session. Exactly one of the two inserts applies.
   const results=await atomic(db,[
-    ...fence,
-    db.prepare('INSERT INTO sessions SELECT ?,id,unixepoch()+3600 FROM users WHERE id=? AND password_hash=?'+gate+' AND '+GUARD+' RETURNING expires_at').bind(hash,user.id,stored),
-    ...(factor?[db.prepare("INSERT INTO merchant_mfa_events(id,user_id,event,created_at) SELECT ?,?,?,unixepoch() WHERE changes()=1").bind(event,user.id,kind==='totp'?'mfa_login':'recovery_code_login')]:[]),
-    db.prepare('DELETE FROM sessions WHERE expires_at<=unixepoch() AND '+GUARD)
+    db.prepare("INSERT INTO merchant_mfa_enrol_sessions SELECT ?,id,unixepoch()+900 FROM users WHERE id=? AND password_hash=? AND "+GUARD+" AND NOT EXISTS(SELECT 1 FROM merchant_mfa_factors f WHERE f.user_id=users.id AND f.state='confirmed') AND (SELECT enforce_privileged FROM merchant_mfa_policy WHERE id=1)=1 AND EXISTS(SELECT 1 FROM memberships m WHERE m.user_id=users.id AND m.role IN ('owner','manager')) RETURNING expires_at").bind(hash,user.id,stored),
+    db.prepare('INSERT INTO sessions SELECT ?,id,unixepoch()+3600 FROM users WHERE id=? AND password_hash=? AND '+GUARD+' AND NOT EXISTS(SELECT 1 FROM merchant_mfa_enrol_sessions e WHERE e.token_hash=?) RETURNING expires_at').bind(hash,user.id,stored,hash),
+    db.prepare('DELETE FROM sessions WHERE expires_at<=unixepoch() AND '+GUARD),
+    db.prepare('DELETE FROM merchant_mfa_enrol_sessions WHERE expires_at<=unixepoch() AND '+GUARD)
   ]);
-  const ins=results[fence.length];
-  if(ins.results.length!==1)throw Error('invalid_credentials');
-  return {access_token:token,token_type:'Bearer',expires_at:ins.results[0].expires_at};
+  if(results[0].results.length===1)return {access_token:token,token_type:'Bearer',expires_at:results[0].results[0].expires_at,scope:'mfa_enrolment_only',mfa_enrolment_required:true};
+  if(results[1].results.length!==1)throw Error('invalid_credentials');
+  return {access_token:token,token_type:'Bearer',expires_at:results[1].results[0].expires_at};
 }
 // Authenticated credential maintenance (TCDC-MVP-01A). The current password is verified against the stored hash,
 // and the replacement and the revocation of every session of that account commit together or not at all.

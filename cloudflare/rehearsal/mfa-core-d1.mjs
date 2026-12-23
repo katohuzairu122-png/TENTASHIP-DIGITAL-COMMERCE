@@ -2,18 +2,43 @@
 import {createCipheriv,createDecipheriv,createHmac,createHash,randomBytes,timingSafeEqual} from 'node:crypto';
 const AAD='TCDC:merchant:totp:v1:',ALPHABET='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 export const sha=v=>createHash('sha256').update(v).digest('hex');
-const asKey=k=>{if(!(k instanceof Uint8Array)||k.length!==32)throw Error('mfa_unavailable');return Buffer.from(k);};
-export function sealSeed(key,userId,seed){
-  key=asKey(key);
+// Key ring. Byte 0 of every sealed seed is the version of the key that sealed it. Version 1 is the original shared custody key
+// (TCDC_MFA_CUSTODY, kept decrypt-capable for upgrade compatibility); rotated keys use versions 2..255 and are never reused.
+export function keyRing(legacy,rotated=null,previous=null){
+  const ok=k=>k instanceof Uint8Array&&k.length===32,keys=new Map();
+  if(!ok(legacy))throw Error('mfa_unavailable');
+  keys.set(1,legacy);
+  for(const e of [rotated,previous]){
+    if(e===null)continue;
+    if(!e||!ok(e.key)||!Number.isInteger(e.version)||e.version<2||e.version>255||keys.has(e.version))throw Error('mfa_unavailable');
+    for(const k of keys.values())if(Buffer.compare(Buffer.from(k),Buffer.from(e.key))===0)throw Error('mfa_unavailable');
+    keys.set(e.version,e.key);
+  }
+  if(previous&&!rotated)throw Error('mfa_unavailable');
+  return {active:rotated?rotated.version:1,keys};
+}
+const asRing=k=>k instanceof Uint8Array?keyRing(k):(k&&k.keys instanceof Map&&k.keys.has(k.active)?k:(()=>{throw Error('mfa_unavailable');})());
+// Worker environment -> ring. Optional secrets: TCDC_MERCHANT_MFA_KEY (hex32) + TCDC_MERCHANT_MFA_KEY_VERSION, and the retiring pair
+// TCDC_MERCHANT_MFA_KEY_PREVIOUS + TCDC_MERCHANT_MFA_KEY_PREVIOUS_VERSION. Absent => version 1 only (unchanged behaviour).
+export function ringFromEnv(env,legacy){
+  const hex=(v)=>{if(typeof v!=='string'||!/^[0-9a-f]{64}$/i.test(v))throw Error('mfa_unavailable');return Buffer.from(v,'hex');};
+  const ver=v=>{if(typeof v!=='string'||!/^[0-9]{1,3}$/.test(v))throw Error('mfa_unavailable');return Number(v);};
+  const rot=env.TCDC_MERCHANT_MFA_KEY?{key:hex(env.TCDC_MERCHANT_MFA_KEY),version:ver(env.TCDC_MERCHANT_MFA_KEY_VERSION)}:null;
+  const prev=env.TCDC_MERCHANT_MFA_KEY_PREVIOUS?{key:hex(env.TCDC_MERCHANT_MFA_KEY_PREVIOUS),version:ver(env.TCDC_MERCHANT_MFA_KEY_PREVIOUS_VERSION)}:null;
+  return keyRing(legacy,rot,prev);
+}
+export const seedVersion=hex=>parseInt(String(hex).slice(0,2),16);
+export function sealSeed(keyOrRing,userId,seed){
+  const ring=asRing(keyOrRing),key=Buffer.from(ring.keys.get(ring.active));
   const nonce=randomBytes(12),c=createCipheriv('aes-256-gcm',key,nonce);c.setAAD(Buffer.from(AAD+userId));
-  const out=Buffer.concat([Buffer.from([1]),nonce,c.update(seed),c.final(),c.getAuthTag()]);
+  const out=Buffer.concat([Buffer.from([ring.active]),nonce,c.update(seed),c.final(),c.getAuthTag()]);
   // Exact-size ArrayBuffer: D1/Miniflare cannot serialise a pooled Buffer view.
   return out.buffer.slice(out.byteOffset,out.byteOffset+out.length);
 }
-export function openSeed(key,userId,hex){
-  key=asKey(key);if(typeof hex!=='string'||!/^[0-9a-f]{98}$/i.test(hex))throw Error('mfa_unavailable');
-  const raw=Buffer.from(hex,'hex');if(raw[0]!==1)throw Error('mfa_unavailable');
-  try{const d=createDecipheriv('aes-256-gcm',key,raw.subarray(1,13));d.setAAD(Buffer.from(AAD+userId));d.setAuthTag(raw.subarray(33));return Buffer.concat([d.update(raw.subarray(13,33)),d.final()]);}catch{throw Error('mfa_unavailable');}
+export function openSeed(keyOrRing,userId,hex){
+  const ring=asRing(keyOrRing);if(typeof hex!=='string'||!/^[0-9a-f]{98}$/i.test(hex))throw Error('mfa_unavailable');
+  const raw=Buffer.from(hex,'hex'),k=ring.keys.get(raw[0]);if(!k)throw Error('mfa_unavailable');
+  try{const d=createDecipheriv('aes-256-gcm',Buffer.from(k),raw.subarray(1,13));d.setAAD(Buffer.from(AAD+userId));d.setAuthTag(raw.subarray(33));return Buffer.concat([d.update(raw.subarray(13,33)),d.final()]);}catch{throw Error('mfa_unavailable');}
 }
 export function base32(seed){let bits=0,value=0,out='';for(const b of seed){value=(value<<8)|b;bits+=8;while(bits>=5){bits-=5;out+=ALPHABET[(value>>>bits)&31];}}if(bits)out+=ALPHABET[(value<<(5-bits))&31];return out;}
 // Returns the accepted time-step counter (strictly greater than `last`) within ±1 step, or null. Constant-time comparison over the window.
