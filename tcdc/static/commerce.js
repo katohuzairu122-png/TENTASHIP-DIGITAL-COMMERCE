@@ -34,3 +34,114 @@
  async function recover(){if(!mode||!pending?.recover)return;try{const r=await fetch(root.dataset.endpoint.replace(/\/quote$/,'/recover'),{method:'POST',headers:{Authorization:'Bearer '+pending.secret}});if(r.ok){showOrder(await r.json());return;}if(r.status===404){$('order-status').textContent='No committed order found. Review the same basket and re-enter the same contact details to retry safely.';return;}throw Error();}catch{$('order-status').textContent='Recovery unavailable. Reload to check again; do not start a duplicate order.';}}
  filter();comparison();update();if(mode&&pending?.recover)recover();else if($('submit-order')&&pending){$('submit-order').disabled=false;$('order-status').textContent='Previous request unresolved. Retry the same request.';}if($('track-order')&&order)track();
 })();
+// NEW-TDC-07-R02: customer menu interactions. Uses only existing public request endpoints; DOM text via textContent only.
+(()=>{
+ const root=document.querySelector('#main[data-menu]');if(!root)return;
+ const $=id=>document.getElementById(id),cat=root.dataset.catalogue,version=Number(root.dataset.version);
+ const base='/api/v1/public/commerce/store/'+cat+'/requests',skey='tcdc-menu-req:'+cat;
+ const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
+ const cards=[...document.querySelectorAll('.menu-card')].map(c=>({c,info:JSON.parse(c.dataset.info),hay:c.dataset.search,cat:c.dataset.cat}));
+ let activeCat='',config=null,configError=false;
+ const hex=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join('');
+ const money=(minor,cur,d)=>cur+' '+(minor/10**d).toFixed(d);
+ const store={get(){try{const v=JSON.parse(sessionStorage.getItem(skey)||'[]');return Array.isArray(v)?v.filter(x=>x&&/^[a-f0-9]{32}$/.test(x.id)&&/^[a-f0-9]{64}$/.test(x.secret)).slice(0,20):[];}catch{return[];}},add(x){try{sessionStorage.setItem(skey,JSON.stringify([x,...this.get()].slice(0,20)));}catch{}}};
+ async function call(url,method='GET',data,secret){const r=await fetch(url,{method,headers:{...(data?{'Content-Type':'application/json'}:{}),...(secret?{Authorization:'Bearer '+secret}:{})},body:data?JSON.stringify(data):undefined,cache:'no-store'});const j=await r.json().catch(()=>null);if(!r.ok)throw Error(j?.error||('http_'+r.status));return j;}
+ const human=e=>({rate_limited:'Too many requests. Please wait a minute and try again.',publication_changed:'The menu was just updated. Reload the page and try again.',quote_unavailable:'This business is not accepting requests right now.',request_unavailable_or_stale:'This request changed. Refresh and try again.',not_found:'We could not find that. Reload the page and try again.'})[e.message]||('Something went wrong. Please try again. (code: '+String(e.message).slice(0,40)+')');
+ async function loadConfig(){if(config||configError)return config;try{config=await call(base);}catch{configError=true;}return config;}
+ // Search and categories.
+ function filter(){const q=$('menu-search').value.trim().toLowerCase();let n=0;for(const x of cards){const ok=(!activeCat||x.cat===activeCat)&&(!q||x.hay.includes(q));x.c.hidden=!ok;if(ok)n++;}$('menu-empty').hidden=n>0||!cards.length;$('menu-count').textContent=cards.length?n+(n===1?' item':' items'):'';}
+ $('menu-search').addEventListener('input',filter);
+ for(const b of document.querySelectorAll('.chip'))b.addEventListener('click',()=>{activeCat=b.dataset.cat;for(const o of document.querySelectorAll('.chip'))o.setAttribute('aria-pressed',String(o===b));filter();});
+ filter();
+ function open(d,opener){d.returnTo=opener||document.activeElement;if(!d.open)d.showModal();}
+ for(const d of document.querySelectorAll('dialog'))d.addEventListener('close',()=>{try{d.returnTo?.focus();}catch{}});
+ function close(d){d.close();}
+ function head(d,idv,title){d.replaceChildren();const h=el('h2',title);h.id=idv;h.tabIndex=-1;d.append(h);return h;}
+ function closeBtn(parent,d){const b=el('button','Close');b.type='button';b.addEventListener('click',()=>close(d));parent.append(b);}
+ // Item dialog: detail, quantity, and the request actions.
+ function itemDialog(info,opener,preset){
+  const d=$('item-dialog');const h=head(d,'item-title',info.name);let qty=1;
+  if(info.img){const i=el('img');i.className='big';i.src=info.img;i.alt=info.alt;d.append(i);}
+  d.append(el('p',info.price||'Request price','price'));const b=el('span',info.avl,'badge '+info.av);d.append(el('p'));d.lastChild.append(b);
+  if(info.desc)d.append(el('p',info.desc));
+  const out=el('p','');out.setAttribute('role','status');out.setAttribute('aria-live','polite');
+  const acts=el('div','','dlg-actions'),form=el('form');form.hidden=true;form.noValidate=true;
+  if(info.variants){d.append(el('p','This item has options. Use the basket page to choose them, or contact the business.'));}
+  const qrow=el('div','','qty'),dec=el('button','−'),inc=el('button','+'),val=el('output','1');dec.type=inc.type='button';dec.setAttribute('aria-label','Decrease quantity');inc.setAttribute('aria-label','Increase quantity');
+  const total=el('p','');
+  const upd=()=>{val.textContent=String(qty);total.textContent=info.minor===null?'Total: price on request':'Total: '+money(info.minor*qty,info.currency,info.digits);};
+  dec.onclick=()=>{qty=Math.max(1,qty-1);upd();};inc.onclick=()=>{qty=Math.min(100,qty+1);upd();};
+  const ql=el('span','Quantity');qrow.append(ql,dec,val,inc);if(!info.variants)d.append(qrow,total);upd();
+  const intents={order:['Request order','Order request','Add a note for the business (optional)'],ask:['Ask availability','Availability question','Your question (optional)'],info:['Request more information','Information request','What would you like to know?'],offer:[info.minor===null?'Request offer':'Make a price offer',info.minor===null?'Offer request':'Price offer','Describe what you need']};
+  let intent=null;const msgL=el('label','Message'),msg=el('textarea');msg.maxLength=500;msg.rows=3;msgL.append(msg);
+  const amtL=el('label','Your offered price ('+(info.currency||'')+')'),amt=el('input');amt.inputMode='decimal';amtL.append(amt);amtL.hidden=true;
+  const send=el('button','Send to business');send.type='submit';send.className='btn-view';
+  form.append(msgL,amtL,send);
+  function choose(k){intent=k;form.hidden=false;msgL.firstChild.textContent=intents[k][2];amtL.hidden=!(k==='offer'&&info.currency);msg.focus();}
+  if(!info.variants)for(const k of ['order','ask','info','offer']){const a=el('button',intents[k][0]);a.type='button';a.addEventListener('click',()=>choose(k));acts.append(a);}
+  form.addEventListener('submit',async ev=>{ev.preventDefault();out.className='';out.textContent='Sending…';send.disabled=true;
+   try{
+    const c=await loadConfig();if(!c||!c.modes.includes('quote')||!c.branches.length)throw Error('quote_unavailable');
+    let text='['+intents[intent][1]+'] '+(msg.value||'').replace(/[\u0000-\u001f\u007f]+/g,' ').trim();
+    if(intent==='offer'&&amt.value.trim()){const m=amt.value.trim().match(/^(\d{1,9})(?:\.(\d{1,3}))?$/);if(!m||(m[2]||'').length>(info.digits??0))throw Error('invalid_amount');text+=' · Offered '+info.currency+' '+amt.value.trim();}
+    if(!text.replace(/^\[[^\]]*\]\s*/,'')&&intent!=='order')text+=' (no details)';
+    const secret=hex(),r=await call(base,'POST',{kind:'quote',version,branch_id:c.branches[0].id,request_token:secret,details:{entry_id:info.id,quantity:qty,requirements:text.slice(0,900),variant_sku:null}});
+    store.add({id:r.id,secret,item:info.name,intent:intents[intent][1],at:Date.now()});
+    out.className='msg-ok';out.textContent='Sent. The business will reply under My requests.';form.hidden=true;acts.hidden=true;
+   }catch(e){out.className='msg-err';out.textContent=e.message==='invalid_amount'?'Enter a valid amount.':human(e);send.disabled=false;}
+  });
+  const foot=el('div','','dlg-actions');closeBtn(foot,d);
+  const my=el('button','My requests');my.type='button';my.addEventListener('click',()=>{close(d);requestsDialog(my);});foot.append(my);
+  d.append(acts,form,out,foot);open(d,opener);
+  loadConfig().then(c=>{if(!c||!c.modes.includes('quote')||!c.branches.length){acts.hidden=true;form.hidden=true;out.textContent='This business is not taking requests online yet. You can still browse the menu.';}else if(preset)choose(preset);});
+  if(!preset)h.focus();
+ }
+ // My requests: item-linked conversation, offer, counter-offer, accept/decline, order confirmation.
+ async function requestsDialog(opener){
+  const d=$('my-dialog');head(d,'my-title','My requests');const list=el('div');d.append(list);const foot=el('div','','dlg-actions');closeBtn(foot,d);d.append(foot);open(d,opener);
+  const mine=store.get();if(!mine.length){list.append(el('p','You have no requests in this browser session. Requests you send appear here; keep this tab open to follow replies.'));return;}
+  list.append(el('p','Loading…'));
+  const rows=[];
+  for(const m of mine){try{rows.push({m,r:await call('/api/v1/public/requests/'+m.id,'GET',null,m.secret)});}catch(e){rows.push({m,e});}}
+  list.replaceChildren();
+  for(const {m,r,e} of rows){
+   const row=el('div','','req-row');row.append(el('strong',m.item+' · '+m.intent));
+   if(e){row.append(el('p','Could not load this request. '+human(e)));list.append(row);continue;}
+   const T={submitted:'Sent — waiting for the business.',offered:'The business sent an offer.',accepted:'You accepted the offer.',rejected:'The business declined this request.',cancelled:'This request was cancelled.',expired:'This request expired.'};
+   row.append(el('p',T[r.state]||('Status: '+r.state)));
+   const line=(r.payload.lines||[r.payload])[0];if(line?.quantity)row.append(el('p','Quantity: '+line.quantity));
+   if(r.payload.requirements)row.append(el('p','Your message: '+r.payload.requirements));
+   const digits=c=>c==='KWD'?3:['UGX','JPY'].includes(c)?0:2;
+   const counter=[...r.history].reverse().find(h=>h.details?.counteroffer);if(r.state==='submitted'&&counter){const c=counter.details.counteroffer;row.append(el('p','Your counter-offer: '+c.currency+' '+(c.amount_minor/10**digits(c.currency)).toFixed(digits(c.currency))+' — waiting for the business.'));}
+   const st=el('p','');st.setAttribute('role','status');
+   const act=(label,fn,cls)=>{const b=el('button',label,cls);b.type='button';b.addEventListener('click',async()=>{b.disabled=true;st.textContent='Working…';try{await fn();await requestsDialog(opener);}catch(x){st.className='msg-err';st.textContent=human(x);b.disabled=false;}});return b;};
+   if(r.state==='offered'&&r.offer){
+    const o=r.offer;row.append(el('p','Offer: '+o.currency+' '+(o.amount_minor/10**digits(o.currency)).toFixed(digits(o.currency))+' · '+o.terms));
+    const exp=new Date(o.expires_at*1000);row.append(el('p','Valid until '+exp.toLocaleString()));
+    const a=el('div','','dlg-actions');
+    a.append(act('Accept offer',()=>call('/api/v1/public/requests/'+m.id,'POST',{action:'accept',expected_revision:r.revision},m.secret),'btn-view'),act('Decline',()=>call('/api/v1/public/requests/'+m.id,'POST',{action:'cancel',expected_revision:r.revision},m.secret)));
+    const cf=el('form');const cl=el('label','Counter-offer ('+o.currency+')'),ci=el('input');ci.inputMode='decimal';cl.append(ci);const tl=el('label','Note (optional)'),ti=el('input');ti.maxLength=200;tl.append(ti);const cb=el('button','Send counter-offer');cb.type='submit';cf.append(cl,tl,cb);
+    cf.addEventListener('submit',async ev=>{ev.preventDefault();cb.disabled=true;try{const mm=ci.value.trim().match(/^(\d{1,9})(?:\.(\d{1,3}))?$/);const n=digits(o.currency);if(!mm||(mm[2]||'').length>n)throw Error('invalid_amount');const minor=Number(mm[1])*10**n+Number((mm[2]||'').padEnd(n,'0'));await call('/api/v1/public/requests/'+m.id,'POST',{action:'counter',expected_revision:r.revision,amount_minor:minor,currency:o.currency,terms:ti.value.replace(/[\u0000-\u001f\u007f]+/g,' ').trim()},m.secret);await requestsDialog(opener);}catch(x){st.className='msg-err';st.textContent=x.message==='invalid_amount'?'Enter a valid amount.':human(x);cb.disabled=false;}});
+    row.append(a,cf);
+   }
+   let canConvert=false;if(r.state==='accepted'&&!r.conversion){try{const v=await call('/api/v1/public/requests/'+m.id+'/conversion','GET',null,m.secret);canConvert=v.status==='preview';}catch{canConvert=false;}if(!canConvert)row.append(el('p','Offer accepted. The business will confirm the next step with you.'));}
+   if(r.state==='accepted'&&!r.conversion&&canConvert)row.append(act('Confirm order request',async()=>{const p='/api/v1/public/requests/'+m.id+'/conversion',v=await call(p,'GET',null,m.secret);if(v.status!=='preview')throw Error('request_unavailable_or_stale');const t=v.estimate.totals[0];await call(p,'POST',{expected_revision:v.request_revision,amount_minor:t.amount_minor,currency:t.currency},m.secret);},'btn-view'));
+   if(r.conversion?.status==='authorized')row.append(el('p','Order confirmed by you. The business will create your order. No payment is taken.'));
+   if(r.conversion?.status==='converted'){row.append(el('p','Your order was created. Reference: '+r.conversion.order_id));const a=el('a','Track this order');a.href='/track-order';row.append(a);}
+   if(['submitted'].includes(r.state)&&!counter)row.append(act('Cancel request',()=>call('/api/v1/public/requests/'+m.id,'POST',{action:'cancel',expected_revision:r.revision},m.secret)));
+   row.append(st);list.append(row);
+  }
+ }
+ function infoDialog(opener,contact){
+  const d=$('info-dialog');head(d,'info-title',contact?'Contact business':'Business details');
+  d.append(el('p',contact?'Customer contact is handled inside this menu. Pick an item and choose Ask availability or Request more information; the business replies under My requests.':'Browse without an account. Prices and availability are set by the business. No payment is taken online, and nothing is final until the business confirms.'));
+  const foot=el('div','','dlg-actions');closeBtn(foot,d);d.append(foot);open(d,opener);
+ }
+ root.addEventListener('click',ev=>{const b=ev.target.closest('button[data-act]');if(!b)return;const card=b.closest('.menu-card'),info=JSON.parse(card.dataset.info);itemDialog(info,b,b.dataset.act==='view'?null:b.dataset.act);});
+ $('open-contact').addEventListener('click',e=>infoDialog(e.currentTarget,true));
+ $('open-details').addEventListener('click',e=>infoDialog(e.currentTarget,false));
+ $('share-store').addEventListener('click',async e=>{const url=location.origin+location.pathname;try{if(navigator.share){await navigator.share({title:document.title,url});return;}await navigator.clipboard.writeText(url);e.currentTarget.textContent='Link copied';setTimeout(()=>{e.currentTarget.textContent='Share';},2000);}catch{e.currentTarget.textContent='Copy the address bar';}});
+ for(const b of document.querySelectorAll('.bottom-nav button'))b.addEventListener('click',()=>{const k=b.dataset.nav;if(k==='requests')requestsDialog(b);else if(k==='details')infoDialog(b,false);else window.scrollTo({top:0,behavior:'smooth'});});
+ if(/\/item\/[a-f0-9]{32}$/.test(location.pathname)&&cards.length===1)itemDialog(cards[0].info,null,null);
+ loadConfig();
+})();

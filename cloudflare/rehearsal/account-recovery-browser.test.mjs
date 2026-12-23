@@ -14,6 +14,7 @@ test('account recovery browser acceptance',{skip:process.env.TCDC_D1_BROWSER!=='
  const mf=new Miniflare({modules:true,script:'export default {fetch(){return new Response("disabled",{status:404})}}',compatibilityDate:'2025-04-01',host:'127.0.0.1',port:0,d1Databases:{DB:'rec-browser'}});
  t.after(()=>mf.dispose());const db=await mf.getD1Database('DB');
  for(const m of JSON.parse(execFileSync('python',['cloudflare/rehearsal/split-migrations.py'],{encoding:'utf8'})))await db.batch(m.statements.map(s=>db.prepare(s)));
+ await db.prepare('UPDATE merchant_mfa_policy SET enforce_privileged=0').run(); // legacy journey seeds an owner without a second factor; enforcement has dedicated tests
  const mailer=syntheticMailer();
  const app=createD1Application({db,custody:randomBytes(32),environment:'test',origin:()=>'rec-browser',mailer});
  const server=createServer(async(req,res)=>{try{

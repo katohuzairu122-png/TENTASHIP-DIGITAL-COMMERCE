@@ -42,7 +42,7 @@ export async function merchantWorkspace(db,token,business) {
 }
 export async function revokeMerchantSession(db,token) {
   const hash=await hashToken(token);
-  await atomic(db,[db.prepare('DELETE FROM sessions WHERE token_hash=? AND '+GUARD).bind(hash)]);
+  await atomic(db,[db.prepare('DELETE FROM sessions WHERE token_hash=? AND '+GUARD).bind(hash),db.prepare('DELETE FROM merchant_mfa_enrol_sessions WHERE token_hash=? AND '+GUARD).bind(hash)]);
   return {status:'revoked'};
 }
 // One real domain mutation: Catalogue.withdraw. An audit row is inserted only

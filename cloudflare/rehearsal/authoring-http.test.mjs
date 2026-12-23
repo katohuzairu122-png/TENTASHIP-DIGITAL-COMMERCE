@@ -8,6 +8,7 @@ test('D1 private onboarding, catalogue publication, stock and public rendering',
  const mf=new Miniflare({modules:true,script:'export default {fetch(){return new Response("disabled",{status:404})}}',compatibilityDate:'2025-04-01',host:'127.0.0.1',port:0,d1Databases:{DB:'authoring'}});
  t.after(()=>mf.dispose());const db=await mf.getD1Database('DB');
  for(const m of JSON.parse(execFileSync('python',['cloudflare/rehearsal/split-migrations.py'],{encoding:'utf8'})))await db.batch(m.statements.map(s=>db.prepare(s)));
+ await db.prepare('UPDATE merchant_mfa_policy SET enforce_privileged=0').run(); // legacy journey tests seed owners without a second factor; enforcement has dedicated tests (mfa-enforcement.test.mjs)
  const app=createD1Application({db,custody:randomBytes(32),environment:'test',origin:()=> 'authoring'});
  const call=(p,method='GET',data,token)=>app(new Request('http://127.0.0.1'+p,{method,headers:{...(token?{Authorization:'Bearer '+token}:{}),...(data===undefined?{}:{'Content-Type':'application/json'})},...(data===undefined?{}:{body:JSON.stringify(data)})}));
  async function ok(p,method,data,token,status=200){const r=await call(p,method,data,token);assert.equal(r.status,status,await r.clone().text());return r.json();}

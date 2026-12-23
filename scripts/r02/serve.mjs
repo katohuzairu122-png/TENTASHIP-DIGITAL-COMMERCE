@@ -1,0 +1,29 @@
+// NEW-TDC-07-R02: local synthetic world for owner-experience acceptance. Seeds through the real Worker routes, serves over loopback, prints JSON.
+import {Miniflare} from 'miniflare';
+import {execFileSync} from 'node:child_process';
+import {randomBytes,createHash} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import {createServer} from 'node:http';
+import {once} from 'node:events';
+import {createMediaReader} from '../../cloudflare/rehearsal/r2-media-d1.mjs';
+import {createD1Application} from '../../cloudflare/rehearsal/application-d1.mjs';
+const mf=new Miniflare({modules:true,script:'export default {fetch(){return new Response("x")}}',compatibilityDate:'2025-04-01',host:'127.0.0.1',port:0,d1Databases:{DB:'r02'},r2Buckets:{MEDIA:'r02media'}});
+const db=await mf.getD1Database('DB');
+for(const m of JSON.parse(execFileSync('python3',['cloudflare/rehearsal/split-migrations.py'],{encoding:'utf8'})))await db.batch(m.statements.map(s=>db.prepare(s)));
+const app=createD1Application({db,custody:randomBytes(32),environment:'test',origin:()=>'r02',loadMedia:createMediaReader(db,await mf.getR2Bucket('MEDIA'),'1'.repeat(32))});
+const server=createServer(async(req,res)=>{try{const r=await app(new Request('http://127.0.0.1'+req.url,{method:req.method,headers:req.headers,...(['GET','HEAD'].includes(req.method)?{}:{body:req,duplex:'half'})}));res.writeHead(r.status,Object.fromEntries(r.headers));res.end(Buffer.from(await r.arrayBuffer()));}catch(e){res.writeHead(500);res.end('x');}});
+server.listen(0,'127.0.0.1');await once(server,'listening');
+const base='http://127.0.0.1:'+server.address().port;
+const call=async(p,m='GET',d,t,expect)=>{const r=await fetch(base+p,{method:m,headers:{...(t?{Authorization:'Bearer '+t}:{}),...(d===undefined?{}:{'Content-Type':'application/json'})},...(d===undefined?{}:{body:JSON.stringify(d)})});const j=await r.json().catch(()=>null);if(expect&&r.status!==expect)throw Error(p+' '+r.status+' '+JSON.stringify(j));return j;};
+const img=n=>readFileSync('scripts/r02/images/'+n+'.png').toString('base64');
+const cred={email:'r02-merchant@example.invalid',password:'synthetic-r02-password'};
+const prof={account_name:'Synthetic owner',phone:'+256000000000',business_name:'The Coffee House',legal_identity:'individual',workspace:'personal',operating_model:'home',activity:'products',country:'UG',timezone:'Africa/Kampala',request_key:'a'.repeat(32)};
+const reg=await call('/api/v1/pcom/register','POST',{...prof,...cred},undefined,201);
+const b=reg.profile.id,br=reg.profile.default_location.id,biz='/api/v1/businesses/'+b;
+await db.prepare('UPDATE merchant_mfa_policy SET enforce_privileged=0').run();
+if(process.argv.includes('approved'))await db.prepare('UPDATE pcom_profiles SET contact_review=1,identity_review=1,eligibility_review=1,publication=1,orders=1,requests=1 WHERE business_id=?').bind(b).run();
+const {access_token:tk}=await call('/api/v1/auth/login','POST',cred,undefined,200);
+console.log(JSON.stringify({base,business:b,branch:br,token_note:'in-memory only',email:cred.email,password:cred.password}));
+globalThis.__r02={call,tk,b,br,biz,img,db};
+if(process.argv.includes('seed')){const {seed}=await import('./seed.mjs');console.log(JSON.stringify(await seed(globalThis.__r02)));}
+process.stdin.resume();

@@ -12,6 +12,10 @@ export async function makeFixture(t,name='attendance',options={}){
   t.after(()=>mf.dispose());
   const db=await mf.getD1Database('DB');
   for(const m of JSON.parse(execFileSync('python',['cloudflare/rehearsal/split-migrations.py'],{encoding:'utf8'})))await db.batch(m.statements.map(s=>db.prepare(s)));
+  // Legacy tests seed owner sessions directly and sign in without a factor: the MFA enforcement policy is OFF in the fixture unless the test
+  // opts in with { enforceMfa:true }. The migrated production schema ships with the policy ON (see migration 0037).
+  const {enforceMfa=false,...appOptions}=options;
+  if(!enforceMfa)await db.prepare('UPDATE merchant_mfa_policy SET enforce_privileged=0').run();
   const ts=Math.floor(Date.now()/1000);
   const user=(u,e)=>db.prepare('INSERT INTO users VALUES (?,?,?,?)').bind(u,e,'synthetic',ts);
   await db.batch([
@@ -41,7 +45,7 @@ export async function makeFixture(t,name='attendance',options={}){
       .bind(rid,c.business,c.catalogue,c.branch,c.kind,c.catalogue,sha(secret),sha(rid),ts,ts,c.kind==='quote'||c.kind==='product'?null:c.resource,c.kind==='quote'||c.kind==='product'?null:c.start,c.kind==='quote'||c.kind==='product'?null:c.end).run();
     return {id:rid,secret};
   }
-  const app=createD1Application({db,custody:randomBytes(32),environment:'test',origin:()=>'fixture',...options});
+  const app=createD1Application({db,custody:randomBytes(32),environment:'test',origin:()=>'fixture',...appOptions});
   const call=(p,method='GET',data,t)=>app(new Request('http://127.0.0.1'+p,{method,headers:{...(t?{Authorization:'Bearer '+t}:{}),...(data===undefined?{}:{'Content-Type':'application/json'})},...(data===undefined?{}:{body:JSON.stringify(data)})}));
   const record=(b,r,data,t)=>call('/api/v1/businesses/'+b+'/commercial-requests/'+r,'POST',{action:'record_attendance',...data},t);
   const count=async(sql,...a)=>(await db.prepare(sql).bind(...a).first('n'));

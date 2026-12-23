@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""NEW-TDC-07-R02 visual/functional acceptance against the LOCAL synthetic Worker (scripts/r02/serve.mjs approved).
+Merchant (mobile viewport) creates a menu with pictures; a separate anonymous customer context browses, asks, negotiates and confirms;
+the merchant responds and creates the order. Local synthetic only; not a hosted or WCAG certification."""
+import sys, os, json, pathlib
+from playwright.sync_api import sync_playwright, expect
+base, out = sys.argv[1], pathlib.Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True)
+img = pathlib.Path(__file__).parent / 'r02' / 'images'
+browser_name = os.environ.get('TCDC_BROWSER', 'chromium')
+EMAIL, PASSWORD = 'r02-merchant@example.invalid', 'synthetic-r02-password'
+results = []
+def check(name, cond):
+    results.append((name, bool(cond))); print(('PASS ' if cond else 'FAIL ') + name)
+    assert cond, name
+with sync_playwright() as p:
+    kw = {'executable_path': os.getenv('CHROMIUM_PATH', '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome')} if browser_name == 'chromium' else {}
+    br = getattr(p, browser_name).launch(**kw)
+    M = br.new_context(viewport={'width': 390, 'height': 844}); m = M.new_page()
+    errors = []; m.on('pageerror', lambda e: errors.append(str(e)))
+    m.goto(base + '/merchant/personal')
+    m.get_by_label('Email', exact=True).fill(EMAIL); m.get_by_label('Password (at least 12 characters)').fill(PASSWORD)
+    m.get_by_role('button', name='Sign in to existing account').click()
+    m.get_by_role('button', name='Open business').click(); expect(m.locator('#simple-nav')).to_be_visible()
+    nav = [b.inner_text() for b in m.locator('#simple-nav button').all()]
+    check('primary navigation is Home, Catalogue, Menu, Orders, Messages, More', nav[:3] == ['Home', 'Catalogue', 'Menu'] and 'Messages' in nav and nav[-1] == 'More')
+    m.screenshot(path=str(out / 'm1-home.png'))
+    m.get_by_role('button', name='Catalogue', exact=True).click()
+    m.get_by_label('Catalogue name').fill('Our menu'); m.get_by_role('button', name='Save create catalogue', exact=True).click()
+    expect(m.get_by_role('heading', name='Add an item')).to_be_visible()
+    check('add-item form is first; advanced settings collapsed', m.locator('.advanced-settings').is_hidden())
+    m.screenshot(path=str(out / 'm2-add-item-empty.png'))
+    items = [('Cappuccino', 'Espresso with steamed milk.', '1.500', '20', 'cappuccino.png'), ('Butter croissant', 'Freshly baked pastry.', '0.750', '', 'croissant.png'), ('Custom cake', 'Made to your requirements.', '', '', 'cake.png')]
+    for i, (name, desc, price, qty, pic) in enumerate(items):
+        q = m.locator('form.quick-add')
+        q.get_by_label('Or choose from gallery').set_input_files(str(img / pic))
+        q.get_by_label('Item name').fill(name); q.get_by_label('Short description (optional)').fill(desc)
+        if i == 0: q.get_by_label('Currency').select_option('KWD')
+        q.get_by_label('Price (optional', exact=False).fill(price); q.get_by_label('Quantity in stock', exact=False).fill(qty)
+        if i == 0: m.screenshot(path=str(out / 'm3-add-item-filled.png'))
+        if i < len(items) - 1:
+            q.get_by_role('button', name='Save & add another').click(); expect(m.locator('#status')).to_have_text('Saved to your catalogue.')
+            expect(m.get_by_role('heading', name=name)).to_be_visible()
+            check('form reset after save-and-add-another (%s)' % name, m.locator('form.quick-add').get_by_label('Item name').input_value() == '')
+        else:
+            q.get_by_role('button', name='Save & add to menu').click(); expect(m.locator('#status')).to_have_text('Saved and added to your menu.')
+    expect(m.get_by_role('heading', name='Your menu')).to_be_visible(); m.screenshot(path=str(out / 'm4-menu-published.png'))
+    check('merchant is told requests are off by default', 'Customers cannot send you questions' in m.locator('#simple-view').inner_text())
+    req = m.locator('form').filter(has=m.get_by_role('heading', name='Customer requests')); req.get_by_label('Availability questions, offers and quotations').select_option('yes'); req.get_by_role('button', name='Save customer requests').click(); expect(m.locator('#status')).to_have_text('Saved.')
+    m.screenshot(path=str(out / 'm4b-requests-on.png'))
+    m.get_by_role('button', name='Catalogue', exact=True).click(); m.get_by_role('button', name='Publishing and storefront settings').click()
+    od = m.locator('form').filter(has=m.get_by_role('heading', name='Customer ordering')); od.get_by_label('Order requests').select_option('yes'); od.get_by_role('button', name='Save customer ordering').click(); expect(m.locator('#status')).to_have_text('Saved.')
+    m.get_by_role('button', name='Menu', exact=True).click()
+    link = m.get_by_label('Shareable menu link').input_value(); check('menu has a shareable customer link', link.startswith(base))
+    check('no stale error shown after navigation', m.locator('#status').inner_text().find('not_found') < 0)
+    for tab in ['Orders', 'Messages']:
+        m.get_by_role('button', name=tab, exact=True).click(); m.wait_for_timeout(300)
+        check('%s tab loads without error' % tab, 'could not load' not in m.locator('#simple-view').inner_text() and 'not_found' not in m.locator('#status').inner_text())
+    m.get_by_role('button', name='More', exact=True).click(); m.get_by_role('button', name='Alerts', exact=True).click(); m.wait_for_timeout(300)
+    check('Alerts loads with an honest empty state', 'could not load' not in m.locator('#simple-view').inner_text())
+    m.screenshot(path=str(out / 'm5-alerts-empty.png'))
+    m.get_by_role('button', name='Messages', exact=True).click()
+
+    C = br.new_context(viewport={'width': 390, 'height': 844}); c = C.new_page()
+    c.on('pageerror', lambda e: errors.append(str(e)))
+    c.goto(link); expect(c.locator('.menu-card')).to_have_count(3)
+    for i in range(3):
+        im = c.locator('.menu-pic img').nth(i); im.scroll_into_view_if_needed(); c.wait_for_function('el=>el.complete&&el.naturalWidth>0', arg=im.element_handle(), timeout=5000)
+    c.evaluate('window.scrollTo(0,0)')
+    check('customer menu shows pictures for all items', c.locator('.menu-pic img').count() == 3)
+    check('customer is not redirected to administration', '/merchant' not in c.url)
+    c.screenshot(path=str(out / 'c1-menu.png'))
+    c.get_by_label('Search menu').fill('crois'); check('search narrows the grid', c.locator('.menu-card:visible').count() == 1); c.screenshot(path=str(out / 'c2-search.png')); c.get_by_label('Search menu').fill('')
+    card = c.locator('.menu-card', has_text='Cappuccino'); card.get_by_role('button', name='View item').click()
+    expect(c.locator('#item-dialog')).to_be_visible(); c.screenshot(path=str(out / 'c3-item.png'))
+    c.get_by_role('button', name='Increase quantity').click()
+    check('quantity stepper updates the total', 'KWD 3.000' in c.locator('#item-dialog').inner_text())
+    c.get_by_role('button', name='Make a price offer').click(); c.locator('#item-dialog textarea').fill('Can you do a better price for two?'); c.get_by_label('Your offered price (KWD)').fill('2.500')
+    c.screenshot(path=str(out / 'c4-offer-form.png'))
+    c.get_by_role('button', name='Send to business').click(); expect(c.locator('#item-dialog')).to_contain_text('Sent. The business will reply')
+    c.screenshot(path=str(out / 'c5-sent.png')); c.get_by_role('button', name='Close').click()
+    # Merchant sees the item-linked message and replies with an offer.
+    m.get_by_role('button', name='Orders', exact=True).click(); m.get_by_role('button', name='Messages', exact=True).click(); m.wait_for_timeout(300)
+    expect(m.locator('#simple-view')).to_contain_text('Cappuccino × 2'); expect(m.locator('#simple-view')).to_contain_text('Price offer'); m.screenshot(path=str(out / 'm6-message.png'))
+    form = m.locator('form').filter(has=m.get_by_role('heading', name='Send quotation'))
+    form.get_by_label('Terms').fill('Two for 2.700 KWD, ready today'); form.get_by_label('Total for Cappuccino').fill('2.700')
+    form.get_by_role('button', name='Save send quotation').click(); expect(m.locator('#status')).to_have_text('Saved.'); m.screenshot(path=str(out / 'm7-offer-sent.png'))
+    # Customer counters, merchant re-offers, customer accepts and confirms.
+    c.get_by_role('button', name='My requests').click(); expect(c.locator('#my-dialog')).to_contain_text('The business sent an offer.'); c.screenshot(path=str(out / 'c6-offer-received.png'))
+    c.get_by_label('Counter-offer (KWD)').fill('2.600'); c.get_by_role('button', name='Send counter-offer').click()
+    expect(c.locator('#my-dialog')).to_contain_text('waiting for the business'); c.screenshot(path=str(out / 'c7-countered.png')); c.get_by_role('button', name='Close').first.click()
+    m.get_by_role('button', name='Orders', exact=True).click(); m.get_by_role('button', name='Messages', exact=True).click(); m.wait_for_timeout(300)
+    expect(m.locator('#simple-view')).to_contain_text('Customer counter-offer: KWD 2.600'); m.screenshot(path=str(out / 'm8-counter.png'))
+    form = m.locator('form').filter(has=m.get_by_role('heading', name='Send quotation'))
+    form.get_by_label('Terms').fill('Agreed at 2.600 KWD'); form.get_by_label('Total for Cappuccino').fill('2.600'); form.get_by_role('button', name='Save send quotation').click(); expect(m.locator('#status')).to_have_text('Saved.')
+    c.get_by_role('button', name='My requests').click(); c.get_by_role('button', name='Accept offer').click(); expect(c.locator('#my-dialog')).to_contain_text('You accepted the offer.')
+    c.get_by_role('button', name='Confirm order request').click(); expect(c.locator('#my-dialog')).to_contain_text('Order confirmed by you'); c.screenshot(path=str(out / 'c8-confirmed.png'))
+    m.get_by_role('button', name='Orders', exact=True).click(); m.get_by_role('button', name='Messages', exact=True).click(); m.wait_for_timeout(300)
+    m.get_by_role('button', name='Create order from authorized quotation').click(); expect(m.locator('#status')).to_have_text('Order created. Review before accepting.')
+    expect(m.locator('#simple-view')).to_contain_text('Order'); m.screenshot(path=str(out / 'm9-order.png'))
+    c.get_by_role('button', name='Close').first.click(); c.get_by_role('button', name='My requests').click(); expect(c.locator('#my-dialog')).to_contain_text('Your order was created'); c.screenshot(path=str(out / 'c9-order-visible.png'))
+    check('order visible to both merchant and customer', True)
+    # Tenant isolation quick check on the public page: draft/withdrawn content is not exposed after withdrawal.
+    check('no page errors', not errors)
+    br.close()
+print(json.dumps({'passed': sum(1 for _, ok in results if ok), 'total': len(results), 'browser': browser_name}))

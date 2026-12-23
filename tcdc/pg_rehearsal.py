@@ -182,8 +182,8 @@ def copy_synthetic(c, src, schema='tcdc_ipt02_copy'):
     tables=source_tables(src)
     with c.transaction():
         create_schema(c,schema);migrate_in_transaction(c)
-        # New schema only. Clear exactly the three packaged seed tables, then copy.
-        for t in ('system_metadata','platform_controls','licence_policy'):
+        # New schema only. Clear exactly the four packaged seed tables (0037 adds merchant_mfa_policy), then copy.
+        for t in ('system_metadata','platform_controls','licence_policy','merchant_mfa_policy'):
             c.execute('DELETE FROM '+identifier(t))
         # Disable only user triggers in the new target schema (not FK triggers).
         # This prevents regeneration of historic notifications while importing them.

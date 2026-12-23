@@ -86,3 +86,13 @@ fieldset{border:0;padding:0;min-width:0}legend{font-weight:700}.toolbar{display:
 [dir=rtl] .tcdc-workspace #simple-nav button{text-align:right}[dir=rtl] .attendance-dialog{text-align:right}
 @media(max-width:480px){.tcdc-workspace #simple-nav button{flex:1 1 calc(50% - 6px);overflow-wrap:normal;word-break:normal;hyphens:manual;padding-inline:8px}.tcdc-workspace #simple-nav{gap:6px}}
 .lang-switch span{white-space:nowrap}
+
+/* NEW-TDC-07-R02: simplified item entry, collapsed item cards, section error panel. */
+.quick-add{border:2px solid #0c8f7e;border-radius:12px;padding:14px;background:#f2faf8}
+.quick-add .thumb canvas{max-width:160px;height:auto;border-radius:8px;margin:6px 0}
+.quick-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.quick-status{min-height:1.5em}
+.entry-edit{border-top:1px dashed #b7c6c2;margin-top:10px;padding-top:10px}
+.panel-error{border-left:4px solid #b3261e}
+.loading{color:#44524e}
+.more-list{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
