@@ -1,0 +1,29 @@
+// Email delivery abstraction (NEW-TDC-04). Three adapters, one interface: send({to,purpose,token,expires_at}).
+// - disabledMailer: default. Nothing leaves the process; recovery stays unavailable until the Owner authorizes a provider.
+// - syntheticMailer: development/test. Keeps messages in process memory only; never persisted, never logged.
+// - cloudflareMailer: Cloudflare Email Service binding (env.EMAIL). Constructed only when explicitly configured.
+//   NOT ACTIVATED: no send_email binding exists in the committed Worker configuration and this adapter has not been
+//   exercised against the live service. Activation requires domain onboarding, a binding and Owner authorization.
+// Links carry the secret in the URL fragment so it is never sent to the server in a request line or recorded in access logs.
+const PURPOSES={verify_email:{fragment:'verify',subject:'Confirm your Tentaship Commerce email address',lead:'Confirm this email address for your merchant account.'},reset_password:{fragment:'recover',subject:'Reset your Tentaship Commerce password',lead:'Use this link to choose a new password. If you did not request it, ignore this message; your password is unchanged.'}};
+export function recoveryLink(base,purpose,token){
+  const meta=PURPOSES[purpose];
+  if(!meta||typeof token!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(token)||typeof base!=='string'||!/^https:\/\/[a-z0-9.-]+(:\d+)?$/.test(base))throw Error('invalid_mail_message');
+  return base+'/merchant/personal#'+meta.fragment+'='+token;
+}
+export function composeMessage(base,{to,purpose,token,expires_at}){
+  const link=recoveryLink(base,purpose,token),meta=PURPOSES[purpose];
+  const minutes=Math.max(1,Math.round((expires_at-Math.floor(Date.now()/1000))/60));
+  const text=meta.lead+'\n\n'+link+'\n\nThis link works once and expires in about '+minutes+' minutes.\n';
+  return {to,subject:meta.subject,text,link};
+}
+export const disabledMailer={mode:'disabled',async send(){return {delivered:false};}};
+export function syntheticMailer(base='https://tcdc.invalid'){
+  const outbox=[];
+  return {mode:'synthetic',outbox,async send(m){const msg=composeMessage(base,m);outbox.push({to:msg.to,purpose:m.purpose,subject:msg.subject,link:msg.link,token:m.token});return {delivered:true};}};
+}
+export function cloudflareMailer(binding,{from,baseUrl}){
+  if(typeof binding?.send!=='function'||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(from??''))throw Error('mailer_misconfigured');
+  recoveryLink(baseUrl,'verify_email','A'.repeat(43));
+  return {mode:'provider',async send(m){const msg=composeMessage(baseUrl,m);await binding.send({to:msg.to,from,subject:msg.subject,text:msg.text});return {delivered:true};}};
+}

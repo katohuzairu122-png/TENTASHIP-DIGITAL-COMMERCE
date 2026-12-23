@@ -16,6 +16,32 @@
   if(vars)s=s.replace(/\{(\w+)\}/g,(m,n)=>n in vars?String(vars[n]):m);
   return s;
  }
+
+ // Message catalogue: English literal -> translation. Exact match first, then longest prefix
+ // (keys ending in a space, colon or parenthesis), then ' \u00b7 '-separated fragments. Unknown text falls back to English.
+ const msg={fr:{},ar:{}},errs={fr:{},ar:{}},errEn={},words={fr:{},ar:{}};let prefixes=null;
+ function messages(rows){for(const [en,fr,ar] of rows){msg.fr[en]=fr;msg.ar[en]=ar;}prefixes=null;}
+ function errorMessages(rows){for(const [code,en,fr,ar] of rows){errEn[code]=en;errs.fr[code]=fr;errs.ar[code]=ar;}}
+ function stateWords(rows){for(const [w,en,fr,ar] of rows){words.fr[w]=fr;words.ar[w]=ar;}}
+ function fill(s,vars){return vars?s.replace(/\{(\w+)\}/g,(m,n)=>n in vars?String(vars[n]):m):s;}
+ function one(s){
+  const m=msg[locale];if(!m)return s;if(Object.hasOwn(m,s))return m[s];
+  if(!prefixes)prefixes=Object.keys(msg.fr).filter(k=>/[ :(]$/.test(k)).sort((a,b)=>b.length-a.length);
+  const k=prefixes.find(x=>s.startsWith(x));return k?m[k]+s.slice(k.length):s;
+ }
+ function tr(s,vars){return typeof s==='string'&&locale!=='en'?fill(one(s),vars):typeof s==='string'?fill(s,vars):s;}
+ // Composite strings built by the UI ("Order ab12 \u00b7 submitted"): translate each fragment; state words by exact match.
+ function trc(s){
+  if(typeof s!=='string'||locale==='en'||!s.includes(' \u00b7 '))return tr(s);
+  return s.split(' \u00b7 ').map(x=>words[locale]&&Object.hasOwn(words[locale],x)?words[locale][x]:one(x)).join(' \u00b7 ');
+ }
+ // Server error codes and client validation messages -> localized text; unknown codes get a generic message.
+ function errorText(e){
+  const c=typeof e==='string'?e:e&&e.message||'';
+  if(Object.hasOwn(errEn,c))return locale==='en'?errEn[c]:errs[locale]?.[c]??errEn[c];
+  const m=msg[locale];if(m&&c&&(Object.hasOwn(m,c)||one(c)!==c))return one(c);
+  return /^[a-z][a-z0-9_]*$/.test(c)?tr('The request could not be completed.'):tr(c)||tr('Request failed');
+ }
  function setLocale(l){if(!supported().includes(l)||l===locale)return;locale=l;save(l);apply();for(const f of listeners)f(l);}
  function mountSwitcher(slot){
   const label=document.createElement('label');label.className='lang-switch';
@@ -31,5 +57,5 @@
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>applyDom());
  locale=detect();apply();
  register('ui',{en:{language:'Language'},fr:{language:'Langue'},ar:{language:'اللغة'}});
- window.TCDC_I18N={register,t,applyDom,setLocale,mountSwitcher,dateTime,number,onChange:f=>listeners.push(f),get locale(){return locale;},get direction(){return RTL.has(locale)?'rtl':'ltr';},supported};
+ window.TCDC_I18N={register,t,messages,errorMessages,stateWords,tr,trc,errorText,applyDom,setLocale,mountSwitcher,dateTime,number,onChange:f=>listeners.push(f),get locale(){return locale;},get direction(){return RTL.has(locale)?'rtl':'ltr';},supported};
 })();

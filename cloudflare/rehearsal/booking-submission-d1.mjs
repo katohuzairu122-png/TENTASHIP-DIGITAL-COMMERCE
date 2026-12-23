@@ -5,6 +5,7 @@ import {AUTH,GUARD,atomic,hashToken,randomId,requireId} from './commercial-d1.mj
 import {need,label} from './onboarding-d1.mjs';
 import {requestGate} from './booking-capacity-d1.mjs';
 import {limitRequests,trustedOrigin} from './identity-d1.mjs';
+import {serviceAllows,occupiedInterval,publicService} from './service-schedule-d1.mjs';
 const bookings=['appointment','table','room'],int=(n,l,h)=>Number.isSafeInteger(n)&&n>=l&&n<=h;
 const sha=x=>createHash('sha256').update(x).digest('hex');
 function dump(v){if(Array.isArray(v))return '['+v.map(dump).join(',')+']';if(v&&typeof v==='object')return '{'+Object.keys(v).sort().map(k=>dump(k)+':'+dump(v[k])).join(',')+'}';return JSON.stringify(v).replace(/[\u007f-\uffff]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));}
@@ -17,23 +18,30 @@ export async function discoverStoreRequests(db,k){
  requireId(k);
  const source=" FROM catalogues c JOIN catalogue_versions v ON v.business_id=c.business_id AND v.catalogue_id=c.id AND v.version=c.public_version WHERE c.id=? AND "+publication+" AND "+GUARD;
  const r=await atomic(db,[
- db.prepare("SELECT c.business_id,c.public_version,v.snapshot,("+requestGate('c.business_id')+") allowed,("+generic('c.business_id')+") generic,("+cap('c.business_id')+") capability"+source).bind(k),
+ db.prepare("SELECT c.business_id,c.public_version,v.snapshot,("+requestGate('c.business_id')+") allowed,("+generic('c.business_id')+") generic,("+cap('c.business_id')+") capability,(EXISTS(SELECT 1 FROM pcom_profiles p WHERE p.business_id=c.business_id AND p.appointments=1) AND EXISTS(SELECT 1 FROM pcom_service_rules z WHERE z.business_id=c.business_id AND z.mode IN ('appointment','hybrid'))) service_ok"+source).bind(k),
  db.prepare("SELECT br.id,br.name FROM branches br JOIN catalogues c ON c.business_id=br.business_id JOIN catalogue_versions v ON v.business_id=c.business_id AND v.catalogue_id=c.id AND v.version=c.public_version WHERE c.id=? AND "+publication+" AND "+GUARD+" ORDER BY br.name,br.id LIMIT 100").bind(k),
  db.prepare("SELECT m.kind FROM request_modes m JOIN catalogues c ON c.business_id=m.business_id AND c.id=m.catalogue_id WHERE c.id=? AND m.enabled=1 AND "+publication+" AND "+GUARD).bind(k),
  db.prepare("SELECT r.id,r.branch_id,r.kind,r.label,(SELECT MIN(CAST(COALESCE(v.capacity,g.capacity)/COALESCE(json_extract(v.weights,'$.'||r.id),1) AS INTEGER)) FROM booking_capacity_groups g LEFT JOIN booking_capacity_revisions v ON v.business_id=g.business_id AND v.group_id=g.id AND v.revision=(SELECT MAX(z.revision) FROM booking_capacity_revisions z WHERE z.business_id=g.business_id AND z.group_id=g.id) WHERE g.business_id=r.business_id AND CASE WHEN v.revision IS NULL THEN EXISTS(SELECT 1 FROM booking_capacity_members m WHERE m.business_id=g.business_id AND m.group_id=g.id AND m.resource_id=r.id) ELSE json_type(v.weights,'$.'||r.id) IS NOT NULL END) max_capacity_units FROM booking_resources r JOIN catalogues c ON c.business_id=r.business_id AND c.id=r.catalogue_id WHERE c.id=? AND "+publication+" AND "+GUARD+" ORDER BY r.label,r.id LIMIT 100").bind(k),
- db.prepare("SELECT q.entry_id,q.minimum,q.multiple FROM industry_quantity_rules q JOIN catalogues c ON c.business_id=q.business_id AND c.id=q.catalogue_id WHERE c.id=? AND "+publication+" AND "+GUARD).bind(k)
+ db.prepare("SELECT q.entry_id,q.minimum,q.multiple FROM industry_quantity_rules q JOIN catalogues c ON c.business_id=q.business_id AND c.id=q.catalogue_id WHERE c.id=? AND "+publication+" AND "+GUARD).bind(k),
+ db.prepare("SELECT z.* FROM pcom_service_rules z JOIN catalogues c ON c.business_id=z.business_id JOIN booking_resources r ON r.business_id=z.business_id AND r.id=z.resource_id AND r.catalogue_id=c.id WHERE c.id=? AND "+publication+" AND "+GUARD+" LIMIT 100").bind(k)
  ]);
  const a=r[0].results[0];need(a);const s=JSON.parse(a.snapshot),rules=Object.fromEntries(r[4].results.map(x=>[x.entry_id,{minimum:x.minimum,multiple:x.multiple}]));
  const entries=s.entries.filter(e=>e.kind==='product'&&!e.details?.production&&!e.details?.variants?.length).map(e=>({id:e.id,name:e.name,kind:e.kind,variants:[],quantity_rule:rules[e.id]??{minimum:1,multiple:1}}));
- const modes=a.allowed?r[2].results.map(x=>x.kind).filter(x=>bookings.includes(x)?a.generic:!!a.capability&&entries.length>0):[];
- return {version:a.public_version,modes,branches:r[1].results,entries,resources:r[3].results.filter(x=>modes.includes(x.kind)).map(x=>({...x,max_capacity_units:x.max_capacity_units??1}))};
+ const modes=a.allowed?r[2].results.map(x=>x.kind).filter(x=>bookings.includes(x)?(a.generic||(x==='appointment'&&!!a.service_ok)):!!a.capability&&entries.length>0):[];
+ const svcRules=new Map(r[5].results.map(z=>[z.resource_id,z]));
+ const resources=r[3].results.filter(x=>modes.includes(x.kind)).flatMap(x=>{
+  const rule=svcRules.get(x.id);
+  if(!a.generic){const svc=x.kind==='appointment'&&rule?publicService(rule,s):null;return svc?.available?[{...x,label:svc.service_name,booking_rule:svc,max_capacity_units:1}]:[];}
+  return [{...x,max_capacity_units:x.max_capacity_units??1}];
+ });
+ return {version:a.public_version,modes,branches:r[1].results,entries,resources};
 }
 export async function bookingResources(db,t,b,d=null){
  requireId(b);const h=await hashToken(t);
  if(d===null){const r=await atomic(db,[db.prepare(AUTH).bind(b,h),db.prepare("SELECT * FROM booking_resources WHERE business_id=? AND EXISTS("+AUTH+") ORDER BY label,id LIMIT 100").bind(b,b,h)]);need(r[0].results.length===1);return {items:r[1].results};}
  requireId(d.catalogue_id);requireId(d.branch_id);need(bookings.includes(d.kind),'invalid_resource');const name=label(d.label),id=randomId(),a=randomId();
  const r=await atomic(db,[
- db.prepare("INSERT INTO booking_resources SELECT ?,c.business_id,c.id,br.id,?,? FROM catalogues c JOIN branches br ON br.business_id=c.business_id WHERE c.business_id=? AND c.id=? AND br.id=? AND c.status<>'archived' AND "+generic('c.business_id')+" AND EXISTS("+AUTH+") AND (SELECT COUNT(*) FROM booking_resources WHERE business_id=c.business_id)<100 ON CONFLICT DO NOTHING RETURNING *").bind(id,d.kind,name,b,d.catalogue_id,d.branch_id,b,h),
+ db.prepare("INSERT INTO booking_resources SELECT ?,c.business_id,c.id,br.id,?,? FROM catalogues c JOIN branches br ON br.business_id=c.business_id WHERE c.business_id=? AND c.id=? AND br.id=? AND c.status<>'archived' AND ("+generic('c.business_id')+(d.kind==='appointment'?" OR EXISTS(SELECT 1 FROM pcom_profiles pp WHERE pp.business_id=c.business_id AND pp.appointments=1)":"")+") AND EXISTS("+AUTH+") AND (SELECT COUNT(*) FROM booking_resources WHERE business_id=c.business_id)<100 ON CONFLICT DO NOTHING RETURNING *").bind(id,d.kind,name,b,d.catalogue_id,d.branch_id,b,h),
  db.prepare("INSERT INTO identity_audit SELECT ?,r.business_id,a.user_id,'requests.resource',r.id,unixepoch() FROM booking_resources r JOIN ("+AUTH+") a WHERE r.business_id=? AND r.id=?").bind(a,b,h,b,id)
  ]);need(r[0].results.length===1,'request_unavailable_or_stale');return r[0].results[0];
 }
@@ -50,8 +58,21 @@ export async function submitBookingOrReservation(db,k,d,ip){
  let payload,extra,params;
  if(booking){
   const resource=await db.prepare("SELECT label FROM booking_resources WHERE business_id=? AND catalogue_id=? AND branch_id=? AND id=? AND kind=?").bind(pub.business_id,k,d.branch_id,x.resource_id,d.kind).first();need(resource);
-  payload={label:resource.label,...(x.capacity_units!==undefined?{capacity_units:x.capacity_units}:{})};
-  extra=generic('c.business_id')+" AND EXISTS(SELECT 1 FROM booking_resources r WHERE r.business_id=c.business_id AND r.catalogue_id=c.id AND r.branch_id=br.id AND r.id=? AND r.kind=? AND r.label=?) AND ?>=unixepoch()+60 AND ?<=unixepoch()+7776000";params=[x.resource_id,d.kind,resource.label,x.starts_at,x.ends_at];
+  const rule=await db.prepare("SELECT * FROM pcom_service_rules WHERE business_id=? AND resource_id=?").bind(pub.business_id,x.resource_id).first();
+  const own=" AND EXISTS(SELECT 1 FROM booking_resources r WHERE r.business_id=c.business_id AND r.catalogue_id=c.id AND r.branch_id=br.id AND r.id=? AND r.kind=? AND r.label=?) AND ?>=unixepoch()+60 AND ?<=unixepoch()+7776000";
+  if(rule){
+   // Personal-workspace service: the rule, published service, window, duration and
+   // calendar are all validated; the interval is allocated again at merchant confirmation.
+   need(d.kind==='appointment'&&x.capacity_units===undefined,'invalid_request');
+   const svc=publicService(rule,JSON.parse(pub.snapshot));need(svc?.available,'service_unavailable');
+   const {lo,hi}=occupiedInterval(rule,x.starts_at,x.ends_at);
+   payload={label:svc.service_name,service_id:svc.service_id,service_mode:svc.mode,timezone:svc.timezone,service_rule_revision:svc.revision};
+   extra=serviceAllows({business:pub.business_id,resource:x.resource_id,revision:rule.revision,lo,hi,catalogue:'c.id',version:'c.public_version'})+own;
+  }else{
+   payload={label:resource.label,...(x.capacity_units!==undefined?{capacity_units:x.capacity_units}:{})};
+   extra=generic('c.business_id')+own;
+  }
+  params=[x.resource_id,d.kind,resource.label,x.starts_at,x.ends_at];
  }else{
   const e=JSON.parse(pub.snapshot).entries.find(e=>e.id===x.entry_id);need(e?.kind==='product'&&!e.details?.production&&!e.details?.variants?.length,'invalid_request');
   payload={entry_id:e.id,name:e.name,variant_sku:null,options:{},quantity:x.quantity};

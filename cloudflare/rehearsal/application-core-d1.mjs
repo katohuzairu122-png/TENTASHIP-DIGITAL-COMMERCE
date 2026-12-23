@@ -2,7 +2,9 @@ import {reconcileFinance} from './checkout-finance-http-d1.mjs';
 // Explicit isolated test composition. No public deployment, fallback or generic SQL endpoint.
 // Uses the existing institutional HTTP contract and D1-only command implementations.
 import {GUARD,AUTH,hashToken,revokeMerchantSession} from './commercial-d1.mjs';
-import {registerMerchant,loginMerchant} from './identity-d1.mjs';
+import {accountStatus,requestVerification,confirmVerification,requestRecovery,resetPassword} from './account-recovery-d1.mjs';
+import {disabledMailer} from './email-d1.mjs';
+import {registerMerchant,loginMerchant,changePassword,revokeAllSessions} from './identity-d1.mjs';
 import {estimateStoreOrder,submitStoreOrder,estimatePersonalCheckout} from './order-submit-d1.mjs';
 import {merchantOrders,transitionMerchantOrder,guestOrder,guestOrderAlerts,cancelGuestOrder} from './order-http-d1.mjs';
 import {confirmInstitutionalEnrollment} from './institutional-enrollment-d1.mjs';
@@ -23,6 +25,7 @@ import {renderCommerce} from './storefront-commerce-d1.mjs';
 import {discoverStoreRequests,bookingResources} from './booking-submission-d1.mjs';
 import {requestAlerts} from './request-http-d1.mjs';
 import {attendanceAnalytics} from './booking-attendance-analytics-d1.mjs';
+import {serviceRule,serviceQueue} from './service-schedule-d1.mjs';
 import {previewRequestHttp} from './request-http-d1.mjs';
 import {readNamedPlatform,changeNamedPlatform} from './institutional-mfa-d1.mjs';
 import {privacyCases,policyDrafts,policyReviews,incidentUpdates,auditPage} from './delegated-governance-d1.mjs';
@@ -71,10 +74,17 @@ const assets=Object.freeze({
  '/assets/transactions.js':['transactions.js','text/javascript; charset=utf-8'],
 
 '/discover':['discovery.html','text/html; charset=utf-8'],
-'/assets/discovery.js':['discovery.js','text/javascript; charset=utf-8'],'/platform/governance':['governance.html','text/html; charset=utf-8'],'/assets/governance.js':['governance.js','text/javascript; charset=utf-8'],'/platform':['platform.html','text/html; charset=utf-8'],'/assets/platform.js':['platform.js','text/javascript; charset=utf-8'],'/assets/requests.js':['requests.js','text/javascript; charset=utf-8'],'/track-request':['requests.html','text/html; charset=utf-8'],'/assets/commerce.js':['commerce.js','text/javascript; charset=utf-8'],'/merchant/personal':['pcom-identity.html','text/html; charset=utf-8'],'/assets/pcom-identity.js':['pcom-identity.js','text/javascript; charset=utf-8'],'/assets/merchant.css':['merchant.css','text/css; charset=utf-8'],'/merchant/finance':['finance.html','text/html; charset=utf-8'],'/track-finance':['finance.html','text/html; charset=utf-8'],'/assets/finance.js':['finance.js','text/javascript; charset=utf-8'],'/merchant/orders':['orders.html','text/html; charset=utf-8'],'/track-order':['track.html','text/html; charset=utf-8'],'/assets/orders.js':['orders.js','text/javascript; charset=utf-8'],'/assets/track.js':['track.js','text/javascript; charset=utf-8'],'/assets/storefront.css':['storefront.css','text/css; charset=utf-8'],'/assets/i18n.js':['i18n.js','text/javascript; charset=utf-8'],'/assets/i18n-attendance.js':['i18n-attendance.js','text/javascript; charset=utf-8'],'/assets/i18n-shell.js':['i18n-shell.js','text/javascript; charset=utf-8']});
+'/assets/discovery.js':['discovery.js','text/javascript; charset=utf-8'],'/platform/governance':['governance.html','text/html; charset=utf-8'],'/assets/governance.js':['governance.js','text/javascript; charset=utf-8'],'/platform':['platform.html','text/html; charset=utf-8'],'/assets/platform.js':['platform.js','text/javascript; charset=utf-8'],'/assets/requests.js':['requests.js','text/javascript; charset=utf-8'],'/track-request':['requests.html','text/html; charset=utf-8'],'/assets/commerce.js':['commerce.js','text/javascript; charset=utf-8'],'/merchant/personal':['pcom-identity.html','text/html; charset=utf-8'],'/assets/pcom-identity.js':['pcom-identity.js','text/javascript; charset=utf-8'],'/assets/merchant.css':['merchant.css','text/css; charset=utf-8'],'/merchant/finance':['finance.html','text/html; charset=utf-8'],'/track-finance':['finance.html','text/html; charset=utf-8'],'/assets/finance.js':['finance.js','text/javascript; charset=utf-8'],'/merchant/orders':['orders.html','text/html; charset=utf-8'],'/track-order':['track.html','text/html; charset=utf-8'],'/assets/orders.js':['orders.js','text/javascript; charset=utf-8'],'/assets/track.js':['track.js','text/javascript; charset=utf-8'],'/assets/storefront.css':['storefront.css','text/css; charset=utf-8'],'/assets/i18n.js':['i18n.js','text/javascript; charset=utf-8'],'/assets/i18n-attendance.js':['i18n-attendance.js','text/javascript; charset=utf-8'],'/assets/i18n-shell.js':['i18n-shell.js','text/javascript; charset=utf-8'],'/assets/i18n-messages.js':['i18n-messages.js','text/javascript; charset=utf-8']});
 const merchantAuth={
  '/api/v1/auth/register':['POST',['email','password'],(db,k,d,ip)=>registerMerchant(db,d.email,d.password,ip),201],
  '/api/v1/auth/login':['POST',['email','password'],(db,k,d,ip)=>loginMerchant(db,d.email,d.password,ip)],
+ '/api/v1/auth/password':['POST',['current_password','new_password'],(db,k,d,ip,t)=>changePassword(db,t,d.current_password,d.new_password,ip)],
+ '/api/v1/auth/account':['GET',[],(db,k,d,ip,t)=>accountStatus(db,t)],
+ '/api/v1/auth/verify-email/request':['POST',[],(db,k,d,ip,t,m)=>requestVerification(db,t,ip,m)],
+ '/api/v1/auth/verify-email/confirm':['POST',['token'],(db,k,d,ip)=>confirmVerification(db,d.token,ip)],
+ '/api/v1/auth/recovery/request':['POST',['email'],(db,k,d,ip,t,m)=>requestRecovery(db,d.email,ip,m)],
+ '/api/v1/auth/recovery/reset':['POST',['token','new_password'],(db,k,d,ip)=>resetPassword(db,d.token,d.new_password,ip)],
+ '/api/v1/auth/sessions/revoke-all':['POST',[],(db,k,d,ip,t)=>revokeAllSessions(db,t)],
  '/api/v1/auth/logout':['POST',[],async(db,k,d,ip,t)=>{await revokeMerchantSession(db,t);return {status:'logged_out'};}]
 };
 const profileFields=['account_name','phone','business_name','legal_identity','workspace','operating_model','activity','country','timezone','request_key'];
@@ -173,6 +183,9 @@ function commerceRoute(path,method){
  if(attAnalytics)return ['POST',['from','to','branch_id?','kind?','outcome?'],(db,k,d,ip,t)=>attendanceAnalytics(db,t,attAnalytics[1],d)];
  const resources=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/booking-resources$/.exec(path);
  if(resources)return method==='POST'?['POST',['catalogue_id','branch_id','kind','label'],(db,k,d,ip,t)=>bookingResources(db,t,resources[1],d),201]:['GET',[],(db,k,d,ip,t)=>bookingResources(db,t,resources[1])];
+ const service=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/services\/([a-f0-9]{32})(\/walkins)?$/.exec(path);
+ if(service){const [,b,r,q]=service;if(q)return method==='POST'?['POST',['action','id?','expected_revision?'],(db,k,d,ip,t)=>serviceQueue(db,t,b,r,d)]:['GET',[],(db,k,d,ip,t)=>serviceQueue(db,t,b,r)];
+  return method==='PUT'?['PUT',['entry_id','timezone','mode','duration','buffer_before','buffer_after','windows','closed_dates','expected_revision'],(db,k,d,ip,t)=>serviceRule(db,t,b,r,d)]:['GET',[],(db,k,d,ip,t)=>serviceRule(db,t,b,r)];}
  const alert=/^\/api\/v1\/public\/requests\/([a-f0-9]{32})\/alerts$/.exec(path);
  if(alert)return ['GET',[],(db,k,d,ip,t)=>requestAlerts(db,t,alert[1])];
  const config=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/catalogues\/([a-f0-9]{32})\/(ordering|request-modes)$/.exec(path);
@@ -215,7 +228,7 @@ const institutional={
  '/api/v1/institutional/logout':['POST',[],(db,k,d,ip,t)=>logoutInstitutional(db,k,t)]
 };
 // Explicitly inject trusted origin at transport boundary. Never trust request headers for IP.
-export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=null,authorizeStaging=null}){
+export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=null,authorizeStaging=null,mailer=disabledMailer}){
  if(!['test','restricted-staging'].includes(environment)||(environment==='test'&&authorizeStaging!==null)||(environment==='restricted-staging'&&typeof authorizeStaging!=='function')||typeof db?.prepare!=='function'||typeof db?.batch!=='function'||!(custody instanceof Uint8Array)||custody.length!==32||typeof origin!=='function'||typeof loadAsset!=='function'||(loadMedia!==null&&typeof loadMedia!=='function'))throw Error('isolated_test_composition_required');
  return async req=>{
   try{
@@ -310,7 +323,7 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(req.method!==route[0])return reply(405,{error:'method_not_allowed'},{Allow:route[0]});
     if(route[5]){const h=await hashToken(token);if(!await db.prepare(AUTH).bind(route[5],h).first())return reply(404,{error:'not_found'});}
     const d=route[1].length?await body(req,route[1],route[4]):{};
-    const result=await route[2](db,custody,d,ip,token);
+    const result=await route[2](db,custody,d,ip,token,mailer);
     return reply(route[3]==='created'?(result.created?201:200):route[3]??200,result);
   }catch(e){
     if(e instanceof HttpFault)return reply(e.status,{error:e.message});
@@ -331,7 +344,8 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(['settings_unavailable','quote_unavailable','quote_offer_unavailable_or_stale','request_unavailable_or_stale','booking_unavailable_or_stale','reschedule_unavailable_or_stale','quote_conversion_unavailable','price_changed','unsupported_request_transition'].includes(code))return reply(409,{error:code});
     if(['invalid_group_kind','duplicate_variant','invalid_schedule','invalid_qr','invalid_context','invalid_status'].includes(code))return reply(400,{error:code});
     if(code==='qr_unavailable')return reply(409,{error:code});
-    if(code==='invalid_analytics_filter')return reply(400,{error:code});
+    if(['invalid_analytics_filter','invalid_service_rule','invalid_closed_dates','invalid_walkin_action'].includes(code))return reply(400,{error:code});
+    if(['service_rule_unavailable_or_stale','service_rule_required','service_mode_restricted','service_duration_restricted','ambiguous_service_time','outside_service_window','service_unavailable','walkin_unavailable_or_stale','walkin_transition_not_allowed'].includes(code))return reply(409,{error:code});
     if(['invalid_resource','invalid_controls','invalid_review'].includes(code))return reply(400,{error:code});
     if(code==='platform_forbidden')return reply(403,{error:code});
     if(['platform_forbidden_or_stale','review_prerequisites_required','consent_stale'].includes(code))return reply(409,{error:code});
@@ -358,6 +372,7 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
 
     if(code==='not_found')return reply(404,{error:code});
     if(code==='authentication_required')return reply(401,{error:code});
+    if(code==='invalid_recovery_token')return reply(400,{error:code});
     if(['invalid_email','invalid_password','invalid_reference','invalid_basket','invalid_transition','invalid_order','unsupported_order_line','duplicate_line','invalid_variant','unsupported_variant_options'].includes(code))return reply(400,{error:code});
     if(['account_unavailable','order_unavailable_or_stale','order_allocation_unavailable_or_stale','order_unavailable_or_terms_changed','publication_changed','idempotency_conflict','prices_not_displayed','mixed_currency_order','invalid_price','order_amount_limit'].includes(code))return reply(409,{error:code});
     return reply(503,{error:'storage_unavailable'});

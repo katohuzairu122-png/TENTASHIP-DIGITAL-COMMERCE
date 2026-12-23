@@ -46,6 +46,37 @@ export async function loginMerchant(db,email,password,ip){
   if(results[1].results.length!==1)throw Error('invalid_credentials');
   return {access_token:token,token_type:'Bearer',expires_at:results[1].results[0].expires_at};
 }
+// Authenticated credential maintenance (TCDC-MVP-01A). The current password is verified against the stored hash,
+// and the replacement and the revocation of every session of that account commit together or not at all.
+async function sessionUser(db,token){
+  if(typeof token!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(token))throw Error('authentication_required');
+  const hash=await hashToken(token);
+  const row=await db.prepare('SELECT u.id id,u.password_hash password_hash FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>unixepoch() AND '+GUARD).bind(hash).first();
+  if(!row)throw Error('authentication_required');
+  return {...row,hash};
+}
+export async function changePassword(db,token,current,next,ip){
+  const u=await sessionUser(db,token);
+  await limit(db,'pwchange-ip:'+origin(ip),30);await limit(db,'pwchange-account:'+sha(u.id),8);
+  if(typeof current!=='string'||current.length>256)throw Error('invalid_credentials');
+  credentials('x@x.xx',next);
+  if(current===next)throw Error('invalid_password');
+  const stored=u.password_hash,valid=validHash.test(stored);
+  const computed=await passwordHash(current,(valid?stored:'0'.repeat(32)+':'+'0'.repeat(64)).split(':')[0]);
+  if(!valid||!timingSafeEqual(Buffer.from(computed),Buffer.from(stored)))throw Error('invalid_credentials');
+  const fresh=await passwordHash(next);
+  const r=await atomic(db,[
+    db.prepare('UPDATE users SET password_hash=? WHERE id=? AND password_hash=? AND EXISTS(SELECT 1 FROM sessions s WHERE s.token_hash=? AND s.user_id=users.id AND s.expires_at>unixepoch()) AND '+GUARD+' RETURNING id').bind(fresh,u.id,stored,u.hash),
+    db.prepare('DELETE FROM sessions WHERE user_id=? AND EXISTS(SELECT 1 FROM users x WHERE x.id=? AND x.password_hash=?)').bind(u.id,u.id,fresh)
+  ]);
+  if(r[0].results.length!==1)throw Error('invalid_credentials');
+  return {status:'password_changed',sessions_revoked:true};
+}
+export async function revokeAllSessions(db,token){
+  const u=await sessionUser(db,token);
+  const r=await atomic(db,[db.prepare('DELETE FROM sessions WHERE user_id=? AND '+GUARD+' RETURNING token_hash').bind(u.id)]);
+  return {status:'all_sessions_revoked',revoked:r[0].results.length};
+}
 export async function createLegacyBusiness(db,token,name){
   if(typeof name!=='string'||![...name.trim()].length||[...name.trim()].length>120||/[\x00-\x1f\ud800-\udfff]/u.test(name))throw Error('invalid_name');
   const hash=await hashToken(token),b=randomId(),audit=randomId();

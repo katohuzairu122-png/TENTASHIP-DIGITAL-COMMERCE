@@ -31,6 +31,12 @@ with sync_playwright() as p:
     check('en restored', page.locator('#access h2').inner_text() == 'Sign in to Commerce')
     page.locator('#email').fill(email); page.locator('#password').fill(pw)
     page.locator('#login button[type=submit]').first.click()
+    # MVP-01A: account security controls are present, labelled and contained on the profile list.
+    page.wait_for_selector('#account-security', state='visible', timeout=15000)
+    sec = page.locator('#account-security')
+    check('account security panel shown', sec.is_visible() and sec.locator('input[type=password]').count() == 2 and page.get_by_role('button', name='End all sessions').count() == 1)
+    check('password fields use correct autocomplete', sec.locator('input[autocomplete=current-password]').count() == 1 and sec.locator('input[autocomplete=new-password]').count() == 1)
+    check('account security no horizontal overflow', page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"))
     page.get_by_role('button', name='Open business').first.click()
     page.wait_for_timeout(1500)
     page.get_by_role('button', name='Appointments').first.click()
@@ -155,12 +161,13 @@ with sync_playwright() as p:
     check('guest status localized (ar, rtl)', 'الحضور' in gt2 and g.evaluate("document.documentElement.dir") == 'rtl', gt2)
     g.locator('.lang-switch select').select_option('en')
     g.screenshot(path=out + '/06-guest.png')
-    # The Worker-native runtime has no /pcom/services route yet (service schedule API exists only in the local
-    # Python runtime). The panel now degrades with a note; those 404s are the only tolerated failed API calls.
-    other = [f for f in failed if '/pcom/services/' not in f[1]]
-    check('no unexpected failed API calls', not other, json.dumps(other))
+    # TCDC-68: the Worker serves /pcom/services natively; no failed API call is tolerated any more.
+    check('no unexpected failed API calls', not failed, json.dumps(failed))
     check('no page errors', not errors, '; '.join(errors))
-    check('schedule gap shown as a note', 'Service schedule settings are not available' in page.inner_text('body'))
+    body_text = page.inner_text('body')
+    # The fixture catalogue has no service entry, so the native route answers and the panel asks for one.
+    check('native service schedule route reached', 'Add a service to this catalogue before configuring' in body_text)
+    check('no legacy runtime-gap note', 'not available in this runtime' not in body_text)
     br.close()
 bad = [r for r in results if not r[1]]
 print('TOTAL', len(results), 'FAILED', len(bad))

@@ -7,7 +7,7 @@ export const id=n=>n.toString(16).padStart(32,'0');
 export const sha=s=>createHash('sha256').update(s).digest('hex');
 export const tok={ownerA:'a'.repeat(43),managerA:'b'.repeat(43),staffA:'c'.repeat(43),ownerB:'d'.repeat(43),expired:'e'.repeat(43),revoked:'f'.repeat(43)};
 export const ids={bizA:id(1),bizB:id(2),ownerA:id(3),managerA:id(4),staffA:id(5),ownerB:id(6),brA1:id(7),brA2:id(8),brB:id(9),catA:id(10),catB:id(11),resA:id(12),resT:id(13),resR:id(14),resB:id(15)};
-export async function makeFixture(t,name='attendance'){
+export async function makeFixture(t,name='attendance',options={}){
   const mf=new Miniflare({modules:true,script:'export default {fetch(){return new Response("disabled",{status:404})}}',compatibilityDate:'2025-04-01',host:'127.0.0.1',port:0,d1Databases:{DB:name}});
   t.after(()=>mf.dispose());
   const db=await mf.getD1Database('DB');
@@ -41,7 +41,7 @@ export async function makeFixture(t,name='attendance'){
       .bind(rid,c.business,c.catalogue,c.branch,c.kind,c.catalogue,sha(secret),sha(rid),ts,ts,c.kind==='quote'||c.kind==='product'?null:c.resource,c.kind==='quote'||c.kind==='product'?null:c.start,c.kind==='quote'||c.kind==='product'?null:c.end).run();
     return {id:rid,secret};
   }
-  const app=createD1Application({db,custody:randomBytes(32),environment:'test',origin:()=>'fixture'});
+  const app=createD1Application({db,custody:randomBytes(32),environment:'test',origin:()=>'fixture',...options});
   const call=(p,method='GET',data,t)=>app(new Request('http://127.0.0.1'+p,{method,headers:{...(t?{Authorization:'Bearer '+t}:{}),...(data===undefined?{}:{'Content-Type':'application/json'})},...(data===undefined?{}:{body:JSON.stringify(data)})}));
   const record=(b,r,data,t)=>call('/api/v1/businesses/'+b+'/commercial-requests/'+r,'POST',{action:'record_attendance',...data},t);
   const count=async(sql,...a)=>(await db.prepare(sql).bind(...a).first('n'));

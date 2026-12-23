@@ -10,7 +10,7 @@ const sha=x=>createHash('sha256').update(x).digest('hex');
 function need(x){if(!x)throw Error('offline_restore_rejected');}
 export async function quarantineRestoredDatabase(db,{environment,sourceNamespace,destinationNamespace,migrations}){
  need(environment==='test'&&id(sourceNamespace)&&id(destinationNamespace)&&sourceNamespace!==destinationNamespace&&Array.isArray(migrations)&&
- [33,34].includes(migrations.length)&&
+ [33,34,35].includes(migrations.length)&&
  migrations.every((m,i)=>
    m&&typeof m.name==='string'&&
    new RegExp('^'+String(i+1).padStart(4,'0')+'_[a-z0-9_]+\\.sql$').test(m.name)&&
@@ -37,6 +37,7 @@ export async function quarantineRestoredDatabase(db,{environment,sourceNamespace
  db.prepare("UPDATE platform_credentials SET revoked_at=COALESCE(revoked_at,unixepoch())"),
  db.prepare("UPDATE integration_keys SET revoked_at=COALESCE(revoked_at,unixepoch())"),
  db.prepare("UPDATE identity_challenges SET consumed_at=COALESCE(consumed_at,unixepoch())"),
+ db.prepare("UPDATE account_challenges SET consumed_at=COALESCE(consumed_at,unixepoch())"),
  db.prepare("UPDATE staff_invitations SET state='revoked',closed_at=unixepoch() WHERE state='pending'"),
  db.prepare("UPDATE jobs SET state='dead',lease_until=NULL,lease_token=NULL,last_error='offline restore' WHERE state IN ('queued','running')")
  ];
