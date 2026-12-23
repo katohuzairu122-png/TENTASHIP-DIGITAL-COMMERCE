@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """TCDC-UAT-01/02 acceptance on the LOCAL synthetic Worker (scripts/uat02/serve.mjs). Real browser; merchant (mobile + desktop), anonymous
 customer and Tentaship administrator contexts. Synthetic data only; not a hosted, WCAG or production certification."""
-import sys, os, json, time, hmac, hashlib, struct, pathlib
+import re, sys, os, json, time, hmac, hashlib, struct, pathlib
 from playwright.sync_api import sync_playwright, expect
 world = json.loads(sys.argv[1]); base = world['base']; out = pathlib.Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True)
 browser_name = os.environ.get('TCDC_BROWSER', 'chromium'); results = []
@@ -24,7 +24,9 @@ def sign_in(page, cred):
 def card(page, name): return page.locator('article.business-card').filter(has_text=name)
 def open_business(page, name):
     card(page, name).get_by_role('button', name='Open business').click(); expect(page.locator('#simple-nav')).to_be_visible(timeout=20000)
-def tab(page, name): page.locator('#simple-nav').get_by_role('button', name=name, exact=True).click(); page.wait_for_timeout(400)
+def tab(page, name):
+    sel = re.compile(r'^(Catalogue|Products|Services)$') if name == 'Catalogue' else name
+    page.locator('#simple-nav').get_by_role('button', name=sel, exact=(name != 'Catalogue')).click(); page.wait_for_timeout(400)
 def kebab(page, product, item):
     page.get_by_role('button', name='Actions for ' + product).click(); page.get_by_role('button', name=item, exact=True).click()
 def status_is(page, text, t=25000): expect(page.locator('#status')).to_contain_text(text, timeout=t)

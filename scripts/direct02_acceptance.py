@@ -66,7 +66,7 @@ with sync_playwright() as p:
     D.locator('#simple-nav').get_by_role('button', name='Menu', exact=True).click(); expect(D.locator('.share-card')).to_be_visible(timeout=20000); D.screenshot(path=str(out / 'd-share-beta-desktop.png'), full_page=True)
     # 4. Customer discovery homepage (mobile)
     C.goto(base + '/discover'); C.wait_for_load_state('networkidle'); expect(C.locator('.dsc-card')).to_have_count(3, timeout=20000)
-    check('homepage: headline, prominent search, country names, eight visual categories, mobile navigation', 'Discover something near you.' in C.content() and C.get_by_placeholder('What are you looking for?').is_visible() and C.locator('.dsc-cat').count() == 8 and C.locator('.dsc-nav a').count() == 5 and C.locator('.dsc-nav').is_visible())
+    check('homepage: headline, prominent search, country names, eight visual categories, mobile navigation', 'Discover something near you.' in C.content() and C.get_by_placeholder('What are you looking for?').is_visible() and C.locator('.dsc-cat').count() == 8 and C.locator('#customer-nav a').count() == 5 and C.locator('#customer-nav').is_visible())
     opts = C.locator('#country option').all_inner_texts(); check('country selector uses names, not codes', 'Uganda' in opts and 'Kenya' in opts and 'UG' not in opts and 'All countries' in opts)
     check('page does not overflow horizontally on a phone', C.evaluate('document.documentElement.scrollWidth<=window.innerWidth+1'))
     C.screenshot(path=str(out / 'c-discovery-mobile.png'), full_page=True)

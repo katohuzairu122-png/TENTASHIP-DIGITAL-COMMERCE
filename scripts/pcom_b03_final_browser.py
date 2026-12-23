@@ -1,4 +1,5 @@
 """Mobile-browser acceptance for B03-FINAL; use authorized loopback environments only."""
+import re
 import os,tempfile,threading,io,secrets
 from pathlib import Path
 from wsgiref.simple_server import make_server,WSGIRequestHandler
@@ -59,7 +60,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     assert page.locator('#simple-nav').evaluate('(el)=>el.getBoundingClientRect().bottom<=innerHeight'),width
                     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),width
                 page.set_viewport_size({'width':375,'height':850})
-                page.get_by_role('button',name='Catalogue',exact=True).click();expect(page.get_by_role('heading',name='My products')).to_be_visible()
+                page.get_by_role('button',name=re.compile(r'^(Catalogue|Products|Services)$')).click();expect(page.get_by_role('heading',name='My products')).to_be_visible()
                 # A beginner never sees a catalogue form, revision numbers or a second product form.
                 assert page.get_by_label('Catalogue name').count()==0 and 'revision' not in page.locator('#simple-view').inner_text().lower()
                 expect(page.locator('#simple-view')).to_contain_text('Add your first product')

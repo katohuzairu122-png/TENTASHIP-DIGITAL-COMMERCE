@@ -1,4 +1,4 @@
-"""Generate (never deploy) the reviewed Wrangler config and the exact 25-file asset directory for restricted staging.
+"""Generate (never deploy) the reviewed Wrangler config and the exact asset directory (the Worker allowed set; 26 files from RFINAL) for restricted staging.
 Usage: TCDC_NAMESPACE=<32hex> TCDC_ACCESS_AUD=<64hex> staging_wrangler_config.py <git-ref> <out_dir>
 Reads only tracked files from the ref and two NON-secret live variable values from the environment (they are deliberately
 absent from the repository). Writes <out_dir>/wrangler.jsonc and <out_dir>/assets/. Contacts nothing; modifies nothing remote.

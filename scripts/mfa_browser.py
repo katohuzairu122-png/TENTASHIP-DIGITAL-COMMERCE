@@ -6,6 +6,7 @@ email2 = sys.argv[5] if len(sys.argv) > 5 else None
 os.makedirs(out, exist_ok=True)
 failed = []
 def open_account(page):
+    page.wait_for_selector('#mfa-status:visible, #open-account:visible', timeout=15000)
     if not page.locator('#mfa-status').is_visible():
         page.get_by_role('button', name='Account', exact=True).click()
 
@@ -98,8 +99,11 @@ with sync_playwright() as p:
         panel.get_by_role('button', name='Confirm two-step verification').click()
         expect(page.locator('#mfa-recovery-codes li')).to_have_count(8, timeout=15000)
         page.get_by_role('button', name='I saved the codes').click()
+        expect(page.locator('#profiles')).to_be_visible(timeout=15000); page.get_by_role('button', name='Account', exact=True).click()
         expect(page.locator('#account-security')).to_be_visible(timeout=15000)
         check('enrolment upgrades to a full workspace session', page.locator('#account-security').is_visible() and page.locator('#mfa-required-notice').count() == 0)
+        expect(page.locator('#mfa-status')).to_contain_text('is on', timeout=15000)
+        check('owner account: MFA is on and no misleading turn-off control', 'is on' in page.locator('#mfa-status').inner_text() and page.get_by_role('button', name='Turn off two-step verification').count() == 0)
         page.screenshot(path=os.path.join(out, 'mfa-%s-enrolment-only-upgrade.png' % engine))
     check('no uncaught page errors', not errors, '; '.join(errors))
     br.close()

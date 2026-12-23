@@ -19,7 +19,7 @@ with sync_playwright() as p:
     for label, (w, h) in {'mobile': (390, 844), 'desktop': (1280, 900)}.items():
         pg = ctx(w, h); pg.goto(base + '/merchant/personal')
         # 1. Sign-in screen is its own screen: no registration fields
-        expect(pg.get_by_role('heading', name='Welcome to Tentaship')).to_be_visible(timeout=20000)
+        expect(pg.get_by_role('heading', name='Sign in to Tentaship')).to_be_visible(timeout=20000)
         check(label + ': sign-in screen shows only sign-in, recovery link and the create-account / explore links', pg.get_by_label('Email address', exact=True).is_visible() and pg.get_by_label('Password', exact=True).is_visible() and pg.get_by_role('button', name='Forgot password?').is_visible() and pg.get_by_role('button', name='Create an account').is_visible() and pg.get_by_role('link', name='Explore businesses').is_visible() and not pg.locator('#setup').is_visible() and pg.get_by_label('Full name').count() == 1 and not pg.get_by_label('Full name').is_visible())
         check(label + ': no horizontal overflow on sign-in', no_overflow(pg)); pg.screenshot(path=str(out / (label + '-01-sign-in.png')), full_page=True)
         pg.get_by_label('Password', exact=True).fill('x' * 12); pg.get_by_role('button', name='Show').first.click(); check(label + ': password can be revealed and hidden again', pg.locator('#password').get_attribute('type') == 'text'); pg.get_by_role('button', name='Hide').first.click(); check(label + ': hidden again', pg.locator('#password').get_attribute('type') == 'password')
@@ -28,7 +28,7 @@ with sync_playwright() as p:
         check(label + ': recovery is a distinct screen (sign-in hidden)', not pg.locator('#access').is_visible() and pg.get_by_role('button', name='Send reset link').is_visible()); pg.screenshot(path=str(out / (label + '-02-recovery.png')), full_page=True)
         pg.locator('#recovery').get_by_label('Email address').fill('nobody@example.invalid'); pg.get_by_role('button', name='Send reset link').click(); expect(pg.locator('#status')).to_contain_text('If an account exists', timeout=20000)
         check(label + ': recovery response does not reveal whether the account exists', 'If an account exists' in pg.locator('#status').inner_text())
-        pg.get_by_role('button', name='Back to sign in').click(); expect(pg.get_by_role('heading', name='Welcome to Tentaship')).to_be_visible()
+        pg.get_by_role('button', name='Back to sign in').click(); expect(pg.get_by_role('heading', name='Sign in to Tentaship')).to_be_visible()
         # 3. Registration wizard (new person, one account, first business as private draft)
         pg.get_by_role('button', name='Create an account').click(); expect(pg.locator('#setup-title')).to_have_text('Create your account')
         check(label + ': wizard is step 1 of 4 and sign-in is hidden', pg.locator('#wiz-step-label').inner_text() == 'Step 1 of 4' and not pg.locator('#access').is_visible())
@@ -50,7 +50,7 @@ with sync_playwright() as p:
         check(label + ': review shows no overflow', no_overflow(pg)); pg.screenshot(path=str(out / (label + '-06-register-review.png')), full_page=True)
         pg.get_by_role('button', name='Back').click(); expect(pg.locator('#setup-title')).to_have_text('Ownership and location'); pg.get_by_role('button', name='Continue').click()
         pg.get_by_role('button', name='Create account and private business').click(); expect(pg.locator('#status')).to_contain_text('Sign in to continue', timeout=25000)
-        check(label + ': after registering the sign-in screen returns with the email filled in', pg.locator('#email').input_value() == 'newcomer-' + label + '@example.invalid' and pg.get_by_role('heading', name='Welcome to Tentaship').is_visible())
+        check(label + ': after registering the sign-in screen returns with the email filled in', pg.locator('#email').input_value() == 'newcomer-' + label + '@example.invalid' and pg.get_by_role('heading', name='Sign in to Tentaship').is_visible())
         pg.get_by_label('Password', exact=True).fill('synthetic-newcomer-pass'); pg.get_by_role('button', name='Sign in to existing account').click(); expect(pg.get_by_role('heading', name='My businesses')).to_be_visible(timeout=20000)
         check(label + ': the new business is a private Draft', pg.locator('article.business-card').filter(has_text='Newcomer Tailoring').locator('.status-chip').inner_text() == 'Draft'); pg.screenshot(path=str(out / (label + '-07-selector-new-account.png')), full_page=True)
         # 4. Add another business from the authenticated selector: no account fields again

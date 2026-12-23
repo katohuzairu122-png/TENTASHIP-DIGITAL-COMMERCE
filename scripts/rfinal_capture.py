@@ -35,7 +35,7 @@ def run(pw, w):
         labels = [x.strip() for x in page.locator('#simple-nav button').all_inner_texts()]
         audit.append({'screen': 'nav-' + tag, 'width': w, 'labels': labels}); shot(page, '03-dashboard-' + tag, w)
         if tag == 'products':
-            for t in ('Catalogue', 'Menu', 'More'):
+            for t in ('Products', 'Menu', 'More'):
                 try:
                     page.locator('#simple-nav').get_by_role('button', name=t, exact=True).click(); page.wait_for_timeout(700); shot(page, '04-' + t.lower(), w)
                 except Exception as e:

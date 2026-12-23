@@ -1,6 +1,11 @@
 // Message catalogue for the personal workspace and guest flows (en source, fr, ar). Provisional; no native-speaker review.
 // Source strings are the English literals used by the UI; untranslated strings fall back to English.
 TCDC_I18N.messages([
+["Close menu", "Fermer le menu", "إغلاق القائمة"],
+["Customer preview", "Aperçu client", "معاينة العميل"],
+["Preview size", "Taille de l'aperçu", "حجم المعاينة"],
+["Desktop", "Ordinateur", "الكمبيوتر"],
+["Mobile", "Mobile", "الجوال"],
 ["Set up your storefront", "Configurez votre vitrine", "أعدّ متجرك"],
 ["steps done", "étapes terminées", "خطوات مكتملة"],
 ["Setup progress", "Progression de la configuration", "تقدم الإعداد"],
