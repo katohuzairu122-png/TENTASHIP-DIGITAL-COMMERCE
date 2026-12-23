@@ -26,6 +26,7 @@ import {requestView,submitRequestHttp,merchantRequestAction,guestRequestAction,a
 import {createGroup,linkCollection,renameEntry,uploadCatalogueImage} from './catalogue-authoring-d1.mjs';
 import {qrView,createQR,changeQR,resolveQR} from './qr-d1.mjs';
 import {renderMenuPage} from './menu-page-d1.mjs';
+import {annotateProfiles,publicationStatus,submitReview,setEntryState,duplicateEntry,previewMenu,listReviews,readReview,decideReview} from './publication-governance-d1.mjs';
 import {renderCommerce} from './storefront-commerce-d1.mjs';
 import {discoverStoreRequests,bookingResources} from './booking-submission-d1.mjs';
 import {requestAlerts} from './request-http-d1.mjs';
@@ -117,7 +118,7 @@ function authoringRoute(path,method){
 
  if(path==='/api/v1/pcom/register')return ['POST',[...profileFields,'email','password'],(db,k,d,ip)=>createProfile(db,null,d,ip,true),201];
  if(path==='/api/v1/pcom/account')return ['GET',[],(db,k,d,ip,t)=>accountView(db,t)];
- if(path==='/api/v1/pcom/profiles')return method==='POST'?['POST',profileFields,(db,k,d,ip,t)=>createProfile(db,t,d,ip),'created']:['GET',[],(db,k,d,ip,t)=>profileList(db,t)];
+ if(path==='/api/v1/pcom/profiles')return method==='POST'?['POST',profileFields,(db,k,d,ip,t)=>createProfile(db,t,d,ip),'created']:['GET',[],async(db,k,d,ip,t)=>annotateProfiles(db,await profileList(db,t))];
  const ops=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/(alerts\/unread|alerts|entitlements)$/.exec(path);
  if(ops){const [,b,kind]=ops;if(kind==='entitlements')return ['GET',[],(db,k,d,ip,t)=>merchantEntitlement(db,t,b)];
   if(kind==='alerts'&&method==='POST')return ['POST',['id'],(db,k,d,ip,t)=>merchantInbox(db,t,b,{mark:true,readId:d.id})];
@@ -129,6 +130,14 @@ function authoringRoute(path,method){
   if(kind==='pcom/locations')return method==='POST'?['POST',['kind','private_label','timezone'],(db,k,d,ip,t)=>addLocation(db,t,b,d),201]:['GET',[],(db,k,d,ip,t)=>profileLocations(db,t,b)];
   return method==='PUT'?['PUT',['catalogue_id','alias','expected_revision'],(db,k,d,ip,t)=>configureStorefront(db,t,b,d)]:['GET',[],(db,k,d,ip,t)=>storefrontView(db,t,b)];
  }
+ const gov=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/(?:pcom\/(publication)(?:\/(reviews))?|catalogues\/([a-f0-9]{32})\/(?:(preview)|entries\/([a-f0-9]{32})\/(state|duplicate|preview)))$/.exec(path);
+ if(gov){const [,b,pub,rv,k,cprev,e,act]=gov;
+  if(pub&&rv)return method==='POST'?['POST',['kind','request_key','catalogue_id?','requested_activity?'],(db,key,d,ip,t)=>submitReview(db,t,b,d),201]:null;
+  if(pub)return method==='GET'?['GET',[],(db,key,d,ip,t)=>publicationStatus(db,t,b)]:null;
+  if(cprev)return method==='GET'?['GET',[],(db,key,d,ip,t)=>previewMenu(db,t,b,k)]:null;
+  if(act==='preview')return method==='GET'?['GET',[],(db,key,d,ip,t)=>previewMenu(db,t,b,k,e)]:null;
+  if(act==='state')return method==='PUT'?['PUT',['state','expected_revision'],(db,key,d,ip,t)=>setEntryState(db,t,b,k,e,d)]:null;
+  return method==='POST'?['POST',['expected_revision'],(db,key,d,ip,t)=>duplicateEntry(db,t,b,k,e,d),201]:null;}
  const c=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/catalogues(?:\/([a-f0-9]{32})(?:\/(entries|publish|unpublish|archive)(?:\/([a-f0-9]{32})\/details)?)?)?$/.exec(path);
  if(c){const [,b,k,action,e]=c;
   if(e&&action==='entries')return ['PUT',['expected_revision','details'],(db,key,d,ip,t)=>replaceBaseDetails(db,t,b,k,e,d)];
@@ -180,6 +189,8 @@ function commerceRoute(path,method){
  if(update)return method==='POST'?['POST',['kind','expected_revision','reason'],(db,k,d,ip,t)=>incidentUpdates(db,k,t,update[1],d)]:['GET',[],(db,k,d,ip,t)=>incidentUpdates(db,k,t,update[1])];
  const page=/^\/api\/v1\/platform\/audit-page\/([0-9]{1,19})$/.exec(path);
  if(page)return ['GET',[],(db,k,d,ip,t)=>auditPage(db,k,t,Number(page[1]))];
+ const prv=/^\/api\/v1\/platform\/publication-reviews(?:\/([a-f0-9]{32}))?$/.exec(path);
+ if(prv){const [,id]=prv;if(!id)return method==='GET'?['GET',[],(db,k,d,ip,t)=>listReviews(db,k,t)]:null;return method==='POST'?['POST',['decision','expected_revision','reason'],(db,k,d,ip,t)=>decideReview(db,k,t,id,d)]:['GET',[],(db,k,d,ip,t)=>readReview(db,k,t,id)];}
  const platform=/^\/api\/v1\/platform\/(overview|controls|businesses|incidents|audit|pcom)(?:\/([a-f0-9]{32}))?$/.exec(path);
  if(platform){const [,kind,target]=platform;const review=['contact_review','identity_review','eligibility_review','publication','orders','appointments','requests','expected_revision','reason'];
  if(kind==='pcom'&&target)return method==='PUT'?['PUT',review,(db,k,d,ip,t)=>changeNamedPlatform(db,k,t,kind,target,d)]:['GET',[],(db,k,d,ip,t)=>readNamedPlatform(db,k,t,kind,target)];
@@ -383,14 +394,15 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(['service_rule_unavailable_or_stale','service_rule_required','service_mode_restricted','service_duration_restricted','ambiguous_service_time','outside_service_window','service_unavailable','walkin_unavailable_or_stale','walkin_transition_not_allowed'].includes(code))return reply(409,{error:code});
     if(['invalid_resource','invalid_controls','invalid_review'].includes(code))return reply(400,{error:code});
     if(code==='platform_forbidden')return reply(403,{error:code});
-    if(['platform_forbidden_or_stale','review_prerequisites_required','consent_stale'].includes(code))return reply(409,{error:code});
+    if(['platform_forbidden_or_stale','review_prerequisites_required','consent_stale','review_required'].includes(code))return reply(409,{error:code});
     if(['invalid_case','invalid_policy_scope','invalid_policy_content','invalid_update','invalid_cursor'].includes(code))return reply(400,{error:code});
     if(code==='self_review_forbidden')return reply(403,{error:code});
     if(['governance_stale','privacy_unavailable'].includes(code))return reply(409,{error:code});
     if(['invalid_reservation','invalid_action'].includes(code))return reply(400,{error:code});
     if(['reservation_unavailable','hold_unavailable_or_stale','commercial_hold_managed_by_request','compensation_unavailable_or_stale','reservation_conversion_unavailable','expiry_job_unavailable'].includes(code))return reply(409,{error:code});
     if(code==='media_unavailable')return reply(503,{error:code});
-    if(['invalid_alert','invalid_workspace_revision'].includes(code))return reply(400,{error:code});
+    if(['invalid_alert','invalid_workspace_revision','invalid_review_request'].includes(code))return reply(400,{error:code});
+    if(['review_unavailable','review_not_required','review_already_pending','business_review_first','menu_incomplete','review_stale','stale_review','item_unavailable','publication_approval_required'].includes(code))return reply(409,{error:code});
     if(['stale_workspace_revision','material_classification_unavailable','unchanged_classification'].includes(code))return reply(409,{error:code});
     if([
       'invalid_discovery_filter',

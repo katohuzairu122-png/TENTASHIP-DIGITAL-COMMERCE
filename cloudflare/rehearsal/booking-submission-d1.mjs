@@ -5,6 +5,7 @@ import {AUTH,GUARD,atomic,hashToken,randomId,requireId} from './commercial-d1.mj
 import {need,label} from './onboarding-d1.mjs';
 import {requestGate} from './booking-capacity-d1.mjs';
 import {limitRequests,trustedOrigin} from './identity-d1.mjs';
+import {blockedEntries} from './order-submit-d1.mjs';
 import {serviceAllows,occupiedInterval,publicService} from './service-schedule-d1.mjs';
 const bookings=['appointment','table','room'],int=(n,l,h)=>Number.isSafeInteger(n)&&n>=l&&n<=h;
 const sha=x=>createHash('sha256').update(x).digest('hex');
@@ -75,6 +76,7 @@ export async function submitBookingOrReservation(db,k,d,ip){
   params=[x.resource_id,d.kind,resource.label,x.starts_at,x.ends_at];
  }else{
   const e=JSON.parse(pub.snapshot).entries.find(e=>e.id===x.entry_id);need(e?.kind==='product'&&!e.details?.production&&!e.details?.variants?.length,'invalid_request');
+  need(e.details?.specifications?.Availability!=='Temporarily unavailable'&&!(await blockedEntries(db,k)).has(e.id),'item_unavailable');
   payload={entry_id:e.id,name:e.name,variant_sku:null,options:{},quantity:x.quantity};
   extra=cap('c.business_id')+" AND NOT EXISTS(SELECT 1 FROM industry_quantity_rules q WHERE q.business_id=c.business_id AND q.catalogue_id=c.id AND q.entry_id=? AND (?<q.minimum OR ?%q.multiple<>0))";params=[e.id,x.quantity,x.quantity];
  }

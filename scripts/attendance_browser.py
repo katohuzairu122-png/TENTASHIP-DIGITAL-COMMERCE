@@ -22,13 +22,13 @@ with sync_playwright() as p:
     # shell localization on the signed-out page before signing in
     sel = page.locator('.lang-switch select')
     sel.select_option('fr'); page.wait_for_timeout(300)
-    check('fr sign-in shell', page.locator('#access h2').inner_text() == 'Se connecter à Commerce' and page.locator('#login button[type=submit]').inner_text() == 'Se connecter au compte existant' and page.locator('#pcom-page-title').inner_text() == 'Démarrez votre activité')
+    check('fr sign-in shell', page.locator('#access h2').inner_text() == 'Bienvenue sur Tentaship' and page.locator('#login button[type=submit]').get_attribute('aria-label') == 'Sign in to existing account' and page.locator('#login button[type=submit]').inner_text() == 'Se connecter' and page.locator('#pcom-page-title').inner_text() == 'Démarrez votre activité')
     sel.select_option('ar'); page.wait_for_timeout(300)
-    check('ar sign-in shell rtl', page.evaluate("document.documentElement.dir") == 'rtl' and page.locator('#access h2').inner_text() == 'تسجيل الدخول إلى التجارة')
+    check('ar sign-in shell rtl', page.evaluate("document.documentElement.dir") == 'rtl' and page.locator('#access h2').inner_text() == 'مرحبًا بك في Tentaship')
     check('ar shell no overflow at 320', (page.set_viewport_size({'width': 320, 'height': 640}) or True) and overflow(page) <= 0, str(overflow(page)))
     page.set_viewport_size({'width': 1024, 'height': 900})
     sel.select_option('en'); page.wait_for_timeout(300)
-    check('en restored', page.locator('#access h2').inner_text() == 'Sign in to Commerce')
+    check('en restored', page.locator('#access h2').inner_text() == 'Welcome to Tentaship')
     page.locator('#email').fill(email); page.locator('#password').fill(pw)
     page.locator('#login button[type=submit]').first.click()
     # MVP-01A: account security controls are present, labelled and contained on the profile list.
@@ -149,7 +149,7 @@ with sync_playwright() as p:
     # guest tracking page
     g = br.new_page(viewport={'width': 390, 'height': 844})
     g.goto(base + '/track-request')
-    g.locator('#reference').fill(past_a); g.locator('#secret').fill(secret_a); g.locator('#refresh').click()
+    g.locator('#recover > summary').click(); g.locator('#reference').fill(past_a); g.locator('#secret').fill(secret_a); g.locator('#refresh').click()
     g.wait_for_selector('#attendance-status:not(:empty)')
     gt = g.locator('#attendance-status').inner_text()
     check('guest sees attendance status', 'Attendance' in gt, gt)

@@ -12,10 +12,10 @@ function signedInScreen(screen,moveFocus=true){
  for(const id of ['profiles','simple-workspace','locations','setup'])$(id).hidden=id!==screen;
  if(moveFocus){const heading=$({profiles:'profiles-title','simple-workspace':'simple-title',locations:'locations-title',setup:'setup-title'}[screen]);heading.focus({preventScroll:true});window.scrollTo(0,0);}
 }
-function reset(){thumbCache.clear();document.body.classList.remove('pcom-signed-in');$('pcom-page-title').textContent=TCDC_I18N.t('shell.pageStart');$('session-actions').hidden=true;$('back-profiles').hidden=true;token=null;selected=null;key=null;mode='register';$('password').value='';$('phone').value='';$('account-name').value='';$('account-name').readOnly=false;$('phone').readOnly=false;$('setup').hidden=true;$('profiles').hidden=true;$('locations').hidden=true;$('simple-workspace').hidden=true;$('simple-view').replaceChildren();active=null;$('access').hidden=false;$('profile-list').replaceChildren();$('location-list').replaceChildren();}
+function reset(){thumbCache.clear();document.body.classList.remove('pcom-signed-in');$('pcom-page-title').textContent=TCDC_I18N.t('shell.pageStart');$('session-actions').hidden=true;$('back-profiles').hidden=true;token=null;selected=null;key=null;mode='register';$('password').value='';$('reg-password').value='';$('phone').value='';wizReset();$('account-name').value='';$('account-name').readOnly=false;$('phone').readOnly=false;$('setup').hidden=true;$('profiles').hidden=true;$('locations').hidden=true;$('simple-workspace').hidden=true;$('simple-view').replaceChildren();active=null;$('access').hidden=false;$('profile-list').replaceChildren();$('location-list').replaceChildren();}
 function lockButton(b){if(!b.disabled){b.disabled=true;b.dataset.busyLock='1';}}
 async function run(f){if(busy)return;busy=true;document.querySelectorAll('button').forEach(lockButton);status('');try{await f();}catch(e){status(TCDC_I18N.errorText(e)+(['invalid_recovery_token','rate_limited','mfa_required','invalid_credentials'].includes(e.message)?'':' — '+L('Refresh the workspace before retrying a stale change.')));}finally{busy=false;document.querySelectorAll('[data-busy-lock]').forEach(b=>{delete b.dataset.busyLock;b.disabled=false;});}}
-function showForm(m){mode=m;key=newKey();$('setup-title').textContent=m==='register'?L('Create account and private business'):L('Create another private business');$('setup').hidden=false;if(m==='profile')signedInScreen('setup');else $('setup-title').focus();}
+function showForm(m){mode=m;key=newKey();wizStart();if(m==='profile')signedInScreen('setup');else{$('access').hidden=true;$('setup').hidden=false;}$('setup-title').focus({preventScroll:true});window.scrollTo(0,0);}
 function accountSecurity(){
  const a=node('article');a.className='record tcdc-profile-card';a.id='account-security';a.append(node('h3',L('Account security')));
  const f=node('form');f.className='merchant-form';
@@ -50,9 +50,17 @@ function accountSecurity(){
 }
 // Enrolment-only session (owner/manager without a factor): the server accepts nothing but two-step setup, so only that card is shown.
 function enrolmentOnly(){const root=$('profile-list');root.replaceChildren();const n=node('p',L('Set up two-step verification to continue. Your session can do nothing else until it is on.'));n.id='mfa-required-notice';root.append(n,accountSecurity()[1]);signedInScreen('profiles');$('back-profiles').hidden=true;}
-async function list(preferred){const d=await api('/pcom/profiles');const root=$('profile-list');root.replaceChildren();for(const p of d.items){const a=node('article');a.className='record tcdc-profile-card';a.append(node('h3',p.name),node('p',p.role+' · '+p.participation.classification.workspace+' · '+(p.participation.local_capabilities.publication?L('Local publication eligible'):L('Private / review required'))));const b=node('button',L('Manage operational locations'));b.type='button';b.onclick=()=>run(()=>locations(p));if(['owner','manager'].includes(p.role)){a.append(b);const open=node('button',L('Open business'));open.type='button';open.onclick=()=>run(()=>openWorkspace(p));a.append(open);}root.append(a);}if(!d.items.length)root.append(node('p',L('No PCOM profiles yet. Create one to begin.')));root.append(...accountSecurity());if(preferred){const p=d.items.find(x=>x.id===preferred);if(p){await openWorkspace(p);return;}}active=null;selected=null;view().replaceChildren();$('location-list').replaceChildren();signedInScreen('profiles');}
+async function list(preferred){const d=await api('/pcom/profiles');const root=$('profile-list');root.replaceChildren();for(const p of d.items){const a=node('article');a.className='record tcdc-profile-card business-card';const st=p.publication_status||'draft';
+  const icon=node('span',[...String(p.name)][0]||'•');icon.className='biz-icon';icon.setAttribute('aria-hidden','true');
+  const chip=node('span',L(STATUS_LABEL[st]||'Draft'));chip.className='status-chip chip-'+st;
+  const text=node('div');text.className='biz-text';text.append(node('h3',p.name),node('p',(p.role==='owner'?L('Owner'):L('Manager'))+' · '+L(ACTIVITY_LABEL[p.participation.classification.activity]||'Products')));
+  const top=node('div');top.className='biz-top';top.append(icon,text,chip);a.append(top);
+  const row=node('div');row.className='biz-actions';
+  if(['owner','manager'].includes(p.role)){const open=node('button',L('Open business'));open.type='button';open.className='primary';open.onclick=()=>run(()=>openWorkspace(p));row.append(open);}
+  const b=node('button',L('Manage operational locations'));b.type='button';b.className='link-btn';b.onclick=()=>run(()=>locations(p));row.append(b);a.append(row);root.append(a);}
+ if(!d.items.length)root.append(node('p',L('No PCOM profiles yet. Create one to begin.')));root.append(...accountSecurity());if(preferred){const p=d.items.find(x=>x.id===preferred);if(p){await openWorkspace(p);return;}}active=null;selected=null;view().replaceChildren();$('location-list').replaceChildren();signedInScreen('profiles');}
 async function locations(p,moveFocus=true){selected=p;const d=await api('/businesses/'+p.id+'/pcom/locations');$('location-profile').textContent=p.name;const root=$('location-list');root.replaceChildren();for(const l of d.items){const a=node('article');a.className='record';a.append(node('h3',l.private_label),node('p',l.kind.replaceAll('_',' ')+' · '+l.timezone+(l.is_default?' · Default':'')),node('p',l.operational_label+' · No public address or pickup enabled'));root.append(a);}if(d.legacy_branches_require_review)root.append(node('p',L('Existing legacy locations require a separate privacy review.')));$('location-form').hidden=p.role!=='owner'||d.legacy_branches_require_review;signedInScreen('locations',moveFocus);}
-let active=null,tab='home',catId='',locId='',productionOnly=false,entryQuery='',entryLimit=25,editing='',catFilter='all',advOpen=false,lastCurrency='';
+let active=null,tab='home',catId='',locId='',productionOnly=false,entryQuery='',entryLimit=25,editing='',catFilter='all',advOpen=false,lastCurrency='',previewing=null;
 const view=()=>$('simple-view');
 const base=()=>'/businesses/'+active.id;
 function action(parent,label,fn){const b=node('button',label);b.type='button';b.onclick=()=>run(fn);parent.append(b);return b;}
@@ -135,12 +143,10 @@ function productThumb(entry,size=56){
 }
 function previewFile(file,target){return createImageBitmap(file).then(bitmap=>{try{const c=node('canvas'),w=Math.min(240,bitmap.width),h=Math.max(1,Math.round(bitmap.height*w/bitmap.width));c.width=w;c.height=h;c.setAttribute('role','img');c.setAttribute('aria-label',L('Selected picture preview'));c.getContext('2d').drawImage(bitmap,0,0,w,h);target.replaceChildren(c);}finally{bitmap.close();}}).catch(()=>target.replaceChildren(node('p',L('Picture selected.'))));}
 // The publish contract only accepts a draft catalogue, so updating a live menu withdraws and republishes it back to back.
-async function publishDraft(path){
- let c=await api(path),withdrawn=false;
- if(c.status==='published'){await api(path+'/unpublish','POST',{});withdrawn=true;c=await api(path);}
- try{await api(path+'/publish','POST',{expected_revision:c.revision});}
- catch(e){if(withdrawn)throw Error(L('Your menu was withdrawn while updating and is not live yet. Press Publish menu to put it back. ')+TCDC_I18N.errorText(e));throw e;}
-}
+// Publishing a live menu is an atomic republish: a new immutable version replaces the old one and the menu is never withdrawn in between.
+async function publishDraft(path){const c=await api(path);await api(path+'/publish','POST',{expected_revision:c.revision});}
+const ACTIVITY_LABEL={products:'Products',services:'Services',mixed:'Products and services',quotations:'Quotations'};
+const STATUS_LABEL={published:'Published',under_review:'Under review',draft:'Draft',corrections:'Corrections requested',rejected:'Rejected',suspended:'Suspended'};
 async function replacePicture(path,id,name,b64){
  let cur=await freshEntry(path,id);if(!cur.entry)throw Error('not_found');
  await api(path+'/entries/'+id+'/images','POST',{expected_revision:cur.revision,alt:name,base64:b64});
@@ -164,18 +170,27 @@ function productMenu(row,e,x){
  const pick=document.createElement('input');pick.type='file';pick.accept='image/png,image/jpeg';pick.hidden=true;pick.setAttribute('aria-label',L('Change picture')+': '+e.name);
  pick.onchange=()=>run(async()=>{const f=pick.files[0];if(!f)return;await replacePicture(path,e.id,e.name,await browserPhoto(f));await done(L('Picture saved to your draft. Update your menu to show it to customers.'));});
  menu.append(pick);item(L('Change picture'),async()=>{pick.click();});
+ const state=e.state||'active',setState=async st=>{const c=await api(path);await api(path+'/entries/'+e.id+'/state','PUT',{state:st,expected_revision:c.revision});};
+ const mayPublish=x.canPublish&&x.d.status==='published';
+ item(L('Preview as customer'),async()=>{previewing=e.id;await renderSimple();});
+ if(state==='active'){
  item(isSoldOut(e)?L('Mark as available'):L('Mark as sold out'),async()=>{
   const cur=await freshEntry(path,e.id);if(!cur.entry)throw Error('not_found');const old=cur.entry.details||{};
-  const next=isSoldOut(e)?(old.production?'Made to order':'In stock'):SOLD_OUT;
+  const next=isSoldOut(e)?'In stock':SOLD_OUT;
   await putDetails(path,e.id,cur.revision,old,{specifications:{...old.specifications,Availability:next}});
-  await done(isSoldOut(e)?L('Marked as available. Update your menu to show it to customers.'):L('Marked as sold out. Update your menu to show it to customers.'));
+  // Sold-out items are refused at order time immediately; the live menu is refreshed in the same step when the merchant may publish.
+  let shown=false;if(mayPublish){try{await publishDraft(path);shown=true;}catch{shown=false;}}
+  await done(isSoldOut(e)?(shown?L('Marked as available. Customers see the update.'):L('Marked as available. Update your menu to show it to customers.')):(shown?L('Marked as sold out. Customers can no longer order it.'):L('Marked as sold out. Customers cannot order it. Update your menu to show it.')));
  });
- if(x.live&&!x.live.has(e.id)||!x.live&&x.d.status!=='published')if(active.participation.local_capabilities?.publication)item(L('Add to menu'),async()=>{await publishDraft(path);await done(L('Saved and added to your menu.'));});
+ if(x.live&&!x.live.has(e.id)||!x.live&&x.d.status!=='published')if(x.canPublish)item(L('Add to menu'),async()=>{await publishDraft(path);await done(L('Saved and added to your menu.'));});
+ item(L('Remove from menu'),async()=>{await setState('withdrawn');await done(L('Removed from your menu. Customers can no longer see or order it. Your history is kept.'));});
+ }
+ if(state==='withdrawn')item(L('Return to menu'),async()=>{await setState('active');if(mayPublish)await publishDraft(path);await done(mayPublish?L('Back on your menu.'):L('Restored. Update your menu to show it to customers.'));});
+ if(state==='archived')item(L('Restore product'),async()=>{await setState('active');await done(L('Restored to your products. Update your menu to show it to customers.'));});
+ else item(L('Archive product'),async()=>{if(!confirm(L('Archive this product? It leaves your menu and product list. Orders, stock and history are kept.')))return;await setState('archived');await done(L('Archived. Orders, stock and history are kept.'));});
  item(L('Duplicate product'),async()=>{
-  const cur=await freshEntry(path,e.id);if(!cur.entry)throw Error('not_found');const old=cur.entry.details||{};
-  const made=await api(path+'/entries','POST',{name:(cur.entry.name.slice(0,100)+' '+L('(copy)')).trim(),kind:cur.entry.kind});
-  await putDetails(path,made.id,(await api(path)).revision,{},{...details(old),sku:'',media:[]});
-  editing=made.id;await done(L('Copy created. Add a picture and change the details, then save.'));
+  const c=await api(path);const made=await api(path+'/entries/'+e.id+'/duplicate','POST',{expected_revision:c.revision});
+  editing=made.id;await done(L('Copy created with its pictures. Change the details, then save. Stock is not copied.'));
  });
  item(L('Share product'),()=>shareProduct(e,x));
  btn.onclick=()=>{const open=menu.hidden;for(const m of document.querySelectorAll('.p-menu')){m.hidden=true;}for(const k of document.querySelectorAll('.kebab')){k.setAttribute('aria-expanded','false');}menu.hidden=!open;btn.setAttribute('aria-expanded',String(open));if(open)menu.querySelector('button')?.focus();};
@@ -225,10 +240,7 @@ function productEditor(root,x,entry){
  const qty=isNew?field(adv,L('Quantity in stock (optional — tracks stock)'),''):null;if(qty)qty.inputMode='numeric';
  if(!isNew)adv.append(node('p',L('Stock quantities are managed under More › Stock and availability.')));
  const sku=field(adv,L('SKU (optional)'),old.sku||'');sku.maxLength=64;
- const wording=field(adv,L('Availability wording shown to customers'),isSoldOut({details:old})?'In stock':old.specifications?.Availability||'In stock',[['In stock',L('In stock')],['Made to order',L('Made to order')],['Ask the seller',L('Ask the seller')]]);
- const made=document.createElement('input');made.type='checkbox';made.checked=Boolean(old.production);made.setAttribute('aria-label',L('Made-to-order production'));const ml=node('label');ml.className='switch';ml.append(made,node('span',L('Made-to-order production')));adv.append(ml);
- const days=field(adv,L('Estimated calendar days from acceptance'),String(old.production?.lead_time_days||7)),maxq=field(adv,L('Maximum units per variant'),String(old.production?.max_quantity||10));
- const syncMade=()=>{for(const e of [days,maxq])(e.parentElement||e).hidden=!made.checked;};made.onchange=syncMade;syncMade();
+ const wording=field(adv,L('Availability wording shown to customers'),isSoldOut({details:old})?'In stock':old.specifications?.Availability||'In stock',[['In stock',L('In stock')],['Ask the seller',L('Ask the seller')]]);
  adv.append(node('h4',L('Variations')));const vbox=node('div');adv.append(vbox);
  const vars=variantRows(vbox,(old.variants||[]).map(v=>({...v,__major:v.amount_minor==null||!oldPrice?'':major(v.amount_minor,oldPrice.currency)})));
  const addv=node('button',L('Add variation'));addv.type='button';addv.onclick=()=>{vars.add().sku.focus();};adv.append(addv);
@@ -244,7 +256,7 @@ function productEditor(root,x,entry){
    if(qty&&qty.value.trim()!==''&&isProduct())onHand=whole(qty.value);
    if(picIn.files[0])b64=await browserPhoto(picIn.files[0]);
   }catch(e){out.textContent=TCDC_I18N.errorText(e);return;}
-  const production=made.checked&&isProduct()?{mode:'made_to_order',lead_time_days:whole(days.value),max_quantity:whole(maxq.value)}:null;
+  const production=null;
   const changes=base=>({description:desc.value.trim(),sku:sku.value.trim(),specifications:{...(base.specifications||{}),Availability:avail.checked?wording.value:SOLD_OUT},price:priceDoc,variants,...(production?{production}:base.production?{production:null}:{})});
   lastCurrency=cur;out.textContent=L('Saving…');
   const rev=async()=>(await api(path)).revision;let id=entry?.id||null,stage=L('creating the item');
@@ -265,46 +277,104 @@ function productEditor(root,x,entry){
    const msg=id&&isNew?L('Item saved, but there was a problem ')+stage+L('. It is open so you can finish it. ')+TCDC_I18N.errorText(e):TCDC_I18N.errorText(e);
    if(id&&isNew){editing=id;await renderSimple();status(msg);}else out.textContent=msg;return;
   }
+  if(mode==='preview'){previewing=id;editing='';await renderSimple();status(L('Saved to your draft. This is how customers will see it. Nothing is published yet.'));return;}
   let note=mode==='publish'?L('Saved and added to your menu.'):L('Saved to your catalogue.');
   if(mode==='publish'){try{await publishDraft(path);}catch(e){note=L('Saved to your catalogue, but the menu was not published: ')+TCDC_I18N.errorText(e);}}
   editing='';await renderSimple();status(note);
  }
  const bar=node('div');bar.className='quick-actions';
- for(const [mode,label,cls] of [['publish',L('Save & publish'),'primary'],['draft',L('Save as draft'),'']]){const b=node('button',label);b.type='button';if(cls)b.className=cls;b.onclick=()=>run(()=>save(mode));bar.append(b);}
- f.onsubmit=e=>{e.preventDefault();run(()=>save('publish'));};
+ for(const [mode,label,cls] of [...(x.canPublish?[['publish',L('Save & publish'),'primary']]:[]),['draft',L('Save as draft'),x.canPublish?'':'primary'],['preview',L('Save & preview'),'']]){const b=node('button',label);b.type='button';if(cls)b.className=cls;b.onclick=()=>run(()=>save(mode));bar.append(b);}
+ f.onsubmit=e=>{e.preventDefault();run(()=>save(x.canPublish?'publish':'draft'));};
+ if(!x.canPublish&&x.pub)f.append(node('p',L('Customers cannot see your products until Tentaship approves your business and first menu. Keep preparing them privately; see Review status under My products.')));
  f.append(bar,out);root.append(f);name.focus({preventScroll:true});
+}
+// UAT-02: merchant-visible review status. Only the first business publication, the first complete menu and a category change are reviewed.
+async function loadPublication(url){try{return await api(url+'/pcom/publication');}catch{return null;}}
+const REVIEW_TEXT={approved:'Approved',pending:'Waiting for review',corrections:'Corrections requested',rejected:'Not approved',not_submitted:'Not submitted',locked:'Opens after business approval',not_required:'Not required',suspended:'Suspended',effective:'Unchanged'};
+function publicationPanel(root,x){
+ const {url,pub,catId}=x,box=node('section');box.className='record review-panel';box.setAttribute('aria-label',L('Review status'));
+ box.append(node('h4',L('Review status')));
+ const dl=node('dl');dl.className='review-list';
+ const row=(label,value,kind)=>{const r=(pub.reviews||[]).find(v=>v.kind===kind&&['corrections','rejected'].includes(v.status)&&v.status===value&&v.decision_reason);dl.append(node('dt',label),node('dd',L(REVIEW_TEXT[value]||value)+(r?' — '+r.decision_reason:'')));};
+ row(L('Business'),pub.business,'first_business');row(L('First menu'),pub.menu,'first_menu');row(L('Category'),pub.category,'category_change');
+ box.append(dl,node('p',L('Products, prices, stock and menu updates never need review.')));
+ const acts=node('div');acts.className='quick-actions';
+ const send=(label,body,note)=>action(acts,label,async()=>{await api(url+'/pcom/publication/reviews','POST',{...body,request_key:newKey()});await renderSimple();status(note);});
+ if(active.role==='owner'){
+  if(pub.can_submit?.first_business)send(L('Submit business for review'),{kind:'first_business'},L('Submitted. You can keep preparing products privately while Tentaship reviews your business.'));
+  if(pub.can_submit?.first_menu&&catId)send(L('Submit menu for review'),{kind:'first_menu',catalogue_id:catId},L('Submitted. Tentaship will review your first menu; later menu updates need no review.'));
+ }
+ box.append(acts);
+ if(active.role==='owner'&&pub.can_submit?.category_change){
+  const f=node('form');f.className='merchant-form';const l=node('label',L('Change business category')),sel=document.createElement('select');sel.setAttribute('aria-label',L('Change business category'));
+  for(const k of Object.keys(ACTIVITY_LABEL))if(k!==pub.activity){const o=node('option',L(ACTIVITY_LABEL[k]));o.value=k;sel.append(o);}
+  l.append(sel);const go=node('button',L('Request category change'));f.append(l,go,node('p',L('Your current category stays in effect until Tentaship approves the change. Products that no longer fit are archived, not deleted.')));
+  f.onsubmit=e=>{e.preventDefault();run(async()=>{await api(url+'/pcom/publication/reviews','POST',{kind:'category_change',requested_activity:sel.value,request_key:newKey()});await renderSimple();status(L('Category change submitted for review.'));});};box.append(f);
+ }
+ root.append(box);
+}
+// Draft preview rendered by the real customer renderer on the server (escaped, no scripts). Draft pictures are drawn from authenticated fetches.
+async function drawPictures(frame,url){
+ const doc=frame.contentDocument;if(!doc)return;
+ for(const img of [...doc.querySelectorAll('img')]){
+  const m=/^\/media\/([a-f0-9]{32})$/.exec(img.getAttribute('src')||'');if(!m)continue;
+  try{
+   const res=await fetch('/api/v1'+url+'/images/'+m[1],{headers:{Authorization:'Bearer '+token},cache:'no-store'});if(!res.ok)continue;
+   const bmp=await createImageBitmap(await res.blob());
+   try{const c=doc.createElement('canvas');c.width=320;c.height=240;const sc=Math.max(320/bmp.width,240/bmp.height),w=bmp.width*sc,h=bmp.height*sc;c.getContext('2d').drawImage(bmp,(320-w)/2,(240-h)/2,w,h);c.className=img.className;c.setAttribute('role','img');c.setAttribute('aria-label',img.alt||'');c.style.width='100%';c.style.height='auto';img.replaceWith(c);}finally{bmp.close();}
+  }catch{/* a missing picture never blocks the preview */}
+ }
+}
+async function previewView(root,x,id){
+ const {url,path}=x,whole=id==='menu';
+ const back=node('button',L('Back'));back.type='button';back.className='link-back';back.onclick=()=>run(async()=>{previewing=null;await renderSimple();});
+ const r=await api(path+(whole?'':'/entries/'+id)+'/preview');
+ const note=node('p',whole?L('Menu preview — this is how customers will see your menu. Nothing is published by previewing.'):L('Product preview — this is how customers will see this item. Nothing is published by previewing.'));note.className='preview-note';
+ const frame=document.createElement('iframe');frame.className='preview-frame';frame.title=whole?L('Customer menu preview'):L('Customer product preview');frame.setAttribute('sandbox','allow-same-origin');
+ frame.srcdoc=r.html.replace('<head>','<head><base target="_blank">');frame.onload=()=>{drawPictures(frame,url);};
+ root.append(back,node('h3',whole?L('Menu preview'):L('Product preview')),note);
+ const bar=node('div');bar.className='quick-actions';
+ if(x.canPublish)action(bar,x.d?.status==='published'?L('Update menu with latest changes'):L('Publish menu'),async()=>{await publishDraft(path);previewing=null;await renderSimple();status(L('Menu published. Customers now see the latest items.'));});
+ else if(x.pub)bar.append(node('p',L('Publishing needs approval. Submit your business and first menu for review under My products.')));
+ action(bar,L('Keep editing'),async()=>{previewing=null;await renderSimple();});
+ root.append(bar,frame);
 }
 async function catalogueHome(root,x){
  const {url,path,d,catId}=x,entries=d.draft.entries;
  let sf=null;if(path){try{sf=await api(url+'/pcom/storefront');}catch{sf=null;}}
  const bound=Boolean(sf&&sf.configured&&sf.catalogue_id===catId),live=bound&&sf.public?new Set(sf.items.map(i=>i.id)):null;
- x={...x,entries,sf,live,bound};
+ const pub=await loadPublication(url),canPublish=typeof pub?.can_publish==='boolean'?pub.can_publish:Boolean(active.participation.local_capabilities?.publication);
+ x={...x,entries,sf,live,bound,pub,canPublish};
+ if(previewing!==null)return previewView(root,x,previewing);
  if(editing){const target=editing==='new'?null:entries.find(e=>e.id===editing);if(editing==='new'||target)return productEditor(root,x,target||null);editing='';}
  const head=node('div');head.className='p-head';head.append(node('h3',L('My products')));
  const add=node('button',L('Add product'));add.type='button';add.className='primary';add.onclick=()=>run(async()=>{editing='new';await renderSimple();});head.append(add);root.append(head);
  if(!entries.length){
   const empty=node('section');empty.className='record p-empty';empty.append(node('h4',L('Add your first product')),node('p',L('A picture, a name and a price is all you need. It takes about 30 seconds.')));root.append(empty);
  }else{
-  const live1=d.status==='published',canPublish=Boolean(active.participation.local_capabilities?.publication);
+  const live1=d.status==='published';
   const bar=node('div');bar.className='p-menu-status';bar.append(node('span',live1?L('Your menu is live.'):L('Your menu is not published yet.')));
   if(canPublish)action(bar,live1?L('Update menu with latest changes'):L('Publish menu'),async()=>{await publishDraft(path);await renderSimple();status(L('Menu published. Customers now see the latest items.'));});
+  else if(pub)bar.append(node('span',L('Publishing needs approval first.')));
+  if(path)action(bar,L('Preview menu'),async()=>{previewing='menu';await renderSimple();});
   root.append(bar);
+  if(pub)publicationPanel(root,x);
   const sq=node('input');sq.type='search';sq.value=entryQuery;sq.className='p-search';sq.placeholder=L('Search your products');sq.setAttribute('aria-label',L('Search your products'));
   const chips=node('div');chips.className='p-chips';chips.setAttribute('role','group');chips.setAttribute('aria-label',L('Filter products'));
   const box=node('ul');box.className='p-list';const foot=node('p');foot.className='p-foot';foot.setAttribute('role','status');
   const paint=()=>{
    box.replaceChildren();const q=entryQuery.toLowerCase();
-   const match=entries.filter(e=>(!q||e.name.toLowerCase().includes(q))&&(catFilter==='all'||(catFilter==='sold')===isSoldOut(e)));
+   const match=entries.filter(e=>(!q||e.name.toLowerCase().includes(q))&&((catFilter==='archived')===((e.state||'active')==='archived'))&&(catFilter==='all'||catFilter==='archived'||(catFilter==='sold')===isSoldOut(e)));
    for(const e of match.slice(0,entryLimit)){
     const li=node('li');li.className='p-row';const main=node('button');main.type='button';main.className='p-main';main.setAttribute('aria-label',L('Edit product')+': '+e.name);main.onclick=()=>run(async()=>{editing=e.id;await renderSimple();});
     const text=node('span');text.className='p-text';const nm=node('span',e.name);nm.className='p-name';const pr=node('span',priceText(e));pr.className='p-price';
-    const stText=[isSoldOut(e)?L('Sold out'):L('Available'),live?(live.has(e.id)?L('On menu'):L('Not on menu yet')):null].filter(Boolean).join(' · ');const st=node('span',stText);st.className='p-status '+(isSoldOut(e)?'sold':'ok');
+    const stText=[e.state==='archived'?L('Archived'):e.state==='withdrawn'?L('Removed from menu'):isSoldOut(e)?L('Sold out'):L('Available'),live&&(e.state||'active')==='active'?(live.has(e.id)?L('On menu'):L('Not on menu yet')):null].filter(Boolean).join(' · ');const st=node('span',stText);st.className='p-status '+(isSoldOut(e)?'sold':'ok');
     text.append(nm,pr,st);main.append(productThumb(e),text);li.append(main);productMenu(li,e,x);box.append(li);
    }
    foot.textContent=match.length?match.length+' '+(match.length===1?L('product'):L('products')):L('No products match your search.');
    if(match.length>entryLimit){const li=node('li'),more=node('button',L('Show more items')+' ('+(match.length-entryLimit)+')');more.type='button';more.onclick=()=>{entryLimit+=25;paint();};li.append(more);box.append(li);}
   };
-  for(const [v,label] of [['all',L('All products')],['available',L('Available')],['sold',L('Sold out')]]){const b=node('button',label);b.type='button';b.setAttribute('aria-pressed',String(catFilter===v));b.onclick=()=>{catFilter=v;for(const k of chips.children)k.setAttribute('aria-pressed',String(k===b));entryLimit=25;paint();};chips.append(b);}
+  for(const [v,label] of [['all',L('All products')],['available',L('Available')],['sold',L('Sold out')],...(entries.some(e=>e.state==='archived')?[['archived',L('Archived')]]:[])]){const b=node('button',label);b.type='button';b.setAttribute('aria-pressed',String(catFilter===v));b.onclick=()=>{catFilter=v;for(const k of chips.children)k.setAttribute('aria-pressed',String(k===b));entryLimit=25;paint();};chips.append(b);}
   sq.oninput=()=>{entryQuery=sq.value.trim();entryLimit=25;paint();};
   root.append(sq,chips,box,foot);paint();
  }
@@ -326,20 +396,34 @@ const ordering=await api(path+'/ordering');form(adv,L('Customer ordering'),[[L('
 const modes=await api(path+'/request-modes');if(['quotations','mixed','products','services'].includes(classification.activity))form(adv,L('Customer quotation requests'),[[L('Quotations'),modes.quote?'yes':'no',yesNo]],([v])=>api(path+'/request-modes','PUT',{kind:'quote',enabled:v==='yes'}));if(['services','mixed'].includes(classification.activity))form(adv,L('Customer appointment requests'),[[L('Appointments'),modes.appointment?'yes':'no',yesNo]],([v])=>api(path+'/request-modes','PUT',{kind:'appointment',enabled:v==='yes'}));
 form(adv,L('Create catalogue'),[[L('Catalogue name')]],async([name])=>{catId=(await api(url+'/catalogues','POST',{name})).id;});
 }
+function shareCard(root,{full,target,url}){
+ const c=node('section');c.className='record share-card';c.setAttribute('aria-label',L('Share your business'));
+ c.append(node('h3',L('Share your business')),node('p',active.name));
+ const img=node('canvas');img.setAttribute('role','img');img.setAttribute('aria-label',L('QR code that opens ')+active.name+L(' menu directly'));img.width=240;img.height=240;img.className='share-qr';c.append(img);
+ const inp=field(c,L('Shareable menu link'),full);inp.readOnly=true;
+ const qr=async()=>{const r=await fetch('/api/v1'+url+'/pcom/storefront/qr',{headers:{Authorization:'Bearer '+token}});if(!r.ok)throw Error(L('QR unavailable'));return r.blob();};
+ qr().then(async b=>{const doc=new DOMParser().parseFromString(await b.text(),'image/svg+xml'),vb=(doc.documentElement.getAttribute('viewBox')||'').split(' ').map(Number),d=doc.querySelector('path')?.getAttribute('d');if(vb.length!==4||!d||!/^[Mhvz0-9 .\-]+$/.test(d))throw Error('bad');const x=img.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,240,240);x.scale(240/vb[2],240/vb[3]);x.fillStyle='#000';x.fill(new Path2D(d));}).catch(()=>{img.setAttribute('aria-label',L('QR unavailable'));});
+ action(c,L('Copy link'),async()=>{if(!navigator.clipboard)throw Error(L('Select and copy the displayed address.'));await navigator.clipboard.writeText(full);status(L('Link copied.'));});
+ action(c,L('Download QR'),async()=>{const blob=await qr(),href=URL.createObjectURL(blob),a2=node('a',L('Download'));a2.href=href;a2.download='menu-qr.svg';a2.click();setTimeout(()=>URL.revokeObjectURL(href),1000);});
+ const wa=node('a',L('Share on WhatsApp'));wa.className='button-link';wa.href='https://wa.me/?text='+encodeURIComponent(active.name+' — '+full);wa.target='_blank';wa.rel='noopener noreferrer';c.append(wa);
+ const pv=node('a',L('Preview menu'));pv.className='button-link';pv.href=target;pv.target='_blank';pv.rel='noopener';c.append(pv);
+ c.append(node('p',L('This link and QR code stay the same when you change products, prices, pictures or menu content. Sharing on WhatsApp opens WhatsApp, outside Tentaship.')));
+ root.append(c);
+}
 async function menuView(root,x){
  const {url,path,d,catId}=x,sf=await api(url+'/pcom/storefront'),modes=await api(path+'/request-modes'),p=await api(url+'/pcom');
- const live=d.status==='published',n=d.draft.entries.length;
+ const pub=await loadPublication(url),canPublish=typeof pub?.can_publish==='boolean'?pub.can_publish:Boolean(p.local_capabilities?.publication);
+ if(previewing!==null)return previewView(root,{...x,pub,canPublish},previewing);
+ const live=d.status==='published',n=d.draft.entries.filter(e=>(e.state||'active')==='active').length;
  root.append(node('h3',L('Your menu')),node('p',live?L('Your menu is live. Customers can browse it without an account.'):L('Your menu is not published yet. Customers cannot see it.')),node('p',n+L(' items in this catalogue')));
  const bound=sf.configured&&sf.catalogue_id===catId,target=bound?sf.path:'/store/'+catId;
- if(live){const a=node('a',L('Preview customer menu'));a.href=target;a.target='_blank';a.rel='noopener';root.append(a);
-  const full=new URL(bound&&sf.alias_path?sf.alias_path:target,window.location.origin).href,inp=field(root,L('Shareable menu link'),full);inp.readOnly=true;
-  action(root,L('Copy link'),async()=>{if(!navigator.clipboard)throw Error(L('Select and copy the displayed address.'));await navigator.clipboard.writeText(full);status(L('Link copied.'));});
-  if(navigator.share)action(root,L('Share'),async()=>{await navigator.share({title:active.name,url:full});});
-  if(bound)action(root,L('Download menu QR code'),async()=>{const r=await fetch('/api/v1'+url+'/pcom/storefront/qr',{headers:{Authorization:'Bearer '+token}});if(!r.ok)throw Error(L('QR unavailable'));const blob=await r.blob(),href=URL.createObjectURL(blob),a2=node('a',L('Download'));a2.href=href;a2.download='menu-qr.svg';a2.click();setTimeout(()=>URL.revokeObjectURL(href),1000);});
- }
- if(!bound)root.append(node('p',L('For a permanent short link and QR code, reserve a storefront address in Catalogue › Publishing and storefront settings.')));
- if(p.local_capabilities?.publication){action(root,live?L('Update menu with latest changes'):L('Publish menu'),async()=>{await api(path+'/publish','POST',{expected_revision:d.revision});await renderSimple();status(L('Menu published. Customers now see the latest items.'));});}
+ if(bound&&sf.public)shareCard(root,{full:new URL(sf.alias_path||sf.path,window.location.origin).href,target:sf.path,url});
+ else if(live){const a=node('a',L('Preview customer menu'));a.href=target;a.target='_blank';a.rel='noopener';root.append(a);const full=new URL(target,window.location.origin).href,inp=field(root,L('Shareable menu link'),full);inp.readOnly=true;action(root,L('Copy link'),async()=>{if(!navigator.clipboard)throw Error(L('Select and copy the displayed address.'));await navigator.clipboard.writeText(full);status(L('Link copied.'));});}
+ if(!bound)root.append(node('p',L('For a permanent short link and QR code, reserve a storefront address in Catalogue › Publishing and storefront settings.')),(()=>{const b=node('button',L('Set up your business link'));b.type='button';b.onclick=()=>{advOpen=true;tab='catalogue';editing='';run(renderSimple);};return b;})());
+ action(root,L('Preview menu'),async()=>{previewing='menu';await renderSimple();});
+ if(canPublish){action(root,live?L('Update menu with latest changes'):L('Publish menu'),async()=>{await api(path+'/publish','POST',{expected_revision:d.revision});await renderSimple();status(L('Menu published. Customers now see the latest items.'));});}
  else root.append(node('p',L('Publication approval is required before customers can see your menu. You can keep preparing items now.')));
+ if(pub)publicationPanel(root,{url,path,catId,pub});
  if(live)action(root,L('Withdraw menu'),async()=>{if(!confirm(L('Withdraw this menu from public access?')))return;await api(path+'/unpublish','POST',{});await renderSimple();status(L('Withdrawn.'));});
  if(!modes.quote)root.append(node('p',L('Customers cannot send you questions or offers yet. Turn on Customer requests below.')));
  form(root,L('Customer requests'),[[L('Availability questions, offers and quotations'),modes.quote?'yes':'no',yesNo]],([v])=>api(path+'/request-modes','PUT',{kind:'quote',enabled:v==='yes'}));
@@ -512,7 +596,7 @@ async function renderAppointments(root,url){
 }
 
 const amount=v=>{if(!/^\d{1,13}$/.test(v)||Number(v)>1e12)throw Error(L('Enter a valid whole minor-unit amount'));return Number(v);};
-async function openWorkspace(p){view().replaceChildren();active=p;tab='home';catId='';locId='';editing='';catFilter='all';entryQuery='';entryLimit=25;thumbCache.clear();$('simple-title').textContent=p.name;signedInScreen('simple-workspace');await renderSimple();}
+async function openWorkspace(p){view().replaceChildren();active=p;tab='home';catId='';locId='';editing='';previewing=null;catFilter='all';entryQuery='';entryLimit=25;thumbCache.clear();$('simple-title').textContent=p.name;signedInScreen('simple-workspace');await renderSimple();}
 const SUBTABS={stock:'more',alerts:'more',growth:'more'};
 async function renderSimple(){
  const root=view();root.setAttribute('aria-busy','true');
@@ -545,12 +629,55 @@ if(tab==='catalogue'){await catalogueHome(root,{url,path,d,catId,cats,classifica
 
 const locationsData=await api(url+'/pcom/locations');if(locationsData.legacy_branches_require_review){root.append(node('p',L('Legacy locations require privacy review.')));return;}const ls=locationsData.items;if(!ls.length)return;locId=ls.some(l=>l.id===locId)?locId:ls.find(l=>l.is_default)?.id||ls[0].id;const lp=field(root,L('Private operational location'),locId,ls.map(l=>[l.id,l.private_label]));lp.onchange=()=>run(async()=>{locId=lp.value;await renderSimple();});const stockPath=url+'/branches/'+locId+'/inventory',stock=await api(stockPath);for(const i of stock.items.filter(i=>i.catalogue_id===catId)){const a=node('article');a.className='record';a.append(node('h3',d.draft.entries.find(e=>e.id===i.entry_id)?.name||L('Product')),node('p',`${i.variant_key||'Base'} · Available ${i.available} · Reserved ${i.reserved}`));root.append(a);form(a,L('Update stock'),[[L('On hand'),String(i.on_hand)],[L('Reason')]],([n,reason])=>api(stockPath+'/'+i.item_id+'/reconcile','POST',{expected_revision:i.revision,on_hand:amount(n),reason}));customForm(a,L('Stock availability (location local time)'),f=>{const mode=field(f,L('Availability mode'),i.schedule===null?'always':'weekly',[['always',L('Always available')],['weekly',L('Weekly windows (empty = closed)')]]);const windows=windowRows(f,i.schedule||[],'weekday');const reason=field(f,L('Reason'));return ()=>({expected_revision:i.revision,schedule:mode.value==='always'?null:windows(),reason:reason.value});},payload=>api(stockPath+'/'+i.item_id+'/reconcile','POST',payload));}const entries=d.draft.entries.filter(e=>e.kind==='product'&&!e.details?.production).flatMap(e=>e.details?.variants?.length?e.details.variants.map(v=>[JSON.stringify([e.id,v.sku]),e.name+' / '+v.sku]):[[JSON.stringify([e.id,'']),e.name]]);if(entries.length)form(root,L('Initialize stock'),[[L('Product'),entries[0][0],entries],[L('Quantity'),'0'],[L('Low-stock threshold'),'0']],([key,n,threshold])=>{const [entry_id,variant_sku]=JSON.parse(key);return api(stockPath,'POST',{catalogue_id:catId,entry_id,variant_sku,on_hand:amount(n),threshold:amount(threshold)});});if(stock.truncated)root.append(node('p',L('Stock list truncated; use advanced console for review.')));}
 
-$('cancel-setup').onclick=()=>{if(busy)return;key=null;if(mode==='profile'&&token){run(()=>list());return;}$('setup').hidden=true;$('new-account').focus();};
-$('new-account').onclick=()=>{if(!$('login').reportValidity())return;showForm('register');};
+// ---- Beginner onboarding wizard: presentation over the existing registration/profile APIs (no backend change). ----
+const COUNTRIES=['DZ','AO','BJ','BW','BF','BI','CM','CV','CF','TD','KM','CG','CD','CI','DJ','EG','GQ','ER','SZ','ET','GA','GM','GH','GN','GW','KE','LS','LR','LY','MG','MW','ML','MR','MU','MA','MZ','NA','NE','NG','RW','ST','SN','SC','SL','SO','ZA','SS','SD','TZ','TG','TN','UG','ZM','ZW','AE','SA','IN','GB','US','CA','FR','DE'];
+const TZ={UG:'Africa/Kampala',KE:'Africa/Nairobi',TZ:'Africa/Dar_es_Salaam',RW:'Africa/Kigali',BI:'Africa/Bujumbura',ET:'Africa/Addis_Ababa',SO:'Africa/Mogadishu',SS:'Africa/Juba',SD:'Africa/Khartoum',NG:'Africa/Lagos',GH:'Africa/Accra',SN:'Africa/Dakar',CI:'Africa/Abidjan',CM:'Africa/Douala',ZA:'Africa/Johannesburg',ZM:'Africa/Lusaka',ZW:'Africa/Harare',MW:'Africa/Blantyre',MZ:'Africa/Maputo',BW:'Africa/Gaborone',NA:'Africa/Windhoek',AO:'Africa/Luanda',EG:'Africa/Cairo',MA:'Africa/Casablanca',DZ:'Africa/Algiers',TN:'Africa/Tunis',LY:'Africa/Tripoli',MG:'Indian/Antananarivo',MU:'Indian/Mauritius',AE:'Asia/Dubai',SA:'Asia/Riyadh',IN:'Asia/Kolkata',GB:'Europe/London',FR:'Europe/Paris',DE:'Europe/Berlin'};
+const WIZ={register:['account','business','setup','review'],profile:['business','setup','review']};
+let wstep=0,tzManual=false;
+const ICON={products:'M4 8h16l-1 12H5zM8 8a4 4 0 0 1 8 0',services:'M14 6a4 4 0 0 0 4 4l-9 9a2 2 0 0 1-3-3l9-9a4 4 0 0 0-1-1z',mixed:'M4 4h7v7H4zM13 13h7v7h-7zM13 4h7v7h-7zM4 13h7v7H4z',quotations:'M5 4h14v16l-4-3H5z',home:'M4 11 12 4l8 7v9H4z',mobile:'M3 14h13v4H3zM16 11h3l2 3v4h-5zM7 20a1.5 1.5 0 1 0 0-.1M18 20a1.5 1.5 0 1 0 0-.1',online:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',physical:'M4 9l2-5h12l2 5M5 9v11h14V9M9 20v-6h6v6',multiple:'M3 10l2-4h6l2 4M13 10l2-4h6l2 4M4 10v10h7V10M14 10v10h7V10',individual:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 21a7 7 0 0 1 14 0',sole_proprietor:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 21a7 7 0 0 1 14 0M18 6l3 3',partnership:'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM15 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20a6 6 0 0 1 12 0M13 20a6 6 0 0 1 8 0',company:'M4 21V4h10v17M14 9h6v12M7 8h4M7 12h4M7 16h4',organization:'M3 21h18M5 21V10l7-5 7 5v11M9 21v-6h6v6'};
+const CHOICES={
+ activity:{select:'activity',title:'What does your business offer?',opts:[['products','Products','Items you sell, such as food, clothes or devices.'],['services','Services','Work you do for customers, such as repairs or beauty.'],['mixed','Products and services','Both of the above.'],['quotations','Quotes on request','You agree the price with each customer.']]},
+ legal:{select:'legal',title:'Who owns this business? (you declare this)',opts:[['individual','Just me','An individual.'],['sole_proprietor','Sole proprietor','You trade in your own name.'],['partnership','Partnership','Owned with one or more partners.'],['company','Company','A registered company.'],['organization','Organization','A group, club or non-profit.']]},
+ operating:{select:'operating',title:'How do you operate?',opts:[['home','From home','You work from home.'],['mobile','On the move','You travel to customers.'],['online','Online only','Customers find you online.'],['physical','Shop or premises','You have one place of business.'],['multiple','Several places','More than one location.']]}
+};
+function choiceGroup(host,def){host.replaceChildren();const sel=$(def.select),h=node('p',L(def.title));h.className='choice-title';h.id='ct-'+def.select;host.append(h);const row=node('div');row.className='choice-row';row.setAttribute('role','radiogroup');row.setAttribute('aria-labelledby',h.id);host.append(row);
+ const paint=()=>{for(const b of row.children){const on=b.dataset.v===sel.value;b.setAttribute('aria-checked',String(on));b.tabIndex=on?0:-1;}};
+ for(const [v,t,d] of def.opts){const b=node('button');b.type='button';b.setAttribute('role','radio');b.dataset.v=v;const ic=document.createElementNS('http://www.w3.org/2000/svg','svg');ic.setAttribute('viewBox','0 0 24 24');ic.setAttribute('aria-hidden','true');ic.setAttribute('class','choice-ico');const pa=document.createElementNS('http://www.w3.org/2000/svg','path');pa.setAttribute('d',ICON[v]||ICON.products);ic.append(pa);b.append(ic,node('strong',L(t)),node('span',L(d)));
+  b.onclick=()=>{sel.value=v;paint();};
+  b.onkeydown=e=>{const k={ArrowRight:1,ArrowDown:1,ArrowLeft:-1,ArrowUp:-1}[e.key];if(!k)return;e.preventDefault();const all=[...row.children],n=all[(all.indexOf(b)+k+all.length)%all.length];sel.value=n.dataset.v;paint();n.focus();};row.append(b);}
+ paint();}
+function buildChoices(){choiceGroup($('choice-activity'),CHOICES.activity);choiceGroup($('choice-legal'),CHOICES.legal);choiceGroup($('choice-operating'),CHOICES.operating);}
+function countryName(c){try{return new Intl.DisplayNames([TCDC_I18N.locale||'en'],{type:'region'}).of(c)||c;}catch{return c;}}
+function buildCountries(){const sel=$('country'),cur=sel.value||guessCountry();sel.replaceChildren();const o0=new Option(L('Choose your country'),'');sel.append(o0);for(const c of COUNTRIES.slice().sort((a,b)=>countryName(a).localeCompare(countryName(b))))sel.append(new Option(countryName(c),c));sel.value=cur;}
+function browserZone(){try{return Intl.DateTimeFormat().resolvedOptions().timeZone||'';}catch{return '';}}
+function guessCountry(){const z=browserZone();for(const [c,t] of Object.entries(TZ))if(t===z)return c;return 'UG';}
+function suggestZone(){const z=TZ[$('country').value];if(z&&!tzManual)$('timezone').value=z;paintTzHint();}
+function paintTzHint(){$('tz-hint').textContent=L('Suggested automatically from your country. Change it if your business runs on a different time zone.');}
+function wizReset(){wstep=0;tzManual=false;$('legal').value='individual';$('operating').value='home';$('activity').value='products';$('workspace').value='personal';$('business-name').value='';$('reg-email').value='';$('country').value=guessCountry();$('timezone').value=TZ[$('country').value]||browserZone()||'Africa/Kampala';buildChoices();}
+function wizStart(){wstep=0;tzManual=false;buildChoices();buildCountries();if(!$('timezone').value||!tzManual){$('timezone').value=TZ[$('country').value]||browserZone()||$('timezone').value||'Africa/Kampala';}paintTzHint();wizPaint();}
+const STEP_TITLE={account:'Create your account',business:'Tell us about your business',setup:'Ownership and location',review:'Review and create'};
+function wizPaint(){const seq=WIZ[mode]||WIZ.register,cur=seq[wstep];document.querySelectorAll('#profile-form fieldset[data-step]').forEach(f=>{f.hidden=f.dataset.step!==cur;});
+ $('wiz-step-label').textContent=L('Step ')+(wstep+1)+L(' of ')+seq.length;const bar=$('wiz-bar');bar.replaceChildren();seq.forEach((_,i)=>{const d=node('span');if(i<=wstep)d.className='on';bar.append(d);});
+ $('setup-title').textContent=mode==='profile'&&cur==='business'?L('Add another business'):L(STEP_TITLE[cur]);$('wiz-back').hidden=wstep===0;$('wiz-next').textContent=wstep===seq.length-1?(mode==='register'?L('Create account and private business'):L('Create private business')):L('Continue');
+ if(cur==='review'){const dl=$('wiz-summary');dl.replaceChildren();const row=(k,v)=>{dl.append(node('dt',k),node('dd',v));};const opt=(d)=>L(d.opts.find(o=>o[0]===$(d.select).value)[1]);
+  if(mode==='register'){row(L('Name'),$('account-name').value);row(L('Email address'),$('reg-email').value);row(L('Phone number'),$('phone').value+' '+L('(declared, not verified)'));}
+  row(L('Business name'),$('business-name').value);row(L('Offers'),opt(CHOICES.activity));row(L('Ownership'),opt(CHOICES.legal)+' '+L('(declared, not verified)'));row(L('How you operate'),opt(CHOICES.operating));row(L('Country'),countryName($('country').value));row(L('Time zone'),$('timezone').value);}}
+function wizAdvance(){const seq=WIZ[mode]||WIZ.register;if(wstep<seq.length-1){const cur=document.querySelector('#profile-form fieldset[data-step="'+seq[wstep]+'"]');for(const i of cur.querySelectorAll('input,select')){if(i.hidden)continue;if(!i.reportValidity())return false;}
+  if(seq[wstep]==='setup'&&!/^[A-Za-z_]+(\/[A-Za-z0-9_+\-]+){1,2}$/.test($('timezone').value.trim())){$('timezone').setCustomValidity(L('Enter a time zone such as Africa/Kampala.'));$('timezone').reportValidity();$('timezone').setCustomValidity('');return false;}
+  wstep++;wizPaint();$('setup-title').focus({preventScroll:true});window.scrollTo(0,0);return false;}return true;}
+$('wiz-back').onclick=()=>{if(wstep>0){wstep--;wizPaint();$('setup-title').focus({preventScroll:true});}};
+$('country').onchange=()=>{suggestZone();};$('timezone').oninput=()=>{tzManual=true;};
+try{const dl=$('tz-list');for(const z of (Intl.supportedValuesOf?Intl.supportedValuesOf('timeZone'):Object.values(TZ)))dl.append(new Option(z));}catch{}
+for(const [btn,inp] of [['toggle-password','password'],['toggle-reg-password','reg-password']]){const b=$(btn);b.onclick=()=>{const show=$(inp).type==='password';$(inp).type=show?'text':'password';b.setAttribute('aria-pressed',String(show));b.textContent=L(show?'Hide':'Show');};}
+function translateStatic(){document.querySelectorAll('[data-m]').forEach(n=>{n.dataset.en??=n.textContent;n.textContent=L(n.dataset.en);});document.querySelectorAll('[data-mp]').forEach(n=>{n.dataset.en??=n.getAttribute('placeholder');n.setAttribute('placeholder',L(n.dataset.en));});}
+translateStatic();TCDC_I18N.onChange(()=>{translateStatic();if(!$('setup').hidden){buildChoices();buildCountries();paintTzHint();wizPaint();}});
+wizReset();buildCountries();paintTzHint();
+$('cancel-setup').onclick=()=>{if(busy)return;key=null;if(mode==='profile'&&token){run(()=>list());return;}$('setup').hidden=true;$('access').hidden=false;$('new-account').focus();};
+$('new-account').onclick=()=>{if(!busy)showForm('register');};
 $('login').onsubmit=e=>{e.preventDefault();run(async()=>{const lb={email:$('email').value,password:$('password').value};if(!$('login-code-row').hidden)lb.code=$('login-code').value;let r;try{r=await api('/auth/login','POST',lb);}catch(e){if(e.message==='mfa_required'){$('login-code-row').hidden=false;$('login-code').focus();}throw e;}token=r.access_token;$('password').value='';$('login-code').value='';$('login-code-row').hidden=true;$('access').hidden=true;$('setup').hidden=true;if(r.mfa_enrolment_required){enrolmentOnly();status(L('Two-step verification is required for owner and manager accounts.'));return;}const a=await api('/pcom/account');$('account-name').value=a.account_name||'';$('phone').value=a.phone||'';$('account-name').readOnly=a.enrolled;$('phone').readOnly=a.enrolled;await list();status(TCDC_I18N.t('shell.signedIn'));});};
 $('add-profile').onclick=()=>showForm('profile');
 $('back-profiles').onclick=()=>run(()=>list());
-$('profile-form').onsubmit=e=>{e.preventDefault();run(async()=>{const body={account_name:$('account-name').value,phone:$('phone').value,business_name:$('business-name').value,legal_identity:$('legal').value,workspace:$('workspace').value,operating_model:$('operating').value,activity:$('activity').value,country:$('country').value.toUpperCase(),timezone:$('timezone').value,request_key:key};if(mode==='register'){if(!$('login').reportValidity())return;await api('/pcom/register','POST',{...body,email:$('email').value,password:$('password').value});reset();status(L('Private account and commercial profile created. Sign in to continue.'));}else{const r=await api('/pcom/profiles','POST',body);$('setup').hidden=true;$('account-name').readOnly=true;$('phone').readOnly=true;await list(r.id);status(L('Private commercial profile saved.'));}});};
+$('profile-form').onsubmit=e=>{e.preventDefault();if(!wizAdvance())return;run(async()=>{const body={account_name:$('account-name').value.trim(),phone:$('phone').value.trim(),business_name:$('business-name').value.trim(),legal_identity:$('legal').value,workspace:$('workspace').value,operating_model:$('operating').value,activity:$('activity').value,country:$('country').value.toUpperCase(),timezone:$('timezone').value.trim(),request_key:key};if(mode==='register'){await api('/pcom/register','POST',{...body,email:$('reg-email').value.trim(),password:$('reg-password').value});$('email').value=$('reg-email').value.trim();reset();status(L('Private account and commercial profile created. Sign in to continue.'));$('password').focus();}else{const r=await api('/pcom/profiles','POST',body);$('setup').hidden=true;$('account-name').readOnly=true;$('phone').readOnly=true;await list(r.id);status(L('Private commercial profile saved.'));}});};
 $('location-form').onsubmit=e=>{e.preventDefault();run(async()=>{if(!selected)return;await api('/businesses/'+selected.id+'/pcom/locations','POST',{kind:$('location-kind').value,private_label:$('private-label').value,timezone:$('location-timezone').value});$('private-label').value='';await locations(selected,false);status(L('Private operational location added.'));});};
 $('sign-out').onclick=()=>run(async()=>{try{await api('/auth/logout','POST',{});}finally{reset();status(TCDC_I18N.t('shell.signedOut'));}});
 // Account recovery and email confirmation. The secret arrives in the URL fragment, is moved into memory and removed from the address bar immediately.
@@ -573,7 +700,7 @@ function recoveryPanel(kind,secret){
  $('access').hidden=true;$('recovery-slot').replaceChildren(p);h.focus();return p;
 }
 const lcl=$('login-code-label');const setLcl=()=>{lcl.textContent=L('Authenticator or recovery code');};setLcl();TCDC_I18N.onChange(setLcl);
-const forgot=document.createElement('button');forgot.type='button';forgot.id='forgot-password';forgot.textContent=L('Forgot password?');forgot.onclick=()=>{if(!busy)recoveryPanel('request');};$('access').append(forgot);TCDC_I18N.onChange(()=>{forgot.textContent=L('Forgot password?');});
+const forgot=document.createElement('button');forgot.type='button';forgot.id='forgot-password';forgot.textContent=L('Forgot password?');forgot.onclick=()=>{if(!busy)recoveryPanel('request');};$('forgot-slot').append(forgot);TCDC_I18N.onChange(()=>{forgot.textContent=L('Forgot password?');});
 function openEmailLink(){const r=linkSecret('recover'),v=r?null:linkSecret('verify');if(token||busy)return;if(r)recoveryPanel('reset',r);else if(v)recoveryPanel('verify',v);}
 openEmailLink();if(typeof addEventListener==='function')addEventListener('hashchange',openEmailLink);
 TCDC_I18N.mountSwitcher(document.getElementById('lang-slot'));

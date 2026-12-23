@@ -24,7 +24,9 @@ class StorefrontTests(unittest.TestCase):
     def seed(self,n):
         email=n+'@example.test';u=self.i.register(email,'password-12345',n)['id'];t=self.i.login(email,'password-12345',n)['access_token'];b=self.i.create_business(u,n)['id'];self.p.merchant(t,b,dict(legal_identity='individual',workspace='personal',operating_model='home',activity='mixed',country='UG',expected_revision=0));k=self.cat.create(u,b,{'name':n+' catalogue'})['id'];e=self.cat.entry(u,b,k,{'name':n+' public item','kind':'product'})['id'];Products(self.cfg.database).replace(u,b,k,e,{'expected_revision':self.cat.detail(u,b,k)['revision'],'details':{'price':{'currency':'UGX','amount_minor':45000}}});return u,t,b,k,e
     def configure(self,a='first-shop',r=0,t=None,b=None,k=None):return self.s.merchant(t or self.t,b or self.b,{'catalogue_id':k or self.k,'alias':a,'expected_revision':r})
-    def review(self,rev=1,**kw):return self.p.institutional(self.op,self.b,{k:True for k in (*REVIEWS,*CAPABILITIES)}|{'expected_revision':rev,'reason':'synthetic'}|kw)
+    def review(self,rev=1,**kw):
+        from tests.approvals import approve;approve(self.cfg.database,self.b)
+        return self.p.institutional(self.op,self.b,{k:True for k in (*REVIEWS,*CAPABILITIES)}|{'expected_revision':rev,'reason':'synthetic'}|kw)
     def publish(self):return self.cat.publish(self.u,self.b,self.k,{'expected_revision':self.cat.detail(self.u,self.b,self.k)['revision']})
     def fail(self,code,fn,*args,**kwargs):
         with self.assertRaises(Fault) as ex:fn(*args,**kwargs)

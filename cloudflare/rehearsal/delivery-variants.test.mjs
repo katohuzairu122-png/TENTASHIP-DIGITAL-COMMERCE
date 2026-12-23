@@ -1,4 +1,5 @@
 import {createD1Application} from './application-d1.mjs';
+import {approve,approveStatement} from './approval-fixture.mjs';
 import {randomBytes} from 'node:crypto';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -34,6 +35,7 @@ test('D1 delivery zone consent, variant allocation and failed dispatch retry',as
     ]),
     db.prepare('INSERT INTO order_settings VALUES (?,?,1)').bind(b,k),
     db.prepare("INSERT INTO pcom_profiles(business_id,legal_identity,workspace,operating_model,activity,country,revision,contact_review,identity_review,eligibility_review,publication,orders) VALUES (?,'individual','personal','home','products','UG',1,1,1,1,1,1)").bind(b),
+    approveStatement(db,b),
     db.prepare("INSERT INTO pcom_storefronts VALUES (?,?,1,'delivery-shop',?)").bind(b,k,ts),
     db.prepare('INSERT INTO pcom_checkout_settings VALUES (?,1,0,1,?)').bind(b,ts),
     db.prepare('INSERT INTO delivery_zone_revisions VALUES (?,1,?,?,?)').bind(b,zones,u,ts)

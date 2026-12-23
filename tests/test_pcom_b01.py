@@ -25,7 +25,9 @@ class PCOMFoundationTests(unittest.TestCase):
         email=label+'@example.test';return self.i.register(email,'password-12345',label)['id'],self.i.login(email,'password-12345',label)['access_token']
     def classification(self,rev=0,**kw): return dict(legal_identity='individual',workspace='personal',operating_model='home',activity='mixed',country='UG',expected_revision=rev,**{})|kw
     def enrol(self,**kw):return self.p.merchant(self.token,self.b,self.classification(**kw))
-    def review(self,rev=1,**kw):return self.p.institutional(self.op,self.b,({k:True for k in (*REVIEWS,*CAPABILITIES)}|{'expected_revision':rev,'reason':'Synthetic review only'}|kw))
+    def review(self,rev=1,**kw):
+        from tests.approvals import approve;approve(self.cfg.database,self.b)
+        return self.p.institutional(self.op,self.b,({k:True for k in (*REVIEWS,*CAPABILITIES)}|{'expected_revision':rev,'reason':'Synthetic review only'}|kw))
     def publish(self):return self.cat.publish(self.u,self.b,self.k,{'expected_revision':self.cat.detail(self.u,self.b,self.k)['revision']})
     def fail(self,code,fn,*a):
         with self.assertRaises(Fault) as cm:fn(*a)

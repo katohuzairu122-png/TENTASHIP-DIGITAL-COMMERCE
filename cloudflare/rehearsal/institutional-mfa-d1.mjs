@@ -182,6 +182,8 @@ export async function changeNamedPlatform(db,key,token,resource,target,d){
  }else if(resource==='pcom'){
  requireId(target);need(Number.isSafeInteger(d.expected_revision)&&d.expected_revision>=1&&reviewKeys.every(k=>typeof d[k]==='boolean'),'invalid_review');
  need((!d.identity_review||d.contact_review)&&(!d.eligibility_review||d.identity_review)&&(!d.publication||d.eligibility_review)&&(!reviewKeys.slice(4).some(k=>d[k])||d.publication),'review_prerequisites_required');
+ // A legacy operator capability change is never an approval: enabling publication needs a completed review for the current category.
+ if(d.publication)need(await db.prepare("SELECT 1 FROM pcom_profiles p WHERE p.business_id=? AND (p.publication=1 OR EXISTS(SELECT 1 FROM publication_approvals a WHERE a.business_id=p.business_id AND a.business_approved=1 AND a.approved_activity=p.activity))").bind(target).first(),'review_required');
  stmt=db.prepare("UPDATE pcom_profiles SET contact_review=?,identity_review=?,eligibility_review=?,publication=?,orders=?,appointments=?,requests=?,revision=revision+1 WHERE business_id=? AND revision=? AND "+s.sql+" RETURNING *").bind(...reviewKeys.map(k=>+d[k]),target,d.expected_revision,...s.args);action='pcom.review';
  // Witness is the immutable revision-unique profile event. Snapshot uses the
  // original public review contract and never contains account contact data.

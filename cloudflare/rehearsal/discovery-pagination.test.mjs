@@ -1,4 +1,5 @@
 import {test} from 'node:test';
+import {approve,approveStatement} from './approval-fixture.mjs';
 import assert from 'node:assert/strict';
 import {Miniflare} from 'miniflare';
 import {execFileSync} from 'node:child_process';
@@ -127,6 +128,7 @@ async t => {
                     1,1,1,1,?
                 )
             `).bind(business,published?1:0),
+            approveStatement(db,business),
 
             db.prepare(`
                 INSERT INTO catalogues (

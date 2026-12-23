@@ -75,7 +75,7 @@ def run(cfg):
     ck=cat.create(v,biz,{'name':'Synthetic negotiated shop'})['id'];a=cat.entry(v,biz,ck,{'name':'Synthetic goods','kind':'product'})['id'];s=cat.entry(v,biz,ck,{'name':'Synthetic service','kind':'service'})['id']
     Products(path).replace(v,biz,ck,a,{'expected_revision':cat.detail(v,biz,ck)['revision'],'details':{'price':{'currency':'UGX','amount_minor':1000}}})
     PersonalStorefront(cfg).merchant(vt,biz,{'catalogue_id':ck,'alias':'synthetic-final-ii','expected_revision':0})
-    operator=Platform(cfg).provision('Synthetic','operator',30)['access_token'];p.institutional(operator,biz,{x:True for x in (*REVIEWS,*CAPABILITIES)}|{'expected_revision':1,'reason':'synthetic'})
+    operator=Platform(cfg).provision('Synthetic','operator',30)['access_token'];__import__('tests.approvals',fromlist=['approve']).approve(cfg.database,biz);p.institutional(operator,biz,{x:True for x in (*REVIEWS,*CAPABILITIES)}|{'expected_revision':1,'reason':'synthetic'})
     cat.publish(v,biz,ck,{'expected_revision':cat.detail(v,biz,ck)['revision']});cv=cat.public(ck)['version']
     orders.settings(v,biz,ck,{'enabled':True});req.settings(v,biz,ck,{'kind':'quote','enabled':True})
     ci=inv.create(v,biz,br,{'catalogue_id':ck,'entry_id':a,'variant_sku':'','on_hand':10})['item_id']
@@ -115,7 +115,7 @@ def main():
     from tcdc.pg_runtime import PgTestConfig
     from tcdc.pg_pool import PgPool
     with TemporaryDirectory() as tmp:
-        with pg_connect() as raw:check(initialize(raw,'tcdc_ipt05_final_ii')==39,'schema')
+        with pg_connect() as raw:check(initialize(raw,'tcdc_ipt05_final_ii')==41,'schema')
         pool=PgPool(maximum=4)
         try:
             print(json.dumps(run(PgTestConfig('test',Path(tmp),schema='tcdc_ipt05_final_ii',pool=pool)),sort_keys=True))

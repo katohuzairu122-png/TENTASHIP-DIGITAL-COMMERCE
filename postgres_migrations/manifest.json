@@ -37,5 +37,7 @@
   "0036_merchant_mfa.sql": "633132c9a5961c048ad2b8b2576b311c69d0ff2067a4dddb5f667ef5fe3c0e71",
   "0037_mfa_enforcement.sql": "0a1e85c4c56660a2382400ee2a500c8be5e19049da88c8df5b33e73320d51f12",
   "0038_request_messages.sql": "c31958855d732c8438b25b2e35878d51ccb476e6af8525c4deb103c8e5850069",
-  "0039_contact_location.sql": "8e203afe1041dff66dc99bd60b7bf1a9bee94591e26bdab70e41c528e6e12197"
+  "0039_contact_location.sql": "8e203afe1041dff66dc99bd60b7bf1a9bee94591e26bdab70e41c528e6e12197",
+  "0040_publication_governance.sql": "0d293212ea0ed530af99996f0db06861d4215a3f282d985e70092cca43e68269",
+  "0041_publication_enforcement.sql": "01fb2e11c40f27dacfc04e026f71eb37a902188133b88502991f54820cdc5a98"
 }

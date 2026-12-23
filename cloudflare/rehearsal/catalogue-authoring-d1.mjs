@@ -16,7 +16,7 @@ async function readCatalogue(db,token,b,k=null){
  const statements=[db.prepare(AUTH).bind(b,h),db.prepare("SELECT "+catalogueFields+" FROM catalogues c WHERE "+scope+" ORDER BY c.id LIMIT 100").bind(...args)];
  if(k)for(const query of [
   "SELECT g.id,g.kind,g.name FROM catalogue_groups g JOIN catalogues c ON c.business_id=g.business_id AND c.id=g.catalogue_id",
-  "SELECT e.id,e.kind,e.name,e.category_id,d.details FROM catalogue_entries e JOIN catalogues c ON c.business_id=e.business_id AND c.id=e.catalogue_id LEFT JOIN product_details d ON d.business_id=e.business_id AND d.catalogue_id=e.catalogue_id AND d.entry_id=e.id",
+  "SELECT e.id,e.kind,e.name,e.category_id,COALESCE(x.state,'active') state,d.details FROM catalogue_entries e JOIN catalogues c ON c.business_id=e.business_id AND c.id=e.catalogue_id LEFT JOIN entry_lifecycle x ON x.business_id=e.business_id AND x.catalogue_id=e.catalogue_id AND x.entry_id=e.id LEFT JOIN product_details d ON d.business_id=e.business_id AND d.catalogue_id=e.catalogue_id AND d.entry_id=e.id",
   "SELECT l.collection_id,l.entry_id FROM catalogue_collection_entries l JOIN catalogues c ON c.business_id=l.business_id AND c.id=l.catalogue_id",
   "SELECT d.design FROM storefront_designs d JOIN catalogues c ON c.business_id=d.business_id AND c.id=d.catalogue_id"
  ])statements.push(db.prepare(query+" WHERE "+scope).bind(...args));
