@@ -170,6 +170,15 @@ test('menu requests: ask, offer, counter-offer, accept and conversion; bound sto
   assert.equal((await call('/api/v1/businesses/'+ids.bizB+'/orders/'+m3.id+'/contact-links','POST',{},tk)).status,404,'cross-tenant');assert.ok([401,404].includes((await call(biz+'/orders/'+m3.id+'/contact-links','POST',{},'0'.repeat(64))).status),'unauthenticated');
   const mc=await ok(biz+'/orders/'+made.id+'/contact-links','POST',{},tk);assert.equal(mc.navigation,null);assert.ok(mc.customer.whatsapp.collection&&mc.customer.whatsapp.order_reference);
   assert.ok(!JSON.stringify([await ok(g3,'GET',undefined,s3),m3.checkout,await ok('/api/v1/public/orders/'+m3.id+'/pcom-checkout','GET',undefined,s3)]).includes('29.3'),'delivery coordinates never reach guest or public responses');
+  // Complete lifecycle of the negotiated delivery order through the real routes: accept -> prepare -> deliver -> fulfil -> offline receipt.
+  const step=async(st,rv)=>ok(biz+'/orders/'+m3.id+'/transition','POST',{state:st,...(st==='accepted'?{branch_id:br}:{}),expected_revision:rv},tk);
+  assert.equal((await step('accepted',1)).state,'accepted');assert.equal((await step('in_progress',2)).state,'in_progress');assert.equal((await step('ready',3)).state,'ready');
+  const prog=(st,rv,x={})=>ok(biz+'/orders/'+m3.id+'/pcom-checkout','POST',{state:st,expected_revision:rv,...x},tk);
+  await prog('ready',1);await prog('dispatched',2,{zone_destination_verified:true});await prog('completed',3);
+  assert.equal((await step('fulfilled',4)).state,'fulfilled');
+  const rc=await ok(biz+'/orders/'+m3.id+'/finance','POST',{action:'offline_receipt',amount_minor:2000,currency:'KWD',request_key:'9'.repeat(64)},tk);assert.equal(rc.declared_received_minor,2000);
+  const track=await ok('/api/v1/public/orders/'+m3.id,'GET',undefined,s3);assert.equal(track.state,'fulfilled','customer sees the same lifecycle');
+  assert.equal((await call(biz+'/orders/'+m3.id+'/contact-links','POST',{},tk)).status,200,'merchant hand-off still works after fulfilment; location stays private');
   // Owner can hide everything again; hidden contact disappears from the page and the link API.
   await ok(cfg,'PUT',{...base0,expected_revision:1,whatsapp:'+96550000000',address:'Hawalli, Kuwait'},tk);
   html=await page();assert.ok(!html.includes('data-wa=')&&!html.includes('data-dir='),'visibility is owner controlled');assert.equal((await call('/api/v1/public/stores/'+cat+'/contact-links','POST',{topic:'general'})).status,409);
