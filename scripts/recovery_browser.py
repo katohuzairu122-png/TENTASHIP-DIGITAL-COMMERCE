@@ -16,6 +16,10 @@ def wait(page, sel, text):
     # Locator assertions only: the CSP forbids the string evaluation wait_for_function relies on.
     expect(page.locator(sel)).to_contain_text(text, timeout=15000)
 def status(page): return page.locator('#status').inner_text()
+def open_account(page):
+    page.get_by_role('button', name='Account', exact=True).wait_for(state='visible', timeout=15000)
+    if not page.locator('#account-security').is_visible(): page.get_by_role('button', name='Account', exact=True).click()
+
 def login(page, e, pw):
     page.locator('#email').fill(e); page.locator('#password').fill(pw); page.locator('#login button[type=submit]').first.click()
 with sync_playwright() as p:
@@ -55,12 +59,12 @@ with sync_playwright() as p:
     wait(page, '#status', 'invalid, expired or already used')
     check('reused link reports a safe localized error', 'invalid, expired or already used' in status(page) and 'Refresh the workspace' not in status(page), status(page))
     page.goto(base + '/merchant/personal')
-    login(page, r_email, new_pw); page.wait_for_selector('#account-security', state='visible', timeout=15000)
+    login(page, r_email, new_pw); open_account(page); page.wait_for_selector('#account-security', state='visible', timeout=15000)
     wait(page, '#email-verification', 'Email verified')
     check('reset also confirms the mailbox', 'Email verified' in page.locator('#email-verification').inner_text())
     # --- email verification ----------------------------------------------------------------
     page.goto(base + '/merchant/personal'); login(page, v_email, v_pw)
-    page.wait_for_selector('#account-security', state='visible', timeout=15000)
+    open_account(page); page.wait_for_selector('#account-security', state='visible', timeout=15000)
     wait(page, '#email-verification', 'Email not yet verified')
     check('unverified state shown with a send button', page.get_by_role('button', name='Send verification email').is_visible())
     with page.expect_response(lambda r: '/verify-email/request' in r.url):
@@ -74,7 +78,7 @@ with sync_playwright() as p:
     v2.get_by_role('button', name='Confirm email address').click()
     wait(v2, '#status', 'Email address confirmed')
     v2.screenshot(path=out + '/02-verified.png')
-    page.reload(); login(page, v_email, v_pw); page.wait_for_selector('#account-security', state='visible', timeout=15000)
+    page.reload(); login(page, v_email, v_pw); open_account(page); page.wait_for_selector('#account-security', state='visible', timeout=15000)
     wait(page, '#email-verification', 'Email verified')
     check('verified state persisted after sign-in', 'Email verified' in page.locator('#email-verification').inner_text())
     # --- localization ----------------------------------------------------------------------
