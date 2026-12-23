@@ -47,13 +47,13 @@ with tempfile.TemporaryDirectory() as tmp:
                 expect(page.get_by_role('heading',name='Start your business')).to_be_visible()
                 page.get_by_label('Email address', exact=True).fill(d['email']);page.get_by_label('Password', exact=True).fill(d['password']);page.get_by_role('button',name='Sign in to existing account').click()
                 expect(page.locator('#profiles')).to_be_visible();expect(page.get_by_role('heading',name='Your commerce workspace')).to_be_visible();expect(page.get_by_role('button',name='Sign out')).to_be_visible()
-                page.get_by_role('button',name='Manage operational locations').click()
+                page.get_by_role('button',name='Open business').first.click();page.locator('#simple-nav').get_by_role('button',name='More',exact=True).click();page.get_by_role('button',name='Business settings and locations').click()
                 expect(page.locator('#locations')).to_be_visible();expect(page.locator('#profiles')).to_be_hidden();expect(page.locator('#simple-workspace')).to_be_hidden()
-                page.get_by_role('button',name='Back to profiles').click();expect(page.locator('#profiles')).to_be_visible();expect(page.locator('#locations')).to_be_hidden()
+                page.get_by_role('button',name='My businesses', exact=True).click();expect(page.locator('#profiles')).to_be_visible();expect(page.locator('#locations')).to_be_hidden()
                 page.get_by_role('button',name='Add another business').click();expect(page.locator('#setup')).to_be_visible();expect(page.locator('#profiles')).to_be_hidden()
-                page.get_by_role('button',name='Back to profiles').click();expect(page.locator('#profiles')).to_be_visible();expect(page.locator('#setup')).to_be_hidden()
+                page.get_by_role('button',name='My businesses', exact=True).click();expect(page.locator('#profiles')).to_be_visible();expect(page.locator('#setup')).to_be_hidden()
                 page.get_by_role('button',name='Open business').click();expect(page.get_by_text('Published catalogues',exact=True)).to_be_visible()
-                expect(page.locator('#profiles')).to_be_hidden();expect(page.locator('#locations')).to_be_hidden();expect(page.get_by_role('button',name='Back to profiles')).to_be_visible()
+                expect(page.locator('#profiles')).to_be_hidden();expect(page.locator('#locations')).to_be_hidden();expect(page.get_by_role('button',name='My businesses', exact=True)).to_be_visible()
                 for width in (320,360,375,390,430,768,1024,1280,1440,1920):
                     page.set_viewport_size({'width':width,'height':850})
                     assert page.locator('#simple-nav').evaluate('(el)=>el.getBoundingClientRect().bottom<=innerHeight'),width
@@ -112,7 +112,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 assert page.locator('#simple-nav').evaluate("el=>getComputedStyle(el).flexDirection")=='column'
                 page.set_viewport_size({'width':390,'height':850})
                 assert page.locator('#simple-nav').evaluate("el=>getComputedStyle(el).flexDirection")=='row'
-                page.get_by_role('button',name='Back to profiles').click();expect(page.locator('#profiles')).to_be_visible();expect(page.locator('#simple-workspace')).to_be_hidden()
+                page.get_by_role('button',name='My businesses', exact=True).click();expect(page.locator('#profiles')).to_be_visible();expect(page.locator('#simple-workspace')).to_be_hidden()
                 page.get_by_role('button',name='Sign out').click();expect(page.get_by_role('heading',name='Start your business')).to_be_visible();expect(page.locator('#session-actions')).to_be_hidden();expect(page.locator('#access')).to_be_visible()
                 assert not errors,errors;print('PASS B03-FINAL mobile merchant browser flow');browser.close()
         finally:srv.shutdown();thread.join()

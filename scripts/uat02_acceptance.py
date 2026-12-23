@@ -20,7 +20,7 @@ def next_code():
 def sign_in(page, cred):
     page.goto(base + '/merchant/personal')
     page.get_by_label('Email address', exact=True).fill(cred['email']); page.get_by_label('Password', exact=True).fill(cred['password'])
-    page.get_by_role('button', name='Sign in to existing account').click(); expect(page.get_by_role('heading', name='My commercial profiles')).to_be_visible(timeout=20000)
+    page.get_by_role('button', name='Sign in to existing account').click(); expect(page.get_by_role('heading', name='My businesses')).to_be_visible(timeout=20000)
 def card(page, name): return page.locator('article.business-card').filter(has_text=name)
 def open_business(page, name):
     card(page, name).get_by_role('button', name='Open business').click(); expect(page.locator('#simple-nav')).to_be_visible(timeout=20000)
@@ -109,18 +109,18 @@ with sync_playwright() as p:
     m.get_by_role('button', name='Archived', exact=True).click(); expect(m.locator('.p-row')).to_have_count(1)
     m.get_by_role('button', name='All products', exact=True).click()
     # 7. each business is approved on its own
-    m.get_by_role('button', name='Back to profiles').click(); expect(m.get_by_role('heading', name='My commercial profiles')).to_be_visible(timeout=20000)
+    m.get_by_role('button', name='My businesses', exact=True).click(); expect(m.get_by_role('heading', name='My businesses')).to_be_visible(timeout=20000)
     chips = {n: card(m, n).locator('.status-chip').inner_text() for n in names}
     check('only Alpha is Published; Beta and Gamma remain Draft', chips == {'Alpha Coffee House': 'Published', 'Beta Boutique': 'Draft', 'Gamma Repairs': 'Draft'})
     m.screenshot(path=str(out / 'm09-landing-after.png'), full_page=True)
     open_business(m, 'Beta Boutique'); tab(m, 'Catalogue'); expect(m.locator('.p-row')).to_have_count(1, timeout=20000)
     check('Beta is unaffected by Alpha approval', m.get_by_role('button', name='Submit business for review').count() == 1 and m.get_by_role('button', name='Publish menu').count() == 0)
-    m.get_by_role('button', name='Back to profiles').click()
+    m.get_by_role('button', name='My businesses', exact=True).click()
     # 8. category change is not effective until approved
     open_business(m, 'Alpha Coffee House'); tab(m, 'Catalogue'); expect(m.locator('.p-row').first).to_be_visible(timeout=20000)
     m.get_by_label('Change business category').select_option('services'); m.get_by_role('button', name='Request category change').click(); status_is(m, 'Category change submitted')
     expect(m.locator('.review-list')).to_contain_text('Waiting for review', timeout=20000)
-    m.get_by_role('button', name='Back to profiles').click(); check('category stays Products while the change is pending', 'Products' in card(m, 'Alpha Coffee House').inner_text() and C.goto(base + '/store/' + cat).status == 200)
+    m.get_by_role('button', name='My businesses', exact=True).click(); check('category stays Products while the change is pending', 'Products' in card(m, 'Alpha Coffee House').inner_text() and C.goto(base + '/store/' + cat).status == 200)
     A.get_by_role('button', name='Refresh all').click(); A.wait_for_timeout(1500); A.screenshot(path=str(out / 'a03-category-pending.png'), full_page=True)
     admin_decide(A, 'Review category — Alpha Coffee House', 'Approve', 'Synthetic category approval')
     m.reload(); sign_in(m, world['merchant']) if m.get_by_label('Email address', exact=True).count() else None

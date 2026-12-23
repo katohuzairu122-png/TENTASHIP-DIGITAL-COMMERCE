@@ -182,3 +182,21 @@ fieldset{border:0;padding:0;min-width:0}legend{font-weight:700}.toolbar{display:
 .pcom-shell .wiz-notes{padding-left:18px}.pcom-shell .tcdc-form-actions{display:flex;gap:8px;flex-wrap:wrap}.pcom-shell .tcdc-form-actions button{min-height:48px;border-radius:12px}
 .pcom-shell .tcdc-form-actions .primary{flex:1 1 180px}
 .tcdc-pcom #access .pw-row button,.tcdc-pcom #setup .pw-row button{width:auto;flex:0 0 auto;min-width:72px}
+
+/* TCDC-UAT-01/02-RFINAL: unified merchant shell. Page title stays for assistive technology only; the app bar replaces the hero. */
+.pcom-shell .pcom-appbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 4px}.pcom-shell .pcom-appbar[hidden]{display:none}
+.pcom-shell .pcom-appbar button{min-height:40px;padding:6px 14px}.pcom-shell .appbar-spacer{flex:1 1 auto}
+.pcom-shell .pcom-status{margin:6px 0;min-height:0;overflow-wrap:anywhere}.pcom-shell .pcom-status:empty{display:none}
+body:not(.pcom-signed-in) .pcom-shell #main,body.pcom-shell:not(.pcom-signed-in) #main{max-width:520px;margin-inline:auto}
+body.pcom-shell:not(.pcom-signed-in) .auth-card{margin-top:16px}
+body.pcom-shell:not(.pcom-signed-in) .lang-slot{margin-top:14px;display:flex;justify-content:center}
+.pcom-shell .auth-card{max-width:480px;margin-inline:auto}
+.pcom-shell #account .account-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;align-items:start}
+.pcom-shell #account .account-language{margin-top:12px}
+.pcom-shell .segmented{display:flex;gap:0;margin:0 0 12px}.pcom-shell .segmented button{flex:1 1 0;border-radius:0;margin:0}.pcom-shell .segmented button:first-child{border-radius:8px 0 0 8px}.pcom-shell .segmented button:last-child{border-radius:0 8px 8px 0}.pcom-shell .segmented button[aria-pressed=true]{background:#005b50;color:#fff}
+.pcom-shell #simple-title{margin:0 0 8px}
+/* Business navigation: one scrollable row on phones (inside the nav only, never the page), sidebar on desktop. */
+@media(max-width:767px){.tcdc-workspace #simple-nav{flex-wrap:nowrap;overflow-x:auto;position:sticky;top:0;z-index:3;background:#f4f6f5;padding:6px 0;margin:0 -2px;scrollbar-width:thin}.tcdc-workspace #simple-nav button{flex:0 0 auto;width:auto;min-width:76px;white-space:nowrap;padding:8px 14px}}
+@media(max-width:767px){.pcom-shell .tcdc-brandbar{position:static}.tcdc-workspace #simple-nav{top:0}}
+.pcom-shell #profiles .tcdc-profile-grid{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+.setup-card progress{width:100%;height:10px;accent-color:#005b50}.setup-steps{list-style:none;padding:0;margin:10px 0}.setup-steps li{padding:4px 0}.setup-steps li[data-done="1"]{color:#005b50;font-weight:600}

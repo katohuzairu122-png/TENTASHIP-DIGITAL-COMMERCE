@@ -5,6 +5,10 @@ base, email, pw, out = sys.argv[1:5]
 email2 = sys.argv[5] if len(sys.argv) > 5 else None
 os.makedirs(out, exist_ok=True)
 failed = []
+def open_account(page):
+    if not page.locator('#mfa-status').is_visible():
+        page.get_by_role('button', name='Account', exact=True).click()
+
 def check(name, ok, detail=''):
     print(('PASS ' if ok else 'FAIL ') + name + (' :: ' + detail if detail else ''))
     if not ok: failed.append(name)
@@ -26,7 +30,7 @@ with sync_playwright() as p:
     page.goto(base + '/merchant/personal')
     check('login code field hidden before it is needed', page.locator('#login-code-row').is_hidden())
     login(page)
-    expect(page.locator('#mfa-status')).to_contain_text('Two-step verification', timeout=15000)
+    (open_account(page), expect(page.locator('#mfa-status')))[1].to_contain_text('Two-step verification', timeout=15000)
     check('panel reports factor off', 'off' in page.locator('#mfa-status').inner_text() or 'recommended' in page.locator('#mfa-status').inner_text())
     panel = page.locator('#mfa-panel')
     panel.locator('input[type=password]').fill(pw)
@@ -47,7 +51,7 @@ with sync_playwright() as p:
         page.set_viewport_size({'width': w, 'height': 800}); check('mfa panel no overflow at %d' % w, overflow(page) <= 0)
     page.screenshot(path=os.path.join(out, 'mfa-%s-enrolled.png' % engine))
     page.get_by_role('button', name='I saved the codes').click()
-    expect(page.locator('#mfa-status')).to_contain_text('Two-step verification is on', timeout=15000)
+    (open_account(page), expect(page.locator('#mfa-status')))[1].to_contain_text('Two-step verification is on', timeout=15000)
     check('recovery codes cleared from the page after dismissal', page.locator('#mfa-recovery-codes').count() == 0)
     page.get_by_role('button', name='Sign out').click()
     expect(page.locator('#access')).to_be_visible(timeout=15000)
@@ -58,7 +62,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(800)
     check('wrong code keeps user signed out', page.locator('#access').is_visible())
     page.locator('#login-code').fill(codes[0]); page.locator('#login button[type=submit]').first.click()
-    expect(page.locator('#mfa-status')).to_contain_text('Two-step verification is on', timeout=15000)
+    (open_account(page), expect(page.locator('#mfa-status')))[1].to_contain_text('Two-step verification is on', timeout=15000)
     check('recovery code signs in; code field reset', page.locator('#login-code-row').is_hidden())
     # Recovery code is single use: sign out, try again.
     page.get_by_role('button', name='Sign out').click(); expect(page.locator('#access')).to_be_visible(timeout=15000)
@@ -66,14 +70,14 @@ with sync_playwright() as p:
     page.locator('#login-code').fill(codes[0]); page.locator('#login button[type=submit]').first.click(); page.wait_for_timeout(800)
     check('used recovery code rejected', page.locator('#access').is_visible())
     page.locator('#login-code').fill(codes[1]); page.locator('#login button[type=submit]').first.click()
-    expect(page.locator('#mfa-status')).to_contain_text('Two-step verification is on', timeout=15000)
+    (open_account(page), expect(page.locator('#mfa-status')))[1].to_contain_text('Two-step verification is on', timeout=15000)
     panel = page.locator('#mfa-panel')
     panel.locator('input[type=password]').fill(pw); panel.locator('input[autocomplete=one-time-code]').fill(codes[2])
     panel.get_by_role('button', name='Turn off two-step verification').click()
     expect(page.locator('#access')).to_be_visible(timeout=15000)
     check('disabling ends the session (signed out)', page.locator('#access').is_visible())
     login(page)
-    expect(page.locator('#mfa-status')).to_contain_text('off', timeout=15000)
+    (open_account(page), expect(page.locator('#mfa-status')))[1].to_contain_text('off', timeout=15000)
     check('disabled with password and recovery code', page.locator('#mfa-panel').get_by_role('button', name='Set up two-step verification').count() == 1)
     # Mandatory MFA: a privileged account (owner) is held to an enrolment-only session.
     if email2:

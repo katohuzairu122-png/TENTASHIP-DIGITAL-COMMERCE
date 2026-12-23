@@ -27,7 +27,7 @@ with sync_playwright() as p:
     # 2. Merchant sharing controls for each of the three businesses under one account
     mc, M = ctx(390, 844); M.goto(base + '/merchant/personal')
     M.get_by_label('Email address', exact=True).fill(world['merchant']['email']); M.get_by_label('Password', exact=True).fill(world['merchant']['password'])
-    M.get_by_role('button', name='Sign in to existing account').click(); expect(M.get_by_role('heading', name='My commercial profiles')).to_be_visible(timeout=20000)
+    M.get_by_role('button', name='Sign in to existing account').click(); expect(M.get_by_role('heading', name='My businesses')).to_be_visible(timeout=20000)
     DP = mc.new_page(); DP.goto('about:blank')  # decoder page without the app's CSP
     links = {}; qrs = {}
     for k, n in names.items():
@@ -51,7 +51,7 @@ with sync_playwright() as p:
         page = pv.value; page.wait_for_load_state('networkidle')
         check(n + ': Preview menu opens only this business', world['items'][k] in page.content() and not any(world['items'][o] in page.content() for o in names if o != k)); page.close()
         if k == 'alpha': M.screenshot(path=str(out / 'm-share-alpha-mobile.png'), full_page=True)
-        M.get_by_role('button', name='Back to profiles').click(); expect(M.get_by_role('heading', name='My commercial profiles')).to_be_visible(timeout=20000)
+        M.get_by_role('button', name='My businesses', exact=True).click(); expect(M.get_by_role('heading', name='My businesses')).to_be_visible(timeout=20000)
     check('three businesses have three distinct links and three distinct QR codes', len(set(links.values())) == 3 and len(set(qrs.values())) == 3)
     # 3. link and QR survive ordinary updates (publish again)
     M.locator('article.business-card').filter(has_text=names['alpha']).get_by_role('button', name='Open business').click(); expect(M.locator('#simple-nav')).to_be_visible(timeout=20000)
@@ -61,7 +61,7 @@ with sync_playwright() as p:
     check('link and QR are unchanged after republishing the menu', card.get_by_label('Shareable menu link').input_value() == links['alpha'] and open(d.value.path()).read() == qrs['alpha'])
     # desktop share card
     dc, D = ctx(1280, 900); D.goto(base + '/merchant/personal'); D.get_by_label('Email address', exact=True).fill(world['merchant']['email']); D.get_by_label('Password', exact=True).fill(world['merchant']['password'])
-    D.get_by_role('button', name='Sign in to existing account').click(); expect(D.get_by_role('heading', name='My commercial profiles')).to_be_visible(timeout=20000)
+    D.get_by_role('button', name='Sign in to existing account').click(); expect(D.get_by_role('heading', name='My businesses')).to_be_visible(timeout=20000)
     D.locator('article.business-card').filter(has_text=names['beta']).get_by_role('button', name='Open business').click(); expect(D.locator('#simple-nav')).to_be_visible(timeout=20000)
     D.locator('#simple-nav').get_by_role('button', name='Menu', exact=True).click(); expect(D.locator('.share-card')).to_be_visible(timeout=20000); D.screenshot(path=str(out / 'd-share-beta-desktop.png'), full_page=True)
     # 4. Customer discovery homepage (mobile)
