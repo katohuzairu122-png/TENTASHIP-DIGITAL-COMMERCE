@@ -6,7 +6,7 @@ Authorization: Owner message of 2026-12-23 ("FINAL-01C/D — CONSOLIDATED CONTRO
 | Item | Result |
 |---|---|
 | PR #71 final CI / merge | 11/11 checks green on head `98153f3`; merged as `a623e4f`; post-merge checks on `a623e4f` recorded in the completion report |
-| Package from merged main | rebuilt twice, identical: Worker bundle `fb4b10a5…81f0a` (unchanged from `418df24`), manifest `0e8e0c66…2bd78`, source zip `eaef4fc9…ff942`, 39 migrations, 25 assets, 0 missing; `sha256sum -c` OK |
+| Package from merged main | rebuilt twice, identical: Worker bundle: pinned to the clean in-tree build `da01723e…570dfa` (esbuild 0.25.2 + qrcode-generator 1.4.4; the earlier `fb4b10a5…` differed only by an embedded out-of-tree path comment), manifest `0e8e0c66…2bd78`, source zip `eaef4fc9…ff942`, 39 migrations, 25 assets, 0 missing; `sha256sum -c` OK |
 | Staging D1 baseline (read-only) | 33 receipts, last `0033_commercial_resolution`, 100 tables, 2 users, 2 sessions, none of the 0034–0039 objects |
 | Worker baseline | Owner evidence: live version `fb88fb58-1bb5-4095-aef2-b4dd53e7a351`. **Open item:** the Cloudflare API shows the Worker `modified_on` 2026-12-23T12:23Z (after that version's 12-19 creation), consistent with the Owner's workers.dev/preview toggles but not proven. `00_preflight.sh` therefore re-reads the live deployment and **stops if it is not `fb88fb58…` at 100 %**. |
 | Access | Application "Tentaship Commerce Restricted Staging"; policy name **KATO HUZAIRU** (Owner, via Cloudflare API); one Allow rule, exactly one authorized tester; zero Bypass, zero Service Auth |

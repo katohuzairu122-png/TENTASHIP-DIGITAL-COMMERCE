@@ -13,7 +13,8 @@ ok "free space $((free_kb/1024)) MiB"; echo test >"$RUN/.w" && rm "$RUN/.w"; ech
 case "$(cd "$ROOT" && pwd -W 2>/dev/null || pwd)" in *TENTASHIP-DIGITAL-COMMERCE*) die "run area must be outside the repository";; esac
 say "Rebuild Worker from pinned commit and verify"
 mkdir -p "$RUN/src"; git archive --format=tar "$SOURCE_COMMIT" | tar -x -C "$RUN/src"
-( cd "$RUN/src" && npm ci --silent --no-audit --no-fund >>"$RUN/npm.log" 2>&1 ) || die "npm ci failed (see $RUN/npm.log)"
+# The repository has no package.json; CI installs exactly these pins (no lockfile, no scripts, nothing saved).
+( cd "$RUN/src" && npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund esbuild@0.25.2 qrcode-generator@1.4.4 >>"$RUN/npm.log" 2>&1 ) || die "npm install failed (see $RUN/npm.log)"
 ( cd "$RUN/src" && node --input-type=module -e "import {buildWorker} from './cloudflare/worker-build.mjs';import {writeFileSync} from 'node:fs';writeFileSync('$RUN/worker.bundle.mjs',await buildWorker())" ) || die "bundle build failed"
 got=$(sha256sum "$RUN/worker.bundle.mjs" | cut -d' ' -f1); [ "$got" = "$BUNDLE_SHA256" ] || die "bundle hash $got != pinned $BUNDLE_SHA256 (do not deploy)"
 ok "bundle sha256 matches pin ${BUNDLE_SHA256:0:16}…"
