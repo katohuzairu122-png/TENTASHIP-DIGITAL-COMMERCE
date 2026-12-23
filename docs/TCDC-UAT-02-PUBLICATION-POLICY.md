@@ -34,3 +34,5 @@ A requested category change is not publicly effective until approved.
 - Tests: cross-tenant, stale snapshot, duplicate submit, approval of one business not approving another, category-change not effective until approval, routine edits not blocked.
 
 Production NO-GO; no deployment authorized. Local synthetic review remains not real identity or legal approval.
+
+> Update: implemented locally as migration 0040 — see `docs/TCDC-UAT-01-02-COMPLETION.md`.

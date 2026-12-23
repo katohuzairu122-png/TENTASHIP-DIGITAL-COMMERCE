@@ -19,12 +19,22 @@ function basket(d){
   }
   return {version:d.version,lines:d.lines};
 }
-function estimate(snapshot,order){
+// UAT-01: entries the merchant has marked sold out, withdrawn or archived are refused immediately in every ordering path, even before the
+// live menu is refreshed. The published snapshot is checked too, so a stale draft can never re-enable a sold-out item.
+export async function blockedEntries(db,catalogue){
+  const r=await db.batch([
+    db.prepare("SELECT d.entry_id FROM product_details d JOIN catalogues c ON c.business_id=d.business_id AND c.id=d.catalogue_id WHERE c.id=? AND json_extract(d.details,'$.specifications.Availability')='Temporarily unavailable'").bind(catalogue),
+    db.prepare("SELECT x.entry_id FROM entry_lifecycle x JOIN catalogues c ON c.business_id=x.business_id AND c.id=x.catalogue_id WHERE c.id=?").bind(catalogue)
+  ]);
+  return new Set([...r[0].results,...r[1].results].map(x=>x.entry_id));
+}
+function estimate(snapshot,order,blocked=new Set()){
   need(snapshot.storefront?.show_prices!==false&&Array.isArray(snapshot.entries),'prices_not_displayed');
   let currency=null,total=0;
   const lines=order.lines.map(l=>{
     const e=snapshot.entries.find(x=>x.id===l.entry_id),d=e?.details,p=d?.price;
     need(e?.kind==='product'&&p&&!d.production,'unsupported_order_line');
+    need(!blocked.has(l.entry_id)&&d.specifications?.Availability!=='Temporarily unavailable','item_unavailable');
     const variants=d.variants??[],variant=variants.find(v=>v.sku===l.variant_sku);
     need(variants.length?!!variant:l.variant_sku===null,'invalid_variant');
     if(variant)need(Object.entries(variant.options).every(([k,v])=>/^[\x20-\x7e]+$/.test(k)&&typeof v==='string'&&/^[\x20-\x7e]+$/.test(v)),'unsupported_variant_options');
@@ -70,7 +80,7 @@ async function submit(db,key,d,ip,checkout){
     "SELECT c.id,c.business_id,c.public_version,v.snapshot FROM catalogues c JOIN catalogue_versions v ON v.business_id=c.business_id AND v.catalogue_id=c.id AND v.version=c.public_version WHERE c.id=? AND c.status='published'";
   const pub=await db.prepare(source+' AND '+GUARD).bind(key).first();
   need(pub&&pub.public_version===order.version,'publication_changed');
-  const est=estimate(JSON.parse(pub.snapshot),order),doc=JSON.stringify(est),total=est.totals[0],o=randomId(),event=randomId();
+  const est=estimate(JSON.parse(pub.snapshot),order,await blockedEntries(db,pub.id)),doc=JSON.stringify(est),total=est.totals[0],o=randomId(),event=randomId();
   if(delivery){
     zoneRow=await db.prepare('SELECT revision,zones FROM delivery_zone_revisions WHERE business_id=? AND revision<=? ORDER BY revision DESC LIMIT 1').bind(key,d.consent.settings_revision).first();
     const zones=zoneRow?JSON.parse(zoneRow.zones):[];
@@ -157,7 +167,7 @@ export async function estimateStoreOrder(db,key,d){
  requireId(key);need(exact(d,'lines,version'),'invalid_basket');const order=basket(d);
  const pub=await db.prepare("SELECT c.public_version,v.snapshot FROM catalogues c JOIN catalogue_versions v ON v.business_id=c.business_id AND v.catalogue_id=c.id AND v.version=c.public_version WHERE c.id=? AND c.status='published' AND "+GUARD).bind(key).first();
  need(pub&&pub.public_version===order.version,'publication_changed');
- const est=estimate(JSON.parse(pub.snapshot),order);
+ const est=estimate(JSON.parse(pub.snapshot),order,await blockedEntries(db,key));
  const valid=await db.prepare("SELECT c.id FROM catalogues c JOIN catalogue_versions v ON v.business_id=c.business_id AND v.catalogue_id=c.id AND v.version=c.public_version WHERE c.id=? AND c.status='published' AND c.public_version=? AND v.snapshot=? AND "+GUARD+" AND "+QUANTITY).bind(key,order.version,pub.snapshot,JSON.stringify(est)).first();
  need(valid,'publication_changed');return est;
 }
@@ -169,7 +179,7 @@ export async function estimatePersonalCheckout(db,business,d,ip){
  const order=basket(d);
  const pub=await db.prepare("SELECT c.id,c.public_version,v.snapshot,x.revision,x.collection,x.delivery,(SELECT z.zones FROM delivery_zone_revisions z WHERE z.business_id=c.business_id AND z.revision<=x.revision ORDER BY z.revision DESC LIMIT 1) zones,(SELECT z.revision FROM delivery_zone_revisions z WHERE z.business_id=c.business_id AND z.revision<=x.revision ORDER BY z.revision DESC LIMIT 1) zone_revision,(SELECT f.amount_minor FROM pcom_delivery_fee_rules f WHERE f.business_id=c.business_id ORDER BY revision DESC LIMIT 1) fee,(SELECT f.currency FROM pcom_delivery_fee_rules f WHERE f.business_id=c.business_id ORDER BY revision DESC LIMIT 1) fee_currency FROM pcom_storefronts s JOIN catalogues c ON c.business_id=s.business_id AND c.id=s.catalogue_id JOIN catalogue_versions v ON v.business_id=c.business_id AND v.catalogue_id=c.id AND v.version=c.public_version JOIN pcom_checkout_settings x ON x.business_id=s.business_id WHERE s.business_id=? AND c.status='published' AND "+GUARD+" AND "+POLICY).bind(business).first();
  need(pub&&pub.public_version===order.version&&pub[d.mode]===1,'checkout_mode_disabled');
- const est=estimate(JSON.parse(pub.snapshot),order),total=est.totals[0],zones=JSON.parse(pub.zones??'[]');
+ const est=estimate(JSON.parse(pub.snapshot),order,await blockedEntries(db,pub.id)),total=est.totals[0],zones=JSON.parse(pub.zones??'[]');
  let fee=0,zone=null;
  if(d.mode==='delivery'&&zones.length){
   zone=zones.find(z=>z.code===d.zone_code);need(zone,'delivery_zone_unavailable');need(zone.currency===total.currency,'delivery_currency_mismatch');fee=zone.amount_minor;

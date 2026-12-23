@@ -141,3 +141,18 @@ fieldset{border:0;padding:0;min-width:0}legend{font-weight:700}.toolbar{display:
 .editor-advanced[hidden]{display:none}
 .variant-row{border:1px solid #d5dedb;border-radius:8px;padding:10px;margin:8px 0}
 .product-editor .quick-actions button{flex:1 1 140px;margin:0}
+/* UAT-02: account landing (My businesses), review status and draft previews */
+.business-card{display:flex;flex-direction:column;gap:10px}
+.biz-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.biz-icon{flex:0 0 44px;width:44px;height:44px;border-radius:12px;background:#e3f4ee;color:#006b65;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1.2rem}
+.biz-text{flex:1 1 140px;min-width:0}.biz-text h3,.biz-text p{margin:0;overflow-wrap:anywhere}.biz-text p{color:#3c4a45;font-size:.95rem}
+.status-chip{display:inline-block;padding:4px 10px;border-radius:999px;font-size:.85rem;font-weight:600;border:1px solid transparent;white-space:nowrap}
+.chip-published{background:#e3f6ea;color:#0a5c2e;border-color:#9fd5b3}.chip-under_review{background:#fff3d6;color:#6b4a00;border-color:#e6c46a}
+.chip-draft{background:#eef1f0;color:#33403b;border-color:#c5cecb}.chip-corrections,.chip-rejected,.chip-suspended{background:#fde8e6;color:#8a1c12;border-color:#e5a39d}
+.biz-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.biz-actions .primary{min-height:44px}
+.link-btn{background:none;border:0;color:#006b65;text-decoration:underline;min-height:44px;padding:0 6px}
+.review-panel{margin:12px 0}.review-list{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:8px 0}.review-list dt{font-weight:600}.review-list dd{margin:0;overflow-wrap:anywhere}
+.preview-note{background:#eef6ff;border:1px solid #b9d4f2;border-radius:8px;padding:8px 10px}
+.preview-frame{display:block;width:100%;height:75vh;min-height:420px;border:1px solid #c5cecb;border-radius:10px;background:#fff;margin-top:10px}
+.review-centre .review-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-bottom:1px solid #d5dedb;padding:8px 0}
+.review-centre #review-detail{margin-top:12px;border:1px solid #d5dedb;border-radius:10px;padding:12px;background:#fff}.review-centre #review-detail:empty{display:none}

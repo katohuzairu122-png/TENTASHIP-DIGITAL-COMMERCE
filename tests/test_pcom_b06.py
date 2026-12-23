@@ -86,6 +86,9 @@ class ServiceTests(unittest.TestCase):
         with connect(self.cfg.database) as source, connect(cfg.database) as dest:source.backup(dest)
         with connect(cfg.database) as c:
             self.assertEqual(c.execute('SELECT COUNT(*) FROM booking_attendance_outcomes').fetchone()[0],0)
+            # 0040 (publication governance and product lifecycle) is removed first.
+            for name in ('entry_lifecycle_events','entry_lifecycle','publication_review_events','publication_reviews','publication_approvals'):c.execute('DROP TABLE '+name)
+            c.execute("DELETE FROM schema_migrations WHERE version='0040_publication_governance.sql'")
             # 0039 (contact and delivery location) is removed first.
             c.execute('DROP TABLE order_delivery_locations');c.execute('DROP TABLE business_contacts');c.execute("DELETE FROM schema_migrations WHERE version='0039_contact_location.sql'")
             # 0038 (request messages) is removed first.
