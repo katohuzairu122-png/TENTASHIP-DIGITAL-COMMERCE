@@ -33,5 +33,6 @@
   "0032_branch_operations.sql": "20201fa3b241c770eddde98d997b99d9460aceab967d01e9496c0f5ca0a6a6a5",
   "0033_commercial_resolution.sql": "3db1eabdd1154fd5889625186f26cb7ac350b924e3e2376f636a24061af6e865",
   "0034_booking_attendance_outcomes.sql": "319b5fb2e4f40b12def7301a6b603f631313ba68a3a5cc08ed42c2824ebea956",
-  "0035_account_recovery.sql": "f073027c658f0601278f24219daa2dd566ebf29ef19c43da3035a53b60994cf3"
+  "0035_account_recovery.sql": "f073027c658f0601278f24219daa2dd566ebf29ef19c43da3035a53b60994cf3",
+  "0036_merchant_mfa.sql": "633132c9a5961c048ad2b8b2576b311c69d0ff2067a4dddb5f667ef5fe3c0e71"
 }

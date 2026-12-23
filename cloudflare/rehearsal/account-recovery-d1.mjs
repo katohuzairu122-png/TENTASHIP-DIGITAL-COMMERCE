@@ -2,6 +2,7 @@
 // single-use, time-limited and consumed in the same atomic batch that applies their effect.
 import {randomBytes,createHash} from 'node:crypto';
 import {GUARD,atomic,hashToken} from './commercial-d1.mjs';
+import {mfaStatus} from './merchant-mfa-d1.mjs';
 import {credentials,passwordHash,limitRequests as limit,trustedOrigin as origin} from './identity-d1.mjs';
 const sha=v=>createHash('sha256').update(v).digest('hex');
 const SECRET=/^[A-Za-z0-9_-]{43}$/;
@@ -27,7 +28,7 @@ const issue=(db,userId,purpose,digest,event,delivery,extraGuard,extraBinds)=>[
 export async function accountStatus(db,token){
   const u=await session(db,token);
   const v=await db.prepare('SELECT verified_at FROM account_verifications WHERE user_id=?').bind(u.id).first();
-  return {email:u.email,email_verified:!!v};
+  return {email:u.email,email_verified:!!v,mfa:await mfaStatus(db,u.id)};
 }
 export async function requestVerification(db,token,ip,mailer){
   const u=await session(db,token);
