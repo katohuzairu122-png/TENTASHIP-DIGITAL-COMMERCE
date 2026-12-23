@@ -1,0 +1,21 @@
+{
+ "_note": "SYNTHETIC acceptance fixture for owner testing after an authorized staging deployment. Not seeded anywhere. Entered by the owner through the merchant workspace; no real customer data. The WhatsApp number uses the fictional 555-01xx range and will not reach a real person.",
+ "business": {"name": "Demo Cafe (SYNTHETIC)", "currency": "KWD", "industry": "restaurant", "country": "KW"},
+ "contact": {"whatsapp": "+965 5550 0123", "show_whatsapp": true, "address": "Demo Street, Kuwait City (synthetic)", "show_location": true, "latitude_e6": 29375900, "longitude_e6": 47977400},
+ "products": [
+  {"name": "Cappuccino", "price_minor": 1500, "stock": 20, "note": "picture-first entry; photo of a synthetic 480x320 image"},
+  {"name": "Flat white", "price_minor": 1700, "stock": 20},
+  {"name": "Croissant", "price_minor": 900, "stock": 12},
+  {"name": "Custom celebration cake", "price_minor": null, "stock": null, "note": "quote-only: customer requests a price, merchant offers 12.000 KWD, customer accepts"}
+ ],
+ "checkout": {"collection": true, "delivery": true, "zones": [{"code": "near", "label": "Near zone", "amount_minor": 500}, {"code": "far", "label": "Far zone", "amount_minor": 900}]},
+ "scenarios": [
+  "Merchant: sign in through Access, enrol MFA, create profile, add four items with pictures, publish, set storefront alias.",
+  "Customer (second device, no account): open /s/<alias>, browse menu, open Contact, tap WhatsApp then Directions (leaving-Tentaship notice shown, nothing opens silently).",
+  "Customer: ask about Cappuccino on WhatsApp (message names the item); request a price for the cake; merchant offers; customer accepts.",
+  "Customer: checkout the accepted quotation as collection, then repeat as delivery with the Near zone; fee and conditions shown before consent.",
+  "Customer: on the delivery order, share location with explicit consent (or skip); coordinates never appear on public pages.",
+  "Merchant: accept, prepare, mark ready, dispatch, complete; open delivery location in Maps (audited); message customer on WhatsApp; record an offline receipt.",
+  "Customer: open /track-order with the tracking key and see the same lifecycle."
+ ]
+}
