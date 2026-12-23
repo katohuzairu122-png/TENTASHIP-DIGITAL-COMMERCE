@@ -8,5 +8,7 @@
   "0034_booking_attendance_outcomes.sql": "7e698d49fb68659a920fff9f12154375797c2e37719ad8e526a18adbc0d39ffc",
   "0035_account_recovery.sql": "57c50340c049a2eca7867eba908086f2d566609ba0e0b0b08266105ba38a3ba0",
   "0036_merchant_mfa.sql": "ce7792aad8826904ae27f7d533f9a3e57ba236ee91dad9c06b4c09f0650aaf9a",
-  "0037_mfa_enforcement.sql": "c12d5637062a22445394dfedbea81cc54f5ba59fa145271256f2ace7e53429a7"
+  "0037_mfa_enforcement.sql": "c12d5637062a22445394dfedbea81cc54f5ba59fa145271256f2ace7e53429a7",
+  "0038_request_messages.sql": "42ba4cb8cc61b7ef990c704e124bd36383de7cf65960b6611234f66f18a56852",
+  "0039_contact_location.sql": "f1ee75119603077294a8bc3651e1a99bf6352f3b822d30943e8759988a6fbdeb"
 }

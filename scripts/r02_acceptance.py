@@ -80,6 +80,9 @@ with sync_playwright() as p:
     c.screenshot(path=str(out / 'c5-sent.png')); c.get_by_role('button', name='Close').click()
     # Merchant sees the item-linked message and replies with an offer.
     m.get_by_role('button', name='Orders', exact=True).click(); m.get_by_role('button', name='Messages', exact=True).click(); m.wait_for_timeout(300)
+    m.get_by_role('button', name='Conversation with the customer').first.click(); expect(m.get_by_text('No messages yet.').first).to_be_visible()
+    m.get_by_label('Reply to the customer').first.fill('We can do that today.'); m.get_by_role('button', name='Send reply').first.click()
+    expect(m.get_by_text('You: We can do that today.').first).to_be_visible(timeout=8000); check('merchant can converse with the customer from Messages', True)
     expect(m.locator('#simple-view')).to_contain_text('Cappuccino × 2'); expect(m.locator('#simple-view')).to_contain_text('Price offer'); m.screenshot(path=str(out / 'm6-message.png'))
     form = m.locator('form').filter(has=m.get_by_role('heading', name='Send quotation'))
     form.get_by_label('Terms').fill('Two for 2.700 KWD, ready today'); form.get_by_label('Total for Cappuccino').fill('2.700')
@@ -99,6 +102,13 @@ with sync_playwright() as p:
     expect(m.locator('#simple-view')).to_contain_text('Order'); m.screenshot(path=str(out / 'm9-order.png'))
     c.get_by_role('button', name='Close').first.click(); c.get_by_role('button', name='My requests').click(); expect(c.locator('#my-dialog')).to_contain_text('Your order was created'); c.screenshot(path=str(out / 'c9-order-visible.png'))
     check('order visible to both merchant and customer', True)
+    # NEW-TDC-R04: merchant contact and location settings (private until switched on; invalid numbers are refused).
+    m.get_by_role('button', name='More', exact=True).click(); m.get_by_role('button', name='Contact and location', exact=True).click(); m.wait_for_timeout(300)
+    form = m.locator('form').filter(has=m.get_by_role('heading', name='Business contact and location'))
+    form.get_by_label('WhatsApp business number (with country code, e.g. +965 5000 0000)').fill('0700000000'); form.get_by_label('Show WhatsApp to customers').select_option('1'); form.get_by_role('button', name='Save').click(); m.wait_for_timeout(500)
+    check('invalid WhatsApp number is refused', 'Saved.' not in m.locator('#status').inner_text())
+    form.get_by_label('WhatsApp business number (with country code, e.g. +965 5000 0000)').fill('+965 5000 0000'); form.get_by_role('button', name='Save').click(); expect(m.locator('#status')).to_have_text('Saved.'); m.screenshot(path=str(out / 'm10-contact.png'))
+    check('merchant can save WhatsApp contact settings', True)
     # Tenant isolation quick check on the public page: draft/withdrawn content is not exposed after withdrawal.
     check('no page errors', not errors)
     br.close()

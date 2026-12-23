@@ -11,6 +11,9 @@ import {merchantOrders,transitionMerchantOrder,guestOrder,guestOrderAlerts,cance
 import {confirmInstitutionalEnrollment} from './institutional-enrollment-d1.mjs';
 import {startInstitutionalFactor,confirmInstitutionalFactor,loginInstitutional,institutionalSessionStatus,logoutInstitutional} from './institutional-mfa-d1.mjs';
 import {revokeConversionConsent} from './quote-conversion-d1.mjs';
+import {quoteCheckout,checkoutOptions} from './quote-checkout-d1.mjs';
+import {getContact,putContact,publicContact,publicLinks,guestOrderLinks,shareDeliveryLocation,guestDeliveryLocationStatus,merchantOrderLinks} from './contact-links-d1.mjs';
+import {guestMessages,merchantMessages,guestPostMessage,merchantPostMessage} from './request-messages-d1.mjs';
 import {financeView,changeFinance,checkoutView,changeCheckoutProgress,submitPersonalCheckout,recoverPersonalCheckout,merchantCheckoutSettings} from './checkout-finance-http-d1.mjs';
 import {accountView,profileList,createProfile,profileView,profileLocations,addLocation,merchantInbox,merchantEntitlement,changeWorkspace} from './onboarding-d1.mjs';
 import {readCatalogue,createCatalogue,updateCatalogue,createEntry,replaceBaseDetails,publicCatalogue,publicPersonalCatalogue,storefrontView,configureStorefront,resolveAlias} from './catalogue-authoring-d1.mjs';
@@ -197,6 +200,24 @@ function commerceRoute(path,method){
  if(config){const [,b,c,kind]=config;return method==='PUT'?['PUT',kind==='ordering'?['enabled']:['kind','enabled'],(db,k,d,ip,t)=>catalogueSettings(db,t,b,c,kind,d)]:['GET',[],(db,k,d,ip,t)=>catalogueSettings(db,t,b,c,kind)];}
  const reqPublic=/^\/api\/v1\/public\/commerce\/store\/([a-f0-9]{32})\/requests$/.exec(path);
  if(reqPublic)return method==='GET'?['GET',[],db=>discoverStoreRequests(db,reqPublic[1])]:['POST',['kind','version','branch_id','details','request_token'],(db,k,d,ip)=>submitRequestHttp(db,reqPublic[1],d,ip),'created'];
+ const msgGuest=/^\/api\/v1\/public\/requests\/([a-f0-9]{32})\/messages$/.exec(path);
+ if(msgGuest)return method==='POST'?['POST',['body','message_key'],(db,k,d,ip,t)=>guestPostMessage(db,msgGuest[1],t,d,ip)]:['GET',[],(db,k,d,ip,t)=>guestMessages(db,msgGuest[1],t)];
+ const msgMerchant=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/commercial-requests\/([a-f0-9]{32})\/messages$/.exec(path);
+ if(msgMerchant)return method==='POST'?['POST',['body','message_key'],(db,k,d,ip,t)=>merchantPostMessage(db,t,msgMerchant[1],msgMerchant[2],d)]:['GET',[],(db,k,d,ip,t)=>merchantMessages(db,t,msgMerchant[1],msgMerchant[2])];
+ const optionsRoute=/^\/api\/v1\/public\/requests\/([a-f0-9]{32})\/conversion\/checkout-options$/.exec(path);
+ if(optionsRoute)return ['GET',[],(db,k,d,ip,t)=>checkoutOptions(db,optionsRoute[1],t,ip)];
+ const contactCfg=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/contact$/.exec(path);
+ if(contactCfg)return method==='PUT'?['PUT',['expected_revision','whatsapp','show_whatsapp','address','latitude_e6','longitude_e6','show_location'],(db,k,d,ip,t)=>putContact(db,t,contactCfg[1],d)]:['GET',[],(db,k,d,ip,t)=>getContact(db,t,contactCfg[1])];
+ const storeLinks=/^\/api\/v1\/public\/stores\/([a-f0-9]{32})\/contact-links$/.exec(path);
+ if(storeLinks)return ['POST',['topic','item_id?'],(db,k,d,ip)=>publicLinks(db,storeLinks[1],d,ip)];
+ const orderLinks=/^\/api\/v1\/public\/orders\/([a-f0-9]{32})\/contact-links$/.exec(path);
+ if(orderLinks)return ['POST',['topic'],(db,k,d,ip,t)=>guestOrderLinks(db,orderLinks[1],t,d,ip)];
+ const orderLoc=/^\/api\/v1\/public\/orders\/([a-f0-9]{32})\/delivery-location$/.exec(path);
+ if(orderLoc)return method==='POST'?['POST',['consent','latitude_e6','longitude_e6','accuracy_m?'],(db,k,d,ip,t)=>shareDeliveryLocation(db,orderLoc[1],t,d,ip)]:['GET',[],(db,k,d,ip,t)=>guestDeliveryLocationStatus(db,orderLoc[1],t)];
+ const merchantLinks=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/orders\/([a-f0-9]{32})\/contact-links$/.exec(path);
+ if(merchantLinks)return ['POST',[],(db,k,d,ip,t)=>merchantOrderLinks(db,t,merchantLinks[1],merchantLinks[2])];
+ const reqCheckout=/^\/api\/v1\/public\/requests\/([a-f0-9]{32})\/conversion\/checkout$/.exec(path);
+ if(reqCheckout&&method==='POST')return ['POST',['mode','zone_code?','expected_revision?','consent?','customer_name?','customer_phone?','delivery_destination?'],(db,k,d,ip,t)=>quoteCheckout(db,reqCheckout[1],t,d,ip)];
  const reqGuest=/^\/api\/v1\/public\/requests\/([a-f0-9]{32})(\/conversion)?$/.exec(path);
  if(reqGuest){const [,id,conversion]=reqGuest;if(conversion)return method==='GET'?['GET',[],(db,k,d,ip,t)=>previewRequestHttp(db,t,id)]:['POST',['expected_revision','amount_minor','currency'],(db,k,d,ip,t)=>authorizeRequestHttp(db,t,id,d)];
  return method==='POST'?['POST',['action','expected_revision','starts_at?','ends_at?','replacement_token?','amount_minor?','currency?','terms?'],(db,k,d,ip,t)=>guestRequestAction(db,t,id,d)]:['GET',[],(db,k,d,ip,t)=>requestView(db,t,null,id)];}
@@ -225,7 +246,7 @@ function commerceRoute(path,method){
 }
 
 // Audit hook (NEW-TDC-07-R01): is an API path/method served natively by the Worker route table? Read-only; no database access.
-export function workerApiRouteKnown(path,method){return path==='/api/v1/health'||Object.hasOwn(institutional,path)||Object.hasOwn(merchantAuth,path)||(method==='POST'&&/^\/api\/v1\/public\/requests\/[a-f0-9]{32}\/conversion\/revoke$/.test(path))||!!commerceRoute(path,method);}
+export function workerApiRouteKnown(path,method){return path==='/api/v1/health'||Object.hasOwn(institutional,path)||Object.hasOwn(merchantAuth,path)||(method==='POST'&&/^\/api\/v1\/public\/requests\/[a-f0-9]{32}\/conversion\/(revoke|checkout)$/.test(path))||!!commerceRoute(path,method);}
 const institutional={
  '/api/v1/institutional/enrollment/confirm':['POST',['enrollment','password'],(db,k,d,ip)=>confirmInstitutionalEnrollment(db,d.enrollment,d.password,ip)],
  '/api/v1/institutional/mfa/start':['POST',['email','password','authorization'],(db,k,d,ip)=>startInstitutionalFactor(db,k,d.email,d.password,d.authorization,ip)],
@@ -320,7 +341,7 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
       const snap=kind==='q'?await resolveQR(db,id,req.method==='GET'):kind==='shop'?await publicPersonalCatalogue(db,id):await publicCatalogue(db,id);
       const entries=item?snap.entries.filter(e=>e.id===item):snap.entries;if(item&&!entries.length)return reply(404,{error:'not_found'});
       const businessName=(await db.prepare("SELECT b.name FROM catalogues c JOIN businesses b ON b.id=c.business_id WHERE c.id=?").bind(snap.id).first())?.name??null;
-      const html=renderMenuPage({snap:{...snap,entries},kind,id,item,businessName});
+      const html=renderMenuPage({snap:{...snap,entries},kind,id,item,businessName,contact:await publicContact(db,snap.id)});
       return new Response(req.method==='HEAD'?null:html,{status:200,headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
     }
     if(url.pathname==='/api/v1/health'){if(!['GET','HEAD'].includes(req.method))return reply(405,{error:'method_not_allowed'},{Allow:'GET, HEAD'});return reply(200,{service:'TCDC',status:'ok'});}
@@ -346,6 +367,10 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(code==='institutional_unavailable')return reply(403,{error:code});
     if(code==='institutional_enrollment_unavailable')return reply(400,{error:'invalid_enrollment'});
     if(['consent_not_revocable','invalid_revision','invalid_request_token'].includes(code))return reply(409,{error:'consent_not_revocable'});
+    if(['invalid_contact','invalid_location','invalid_contact_topic','consent_required'].includes(code))return reply(400,{error:code});
+    if(['contact_stale','contact_unavailable','delivery_location_conflict'].includes(code))return reply(409,{error:code});
+    if(code==='invalid_message')return reply(400,{error:code});
+    if(['message_limit','request_not_open'].includes(code))return reply(409,{error:code});
     if(['invalid_checkout_quote','invalid_fulfilment','invalid_finance_event','invalid_customer_details','invalid_customer_phone','explicit_checkout_consent_required'].includes(code))return reply(400,{error:code});
     if(['checkout_mode_disabled','checkout_terms_changed','delivery_zone_unavailable','delivery_zone_not_applicable','delivery_currency_mismatch','checkout_amount_limit','finance_unavailable_or_balance_exceeded','fulfilment_unavailable_or_stale','delivery_unavailable_or_stale'].includes(code))return reply(409,{error:code});
     if(['invalid_name','invalid_timezone','invalid_classification','invalid_country_code','invalid_phone','invalid_request_key','invalid_location','invalid_industry','invalid_entry_kind','invalid_product_details','invalid_local_image_reference','invalid_upload','invalid_raster','encoded_image_size_limit','unsupported_product_details','invalid_storefront_alias','unsupported_stock_configuration'].includes(code))return reply(400,{error:code});

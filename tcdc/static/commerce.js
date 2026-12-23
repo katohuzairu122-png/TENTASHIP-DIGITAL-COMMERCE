@@ -90,6 +90,7 @@
     out.className='msg-ok';out.textContent='Sent. The business will reply under My requests.';form.hidden=true;acts.hidden=true;
    }catch(e){out.className='msg-err';out.textContent=e.message==='invalid_amount'?'Enter a valid amount.':human(e);send.disabled=false;}
   });
+  if(root.dataset.wa==='1'){const ws=el('select');ws.setAttribute('aria-label','What would you like to ask on WhatsApp?');for(const [v,t] of [['availability','Check availability'],['information','More information'],['offer','Request an offer']]){const o=el('option',t);o.value=v;ws.append(o);}const wb=el('button','Ask about this item on WhatsApp');wb.type='button';wb.addEventListener('click',()=>waLink(wb,'/api/v1/public/stores/'+cat+'/contact-links',{topic:ws.value,item_id:info.id},null,out));d.append(ws,wb);}
   const foot=el('div','','dlg-actions');closeBtn(foot,d);
   const my=el('button','My requests');my.type='button';my.addEventListener('click',()=>{close(d);requestsDialog(my);});foot.append(my);
   d.append(acts,form,out,foot);open(d,opener);
@@ -97,6 +98,83 @@
   if(!preset)h.focus();
  }
  // My requests: item-linked conversation, offer, counter-offer, accept/decline, order confirmation.
+
+ // Accepted offer on a personal storefront: explicit checkout (cash only, no payment) with separate consent to the current total.
+ // R04: leaving-Tentaship disclosure before any external link (WhatsApp, Google Maps). Nothing is opened silently.
+ function leave(opener,destination,url){
+  const d=$('leave-dialog');head(d,'leave-title','Leaving Tentaship');
+  d.append(el('p','You are about to open '+destination+' in a new tab. '+(destination==='WhatsApp'?'The business’s number and your message text are shared with WhatsApp, whose terms apply. Tentaship does not see or record that chat.':'The place or address is shared with Google Maps, whose terms apply. Tentaship does not track your location.')));
+  const foot=el('div','','dlg-actions'),go=el('a','Continue to '+destination);go.href=url;go.target='_blank';go.rel='noopener noreferrer';go.className='btn-view';go.addEventListener('click',()=>setTimeout(()=>close(d),0));
+  foot.append(go);closeBtn(foot,d);d.append(foot);open(d,opener);
+ }
+ async function waLink(opener,url,body,secret,out){
+  try{const r=await call(url,'POST',body,secret);leave(opener,'WhatsApp',r.url);}catch(e){if(out)out.textContent=e.message==='contact_unavailable'?'The business has not enabled WhatsApp contact.':human(e);}
+ }
+ async function checkoutForm(m,r,digits,reopen){
+  const base='/api/v1/public/requests/'+m.id+'/conversion/checkout';
+  let opts;try{opts=await call(base+'-options','GET',null,m.secret);}catch{return null;}
+  const modes=[opts.collection&&'collection',opts.delivery&&'delivery'].filter(Boolean);if(!modes.length)return null;
+  const f=el('form','','checkout-form'),st=el('p','');st.setAttribute('role','status');
+  const ml=el('label','How would you like to receive it?'),ms=el('select');for(const k of modes){const o=el('option',k==='collection'?'Collection from the business':'Delivery (the business confirms)');o.value=k;ms.append(o);}ml.append(ms);
+  const zl=el('label','Delivery area'),zs=el('select');zl.append(zs);
+  if(opts.pricing.type==='zones')for(const z of opts.pricing.zones){const o=el('option',z.label+' · '+z.currency+' '+(z.amount_minor/10**digits(z.currency)).toFixed(digits(z.currency)));o.value=z.code;zs.append(o);}
+  const nl=el('label','Your name'),ni=el('input');ni.maxLength=100;ni.required=true;nl.append(ni);
+  const pl=el('label','Phone (with country code, e.g. +256700000000)'),pi=el('input');pi.type='tel';pi.maxLength=20;pi.required=true;pl.append(pi);
+  const al=el('label','Delivery address (area, street, building)'),ai=el('input');ai.maxLength=240;al.append(ai);
+  const money=t=>t.currency+' '+(t.amount_minor/10**digits(t.currency)).toFixed(digits(t.currency));
+  const cl=el('label','',''),ck=el('input');ck.type='checkbox';ck.required=true;const ct=el('span','');cl.append(ck,ct);
+  const b=el('button','Place order request','btn-view');b.type='submit';let v=null;
+  const cond=el('p','');
+  async function sync(){
+   const mode=ms.value,zone=mode==='delivery'&&opts.pricing.type==='zones'?zs.value:undefined;
+   al.hidden=mode==='collection';ai.required=mode==='delivery';zl.hidden=!(mode==='delivery'&&opts.pricing.type==='zones');
+   b.disabled=true;v=null;ct.textContent=' Checking the current terms…';
+   try{v=await call(base,'POST',{mode,...(zone?{zone_code:zone}:{})},m.secret);const t=v.checkout;
+    ct.textContent=' I agree to pay '+money(t)+' in cash on '+(mode==='collection'?'collection':'delivery')+(t.delivery_fee_minor?' (includes delivery fee '+money({currency:t.currency,amount_minor:t.delivery_fee_minor})+')':'')+'. No payment is taken online.';
+    cond.textContent=mode==='delivery'?'Delivery is a request: the business confirms or declines it. Charges shown include the delivery fee.':'Collection is arranged with the business after it accepts your order.';b.disabled=false;
+   }catch(e){ct.textContent=' ';cond.textContent=human(e);}
+  }
+  ms.addEventListener('change',sync);zs.addEventListener('change',sync);
+  f.append(el('p','Offer accepted. Complete your order request:'),ml,zl,nl,pl,al,cl,cond,b,st);
+  f.addEventListener('submit',async ev=>{ev.preventDefault();if(!v)return;b.disabled=true;st.textContent='Working…';const t=v.checkout;
+   try{await call(base,'POST',{mode:ms.value,...(t.zone_code?{zone_code:t.zone_code}:{}),expected_revision:v.request_revision,customer_name:ni.value.trim(),customer_phone:pi.value.trim(),delivery_destination:ms.value==='delivery'?ai.value.trim():'',consent:{accepted:true,settings_revision:t.settings_revision,payment_method:t.payment_method,currency:t.currency,amount_minor:t.amount_minor,...(t.zone_code?{zone_code:t.zone_code}:{})}},m.secret);await reopen();}
+   catch(e){st.textContent=human(e);b.disabled=false;}});
+  await sync();return f;
+ }
+ // R04: after an order exists, the customer may message the business on WhatsApp or (delivery only) share a delivery location once, with consent.
+ async function orderTools(m,orderId){
+  const box=el('div','','order-tools'),out=el('p','');out.setAttribute('role','status');
+  const url='/api/v1/public/orders/'+orderId;let loc=null;
+  try{loc=await call(url+'/delivery-location','GET',null,m.secret);}catch{return null;}
+  const wa=el('button','Message the business on WhatsApp');wa.type='button';wa.addEventListener('click',()=>waLink(wa,url+'/contact-links',{topic:loc.mode==='delivery'?'delivery':'collection'},m.secret,out));box.append(wa);
+  if(loc.mode==='delivery'){
+   if(loc.shared)box.append(el('p','Your delivery location was shared with the business.'));
+   else{
+    const ask=el('button','Share my delivery location (optional)');ask.type='button';
+    ask.addEventListener('click',()=>{ask.hidden=true;
+     box.append(el('p','Your device will ask for permission. Your location is sent once, only to this business for this delivery. It is not tracked and is never shown publicly. You can skip this and use your typed address.'));
+     const go=el('button','Allow and share once','btn-view');go.type='button';
+     go.addEventListener('click',()=>{if(!navigator.geolocation){out.textContent='Location is not available on this device. Your typed address will be used.';return;}go.disabled=true;out.textContent='Waiting for your device…';
+      navigator.geolocation.getCurrentPosition(async p=>{try{await call(url+'/delivery-location','POST',{consent:true,latitude_e6:Math.round(p.coords.latitude*1e6),longitude_e6:Math.round(p.coords.longitude*1e6),accuracy_m:Math.min(100000,Math.max(0,Math.round(p.coords.accuracy||0)))},m.secret);out.textContent='Location shared with the business.';go.hidden=true;}catch(e){out.textContent=human(e);go.disabled=false;}},()=>{out.textContent='Location permission was not given. Your typed address will be used.';go.disabled=false;},{enableHighAccuracy:false,timeout:15000,maximumAge:0});});
+     box.append(go);});
+    box.append(ask);
+   }
+  }
+  box.append(out);return box;
+ }
+
+ // Private conversation with the business about this request (bounded, immutable; never changes the request itself).
+ async function conversation(m,r){
+  const box=el('div','','conv'),base='/api/v1/public/requests/'+m.id+'/messages',open=['submitted','offered','accepted'].includes(r.state);
+  let t;try{t=await call(base,'GET',null,m.secret);}catch(e){return null;}
+  if(!t.items.length&&!open)return null;
+  box.append(el('strong','Messages'));
+  for(const x of t.items)box.append(el('p',(x.author==='customer'?'You: ':'Business: ')+x.body));
+  if(!open)return box;
+  const f=el('form'),i=el('input'),b=el('button','Send message','btn-view'),st=el('p','');i.maxLength=500;i.required=true;i.setAttribute('aria-label','Write a message to the business');b.type='submit';st.setAttribute('role','status');f.append(i,b,st);
+  f.addEventListener('submit',async ev=>{ev.preventDefault();b.disabled=true;st.textContent='Sending…';try{await call(base,'POST',{body:i.value,message_key:Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('')},m.secret);const nb=await conversation(m,r);box.replaceWith(nb);}catch(e){st.textContent=human(e);b.disabled=false;}});
+  box.append(f);return box;
+ }
  async function requestsDialog(opener){
   const d=$('my-dialog');head(d,'my-title','My requests');const list=el('div');d.append(list);const foot=el('div','','dlg-actions');closeBtn(foot,d);d.append(foot);open(d,opener);
   const mine=store.get();if(!mine.length){list.append(el('p','You have no requests in this browser session. Requests you send appear here; keep this tab open to follow replies.'));return;}
@@ -109,6 +187,7 @@
    if(e){row.append(el('p','Could not load this request. '+human(e)));list.append(row);continue;}
    const T={submitted:'Sent — waiting for the business.',offered:'The business sent an offer.',accepted:'You accepted the offer.',rejected:'The business declined this request.',cancelled:'This request was cancelled.',expired:'This request expired.'};
    row.append(el('p',T[r.state]||('Status: '+r.state)));
+   {const cv=await conversation(m,r);if(cv)row.append(cv);}
    const line=(r.payload.lines||[r.payload])[0];if(line?.quantity)row.append(el('p','Quantity: '+line.quantity));
    if(r.payload.requirements)row.append(el('p','Your message: '+r.payload.requirements));
    const digits=c=>c==='KWD'?3:['UGX','JPY'].includes(c)?0:2;
@@ -124,21 +203,27 @@
     cf.addEventListener('submit',async ev=>{ev.preventDefault();cb.disabled=true;try{const mm=ci.value.trim().match(/^(\d{1,9})(?:\.(\d{1,3}))?$/);const n=digits(o.currency);if(!mm||(mm[2]||'').length>n)throw Error('invalid_amount');const minor=Number(mm[1])*10**n+Number((mm[2]||'').padEnd(n,'0'));await call('/api/v1/public/requests/'+m.id,'POST',{action:'counter',expected_revision:r.revision,amount_minor:minor,currency:o.currency,terms:ti.value.replace(/[\u0000-\u001f\u007f]+/g,' ').trim()},m.secret);await requestsDialog(opener);}catch(x){st.className='msg-err';st.textContent=x.message==='invalid_amount'?'Enter a valid amount.':human(x);cb.disabled=false;}});
     row.append(a,cf);
    }
-   let canConvert=false;if(r.state==='accepted'&&!r.conversion){try{const v=await call('/api/v1/public/requests/'+m.id+'/conversion','GET',null,m.secret);canConvert=v.status==='preview';}catch{canConvert=false;}if(!canConvert)row.append(el('p','Offer accepted. The business will confirm the next step with you.'));}
+   let canConvert=false;if(r.state==='accepted'&&!r.conversion){try{const v=await call('/api/v1/public/requests/'+m.id+'/conversion','GET',null,m.secret);canConvert=v.status==='preview';}catch{canConvert=false;}if(!canConvert){const co=await checkoutForm(m,r,digits,()=>requestsDialog(opener));if(co)row.append(co);else row.append(el('p','Offer accepted. The business will confirm the next step with you.'));}}
    if(r.state==='accepted'&&!r.conversion&&canConvert)row.append(act('Confirm order request',async()=>{const p='/api/v1/public/requests/'+m.id+'/conversion',v=await call(p,'GET',null,m.secret);if(v.status!=='preview')throw Error('request_unavailable_or_stale');const t=v.estimate.totals[0];await call(p,'POST',{expected_revision:v.request_revision,amount_minor:t.amount_minor,currency:t.currency},m.secret);},'btn-view'));
    if(r.conversion?.status==='authorized')row.append(el('p','Order confirmed by you. The business will create your order. No payment is taken.'));
-   if(r.conversion?.status==='converted'){row.append(el('p','Your order was created. Reference: '+r.conversion.order_id));const a=el('a','Track this order');a.href='/track-order';row.append(a);}
+   if(r.conversion?.status==='converted'){row.append(el('p','Your order was created. Reference: '+r.conversion.order_id));const a=el('a','Track this order');a.href='/track-order';row.append(a);{const ot=await orderTools(m,r.conversion.order_id);if(ot)row.append(ot);}}
    if(['submitted'].includes(r.state)&&!counter)row.append(act('Cancel request',()=>call('/api/v1/public/requests/'+m.id,'POST',{action:'cancel',expected_revision:r.revision},m.secret)));
    row.append(st);list.append(row);
   }
  }
  function infoDialog(opener,contact){
   const d=$('info-dialog');head(d,'info-title',contact?'Contact business':'Business details');
-  d.append(el('p',contact?'Customer contact is handled inside this menu. Pick an item and choose Ask availability or Request more information; the business replies under My requests.':'Browse without an account. Prices and availability are set by the business. No payment is taken online, and nothing is final until the business confirms.'));
-  const foot=el('div','','dlg-actions');closeBtn(foot,d);d.append(foot);open(d,opener);
+  const out=el('p','');out.setAttribute('role','status');
+  if(contact){
+   d.append(el('p','Pick an item and choose Ask availability or Request more information; the business replies under My requests.'));
+   if(root.dataset.wa==='1'){const w=el('button','Message on WhatsApp');w.type='button';w.addEventListener('click',()=>waLink(w,'/api/v1/public/stores/'+cat+'/contact-links',{topic:'general'},null,out));d.append(w);}
+   if(root.dataset.dir){d.append(el('p',root.dataset.addr||''));const g=el('button','Directions');g.type='button';g.addEventListener('click',()=>leave(g,'Google Maps',root.dataset.dir));d.append(g);}
+  }else d.append(el('p','Browse without an account. Prices and availability are set by the business. No payment is taken online, and nothing is final until the business confirms it.'));
+  d.append(out);const foot=el('div','','dlg-actions');closeBtn(foot,d);d.append(foot);open(d,opener);
  }
  root.addEventListener('click',ev=>{const b=ev.target.closest('button[data-act]');if(!b)return;const card=b.closest('.menu-card'),info=JSON.parse(card.dataset.info);itemDialog(info,b,b.dataset.act==='view'?null:b.dataset.act);});
  $('open-contact').addEventListener('click',e=>infoDialog(e.currentTarget,true));
+ {const w=$('open-wa'),g=$('open-dir');if(w)w.addEventListener('click',()=>waLink(w,'/api/v1/public/stores/'+cat+'/contact-links',{topic:'general'},null,$('menu-count')));if(g)g.addEventListener('click',()=>leave(g,'Google Maps',root.dataset.dir));}
  $('open-details').addEventListener('click',e=>infoDialog(e.currentTarget,false));
  $('share-store').addEventListener('click',async e=>{const url=location.origin+location.pathname;try{if(navigator.share){await navigator.share({title:document.title,url});return;}await navigator.clipboard.writeText(url);e.currentTarget.textContent='Link copied';setTimeout(()=>{e.currentTarget.textContent='Share';},2000);}catch{e.currentTarget.textContent='Copy the address bar';}});
  for(const b of document.querySelectorAll('.bottom-nav button'))b.addEventListener('click',()=>{const k=b.dataset.nav;if(k==='requests')requestsDialog(b);else if(k==='details')infoDialog(b,false);else window.scrollTo({top:0,behavior:'smooth'});});

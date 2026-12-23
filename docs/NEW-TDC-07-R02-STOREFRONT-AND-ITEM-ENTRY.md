@@ -15,10 +15,10 @@ Probes with an authorized owner session against the current Worker return 200 fo
 `scripts/r02/run.sh` (fresh Miniflare Worker world per browser, mobile 390×844): 16/16 checks on chromium, firefox and webkit — picture-first entry → menu publication → customer discovery with picture → price offer → merchant offer → customer counter-offer → merchant re-offer → accept → confirm → order visible to both parties; no page errors. `menu-storefront.test.mjs`: picture publication/tenancy/escaping/no stock numbers/withdrawal; negotiation lifecycle; bound storefront fails closed. Screenshots are attached to the session, not committed.
 
 ## Known gaps (not closed)
-1. No free-text merchant↔customer thread without a price; an offer's *terms* field is the reply channel. A real thread needs a migration and design.
+1. ~~No free-text thread~~ — closed by NEW-TDC-R03 (migration 0038 request messages; see `docs/NEW-TDC-R03-QUOTE-CHECKOUT-AND-THREAD.md`).
 2. Quantities are never shown publicly (invariant); badges only. No "Open" badge or cover image (no hours model; no approved safe cover delivery).
 3. No customer account/"Account" tab; replaced by a Details dialog.
-4. Negotiated quote → order conversion **fails closed** for catalogues bound to a personal storefront alias (existing consent-control policy). Customers see "Offer accepted. The business will confirm the next step." A Worker-native personal-checkout quote design is required.
+4. ~~Quote → order conversion fails closed for alias-bound storefronts~~ — closed by NEW-TDC-R03 (Worker-native accepted-quotation checkout, collection and flat-fee delivery; delivery zones are now selectable through R04 `checkout-options`).
 5. Customer menu text is English only; fr/ar merchant strings are unreviewed.
 6. Quote requests support single-variant, non-made-to-order items only.
 7. Real-device, WCAG, hosted and staging acceptance pending; the staging revision itself is unaudited.
