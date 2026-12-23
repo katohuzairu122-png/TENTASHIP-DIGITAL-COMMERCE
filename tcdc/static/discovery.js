@@ -24,7 +24,7 @@ async function load(reset){if(!reset&&busy)return;if(reset){generation++;cursor=
  const g=generation,p=new URLSearchParams(filters);if(cursor)p.set('after',cursor);busy=true;$('more').hidden=true;$('status').textContent='Searching…';
  try{const r=await fetch('/api/v1/public/discovery?'+p,{cache:'no-store'}),d=await r.json();if(g!==generation)return;if(!r.ok)throw Error(d.error==='invalid_discovery_filter'?'Those filters could not be used. Clear them and try again.':'Search is unavailable right now. Please try again.');
   for(const b of d.items)$('results').append(card(b));cursor=d.next_cursor;$('more').hidden=!cursor;const n=$('results').children.length;$('empty').hidden=n>0;
-  $('status').textContent=n?n+(n===1?' business found.':' businesses found.')+(cursor?' More results may be available.':''):''}
+  $('status').textContent=n+(n===1?' business found.':' businesses found.')+(cursor?' More results may be available.':'')}
  catch(e){if(g===generation){$('status').textContent=e.message;$('empty').hidden=true}}finally{if(g===generation)busy=false}}
 $('search').onsubmit=e=>{e.preventDefault();cat='';for(const b of grid.children)b.setAttribute('aria-pressed','false');load(true)};
 $('filters').onsubmit=e=>{e.preventDefault();load(true)};sel.onchange=()=>load(true);$('more').onclick=()=>load(false);
