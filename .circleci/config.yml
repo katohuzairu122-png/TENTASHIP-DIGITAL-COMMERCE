@@ -1,4 +1,7 @@
-# Manual supplemental CI only. GitHub remains the authoritative release gate.
+# STANDBY CI FALLBACK (owner directive 2026-12-23, docs/ADR-CI-POLICY-02.md).
+# GitHub Actions is the primary and authoritative CI/CD. Do not run these pipelines during normal development;
+# use only when GitHub Actions is unavailable or materially restricted. Not a release criterion.
+# Manual supplemental CI only (both parameters default false).
 version: 2.1
 parameters:
   run_supplemental_ci:

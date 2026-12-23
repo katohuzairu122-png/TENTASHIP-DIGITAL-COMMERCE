@@ -113,3 +113,17 @@ test('security events are immutable and a quarantined restore refuses recovery',
   assert.equal((await J(await f.call('/api/v1/auth/recovery/reset','POST',{token:mailer.outbox[0].token,new_password:P2}))).status>=400,true);
   assert.equal(await f.db.prepare('SELECT COUNT(*) n FROM account_verifications').first('n'),0);
 });
+test('recovery timing: delivery is deferred past the response and unknown addresses never reach the mailer',async t=>{
+  let release,calls=0;const gate=new Promise(r=>{release=r;});const pending=[];
+  const slow={mode:'provider',async send(){calls++;await gate;return {delivered:true};}};
+  const f=await makeFixture(t,'rec-defer',{mailer:slow,defer:p=>pending.push(p)});
+  await f.call('/api/v1/auth/register','POST',{email:E,password:P1});
+  const t0=Date.now();
+  const known=await J(await f.call('/api/v1/auth/recovery/request','POST',{email:E}));
+  const unknown=await J(await f.call('/api/v1/auth/recovery/request','POST',{email:'nobody@example.invalid'}));
+  assert.deepEqual(known,unknown,'identical response');
+  assert.equal(pending.length,1,'only a known account schedules delivery');
+  assert.ok(Date.now()-t0<5000,'response did not wait on the blocked provider');
+  release();await Promise.all(pending);assert.equal(calls,1);
+  assert.equal(await f.db.prepare("SELECT COUNT(*) n FROM account_security_events WHERE event='recovery_requested'").first('n'),1,'unknown address writes nothing');
+});

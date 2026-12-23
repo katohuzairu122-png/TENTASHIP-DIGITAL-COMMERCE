@@ -82,7 +82,7 @@ const merchantAuth={
  '/api/v1/auth/account':['GET',[],(db,k,d,ip,t)=>accountStatus(db,t)],
  '/api/v1/auth/verify-email/request':['POST',[],(db,k,d,ip,t,m)=>requestVerification(db,t,ip,m)],
  '/api/v1/auth/verify-email/confirm':['POST',['token'],(db,k,d,ip)=>confirmVerification(db,d.token,ip)],
- '/api/v1/auth/recovery/request':['POST',['email'],(db,k,d,ip,t,m)=>requestRecovery(db,d.email,ip,m)],
+ '/api/v1/auth/recovery/request':['POST',['email'],(db,k,d,ip,t,m,df)=>requestRecovery(db,d.email,ip,m,df)],
  '/api/v1/auth/recovery/reset':['POST',['token','new_password'],(db,k,d,ip)=>resetPassword(db,d.token,d.new_password,ip)],
  '/api/v1/auth/sessions/revoke-all':['POST',[],(db,k,d,ip,t)=>revokeAllSessions(db,t)],
  '/api/v1/auth/logout':['POST',[],async(db,k,d,ip,t)=>{await revokeMerchantSession(db,t);return {status:'logged_out'};}]
@@ -228,7 +228,7 @@ const institutional={
  '/api/v1/institutional/logout':['POST',[],(db,k,d,ip,t)=>logoutInstitutional(db,k,t)]
 };
 // Explicitly inject trusted origin at transport boundary. Never trust request headers for IP.
-export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=null,authorizeStaging=null,mailer=disabledMailer}){
+export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=null,authorizeStaging=null,mailer=disabledMailer,defer=null}){
  if(!['test','restricted-staging'].includes(environment)||(environment==='test'&&authorizeStaging!==null)||(environment==='restricted-staging'&&typeof authorizeStaging!=='function')||typeof db?.prepare!=='function'||typeof db?.batch!=='function'||!(custody instanceof Uint8Array)||custody.length!==32||typeof origin!=='function'||typeof loadAsset!=='function'||(loadMedia!==null&&typeof loadMedia!=='function'))throw Error('isolated_test_composition_required');
  return async req=>{
   try{
@@ -323,7 +323,7 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(req.method!==route[0])return reply(405,{error:'method_not_allowed'},{Allow:route[0]});
     if(route[5]){const h=await hashToken(token);if(!await db.prepare(AUTH).bind(route[5],h).first())return reply(404,{error:'not_found'});}
     const d=route[1].length?await body(req,route[1],route[4]):{};
-    const result=await route[2](db,custody,d,ip,token,mailer);
+    const result=await route[2](db,custody,d,ip,token,mailer,defer);
     return reply(route[3]==='created'?(result.created?201:200):route[3]??200,result);
   }catch(e){
     if(e instanceof HttpFault)return reply(e.status,{error:e.message});

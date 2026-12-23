@@ -15,7 +15,7 @@ function assertBindings(env){
 }
 const allowed=new Set(['discovery.html','discovery.js','transactions-native.html','transactions.js','governance.html','governance.js','platform.html','platform.js','requests.html','requests.js','commerce.js','pcom-identity.html','pcom-identity.js','merchant.css','finance.html','finance.js','orders.html','orders.js','track.html','track.js','storefront.css','i18n.js','i18n-attendance.js','i18n-shell.js','i18n-messages.js']);
 export default {
- async fetch(req,env){
+ async fetch(req,env,ctx){
   try{
    assertBindings(env);
    const staging=env.TCDC_ENVIRONMENT==='staging';
@@ -32,7 +32,7 @@ export default {
    const custody=Buffer.from(env.TCDC_MFA_CUSTODY,'hex');
    // Email delivery stays disabled unless the Owner configures all of: mode, binding, sender and public https origin.
    const mailer=env.TCDC_EMAIL_MODE==='cloudflare'?cloudflareMailer(env.EMAIL,{from:env.TCDC_EMAIL_FROM,baseUrl:env.TCDC_PUBLIC_ORIGIN}):undefined;
-   const app=createD1Core({db:env.DB,custody,mailer,environment:staging?'restricted-staging':'test',authorizeStaging,origin:()=> 'isolated-worker',loadMedia:createMediaReader(env.DB,env.MEDIA,env.TCDC_NAMESPACE),loadAsset:async file=>{
+   const app=createD1Core({db:env.DB,custody,mailer,defer:ctx&&typeof ctx.waitUntil==='function'?p=>ctx.waitUntil(p):null,environment:staging?'restricted-staging':'test',authorizeStaging,origin:()=> 'isolated-worker',loadMedia:createMediaReader(env.DB,env.MEDIA,env.TCDC_NAMESPACE),loadAsset:async file=>{
     if(!allowed.has(file))throw Error('asset_unavailable');
     const asset=await env.ASSETS.fetch(new Request('https://assets.internal/'+file,{method:'GET'}));
     if(asset.status!==200)throw Error('asset_unavailable');

@@ -54,7 +54,9 @@ export async function confirmVerification(db,secret,ip){
   return {status:'email_verified'};
 }
 // Always the same answer for known, unknown and unverified addresses.
-export async function requestRecovery(db,email,ip,mailer){
+// Timing: known and unknown addresses run one batch of the same statement count, and delivery (the slow, provider-dependent
+// step) is deferred past the response when a `defer` hook is supplied (Worker waitUntil), so response time carries no account state.
+export async function requestRecovery(db,email,ip,mailer,defer=null){
   await limit(db,'recovery-ip:'+origin(ip),10);
   const e=credentials(email,'x'.repeat(12));
   await limit(db,'recovery-account:'+sha(e),3);
@@ -62,7 +64,15 @@ export async function requestRecovery(db,email,ip,mailer){
   const {raw,digest}=newSecret();
   if(user){
     await atomic(db,issue(db,user.id,'reset_password',digest,'recovery_requested',mailer.mode,'',[]));
-    await deliver(mailer,{to:e,purpose:'reset_password',token:raw,expires_at:Math.floor(Date.now()/1000)+TTL.reset_password});
+    const sending=deliver(mailer,{to:e,purpose:'reset_password',token:raw,expires_at:Math.floor(Date.now()/1000)+TTL.reset_password});
+    if(defer)defer(sending);else await sending;
+  }else{
+    // Equal-shape no-op batch: same statement count and database round trip, no row touched.
+    await db.batch([
+      db.prepare('UPDATE account_challenges SET consumed_at=consumed_at WHERE token_hash=? AND '+GUARD).bind(digest),
+      db.prepare('SELECT 1 x FROM account_challenges WHERE token_hash=? AND '+GUARD).bind(digest),
+      db.prepare('SELECT 1 x FROM account_challenges WHERE token_hash=? AND '+GUARD).bind(digest)
+    ]);
   }
   return {status:'accepted'};
 }

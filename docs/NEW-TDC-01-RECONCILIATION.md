@@ -30,3 +30,10 @@ No TODO/FIXME/stub/"not implemented" markers in `cloudflare/` or `tcdc/` source 
 | G-6 | Real email provider, WCAG/real-device, fr/ar review, payments, staging/prod | External / Owner authorization (unchanged) |
 
 Per the directive, restricted capabilities (G-4, G-5) stay disabled until implemented and acceptance-tested.
+
+## Reconciliation against merged main (2026-12-23)
+- PR #65 merged into `main` as `24b5b15` (Owner-merged). The merged tree is byte-identical to the reported head `079e439` (`git diff 079e439 origin/main` is empty). The completion report's "draft" status is outdated.
+- Migrations on `main`: 35 (0001–0034 unchanged, 0035 pinned); PostgreSQL counterparts 35; localized messages 324.
+- Reported evidence at `079e439` (not re-run on the merge commit by this reconciliation except where listed in the policy report): pytest 514/514, Worker/D1 83 pass of 85 (2 environment-gated skips), DOM contract 31/31, recovery browser 19/19 on three engines, hosted GitHub Actions 11/11.
+- CI role: see `docs/ADR-CI-POLICY-02.md`. CircleCI and Azure are standby and not release criteria.
+- Open (unchanged): Python–Worker line-level audit, capacity-group and mobile service decisions, live email activation, recovery timing side channel, merchant MFA/SSO scope, staging migration 0035, real-device/WCAG/native-review/penetration testing, rotation of the exposed staging credential, RB-01–13. NEW-TDC-05–07 are proposals pending Owner authorization.
