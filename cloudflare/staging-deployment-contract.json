@@ -70,9 +70,9 @@
     "namespaceValueStoredInRepository": false,
     "r2PublicAccess": false,
     "workerDeployed": true,
-    "deployedSourceCommit": "fcca86ec11c75cfd3a9e0e5ccd5cb2b9d04245ac",
-    "deployedVersionId": "71154223-dcb8-4545-995a-9be7d16c2546",
-    "deploymentId": "2d26c6f1-cdec-440c-a4d7-1fc0e65bbbdf",
+    "deployedSourceCommit": "7f54c3871c5081737fa23bbbc3d4b2a552af3058",
+    "deployedVersionId": "fb88fb58-1bb5-4095-aef2-b4dd53e7a351",
+    "deploymentId": null,
     "customDomainId": "bd59897d5107684ca8f48dd5a224b38db12d061b",
     "staticAssetCount": 17,
     "moduleCount": 34,
@@ -113,6 +113,44 @@
         "rootCause": "unconfirmed assertion/validation-stage rejection",
         "remediation": "signed cookie fallback and coarse response diagnostic; CI pending"
       }
+    },
+    "preflight20261223": {
+      "checkedAt": "2026-12-23",
+      "method": "Owner-run read-only wrangler deployments/versions/secret list output plus read-only D1 SELECTs",
+      "activeVersion100pct": "fb88fb58-1bb5-4095-aef2-b4dd53e7a351",
+      "activeVersionCreated": "2026-12-19T14:11:48Z",
+      "activeVersionMessage": "STAGING-BRAND-03 merged PR 53 and responsive foundation PR 52",
+      "activeSourceMergeCommit": "7f54c3871c5081737fa23bbbc3d4b2a552af3058",
+      "versionsListed": 9,
+      "secretNamesVerified": [
+        "TCDC_MFA_CUSTODY",
+        "TCDC_STAGING_ACCESS_EMAILS"
+      ],
+      "migrationReceiptsVerified": 33,
+      "d1": {
+        "tables": 100,
+        "triggers": 79,
+        "indexes": 157,
+        "foreignKeyViolations": 0
+      },
+      "deploymentIdNote": "wrangler deployments list does not print deployment IDs; value unverified",
+      "stillUnverified": [
+        "bindings and variables of the live Worker (values not read)",
+        "custom domain, workers.dev and preview URL flags, cron triggers",
+        "Access application, AUD tag, tester policy",
+        "deployed static asset and module counts (earlier records: 17 assets, 34 modules)"
+      ],
+      "forbiddenRollbackTargetsAfter0037": [
+        "71154223-dcb8-4545-995a-9be7d16c2546",
+        "0255eebb-3634-47c5-8bbc-0086b134f86d",
+        "e47ee272-a5a3-4d31-a4cd-318748577367",
+        "fa6350db-980f-4a43-8063-cb92a0650242",
+        "8259dae1-84b5-457e-8f7e-63a5e96aa857",
+        "8bbbe4a8-f11f-4341-84df-6ec8451ca324",
+        "e5cdd1c5-26ce-4e73-a0bc-4b88c58a0175",
+        "08269755-4969-4ce2-9c1f-f35876472424",
+        "fb88fb58-1bb5-4095-aef2-b4dd53e7a351"
+      ]
     }
   },
   "completedGates": [

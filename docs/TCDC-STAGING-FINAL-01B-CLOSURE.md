@@ -17,6 +17,14 @@ npx wrangler@4.176.0 secret list --name tentaship-commerce-staging        # name
 and, in the dashboard (read only): Workers & Pages → tentaship-commerce-staging → Settings (bindings, variables, domains & routes, triggers: no workers.dev, no preview URLs, no cron); Zero Trust → Access → Applications → the staging application → Policies (exact tester e-mails only, no bypass or service-token policy; copy the application AUD tag). Do **not** paste e-mails if you prefer; state only the count and that no bypass policy exists.
 If a token is preferred: Cloudflare dashboard → My Profile → API Tokens → Create Custom Token, account INFINICUS LLC, permissions above (read only), expiry ≤ 24 h, then provide it only through the session's credential form, never in chat, and revoke it afterwards.
 
+## 1a. Owner-supplied read-only output (received 2026-12-23)
+Verified from `wrangler deployments list`, `versions list` and `secret list`:
+- **Live version: `fb88fb58-1bb5-4095-aef2-b4dd53e7a351` at 100%**, created 2026-12-19T14:11:48Z, "STAGING-BRAND-03 merged PR 53 and responsive foundation PR 52" (merge commit `7f54c38`). It is the latest of 9 versions; both earlier records (`71154223`, version 8 `08269755`) were stale. The version timestamp matches the Worker's last-modified time seen read-only earlier.
+- Secret names present: `TCDC_MFA_CUSTODY`, `TCDC_STAGING_ACCESS_EMAILS` (names only, as required).
+- Deployment ID is not printed by `deployments list`; left unverified.
+- **All 9 listed versions predate 0036 and are forbidden rollback targets after 0037.** After deployment the new version becomes the only permitted rollback lineage.
+Still UNVERIFIED (needs the Worker Settings and Access pages): live bindings and variable values, custom domain, workers.dev/preview flags, cron triggers, Access application, AUD tag, tester count and absence of bypass policy.
+
 ## 2. Contract reconciliation (documentary; infrastructure values pending item 1)
 | Field | Repository contract | Other record | Main source | Status |
 |---|---|---|---|---|
@@ -25,7 +33,7 @@ If a token is preferred: Cloudflare dashboard → My Profile → API Tokens → 
 | Modules | 34 (multi-file upload) | 34 | Wrangler bundles one module (`worker.js`, bundle sha256 differs from the esbuild package, expected) | `moduleCount` must be redefined as 1 bundled module after deployment |
 | Migrations | 33 receipts | verified 33 (read-only, FINAL-01A) | 39 files | 0034–0039 outstanding |
 | Variables `TCDC_NAMESPACE`, `TCDC_ACCESS_AUD` | `null` (deliberately not stored) | live Worker holds them | required by `stagingConfig`/`assertBindings` | must be copied from live settings at config-generation time |
-The contract file is **not edited** until the live values are verified; it is updated after the authorized deployment so it never records unverified facts.
+The contract's `deployedSourceCommit`/`deployedVersionId` were corrected to the verified live version (deployment ID set to null, unverified) and a `preflight20261223` block records what is and is not verified. Asset/module counts stay as recorded until read from the live Worker.
 
 ## 3. Wrangler configuration (prepared and dry-run validated, nothing uploaded)
 `scripts/staging_wrangler_config.py <ref> <dir>` writes `wrangler.jsonc` and an `assets/` directory containing exactly the 25 served files from the ref; it requires `TCDC_NAMESPACE` and `TCDC_ACCESS_AUD` from the live configuration and never writes secrets (existing secret bindings are retained by Wrangler on deploy). The config: name `tentaship-commerce-staging`, compat date `2025-04-01` + `nodejs_compat`, `workers_dev:false`, `preview_urls:false`, one custom-domain route `commerce-staging.tentaship.com`, no cron, D1 `DB`, R2 `MEDIA`, assets `ASSETS` with `run_worker_first`, observability off, the six contract variables.
@@ -58,4 +66,4 @@ The 2 synthetic accounts, their 2 sessions and 2 PCOM profiles are preserved: mi
 Unchanged from FINAL-01A: `docs/fixtures/staging-acceptance-fixture.json`; links `/merchant/personal`, `/merchant/orders`, `/merchant/finance`, `/s/<alias>`, `/discover`, `/transactions`, `/track-order`, `/track-request`, `/api/v1/health` on `https://commerce-staging.tentaship.com` (Access-gated, post-deployment only).
 
 ## 10. Classification
-**PARTIALLY COMPLETE — PREFLIGHT NOT YET VERIFIED.** Verified: checksums, migration receipts, config generation and dry-run, asset/module reconciliation, rollback boundary. Blocked on Owner action (§1): live Worker version, bindings and variables, secret names, custom domain, Access application and tester policy. The target classification "PREFLIGHT VERIFIED — READY FOR OWNER-AUTHORIZED CONTROLLED STAGING DEPLOYMENT" is **not** claimed.
+**PARTIALLY COMPLETE — PREFLIGHT NOT YET FULLY VERIFIED** (live version and secret names now verified). Verified: checksums, migration receipts, config generation and dry-run, asset/module reconciliation, rollback boundary. Remaining Owner action: Worker Settings page (bindings, variables, custom domain, workers.dev/preview, cron) and Access application/AUD/tester policy (§1). The target classification "PREFLIGHT VERIFIED — READY FOR OWNER-AUTHORIZED CONTROLLED STAGING DEPLOYMENT" is **not** claimed.
