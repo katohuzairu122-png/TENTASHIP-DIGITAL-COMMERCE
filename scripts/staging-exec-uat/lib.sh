@@ -4,7 +4,7 @@
 # prompted in 03_deploy.sh, kept in a private run folder outside Git, and the generated config is deleted afterwards.
 set -euo pipefail
 export SOURCE_COMMIT=20f54a9d5dd1a59dd48cebbc575bbce896c46fb0
-export BUNDLE_SHA256=53028dbc2e0de32cae69c6676981b8cbe7bd519a842b92e9ae415d41c90afb52   # clean in-tree build of SOURCE_COMMIT: esbuild@0.25.2 + qrcode-generator@1.4.4
+export BUNDLE_SHA256=a290088ccf2a6e02acf035966ccba36acb7f0189924dff704814fc9c42f7dcbb   # clean in-tree build of SOURCE_COMMIT: esbuild@0.25.2 + qrcode-generator@1.4.4
 # BASELINE_VERSION is read from the live deployment by 00_preflight.sh and stored in the run folder (nothing is assumed).
 export CLOUDFLARE_ACCOUNT_ID=b0ca727d821092e2e14720223ac07edb      # INFINICUS LLC
 export DB_NAME=tentaship-commerce-db-staging
