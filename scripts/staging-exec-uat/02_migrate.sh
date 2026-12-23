@@ -5,7 +5,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"; need_run
 confirm "Apply migrations 0040-0041 (publication governance and enforcement) to $DB_NAME (remote, STAGING)? The backup and bookmark are in $RUN." MIGRATE
 say "Verify existing receipts against the pinned source"
 sql "SELECT version,sha256 FROM schema_migrations ORDER BY version" | jrows >"$RUN/receipts-before.json"
-node -e 'const fs=require("fs"),c=require("crypto");const r=JSON.parse(fs.readFileSync(process.argv[1]));const d=process.argv[2];let bad=[];for(const x of r){const p=d+"/"+x.version;if(!fs.existsSync(p)||c.createHash("sha256").update(fs.readFileSync(p)).digest("hex")!==x.sha256)bad.push(x.version)}if(r.length!==33||bad.length){console.error("receipts:",r.length,"mismatch:",bad.join(","));process.exit(1)}console.log("33 receipts match source bytes")' "$RUN/receipts-before.json" "$RUN/src/migrations" || die "existing receipts do not match the pinned source"
+node -e 'const fs=require("fs"),c=require("crypto");const r=JSON.parse(fs.readFileSync(process.argv[1]));const d=process.argv[2];let bad=[];for(const x of r){const p=d+"/"+x.version;if(!fs.existsSync(p)||c.createHash("sha256").update(fs.readFileSync(p)).digest("hex")!==x.sha256)bad.push(x.version)}if(r.length!==39||bad.length){console.error("receipts:",r.length,"mismatch:",bad.join(","));process.exit(1)}console.log("39 receipts match source bytes")' "$RUN/receipts-before.json" "$RUN/src/migrations" || die "existing receipts do not match the pinned source"
 for f in $MIGRATIONS; do
   say "$f"
   have=$(sql "SELECT count(*) AS n FROM schema_migrations WHERE version='$f'" | jfield n)
