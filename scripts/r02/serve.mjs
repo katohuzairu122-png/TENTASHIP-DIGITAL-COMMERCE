@@ -25,5 +25,18 @@ if(process.argv.includes('approved'))await db.prepare('UPDATE pcom_profiles SET 
 const {access_token:tk}=await call('/api/v1/auth/login','POST',cred,undefined,200);
 console.log(JSON.stringify({base,business:b,branch:br,token_note:'in-memory only',email:cred.email,password:cred.password}));
 globalThis.__r02={call,tk,b,br,biz,img,db};
-if(process.argv.includes('seed')){const {seed}=await import('./seed.mjs');console.log(JSON.stringify(await seed(globalThis.__r02)));}
+let seeded=null;
+if(process.argv.includes('seed')){const {seed}=await import('./seed.mjs');seeded=await seed(globalThis.__r02);console.log(JSON.stringify(seeded));}
+if(process.argv.includes('checkout')){
+  // NEW-TDC-R03 fixture: a bound personal storefront with cash collection enabled and one ACCEPTED quotation, all via real routes.
+  if(!seeded)throw Error('checkout fixture needs seed');const cat=seeded.catalogue;
+  await db.prepare('INSERT INTO pcom_checkout_settings VALUES (?,1,1,0,unixepoch())').bind(b).run();
+  const conf=await call('/api/v1/public/commerce/store/'+cat+'/requests'),e=seeded.entries.Cappuccino,secret='7'.repeat(64);
+  const r=await call('/api/v1/public/commerce/store/'+cat+'/requests','POST',{kind:'quote',version:conf.version,branch_id:conf.branches[0].id,request_token:secret,details:{entry_id:e,quantity:2,requirements:'[Request order]',variant_sku:null}},undefined,201);
+  const mv=await call(biz+'/commercial-requests/'+r.id,'GET',undefined,tk,200);
+  await call(biz+'/commercial-requests/'+r.id,'POST',{action:'offer',expected_revision:mv.revision,offer:{currency:'KWD',amount_minor:2900,terms:'Two cappuccinos',expires_at:Math.floor(Date.now()/1000)+3600}},tk,200);
+  await call('/api/v1/public/requests/'+r.id,'POST',{action:'accept',expected_revision:(await call('/api/v1/public/requests/'+r.id,'GET',undefined,secret,200)).revision},secret,200);
+  await call(biz+'/commercial-requests/'+r.id+'/messages','POST',{body:'Ready in ten minutes.',message_key:'a'.repeat(32)},tk,200);
+  console.log(JSON.stringify({checkout:{catalogue:cat,request:r.id,secret,item:'Cappuccino'}}));
+}
 process.stdin.resume();

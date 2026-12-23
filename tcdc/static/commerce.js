@@ -97,6 +97,41 @@
   if(!preset)h.focus();
  }
  // My requests: item-linked conversation, offer, counter-offer, accept/decline, order confirmation.
+
+ // Accepted offer on a personal storefront: explicit checkout (cash only, no payment) with separate consent to the current total.
+ async function checkoutForm(m,r,digits,reopen){
+  const base='/api/v1/public/requests/'+m.id+'/conversion/checkout',terms={};
+  for(const mode of ['collection','delivery']){try{const v=await call(base,'POST',{mode},m.secret);if(v.status==='preview')terms[mode]=v;}catch{}}
+  const modes=Object.keys(terms);if(!modes.length)return null;
+  const f=el('form','','checkout-form'),st=el('p','');st.setAttribute('role','status');
+  const ml=el('label','How would you like to receive it?'),ms=el('select');for(const k of modes){const o=el('option',k==='collection'?'Collection':'Delivery');o.value=k;ms.append(o);}ml.append(ms);
+  const nl=el('label','Your name'),ni=el('input');ni.maxLength=100;ni.required=true;nl.append(ni);
+  const pl=el('label','Phone (with country code, e.g. +256700000000)'),pi=el('input');pi.type='tel';pi.maxLength=20;pi.required=true;pl.append(pi);
+  const al=el('label','Delivery address'),ai=el('input');ai.maxLength=240;al.append(ai);
+  const money=t=>t.currency+' '+(t.amount_minor/10**digits(t.currency)).toFixed(digits(t.currency));
+  const cl=el('label','',''),ck=el('input');ck.type='checkbox';ck.required=true;const ct=el('span','');cl.append(ck,ct);
+  const sync=()=>{const t=terms[ms.value].checkout;al.hidden=ms.value==='collection';ai.required=ms.value==='delivery';ct.textContent=' I agree to pay '+money(t)+' in cash on '+(ms.value==='collection'?'collection':'delivery')+(t.delivery_fee_minor?' (includes delivery fee '+money({currency:t.currency,amount_minor:t.delivery_fee_minor})+')':'')+'. No payment is taken online.';};
+  ms.addEventListener('change',sync);sync();
+  const b=el('button','Place order request','btn-view');b.type='submit';
+  f.append(el('p','Offer accepted. Complete your order request:'),ml,nl,pl,al,cl,b,st);
+  f.addEventListener('submit',async ev=>{ev.preventDefault();b.disabled=true;st.textContent='Working…';const v=terms[ms.value],t=v.checkout;
+   try{await call(base,'POST',{mode:ms.value,expected_revision:v.request_revision,customer_name:ni.value.trim(),customer_phone:pi.value.trim(),delivery_destination:ms.value==='delivery'?ai.value.trim():'',consent:{accepted:true,settings_revision:t.settings_revision,payment_method:t.payment_method,currency:t.currency,amount_minor:t.amount_minor}},m.secret);await reopen();}
+   catch(e){st.textContent=human(e);b.disabled=false;}});
+  return f;
+ }
+
+ // Private conversation with the business about this request (bounded, immutable; never changes the request itself).
+ async function conversation(m,r){
+  const box=el('div','','conv'),base='/api/v1/public/requests/'+m.id+'/messages',open=['submitted','offered','accepted'].includes(r.state);
+  let t;try{t=await call(base,'GET',null,m.secret);}catch(e){return null;}
+  if(!t.items.length&&!open)return null;
+  box.append(el('strong','Messages'));
+  for(const x of t.items)box.append(el('p',(x.author==='customer'?'You: ':'Business: ')+x.body));
+  if(!open)return box;
+  const f=el('form'),i=el('input'),b=el('button','Send message','btn-view'),st=el('p','');i.maxLength=500;i.required=true;i.setAttribute('aria-label','Write a message to the business');b.type='submit';st.setAttribute('role','status');f.append(i,b,st);
+  f.addEventListener('submit',async ev=>{ev.preventDefault();b.disabled=true;st.textContent='Sending…';try{await call(base,'POST',{body:i.value,message_key:Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('')},m.secret);const nb=await conversation(m,r);box.replaceWith(nb);}catch(e){st.textContent=human(e);b.disabled=false;}});
+  box.append(f);return box;
+ }
  async function requestsDialog(opener){
   const d=$('my-dialog');head(d,'my-title','My requests');const list=el('div');d.append(list);const foot=el('div','','dlg-actions');closeBtn(foot,d);d.append(foot);open(d,opener);
   const mine=store.get();if(!mine.length){list.append(el('p','You have no requests in this browser session. Requests you send appear here; keep this tab open to follow replies.'));return;}
@@ -109,6 +144,7 @@
    if(e){row.append(el('p','Could not load this request. '+human(e)));list.append(row);continue;}
    const T={submitted:'Sent — waiting for the business.',offered:'The business sent an offer.',accepted:'You accepted the offer.',rejected:'The business declined this request.',cancelled:'This request was cancelled.',expired:'This request expired.'};
    row.append(el('p',T[r.state]||('Status: '+r.state)));
+   {const cv=await conversation(m,r);if(cv)row.append(cv);}
    const line=(r.payload.lines||[r.payload])[0];if(line?.quantity)row.append(el('p','Quantity: '+line.quantity));
    if(r.payload.requirements)row.append(el('p','Your message: '+r.payload.requirements));
    const digits=c=>c==='KWD'?3:['UGX','JPY'].includes(c)?0:2;
@@ -124,7 +160,7 @@
     cf.addEventListener('submit',async ev=>{ev.preventDefault();cb.disabled=true;try{const mm=ci.value.trim().match(/^(\d{1,9})(?:\.(\d{1,3}))?$/);const n=digits(o.currency);if(!mm||(mm[2]||'').length>n)throw Error('invalid_amount');const minor=Number(mm[1])*10**n+Number((mm[2]||'').padEnd(n,'0'));await call('/api/v1/public/requests/'+m.id,'POST',{action:'counter',expected_revision:r.revision,amount_minor:minor,currency:o.currency,terms:ti.value.replace(/[\u0000-\u001f\u007f]+/g,' ').trim()},m.secret);await requestsDialog(opener);}catch(x){st.className='msg-err';st.textContent=x.message==='invalid_amount'?'Enter a valid amount.':human(x);cb.disabled=false;}});
     row.append(a,cf);
    }
-   let canConvert=false;if(r.state==='accepted'&&!r.conversion){try{const v=await call('/api/v1/public/requests/'+m.id+'/conversion','GET',null,m.secret);canConvert=v.status==='preview';}catch{canConvert=false;}if(!canConvert)row.append(el('p','Offer accepted. The business will confirm the next step with you.'));}
+   let canConvert=false;if(r.state==='accepted'&&!r.conversion){try{const v=await call('/api/v1/public/requests/'+m.id+'/conversion','GET',null,m.secret);canConvert=v.status==='preview';}catch{canConvert=false;}if(!canConvert){const co=await checkoutForm(m,r,digits,()=>requestsDialog(opener));if(co)row.append(co);else row.append(el('p','Offer accepted. The business will confirm the next step with you.'));}}
    if(r.state==='accepted'&&!r.conversion&&canConvert)row.append(act('Confirm order request',async()=>{const p='/api/v1/public/requests/'+m.id+'/conversion',v=await call(p,'GET',null,m.secret);if(v.status!=='preview')throw Error('request_unavailable_or_stale');const t=v.estimate.totals[0];await call(p,'POST',{expected_revision:v.request_revision,amount_minor:t.amount_minor,currency:t.currency},m.secret);},'btn-view'));
    if(r.conversion?.status==='authorized')row.append(el('p','Order confirmed by you. The business will create your order. No payment is taken.'));
    if(r.conversion?.status==='converted'){row.append(el('p','Your order was created. Reference: '+r.conversion.order_id));const a=el('a','Track this order');a.href='/track-order';row.append(a);}

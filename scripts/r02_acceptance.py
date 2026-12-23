@@ -80,6 +80,9 @@ with sync_playwright() as p:
     c.screenshot(path=str(out / 'c5-sent.png')); c.get_by_role('button', name='Close').click()
     # Merchant sees the item-linked message and replies with an offer.
     m.get_by_role('button', name='Orders', exact=True).click(); m.get_by_role('button', name='Messages', exact=True).click(); m.wait_for_timeout(300)
+    m.get_by_role('button', name='Conversation with the customer').first.click(); expect(m.get_by_text('No messages yet.').first).to_be_visible()
+    m.get_by_label('Reply to the customer').first.fill('We can do that today.'); m.get_by_role('button', name='Send reply').first.click()
+    expect(m.get_by_text('You: We can do that today.').first).to_be_visible(timeout=8000); check('merchant can converse with the customer from Messages', True)
     expect(m.locator('#simple-view')).to_contain_text('Cappuccino × 2'); expect(m.locator('#simple-view')).to_contain_text('Price offer'); m.screenshot(path=str(out / 'm6-message.png'))
     form = m.locator('form').filter(has=m.get_by_role('heading', name='Send quotation'))
     form.get_by_label('Terms').fill('Two for 2.700 KWD, ready today'); form.get_by_label('Total for Cappuccino').fill('2.700')

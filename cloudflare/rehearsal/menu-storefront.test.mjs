@@ -2,6 +2,7 @@
 // Synthetic data only. Not a browser or hosted acceptance (see scripts/r02_acceptance.py for the real-browser run).
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {Miniflare} from 'miniflare';
 import {makeFixture,ids} from './attendance-fixture.mjs';
@@ -86,4 +87,70 @@ test('menu requests: ask, offer, counter-offer, accept and conversion; bound sto
   const mv2=await ok(biz+'/commercial-requests/'+r2.id,'GET',undefined,tk);await ok(biz+'/commercial-requests/'+r2.id,'POST',{action:'offer',expected_revision:mv2.revision,offer:{currency:'KWD',amount_minor:1500,terms:'yes',expires_at:Math.floor(Date.now()/1000)+3600}},tk);
   const g2='/api/v1/public/requests/'+r2.id;await ok(g2,'POST',{action:'accept',expected_revision:(await ok(g2,'GET',undefined,s2)).revision},s2);
   assert.equal((await call(g2+'/conversion','GET',undefined,s2)).status>=400,true,'bound storefront: no order conversion through the negotiated-quote path');
+  // NEW-TDC-R03: the accepted quotation converts through the explicit personal checkout (separate consent, cash only, no payment).
+  const ck=g2+'/conversion/checkout',ts=Math.floor(Date.now()/1000);
+  assert.equal((await call(ck,'POST',{mode:'collection'},s2)).status,409,'checkout unavailable until the merchant enables a mode');
+  await f.db.prepare('INSERT INTO pcom_checkout_settings VALUES (?,1,1,0,?)').bind(b,ts).run();
+  const pre=await ok(ck,'POST',{mode:'collection'},s2);
+  assert.equal(pre.status,'preview');assert.equal(pre.checkout.amount_minor,1500);assert.equal(pre.checkout.payment_method,'cash_on_collection');
+  const body={mode:'collection',expected_revision:pre.request_revision,customer_name:'Synthetic Customer',customer_phone:'+96550000000',delivery_destination:'',consent:{accepted:true,settings_revision:1,payment_method:'cash_on_collection',currency:'KWD',amount_minor:1500}};
+  assert.equal((await call(ck,'POST',{...body,consent:{...body.consent,amount_minor:1400}},s2)).status,409,'manipulated total rejected');
+  assert.equal((await call(ck,'POST',{...body,consent:{...body.consent,accepted:false}},s2)).status,400,'explicit consent required');
+  assert.equal((await call(ck,'POST',{...body,customer_phone:'12345'},s2)).status,400,'phone format');
+  assert.equal((await call(ck,'POST',body,'5'.repeat(64))).status,404,'wrong customer key');
+  assert.equal((await call(ck,'POST',{...body,mode:'delivery',delivery_destination:'x',consent:{...body.consent,payment_method:'cash_on_delivery'}},s2)).status,409,'disabled mode refused');
+  const made=await ok(ck,'POST',body,s2);
+  assert.equal(made.status,'converted');assert.equal(made.created,true);assert.equal(made.checkout.customer_phone,undefined,'no contact data on the guest response');
+  const again=await ok(ck,'POST',body,s2);assert.equal(again.id,made.id);assert.equal(again.created,false,'idempotent retry');
+  assert.equal((await call(ck,'POST',{...body,customer_name:'Someone Else'},s2)).status,409,'changed payload conflicts');
+  const priv=await ok(biz+'/orders/'+made.id+'/pcom-checkout','GET',undefined,tk);assert.equal(priv.customer_phone,'+96550000000','contact is merchant-private only');
+  assert.equal((await ok(g2,'GET',undefined,s2)).state,'completed');
+  assert.equal((await ok(biz+'/orders','GET',undefined,tk)).items.filter(o=>o.id===made.id)[0].state,'submitted','merchant must still accept; no stock allocated');
+  assert.equal((await f.db.prepare('SELECT COUNT(*) n FROM commerce_orders WHERE request_hash=?').bind(createHash('sha256').update(s2).digest('hex')).first('n')),1,'exactly one order');
+  // Delivery: the flat zone fee is added to the consented total; unknown zones and stale consent are refused.
+  await ok(biz+'/pcom/checkout','PUT',{collection:true,delivery:true,expected_revision:1,delivery_zones:[{code:'near',label:'Near',currency:'KWD',amount_minor:500}]},tk);
+  const s3='6'.repeat(64),c4=await ok(req),r3=await ok(req,'POST',{kind:'quote',version:c4.version,branch_id:c4.branches[0].id,request_token:s3,details:{entry_id:e,quantity:1,requirements:'[Request order]',variant_sku:null}},undefined,201);
+  const mv3=await ok(biz+'/commercial-requests/'+r3.id,'GET',undefined,tk);await ok(biz+'/commercial-requests/'+r3.id,'POST',{action:'offer',expected_revision:mv3.revision,offer:{currency:'KWD',amount_minor:1500,terms:'ok',expires_at:ts+3600}},tk);
+  const g3='/api/v1/public/requests/'+r3.id,ck3=g3+'/conversion/checkout';await ok(g3,'POST',{action:'accept',expected_revision:(await ok(g3,'GET',undefined,s3)).revision},s3);
+  assert.equal((await call(ck3,'POST',{mode:'delivery'},s3)).status,409,'zone required when zones are configured');
+  const pre3=await ok(ck3,'POST',{mode:'delivery',zone_code:'near'},s3);assert.equal(pre3.checkout.amount_minor,2000);assert.equal(pre3.checkout.delivery_fee_minor,500);
+  const d3={mode:'delivery',zone_code:'near',expected_revision:pre3.request_revision,customer_name:'Synthetic Customer',customer_phone:'+96550000001',delivery_destination:'Synthetic street 1',consent:{accepted:true,settings_revision:2,payment_method:'cash_on_delivery',currency:'KWD',amount_minor:2000,zone_code:'near'}};
+  assert.equal((await call(ck3,'POST',{...d3,consent:{...d3.consent,settings_revision:1}},s3)).status,409,'stale settings revision refused');
+  const m3=await ok(ck3,'POST',d3,s3);assert.equal(m3.created,true);assert.equal(m3.checkout.amount_minor,2000);
+});
+test('request message thread: immutable, bounded, idempotent, private to the two parties and never changes request state',async t=>{
+  const w=await world(t,'menu-thread'),{f,call,ok,b,br,biz,tk}=w;
+  const cat=(await ok(biz+'/catalogues','POST',{name:'Menu'},tk,201)).id,cp=biz+'/catalogues/'+cat,rev=async()=>(await ok(cp,'GET',undefined,tk)).revision;
+  const e=(await ok(cp+'/entries','POST',{name:'Tea',kind:'product'},tk,201)).id;
+  await ok(cp+'/entries/'+e+'/details','PUT',{expected_revision:await rev(),details:{description:'x',price:{currency:'KWD',amount_minor:500}}},tk);
+  await f.db.prepare('UPDATE pcom_profiles SET contact_review=1,identity_review=1,eligibility_review=1,publication=1,orders=1,requests=1 WHERE business_id=?').bind(b).run();
+  await ok(cp+'/publish','POST',{expected_revision:await rev()},tk);await ok(cp+'/request-modes','PUT',{kind:'quote',enabled:true},tk);
+  const req='/api/v1/public/commerce/store/'+cat+'/requests',conf=await ok(req),secret='8'.repeat(64);
+  const r=await ok(req,'POST',{kind:'quote',version:conf.version,branch_id:conf.branches[0].id,request_token:secret,details:{entry_id:e,quantity:1,requirements:'[Question]',variant_sku:null}},undefined,201);
+  const g='/api/v1/public/requests/'+r.id,mg=biz+'/commercial-requests/'+r.id;
+  const k=n=>String(n).padStart(32,'0');
+  const before=await ok(g,'GET',undefined,secret);
+  await ok(g+'/messages','POST',{body:'Is it hot?',message_key:k(1)},secret);
+  assert.equal((await ok(g+'/messages','POST',{body:'Is it hot?',message_key:k(1)},secret)).posted,true,'idempotent retry');
+  assert.equal((await call(g+'/messages','POST',{body:'different',message_key:k(1)},secret)).status,409,'same key with a different body conflicts');
+  await ok(mg+'/messages','POST',{body:'Yes, freshly brewed.',message_key:k(2)},tk);
+  let thread=await ok(g+'/messages','GET',undefined,secret);assert.deepEqual(thread.items.map(m=>m.author),['customer','merchant']);
+  assert.equal((await ok(mg+'/messages','GET',undefined,tk)).items.length,2);
+  assert.equal(JSON.stringify(thread).includes(k(1)),false,'message keys are not exposed');
+  assert.equal((await ok(g,'GET',undefined,secret)).revision,before.revision,'messages never change the request revision');
+  assert.equal((await call(g+'/messages','GET',undefined,'9'.repeat(64))).status,404,'wrong customer key');
+  assert.equal((await call(g+'/messages','POST',{body:'x',message_key:k(3)},'9'.repeat(64))).status,404);
+  assert.equal((await call('/api/v1/businesses/'+ids.bizB+'/commercial-requests/'+r.id+'/messages','GET',undefined,tk)).status,404,'cross-tenant isolation');
+  assert.equal((await call(g+'/messages','POST',{body:'bad\nline',message_key:k(4)},secret)).status,400,'control characters refused');
+  assert.equal((await call(g+'/messages','POST',{body:'x'.repeat(501),message_key:k(5)},secret)).status,400,'length bound');
+  assert.equal((await call(g+'/messages','POST',{body:'hi',message_key:'short'},secret)).status,400);
+  await assert.rejects(f.db.prepare("UPDATE request_messages SET body='x'").run(),/immutable message/);
+  await assert.rejects(f.db.prepare("DELETE FROM request_messages").run(),/immutable message/);
+  for(let i=10;i<58;i++)await ok(mg+'/messages','POST',{body:'m'+i,message_key:k(i)},tk); // merchant writes are not guest-rate-limited
+  assert.equal((await call(g+'/messages','POST',{body:'one too many',message_key:k(99)},secret)).status,409,'50 message cap');
+  assert.equal((await call(mg+'/messages','POST',{body:'one too many',message_key:k(98)},tk)).status,409,'cap applies to the merchant too');
+  // Closed requests refuse new messages but keep history readable.
+  const mv=await ok(mg,'GET',undefined,tk);await ok(mg,'POST',{action:'reject',expected_revision:mv.revision},tk);
+  assert.equal((await call(g+'/messages','POST',{body:'late',message_key:k(100)},secret)).status,409,'closed request');
+  assert.equal((await ok(g+'/messages','GET',undefined,secret)).items.length,50);
 });
