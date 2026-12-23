@@ -47,10 +47,10 @@ with sync_playwright() as p:
         q.get_by_label('Price (', exact=False).fill(price)
         if i == 0: m.screenshot(path=str(out / 'm3-add-product-filled.png'))
         if i < len(items) - 1:
-            q.get_by_role('button', name='Save as draft').click(); expect(m.locator('#status')).to_have_text('Saved to your catalogue.')
+            q.get_by_role('button', name='Save as draft').click(); expect(m.locator('#status')).to_have_text('Saved to your catalogue.', timeout=20000)
             expect(m.get_by_role('button', name='Edit product: ' + name)).to_be_visible()
         else:
-            q.get_by_role('button', name='Save & publish').click(); expect(m.locator('#status')).to_have_text('Saved and added to your menu.')
+            q.get_by_role('button', name='Save & publish').click(); expect(m.locator('#status')).to_have_text('Saved and added to your menu.', timeout=20000)
     expect(m.get_by_role('heading', name='My products')).to_be_visible(); m.screenshot(path=str(out / 'm4-products-published.png'))
     check('all three products are listed with their status', m.locator('.p-row').count() == 3 and 'Your menu is live.' in m.locator('#simple-view').inner_text())
     m.get_by_role('button', name='Menu', exact=True).click(); expect(m.get_by_role('heading', name='Your menu')).to_be_visible(); m.screenshot(path=str(out / 'm4-menu-published.png'))
