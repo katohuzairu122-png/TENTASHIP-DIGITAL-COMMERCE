@@ -156,3 +156,29 @@ fieldset{border:0;padding:0;min-width:0}legend{font-weight:700}.toolbar{display:
 .preview-frame{display:block;width:100%;height:75vh;min-height:420px;border:1px solid #c5cecb;border-radius:10px;background:#fff;margin-top:10px}
 .review-centre .review-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-bottom:1px solid #d5dedb;padding:8px 0}
 .review-centre #review-detail{margin-top:12px;border:1px solid #d5dedb;border-radius:10px;padding:12px;background:#fff}.review-centre #review-detail:empty{display:none}
+/* Share your business card (UAT direct merchant access) */
+#simple-workspace .share-card{display:grid;gap:10px;justify-items:start}
+#simple-workspace .share-qr{background:#fff;border:1px solid #d5dedb;border-radius:10px;padding:6px;width:160px;height:160px;image-rendering:pixelated}
+#simple-workspace .button-link{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border:1px solid #14342e;border-radius:8px;color:#14342e;text-decoration:none;font-weight:600;background:#fff}
+/* Beginner-first sign-in, account creation and business wizard (UAT onboarding correction). Scoped to the personal workspace. */
+.pcom-shell .auth-card{max-width:520px;margin:16px auto}
+.pcom-shell .auth-card h2{font-size:1.7rem;line-height:1.2}
+.pcom-shell .auth-card input,.pcom-shell .auth-card select{min-height:48px;border-radius:12px;font-size:1rem;width:100%}
+.pcom-shell .pw-row{display:flex;gap:8px;align-items:stretch}.pcom-shell .pw-row input{flex:1 1 auto;width:auto;min-width:0}.pcom-shell .pw-row .ghost{min-height:48px;flex:0 0 auto}
+.pcom-shell .auth-forgot{text-align:right;margin:4px 0 10px}.pcom-shell #forgot-password{background:none;border:0;color:#005b50;text-decoration:underline;min-height:44px;cursor:pointer}
+.pcom-shell .auth-card .primary[type=submit]{width:100%;min-height:52px;border-radius:12px}
+.pcom-shell .auth-alt{border-top:1px solid #d5dedb;margin-top:18px;padding-top:12px;text-align:center;display:grid;gap:10px}.pcom-shell .auth-alt button{min-height:48px;border-radius:12px;width:100%}
+.pcom-shell .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.pcom-shell .hint{font-size:.9rem;color:#4a5c57;margin:2px 0 10px}
+.pcom-shell .wiz-bar{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;margin:8px 0 14px}.pcom-shell .wiz-bar span{height:6px;border-radius:3px;background:#d5dedb}.pcom-shell .wiz-bar span.on{background:#005b50}
+.pcom-shell .wizard fieldset{border:0;padding:0;margin:0}.pcom-shell .wizard fieldset[hidden]{display:none}
+.pcom-shell .choice-group{margin:14px 0}.pcom-shell .choice-title{font-weight:700;margin:0 0 8px}
+.pcom-shell .choice-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px}
+.pcom-shell .choice-row button{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:12px;min-height:96px;border:2px solid #cfd9d6;border-radius:12px;background:#fff;color:#202b28;cursor:pointer;font:inherit}
+.pcom-shell .choice-row button span{font-size:.85rem;color:#4a5c57}
+.pcom-shell .choice-row button[aria-checked=true]{border-color:#005b50;background:#e8f3f0;box-shadow:0 0 0 2px #005b50 inset}
+.pcom-shell .choice-ico{width:28px;height:28px;fill:none;stroke:#005b50;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.pcom-shell .wiz-summary{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:6px 12px}.pcom-shell .wiz-summary dt{font-weight:700}.pcom-shell .wiz-summary dd{margin:0}
+.pcom-shell .wiz-notes{padding-left:18px}.pcom-shell .tcdc-form-actions{display:flex;gap:8px;flex-wrap:wrap}.pcom-shell .tcdc-form-actions button{min-height:48px;border-radius:12px}
+.pcom-shell .tcdc-form-actions .primary{flex:1 1 180px}
+.tcdc-pcom #access .pw-row button,.tcdc-pcom #setup .pw-row button{width:auto;flex:0 0 auto;min-width:72px}

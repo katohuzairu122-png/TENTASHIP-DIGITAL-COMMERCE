@@ -11,5 +11,6 @@
   "0037_mfa_enforcement.sql": "c12d5637062a22445394dfedbea81cc54f5ba59fa145271256f2ace7e53429a7",
   "0038_request_messages.sql": "42ba4cb8cc61b7ef990c704e124bd36383de7cf65960b6611234f66f18a56852",
   "0039_contact_location.sql": "f1ee75119603077294a8bc3651e1a99bf6352f3b822d30943e8759988a6fbdeb",
-  "0040_publication_governance.sql": "55b62d302787760e15d354aacd7331e8e9d66d0986dac152cb1b6f03a9edf389"
+  "0040_publication_governance.sql": "55b62d302787760e15d354aacd7331e8e9d66d0986dac152cb1b6f03a9edf389",
+  "0041_publication_enforcement.sql": "f42c12b1dda8eff18c18c6842114571b56100abceca66214a3287cda1c1d9ea7"
 }

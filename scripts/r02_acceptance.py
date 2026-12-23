@@ -18,7 +18,7 @@ with sync_playwright() as p:
     M = br.new_context(viewport={'width': 390, 'height': 844}); m = M.new_page()
     errors = []; m.on('pageerror', lambda e: errors.append(str(e)))
     m.goto(base + '/merchant/personal')
-    m.get_by_label('Email', exact=True).fill(EMAIL); m.get_by_label('Password (at least 12 characters)').fill(PASSWORD)
+    m.get_by_label('Email address', exact=True).fill(EMAIL); m.get_by_label('Password', exact=True).fill(PASSWORD)
     m.get_by_role('button', name='Sign in to existing account').click()
     m.get_by_role('button', name='Open business').click(); expect(m.locator('#simple-nav')).to_be_visible()
     nav = [b.inner_text() for b in m.locator('#simple-nav button').all()]

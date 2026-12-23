@@ -1,6 +1,7 @@
 // NEW-TDC-07-R02: customer menu, item pictures, item-linked requests, negotiation and order conversion through the real Worker route table and D1.
 // Synthetic data only. Not a browser or hosted acceptance (see scripts/r02_acceptance.py for the real-browser run).
 import {test} from 'node:test';
+import {approve,approveStatement} from './approval-fixture.mjs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
@@ -29,7 +30,7 @@ test('menu: pictures are public only while published, private to the owning tena
   const e1=await mk('Cappuccino <script>alert(1)</script>','Hot & frothy',1500,'In stock',20),e2=await mk('Iced latte','Cold',1750,'Temporarily unavailable',0),e3=await mk('Custom cake','To order',null,'Made to order',null);
   const detail=await ok(cp,'GET',undefined,tk),media=detail.draft.entries.find(e=>e.id===e1).details.media[0].url;
   assert.equal((await call(media)).status,404,'draft image is not public');
-  await f.db.prepare('UPDATE pcom_profiles SET contact_review=1,identity_review=1,eligibility_review=1,publication=1,orders=1,requests=1 WHERE business_id=?').bind(b).run();
+  await f.db.prepare('UPDATE pcom_profiles SET contact_review=1,identity_review=1,eligibility_review=1,publication=1,orders=1,requests=1 WHERE business_id=?').bind(b).run();await approve(f.db,b);
   await ok(biz+'/pcom/storefront','PUT',{catalogue_id:cat,alias:'menu-house',expected_revision:(await ok(biz+'/pcom/storefront','GET',undefined,tk)).revision},tk);
   await ok(cp+'/publish','POST',{expected_revision:await rev()},tk);
   const img=await call(media);assert.equal(img.status,200);assert.equal(img.headers.get('content-type'),'image/png');assert.equal(new Uint8Array(await img.arrayBuffer())[1],0x50,'PNG signature');
@@ -54,7 +55,7 @@ test('menu requests: ask, offer, counter-offer, accept and conversion; bound sto
   const cat=(await ok(biz+'/catalogues','POST',{name:'Menu'},tk,201)).id,cp=biz+'/catalogues/'+cat,rev=async()=>(await ok(cp,'GET',undefined,tk)).revision;
   const e=(await ok(cp+'/entries','POST',{name:'Cappuccino',kind:'product'},tk,201)).id;
   await ok(cp+'/entries/'+e+'/details','PUT',{expected_revision:await rev(),details:{description:'x',price:{currency:'KWD',amount_minor:1500}}},tk);
-  await f.db.prepare('UPDATE pcom_profiles SET contact_review=1,identity_review=1,eligibility_review=1,publication=1,orders=1,requests=1 WHERE business_id=?').bind(b).run();
+  await f.db.prepare('UPDATE pcom_profiles SET contact_review=1,identity_review=1,eligibility_review=1,publication=1,orders=1,requests=1 WHERE business_id=?').bind(b).run();await approve(f.db,b);
   await ok(cp+'/publish','POST',{expected_revision:await rev()},tk);
   const req='/api/v1/public/commerce/store/'+cat+'/requests';
   // Default: requests are opt-in; the customer page learns this from the existing public endpoint.
@@ -197,7 +198,7 @@ test('request message thread: immutable, bounded, idempotent, private to the two
   const cat=(await ok(biz+'/catalogues','POST',{name:'Menu'},tk,201)).id,cp=biz+'/catalogues/'+cat,rev=async()=>(await ok(cp,'GET',undefined,tk)).revision;
   const e=(await ok(cp+'/entries','POST',{name:'Tea',kind:'product'},tk,201)).id;
   await ok(cp+'/entries/'+e+'/details','PUT',{expected_revision:await rev(),details:{description:'x',price:{currency:'KWD',amount_minor:500}}},tk);
-  await f.db.prepare('UPDATE pcom_profiles SET contact_review=1,identity_review=1,eligibility_review=1,publication=1,orders=1,requests=1 WHERE business_id=?').bind(b).run();
+  await f.db.prepare('UPDATE pcom_profiles SET contact_review=1,identity_review=1,eligibility_review=1,publication=1,orders=1,requests=1 WHERE business_id=?').bind(b).run();await approve(f.db,b);
   await ok(cp+'/publish','POST',{expected_revision:await rev()},tk);await ok(cp+'/request-modes','PUT',{kind:'quote',enabled:true},tk);
   const req='/api/v1/public/commerce/store/'+cat+'/requests',conf=await ok(req),secret='8'.repeat(64);
   const r=await ok(req,'POST',{kind:'quote',version:conf.version,branch_id:conf.branches[0].id,request_token:secret,details:{entry_id:e,quantity:1,requirements:'[Question]',variant_sku:null}},undefined,201);

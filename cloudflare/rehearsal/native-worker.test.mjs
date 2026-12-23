@@ -197,8 +197,14 @@ test('STAGING-04A/B/C native Worker authored variants, media, named synthetic re
  assert.equal((await call(reviewPath,'GET',undefined,operatorToken)).status,403);
  const activated=await activateNamedAuthority(db,Buffer.from(custody,'hex'),operatorToken);
  assert.equal(activated.production_authorized,false);
- const currentReview=await ok(reviewPath,'GET',undefined,operatorToken);
+ let currentReview=await ok(reviewPath,'GET',undefined,operatorToken);
  assert.equal(currentReview.local_capabilities.publication,false);
+ // A legacy operator capability change is not an approval: enabling publication needs a completed review first.
+ const legacy={expected_revision:currentReview.revision,contact_review:true,identity_review:true,eligibility_review:true,publication:true,orders:false,appointments:false,requests:false,reason:'Synthetic bypass attempt'};
+ const bypass=await call(reviewPath,'PUT',legacy,operatorToken);assert.equal(bypass.status,409);assert.equal((await bypass.json()).error,'review_required');
+ const decide=async(kind,extra={})=>{const r=await ok(base+'/pcom/publication/reviews','POST',{kind,request_key:(kind==='first_menu'?'e':'d').repeat(40),...extra},token,201);await ok('/api/v1/platform/publication-reviews/'+r.id,'POST',{decision:'approve',expected_revision:r.revision,reason:'Synthetic review'},operatorToken);};
+ await decide('first_business');
+ currentReview=await ok(reviewPath,'GET',undefined,operatorToken);
  const review={expected_revision:currentReview.revision,contact_review:true,identity_review:true,eligibility_review:true,publication:true,orders:true,appointments:false,requests:true,reason:'Synthetic fixture review only'};
  assert.equal((await call(reviewPath,'PUT',review,token)).status,401);
  assert.equal((await call(reviewPath,'PUT',{...review,contact_review:false},operatorToken)).status,409);
@@ -208,6 +214,7 @@ test('STAGING-04A/B/C native Worker authored variants, media, named synthetic re
  assert.equal(approved.production_authorized,false);
  assert.equal(approved.payment_enabled,false);
  assert.equal((await call(reviewPath,'PUT',review,operatorToken)).status,409);
+ await decide('first_menu',{catalogue_id:k});
  await ok(path+'/publish','POST',{expected_revision:5},token);
  await ok(path+'/ordering','PUT',{enabled:true},token);
  assert.equal((await call('/media/'+image.id)).status,200);
@@ -258,7 +265,7 @@ test('STAGING-04A/B/C native Worker authored variants, media, named synthetic re
  assert.equal((await call('/media/'+image.id)).status,404);
  assert.equal((await call(privatePath,'GET',undefined,token)).status,200);
  assert.equal((await ok(path,'GET',undefined,token)).status,'draft');
- assert.equal(await db.prepare("SELECT COUNT(*) n FROM pcom_profile_events WHERE business_id=? AND action='review'").bind(b).first('n'),2);
+ assert.equal(await db.prepare("SELECT COUNT(*) n FROM pcom_profile_events WHERE business_id=? AND action='review'").bind(b).first('n'),3);
  await ok(inst+'/logout','POST',{},operatorToken);
  assert.equal((await call(reviewPath,'GET',undefined,operatorToken)).status,401);
  const account=await db.prepare('SELECT revision FROM institutional_accounts WHERE id=?').bind(issued.id).first();

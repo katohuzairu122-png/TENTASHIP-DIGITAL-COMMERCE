@@ -29,7 +29,7 @@ def run(cfg, *, returned_case=False):
     cat=Catalogue(path);k=cat.create(u,b,{'name':'Synthetic catalogue'})['id'];e=cat.entry(u,b,k,{'name':'Synthetic goods','kind':'product'})['id']
     Products(path).replace(u,b,k,e,{'expected_revision':cat.detail(u,b,k)['revision'],'details':{'price':{'currency':'UGX','amount_minor':45000}}})
     PersonalStorefront(cfg).merchant(t,b,{'catalogue_id':k,'alias':'synthetic-ipt05f','expected_revision':0})
-    op=Platform(cfg).provision('Synthetic','operator',30)['access_token'];p.institutional(op,b,{x:True for x in (*REVIEWS,*CAPABILITIES)}|{'expected_revision':1,'reason':'synthetic'})
+    op=Platform(cfg).provision('Synthetic','operator',30)['access_token'];__import__('tests.approvals',fromlist=['approve']).approve(cfg.database,b);p.institutional(op,b,{x:True for x in (*REVIEWS,*CAPABILITIES)}|{'expected_revision':1,'reason':'synthetic'})
     cat.publish(u,b,k,{'expected_revision':cat.detail(u,b,k)['revision']})
     version=cat.public(k)['version'];orders=Orders(cfg);orders.settings(u,b,k,{'enabled':True});co=Checkout(cfg);fin=Finance(cfg);alerts=Operations(cfg)
     def setting(rev,fee,currency='UGX'):
@@ -129,7 +129,7 @@ def main():
     from tcdc.pg_runtime import PgTestConfig
     from tcdc.pg_pool import PgPool
     with TemporaryDirectory() as tmp:
-        with pg_connect() as raw:check(initialize(raw,'tcdc_ipt05_delivery')==40,'schema')
+        with pg_connect() as raw:check(initialize(raw,'tcdc_ipt05_delivery')==41,'schema')
         pool=PgPool(maximum=4)
         try:
             print(json.dumps(run(PgTestConfig('test',Path(tmp),schema='tcdc_ipt05_delivery',pool=pool)),sort_keys=True))

@@ -3,7 +3,9 @@ import {AUTH,atomic,hashToken,randomId,requireId} from './commercial-d1.mjs';
 export const LICENCE="EXISTS(SELECT 1 FROM licence_policy p WHERE p.id=1 AND (EXISTS(SELECT 1 FROM commercial_licences l WHERE l.business_id=c.business_id AND l.status='active' AND l.starts_at<=unixepoch() AND l.expires_at>unixepoch()) OR (p.strict=0 AND NOT EXISTS(SELECT 1 FROM commercial_licences l WHERE l.business_id=c.business_id))))";
 // UAT-02: an enrolled business must hold publication eligibility; a business approved through the review flow additionally needs its
 // durable first-menu marker. Legacy local grants (no approval row) keep the original semantics.
-const PUBLICATION="NOT EXISTS(SELECT 1 FROM pcom_profiles p WHERE p.business_id=c.business_id AND p.publication=0) AND NOT EXISTS(SELECT 1 FROM publication_approvals a WHERE a.business_id=c.business_id AND a.menu_gate=1 AND a.menu_approved=0)";
+export const APPROVED="EXISTS(SELECT 1 FROM publication_approvals a WHERE a.business_id=p.business_id AND a.business_approved=1 AND a.approved_activity=p.activity AND a.menu_approved>=a.menu_gate)";
+// Default-deny: a commercial-profile business is public only with publication enabled AND a completed approval for its current category.
+const PUBLICATION="NOT EXISTS(SELECT 1 FROM pcom_profiles p WHERE p.business_id=c.business_id AND (p.publication=0 OR NOT "+APPROVED+"))";
 export const ACTIVE_ENTRY="NOT EXISTS(SELECT 1 FROM entry_lifecycle x WHERE x.business_id=e.business_id AND x.catalogue_id=e.catalogue_id AND x.entry_id=e.id)";
 export const SNAPSHOT=[
 "json_patch(json_object('id',c.id,'name',c.name,'industry',c.industry,",
@@ -16,6 +18,7 @@ export async function publishDraft(db,token,business,catalogue,expected){
   requireId(business);requireId(catalogue);
   if(!Number.isSafeInteger(expected)||expected<1)throw Error('invalid_revision');
   const hash=await hashToken(token),audit=randomId();
+  if(await db.prepare("SELECT 1 FROM pcom_profiles p WHERE p.business_id=? AND p.publication=1 AND NOT "+APPROVED).bind(business).first())throw Error('publication_approval_required');
   const results=await atomic(db,[
     db.prepare("INSERT INTO identity_audit SELECT ?,c.business_id,a.user_id,'catalogue.publish',c.id,unixepoch() FROM catalogues c JOIN ("+AUTH+") a WHERE c.business_id=? AND c.id=? AND c.revision=? AND c.status IN ('draft','published') AND "+LICENCE+" AND "+PUBLICATION+" AND EXISTS(SELECT 1 FROM catalogue_entries e WHERE e.business_id=c.business_id AND e.catalogue_id=c.id AND "+ACTIVE_ENTRY+") AND (SELECT COUNT(*) FROM catalogue_versions v WHERE v.business_id=c.business_id AND v.catalogue_id=c.id)<500").bind(audit,business,hash,business,catalogue,expected),
     db.prepare("INSERT INTO catalogue_versions SELECT c.business_id,c.id,(SELECT COALESCE(MAX(version),0)+1 FROM catalogue_versions v WHERE v.business_id=c.business_id AND v.catalogue_id=c.id),"+SNAPSHOT+",unixepoch(),a.actor_id FROM catalogues c JOIN identity_audit a ON a.business_id=c.business_id AND a.target_id=c.id WHERE a.id=? AND c.business_id=? AND c.id=?").bind(audit,business,catalogue),

@@ -1,4 +1,5 @@
 import {test} from 'node:test';
+import {approve,approveStatement} from './approval-fixture.mjs';
 import assert from 'node:assert/strict';
 import {Miniflare} from 'miniflare';
 import {execFileSync} from 'node:child_process';
@@ -39,6 +40,7 @@ test('actual D1 schema: store submit, checkout consent, allocation and collectio
   assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM commerce_order_events').first('n'),1);
   await db.batch([
     db.prepare("INSERT INTO pcom_profiles(business_id,legal_identity,workspace,operating_model,activity,country,revision,contact_review,identity_review,eligibility_review,publication,orders) VALUES (?,'individual','personal','home','products','UG',1,1,1,1,1,1)").bind(b),
+    approveStatement(db,b),
     db.prepare("INSERT INTO pcom_storefronts VALUES (?,?,1,'synthetic-shop',?)").bind(b,k,ts),
     db.prepare('INSERT INTO pcom_checkout_settings VALUES (?,1,1,0,?)').bind(b,ts)
   ]);

@@ -1,6 +1,7 @@
 // NEW-TDC-03: oversell prevention, negative-stock refusal, hold/reconcile interplay, variant identity and
 // immutable commercial history through the real routes (Miniflare D1). Synthetic data only.
 import {test} from 'node:test';
+import {approve,approveStatement} from './approval-fixture.mjs';
 import assert from 'node:assert/strict';
 import {makeFixture,ids,id,sha} from './attendance-fixture.mjs';
 const J=async r=>({status:r.status,body:await r.json().catch(()=>null)});
@@ -17,7 +18,7 @@ async function shop(t,onHand){
   const cur=await ok(cp,'GET',undefined,tk);
   await ok(cp+'/entries/'+e+'/details','PUT',{expected_revision:cur.draft?.revision??cur.revision,details:{price:{currency:'UGX',amount_minor:1000}}},tk);
   const stock=await ok(base+'/branches/'+br+'/inventory','POST',{catalogue_id:cat,entry_id:e,on_hand:onHand,threshold:0},tk,201);
-  await f.db.prepare('UPDATE pcom_profiles SET contact_review=1,identity_review=1,eligibility_review=1,publication=1,orders=1 WHERE business_id=?').bind(b).run();
+  await f.db.prepare('UPDATE pcom_profiles SET contact_review=1,identity_review=1,eligibility_review=1,publication=1,orders=1 WHERE business_id=?').bind(b).run();await approve(f.db,b);
   await ok(cp+'/publish','POST',{expected_revision:(await ok(cp,'GET',undefined,tk)).revision},tk);
   await ok(cp+'/ordering','PUT',{enabled:true},tk);
   const store='/api/v1/public/commerce/store/'+cat;

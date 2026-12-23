@@ -1,7 +1,7 @@
 """PCOM B01: opt-in local classifications and synthetic eligibility controls.
 No real identity or legal evidence is collected, and payment activation is impossible.
 """
-import json, re
+import json, re, sqlite3
 from .db import connect
 from .identity import Identity, Fault, write, audit, now, name_value
 from .identity_security import session
@@ -29,6 +29,14 @@ def allowed(c,b,capability):
 
 def require_capability(c,b,capability):
     if not allowed(c,b,capability): raise Fault(409,'pcom_'+capability+'_disabled')
+
+def require_publication_approval(c,b):
+    # Mirrors the database trigger so the fallback engine fails with a clear error: a legacy operator capability change is not an approval.
+    try: p=profile(c,b)
+    except sqlite3.OperationalError: return  # schema predates commercial profiles (historical upgrade fixtures)
+    if p is None: return
+    a=c.execute('SELECT 1 FROM publication_approvals a WHERE a.business_id=? AND a.business_approved=1 AND a.approved_activity=? AND a.menu_approved>=a.menu_gate',(b,p['activity'])).fetchone()
+    if a is None: raise Fault(409,'publication_approval_required')
 
 def request_capability(kind):
     return 'appointments' if kind=='appointment' else 'requests'
@@ -106,6 +114,9 @@ class PCOM:
             if any(type(d[k]) is not bool for k in (*REVIEWS,*CAPABILITIES)): raise Fault(400,'invalid_review')
             if d['identity_review'] and not d['contact_review'] or d['eligibility_review'] and not d['identity_review'] or d['publication'] and not d['eligibility_review'] or any(d[k] for k in CAPABILITIES[1:]) and not d['publication']:
                 raise Fault(409,'review_prerequisites_required')
+            if d['publication'] and not r['publication']:
+                a=c.execute('SELECT 1 FROM publication_approvals WHERE business_id=? AND business_approved=1 AND approved_activity=?',(b,r['activity'])).fetchone()
+                if a is None: raise Fault(409,'review_required')
             if not d['publication']:
                 # Operator credentials are not users; use platform audit for institutional action.
                 c.execute("UPDATE catalogues SET status='draft',public_version=NULL,revision=revision+1 WHERE business_id=? AND status='published'",(b,))

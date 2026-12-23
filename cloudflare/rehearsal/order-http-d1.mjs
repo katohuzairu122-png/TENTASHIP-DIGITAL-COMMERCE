@@ -36,7 +36,14 @@ export async function transitionMerchantOrder(db,token,business,order,d){
 export async function guestOrder(db,secret,order){
  requireId(order);const hash=tracking(secret),guard="o.id=? AND o.request_hash=? AND "+GUARD;
  const r=await atomic(db,[db.prepare("SELECT "+fields+" FROM commerce_orders o WHERE "+guard).bind(order,hash),db.prepare(history+" WHERE "+guard+" ORDER BY e.seq").bind(order,hash)]);
- if(r[0].results.length!==1)throw Error('not_found');return {...safe(r[0].results[0]),history:r[1].results};
+ if(r[0].results.length!==1)throw Error('not_found');const o={...safe(r[0].results[0]),history:r[1].results};
+ // Customer-facing identity and pictures (read-only enrichment after the tracking credential matched). Pictures come only from the CURRENT
+ // published snapshot, so they disappear with withdrawal; the media route itself still enforces publication on every fetch.
+ const meta=await db.prepare("SELECT b.name business_name,(SELECT v.snapshot FROM catalogues c JOIN catalogue_versions v ON v.business_id=c.business_id AND v.catalogue_id=c.id AND v.version=c.public_version WHERE c.business_id=o.business_id AND c.id=o.catalogue_id AND c.status='published') published FROM commerce_orders o JOIN businesses b ON b.id=o.business_id WHERE o.id=? AND o.request_hash=?").bind(order,hash).first();
+ o.business_name=meta?.business_name??null;
+ let media={};try{for(const e of JSON.parse(meta?.published??'{\"entries\":[]}').entries??[]){const u=e.details?.media?.[0]?.url;if(typeof u==='string'&&/^\/media\/[a-f0-9]{32}$/.test(u))media[e.id]=u;}}catch{media={};}
+ o.estimate={...o.estimate,lines:(o.estimate.lines??[]).map(l=>({...l,image:media[l.entry_id]??null}))};
+ return o;
 }
 export async function guestOrderAlerts(db,secret,order){
  requireId(order);const hash=tracking(secret),guard="o.id=? AND o.request_hash=? AND "+GUARD;

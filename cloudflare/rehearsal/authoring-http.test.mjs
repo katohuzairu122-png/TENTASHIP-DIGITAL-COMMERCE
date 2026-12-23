@@ -1,4 +1,5 @@
 import {test} from 'node:test';
+import {approve,approveStatement} from './approval-fixture.mjs';
 import assert from 'node:assert/strict';
 import {Miniflare} from 'miniflare';
 import {execFileSync} from 'node:child_process';
@@ -87,7 +88,7 @@ test('D1 private onboarding, catalogue publication, stock and public rendering',
  await ok(base+'/pcom/storefront','PUT',{catalogue_id:k,alias:'synthetic-author',expected_revision:0},token);
  assert.equal((await call('/shop/'+b)).status,404);
  // Synthetic operator approval fixture only. No merchant route can grant it.
- await db.prepare("UPDATE pcom_profiles SET contact_review=1,identity_review=1,eligibility_review=1,publication=1 WHERE business_id=?").bind(b).run();
+ await db.prepare("UPDATE pcom_profiles SET contact_review=1,identity_review=1,eligibility_review=1,publication=1 WHERE business_id=?").bind(b).run();await approve(db,b);
  await ok(path+'/publish','POST',{expected_revision:3},token);
  assert.equal((await ok('/api/v1/public/catalogues/'+k)).version,1);
  const page=await call('/shop/'+b);assert.equal(page.status,200);const html=await page.text();assert.ok(html.includes('&lt;Synthetic catalogue&gt;'));assert.ok(!html.includes('<script>'));assert.ok(!html.includes(profile.phone));

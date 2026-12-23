@@ -1,6 +1,7 @@
 // TCDC-UAT-01/02: publication approval policy, product lifecycle, sold-out enforcement and atomic menu updates.
 // Real Worker route table and D1 (Miniflare); synthetic data only. Not a browser or hosted acceptance.
 import {test} from 'node:test';
+import {approve} from './approval-fixture.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createCipheriv,createHmac,randomBytes,scryptSync} from 'node:crypto';
@@ -64,7 +65,7 @@ test('three independent businesses: each needs its own first-business and first-
   assert.equal((await decide(w,r1.id,'approve',1)).status,'approved');
   await assert.rejects(decide(w,r1.id,'approve',2),/stale_review/,'decision is final');
   s=await status(w,A);assert.equal(s.business,'approved');assert.equal(s.menu,'not_submitted');assert.equal(s.can_publish,false,'menu gate still closed');
-  await bad(a.cp+'/publish','POST',{expected_revision:await a.rev()},tk,409,'publication_unavailable');
+  await bad(a.cp+'/publish','POST',{expected_revision:await a.rev()},tk,409,'publication_approval_required');
   assert.equal((await status(w,B)).business,'not_submitted','approving one business does not approve another');
   await bad(b.cp+'/publish','POST',{expected_revision:await b.rev()},tk,409,'publication_unavailable');
   // First complete menu: corrections, resubmission, approval.
@@ -139,7 +140,7 @@ test('category change: not public until approved; incompatible products are arch
 test('product lifecycle: withdraw, restore, archive, duplicate with pictures, previews and sold-out enforcement',async t=>{
   const w=await world(t,'gov-life'),{ok,bad,tk,A,f}=w;
   const a=await menu(w,A,['Tea','Cake']),[tea,cake]=a.es;
-  await f.db.prepare('UPDATE pcom_profiles SET contact_review=1,identity_review=1,eligibility_review=1,publication=1,orders=1,requests=1 WHERE business_id=?').bind(A).run();
+  await f.db.prepare('UPDATE pcom_profiles SET contact_review=1,identity_review=1,eligibility_review=1,publication=1,orders=1,requests=1 WHERE business_id=?').bind(A).run();await approve(f.db,A);
   await ok(a.cp+'/entries/'+tea+'/images','POST',{expected_revision:await a.rev(),alt:'Tea',base64:png},tk,201);
   await ok(a.cp+'/publish','POST',{expected_revision:await a.rev()},tk);
   const quote=async(entry,s=200)=>{const v=(await f.db.prepare('SELECT public_version v FROM catalogues WHERE id=?').bind(a.cat).first()).v;return w.call('/api/v1/public/commerce/store/'+a.cat+'/quote','POST',{version:v,lines:[{entry_id:entry,variant_sku:null,quantity:1}]}).then(async r=>{assert.equal(r.status,s,await r.clone().text());return r.json();});};
@@ -183,4 +184,25 @@ test('product lifecycle: withdraw, restore, archive, duplicate with pictures, pr
   await bad(a.cp+'/entries/'+dup.id+'/preview','GET',undefined,tk,409,'review_unavailable');
   await bad(a.cp+'/preview','GET',undefined,'d'.repeat(43),409);
   await bad(a.cp+'/entries/'+tea+'/state','PUT',{state:'withdrawn',expected_revision:1},tk,409);
+});
+
+test('enforcement: legacy operator capability change is not an approval; the database blocks versions; a category change never carries approval over',async t=>{
+  const w=await world(t,'gov-enforce'),{ok,bad,tk,A,C,f}=w;
+  const c=await menu(w,C,['Tea']);
+  // 1. Operator PUT cannot enable publication for an unreviewed business (named-MFA operator route).
+  const rev=(await f.db.prepare('SELECT revision r FROM pcom_profiles WHERE business_id=?').bind(C).first()).r;
+  await assert.rejects(changeNamedPlatform(f.db,w.key,w.opTok,'pcom',C,{expected_revision:rev,contact_review:true,identity_review:true,eligibility_review:true,publication:true,orders:false,appointments:false,requests:false,reason:'Synthetic bypass attempt'}),/review_required/);
+  // 2. Even with the flag set by an engine that skips the application checks, the database refuses a new published version.
+  await f.db.prepare('UPDATE pcom_profiles SET contact_review=1,identity_review=1,eligibility_review=1,publication=1 WHERE business_id=?').bind(C).run();
+  await assert.rejects(f.db.prepare("INSERT INTO catalogue_versions VALUES (?,?,1,'{}',1,(SELECT user_id FROM memberships WHERE business_id=? LIMIT 1))").bind(C,c.cat,C).run(),/publication approval required/);
+  await bad(c.cp+'/publish','POST',{expected_revision:await c.rev()},tk,409,'publication_approval_required');
+  assert.equal(await f.count('SELECT COUNT(*) n FROM catalogue_versions WHERE business_id=?',C),0);
+  // 3. Public routes stay closed for an unreviewed flagged business (default deny).
+  assert.equal((await w.call('/store/'+c.cat)).status,404);
+  // 4. A category that differs from the approved one is not covered by the earlier approval: no new version can be created.
+  await approve(f.db,C);
+  await ok(c.cp+'/publish','POST',{expected_revision:await c.rev()},tk);
+  assert.equal((await w.call('/store/'+c.cat)).status,200);
+  await f.db.prepare("UPDATE pcom_profiles SET activity='services' WHERE business_id=?").bind(C).run();
+  await bad(c.cp+'/publish','POST',{expected_revision:await c.rev()},tk,409,'publication_approval_required');
 });

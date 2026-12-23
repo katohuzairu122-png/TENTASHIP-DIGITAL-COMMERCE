@@ -154,6 +154,8 @@ class Catalogue:
             gate(c,b)
             from .pcom import require_capability
             require_capability(c,b,"publication")
+            from .pcom import require_publication_approval
+            require_publication_approval(c,b)
             if expected!=r['revision']: raise Fault(409,'stale_revision')
             snap=self.snapshot(c,b,k)
             if not snap['entries']: raise Fault(409,'empty_catalogue')

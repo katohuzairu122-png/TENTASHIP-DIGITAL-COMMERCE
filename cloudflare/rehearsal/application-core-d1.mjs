@@ -394,7 +394,7 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(['service_rule_unavailable_or_stale','service_rule_required','service_mode_restricted','service_duration_restricted','ambiguous_service_time','outside_service_window','service_unavailable','walkin_unavailable_or_stale','walkin_transition_not_allowed'].includes(code))return reply(409,{error:code});
     if(['invalid_resource','invalid_controls','invalid_review'].includes(code))return reply(400,{error:code});
     if(code==='platform_forbidden')return reply(403,{error:code});
-    if(['platform_forbidden_or_stale','review_prerequisites_required','consent_stale'].includes(code))return reply(409,{error:code});
+    if(['platform_forbidden_or_stale','review_prerequisites_required','consent_stale','review_required'].includes(code))return reply(409,{error:code});
     if(['invalid_case','invalid_policy_scope','invalid_policy_content','invalid_update','invalid_cursor'].includes(code))return reply(400,{error:code});
     if(code==='self_review_forbidden')return reply(403,{error:code});
     if(['governance_stale','privacy_unavailable'].includes(code))return reply(409,{error:code});
@@ -402,7 +402,7 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(['reservation_unavailable','hold_unavailable_or_stale','commercial_hold_managed_by_request','compensation_unavailable_or_stale','reservation_conversion_unavailable','expiry_job_unavailable'].includes(code))return reply(409,{error:code});
     if(code==='media_unavailable')return reply(503,{error:code});
     if(['invalid_alert','invalid_workspace_revision','invalid_review_request'].includes(code))return reply(400,{error:code});
-    if(['review_unavailable','review_not_required','review_already_pending','business_review_first','menu_incomplete','review_stale','stale_review','item_unavailable'].includes(code))return reply(409,{error:code});
+    if(['review_unavailable','review_not_required','review_already_pending','business_review_first','menu_incomplete','review_stale','stale_review','item_unavailable','publication_approval_required'].includes(code))return reply(409,{error:code});
     if(['stale_workspace_revision','material_classification_unavailable','unchanged_classification'].includes(code))return reply(409,{error:code});
     if([
       'invalid_discovery_filter',

@@ -1,1 +1,43 @@
-'use strict';(()=>{const $=id=>document.getElementById(id);let rev=null;async function run(cancel=false){const id=$('reference').value.trim(),secret=$('secret').value.trim();if(!/^[a-f0-9]{32}$/.test(id)||!/^[a-f0-9]{64}$/.test(secret)){$('status').textContent='Enter the complete reference and key.';return;}try{$('cancel').disabled=true;const r=await fetch('/api/v1/public/orders/'+id+(cancel?'/cancel':''),{method:cancel?'POST':'GET',headers:{Authorization:'Bearer '+secret,...(cancel?{'Content-Type':'application/json'}:{})},...(cancel?{body:JSON.stringify({expected_revision:rev})}:{})});const d=await r.json();if(!r.ok)throw Error('Order unavailable or cancellation not allowed. Refresh status.');if(id!==$('reference').value.trim()||secret!==$('secret').value.trim())return;rev=d.revision;$('status').textContent='Order '+d.id+' — '+d.state.replaceAll('_',' ')+'. No payment taken.';$('cancel').disabled=d.state!=='submitted';const ar=await fetch('/api/v1/public/orders/'+id+'/alerts',{headers:{Authorization:'Bearer '+secret},cache:'no-store'});if(id!==$('reference').value.trim()||secret!==$('secret').value.trim())return;const alerts=await ar.json();if(id!==$('reference').value.trim()||secret!==$('secret').value.trim())return;if(!ar.ok)throw Error('Updates unavailable');$('alerts').replaceChildren(...alerts.items.map(a=>{const li=document.createElement('li');li.textContent=a.kind+' · '+a.state.replaceAll('_',' ')+' · '+new Date(a.due_at*1000).toLocaleString();return li;}));}catch(e){$('alerts').replaceChildren();$('status').textContent=e.message;}}$('refresh').onclick=()=>run();$('cancel').onclick=()=>run(true);for(const id of ['reference','secret'])$(id).oninput=()=>{$('cancel').disabled=true;rev=null;$('alerts').replaceChildren();};})();
+'use strict';(()=>{const $=id=>document.getElementById(id),KEY='tcdc-order-track';let rev=null,cur=null;
+const STEPS=[['submitted','Order received'],['accepted','Confirmed by business'],['in_progress','Preparing your order'],['ready','Ready for collection or delivery'],['fulfilled','Completed']];
+const CHIP={submitted:'Received',accepted:'Confirmed',in_progress:'Preparing',ready:'Ready',fulfilled:'Completed',rejected:'Declined',cancelled:'Cancelled'};
+const fmt=(n,c,d)=>c+' '+(d?(n/10**d).toFixed(d).replace(/\B(?=(\d{3})+(?!\d))/g,','):String(n).replace(/\B(?=(\d{3})+(?!\d))/g,','));
+function el(t,x,c){const n=document.createElement(t);if(x!=null)n.textContent=x;if(c)n.className=c;return n}
+function remember(id,secret){try{sessionStorage.setItem(KEY,JSON.stringify({id,secret}))}catch{}}
+function recall(){try{const v=JSON.parse(sessionStorage.getItem(KEY)||'null');return v&&/^[a-f0-9]{32}$/.test(v.id)&&/^[a-f0-9]{64}$/.test(v.secret)?v:null}catch{return null}}
+// A tracking link may carry reference.key in the URL fragment only (never sent to a server or in a Referer). It is moved into this tab's memory/session and removed from the address bar at once.
+(()=>{const m=/^#([a-f0-9]{32})\.([a-f0-9]{64})$/.exec(location.hash);if(m){remember(m[1],m[2]);history.replaceState(null,'',location.pathname+location.search)}})();
+async function get(path,secret){const r=await fetch(path,{headers:{Authorization:'Bearer '+secret},cache:'no-store'});return r.ok?r.json():null}
+function paint(d,checkout){
+  cur=d;rev=d.revision;$('order-card').hidden=false;$('intro').hidden=true;$('recover').open=false;
+  $('oc-business').textContent=d.business_name||'Your business';$('oc-ref').textContent='Order #'+d.id.slice(0,8).toUpperCase()+' · full reference '+d.id;
+  const chip=$('oc-chip');chip.textContent=CHIP[d.state]||d.state.replaceAll('_',' ');chip.className='chip chip-'+d.state;
+  const lines=$('oc-lines');lines.replaceChildren();
+  for(const l of d.estimate.lines||[]){const li=el('li',null,'oc-line'),pic=el('div',null,'oc-pic');if(l.image){const i=document.createElement('img');i.src=l.image;i.alt=l.name;i.width=64;i.height=64;i.loading='lazy';i.onerror=()=>{i.remove();pic.textContent=(l.name||'?').charAt(0).toUpperCase()};pic.append(i)}else pic.textContent=(l.name||'?').charAt(0).toUpperCase();
+    const t=el('div');t.append(el('strong',l.name),el('p','Quantity: '+l.quantity,'note'),el('p',fmt(l.subtotal_minor,l.currency,(d.estimate.totals?.[0]?.minor_unit_digits)??0)));li.append(pic,t);lines.append(li)}
+  const t0=d.estimate.totals?.[0],digits=t0?.minor_unit_digits??0;
+  const total=checkout?{n:checkout.amount_minor,c:checkout.currency}:t0?{n:t0.amount_minor,c:t0.currency}:null;$('oc-total').textContent=total?fmt(total.n,total.c,digits):'';
+  $('oc-fulfil').textContent='Fulfilment: '+(checkout?(checkout.mode==='delivery'?'Delivery by the business':'Collection from the business'):'To be agreed with the business');
+  const idx=STEPS.findIndex(s=>s[0]===d.state),ended=['rejected','cancelled'].includes(d.state),tl=$('oc-timeline');tl.replaceChildren();
+  STEPS.forEach(([k,label],i)=>{const done=!ended&&i<=idx||ended&&i===0,li=el('li',label,done?'done':(i===idx+1&&!ended?'next':''));if(done){li.prepend(el('span','✓','tick'));li.setAttribute('aria-label',label+' — done')}else li.setAttribute('aria-label',label+' — not yet');if(!ended&&i===idx)li.setAttribute('aria-current','step');tl.append(li)});
+  $('oc-ended').hidden=!ended;$('oc-ended').textContent=d.state==='rejected'?'The business declined this order.':d.state==='cancelled'?'This order was cancelled.':'';
+  const cancel=$('cancel');cancel.hidden=d.state!=='submitted';cancel.disabled=d.state!=='submitted';
+  $('status').textContent='Order '+d.id+' — '+d.state.replaceAll('_',' ')+'. No payment taken by Tentaship.';
+}
+async function load(id,secret,cancel=false){
+  try{$('cancel').disabled=true;
+    const r=await fetch('/api/v1/public/orders/'+id+(cancel?'/cancel':''),{method:cancel?'POST':'GET',headers:{Authorization:'Bearer '+secret,...(cancel?{'Content-Type':'application/json'}:{})},...(cancel?{body:JSON.stringify({expected_revision:rev})}:{}),cache:'no-store'});const d=await r.json().catch(()=>({}));
+    if(!r.ok)throw Error('Order unavailable or cancellation not allowed. Refresh status.');
+    remember(id,secret);const full=cancel?await get('/api/v1/public/orders/'+id,secret):d;
+    const checkout=await get('/api/v1/public/orders/'+id+'/pcom-checkout',secret);
+    paint(full||d,checkout);
+    const al=await get('/api/v1/public/orders/'+id+'/alerts',secret),ul=$('alerts');ul.replaceChildren(...((al?.items)||[]).map(a=>el('li',(a.kind==='order'?'Order ':a.kind.replaceAll('_',' ')+': ')+(CHIP[a.state]||a.state.replaceAll('_',' ')).toLowerCase()+' · '+new Date(a.due_at*1000).toLocaleString())));
+    const c=await fetch('/api/v1/public/orders/'+id+'/contact-links',{method:'POST',headers:{Authorization:'Bearer '+secret,'Content-Type':'application/json'},body:'{"topic":"order_reference"}'}).then(x=>x.ok?x.json():null).catch(()=>null);
+    if(c?.url&&/^https:\/\/wa\.me\//.test(c.url)){const a=$('oc-contact');a.href=c.url;a.hidden=false}
+  }catch(e){$('alerts').replaceChildren();$('status').textContent=e.message;$('order-card').hidden=!cur;if(!cur){$('intro').hidden=false;$('recover').open=true}}
+}
+$('refresh').onclick=()=>{const id=$('reference').value.trim(),secret=$('secret').value.trim();if(!/^[a-f0-9]{32}$/.test(id)||!/^[a-f0-9]{64}$/.test(secret)){$('status').textContent='Enter the complete reference and key.';return}cur=null;load(id,secret)};
+$('cancel').onclick=()=>{const v=recall();if(v&&cur&&cur.state==='submitted'&&confirm('Cancel this order? This cannot be undone.'))load(v.id,v.secret,true)};
+for(const id of ['reference','secret'])$(id).oninput=()=>{$('cancel').disabled=true;rev=null};
+const v=recall();if(v){$('status').textContent='Loading your order…';load(v.id,v.secret)}
+})();

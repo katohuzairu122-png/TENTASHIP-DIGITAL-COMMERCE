@@ -19,7 +19,7 @@ def next_code():
     time.sleep(31); return next_code()
 def sign_in(page, cred):
     page.goto(base + '/merchant/personal')
-    page.get_by_label('Email', exact=True).fill(cred['email']); page.get_by_label('Password (at least 12 characters)').fill(cred['password'])
+    page.get_by_label('Email address', exact=True).fill(cred['email']); page.get_by_label('Password', exact=True).fill(cred['password'])
     page.get_by_role('button', name='Sign in to existing account').click(); expect(page.get_by_role('heading', name='My commercial profiles')).to_be_visible(timeout=20000)
 def card(page, name): return page.locator('article.business-card').filter(has_text=name)
 def open_business(page, name):
@@ -123,7 +123,7 @@ with sync_playwright() as p:
     m.get_by_role('button', name='Back to profiles').click(); check('category stays Products while the change is pending', 'Products' in card(m, 'Alpha Coffee House').inner_text() and C.goto(base + '/store/' + cat).status == 200)
     A.get_by_role('button', name='Refresh all').click(); A.wait_for_timeout(1500); A.screenshot(path=str(out / 'a03-category-pending.png'), full_page=True)
     admin_decide(A, 'Review category — Alpha Coffee House', 'Approve', 'Synthetic category approval')
-    m.reload(); sign_in(m, world['merchant']) if m.get_by_label('Email', exact=True).count() else None
+    m.reload(); sign_in(m, world['merchant']) if m.get_by_label('Email address', exact=True).count() else None
     check('after approval the category changes and incompatible products are archived with the live menu withdrawn', C.goto(base + '/store/' + cat).status == 404)
     # desktop views for the same screens
     open_business(D, 'Beta Boutique') if False else None

@@ -39,6 +39,12 @@ export async function requestView(db,t,b,id=null){
  if(id){
   need(rows.length===1);
   const row=rows[0];
+  if(b===null){
+   // Customer-facing identity: business name and the requested item/service names (read-only, after the private key matched).
+   const m=await db.prepare("SELECT b.name business_name,(SELECT v.snapshot FROM catalogues c JOIN catalogue_versions v ON v.business_id=c.business_id AND v.catalogue_id=c.id AND v.version=c.public_version WHERE c.business_id=r.business_id AND c.id=r.catalogue_id AND c.status='published') published FROM commercial_requests r JOIN businesses b ON b.id=r.business_id WHERE r.id=?").bind(id).first();
+   row.business_name=m?.business_name??null;
+   try{const names=new Map((JSON.parse(m?.published??'{"entries":[]}').entries??[]).map(e=>[e.id,e.name])),p=row.payload??{},ids=[p.entry_id,...(Array.isArray(p.lines)?p.lines.map(l=>l.entry_id):[])].filter(Boolean);row.subject_names=[...new Set(ids.map(i=>names.get(i)).filter(Boolean))];}catch{row.subject_names=[];}
+  }
 
   if(b!==null&&['appointment','table','room'].includes(row.kind)){
    const a=await getBookingAttendance(db,t,b,id);

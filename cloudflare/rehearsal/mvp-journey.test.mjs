@@ -3,6 +3,7 @@
 // fulfil -> offline cash declaration -> guest tracking; plus a cancelled order restoring availability and
 // cross-tenant denial. Synthetic data only; no network, no provider.
 import {test} from 'node:test';
+import {approve,approveStatement} from './approval-fixture.mjs';
 import assert from 'node:assert/strict';
 import {makeFixture,ids} from './attendance-fixture.mjs';
 const J=async r=>({status:r.status,body:await r.json().catch(()=>null)});
@@ -25,7 +26,7 @@ test('MVP launch journey: personal workspace to fulfilled cash order, with isola
   assert.equal((await call('/api/v1/public/catalogues/'+cat)).status,404,'draft is not public');
   await ok(cp+'/ordering','PUT',{enabled:true},tk).catch(()=>{});
   // Synthetic operator approval fixture only (no merchant route can grant it).
-  await f.db.prepare('UPDATE pcom_profiles SET contact_review=1,identity_review=1,eligibility_review=1,publication=1,orders=1 WHERE business_id=?').bind(b).run();
+  await f.db.prepare('UPDATE pcom_profiles SET contact_review=1,identity_review=1,eligibility_review=1,publication=1,orders=1 WHERE business_id=?').bind(b).run();await approve(f.db,b);
   const rev=(await ok(cp,'GET',undefined,tk));
   await ok(cp+'/publish','POST',{expected_revision:rev.revision},tk);
   await ok(cp+'/ordering','PUT',{enabled:true},tk);

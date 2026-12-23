@@ -2,6 +2,7 @@
 // allocation integrity for personal-workspace businesses. Real routes, real D1 (Miniflare),
 // complete migration set. Synthetic data only.
 import {test} from 'node:test';
+import {approveStatement} from './approval-fixture.mjs';
 import assert from 'node:assert/strict';
 import {makeFixture,ids,tok,id,sha} from './attendance-fixture.mjs';
 import {occupiedInterval,localParts,zone,normalizeWindows,closedDates} from './service-schedule-d1.mjs';
@@ -19,6 +20,7 @@ async function personal(t,name){
   const snapshot={name:'Personal',entries:[{id:SVC,kind:'service',name:'Haircut'},{id:SVC2,kind:'service',name:'Colour'}]};
   await f.db.batch([
     f.db.prepare("INSERT INTO pcom_profiles(business_id,legal_identity,workspace,operating_model,activity,country,revision,contact_review,identity_review,eligibility_review,publication,orders,appointments,requests) VALUES (?,'individual','personal','home','services','UG',1,1,1,1,1,1,1,1)").bind(ids.bizA),
+    approveStatement(f.db,ids.bizA),
     f.db.prepare("INSERT INTO catalogue_entries VALUES (?,?,?,'service','Haircut',NULL)").bind(SVC,ids.bizA,ids.catA),
     f.db.prepare("INSERT INTO catalogue_entries VALUES (?,?,?,'service','Colour',NULL)").bind(SVC2,ids.bizA,ids.catA),
     f.db.prepare('INSERT INTO catalogue_versions VALUES (?,?,1,?,?,?)').bind(ids.bizA,ids.catA,JSON.stringify(snapshot),f.ts,ids.ownerA),

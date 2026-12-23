@@ -1,3 +1,4 @@
+import {APPROVE_SQL} from '../../cloudflare/rehearsal/approval-fixture.mjs';
 // NEW-TDC-07-R02: local synthetic world for owner-experience acceptance. Seeds through the real Worker routes, serves over loopback, prints JSON.
 import {Miniflare} from 'miniflare';
 import {execFileSync} from 'node:child_process';
@@ -21,7 +22,7 @@ const prof={account_name:'Synthetic owner',phone:'+256000000000',business_name:'
 const reg=await call('/api/v1/pcom/register','POST',{...prof,...cred},undefined,201);
 const b=reg.profile.id,br=reg.profile.default_location.id,biz='/api/v1/businesses/'+b;
 await db.prepare('UPDATE merchant_mfa_policy SET enforce_privileged=0').run();
-if(process.argv.includes('approved'))await db.prepare('UPDATE pcom_profiles SET contact_review=1,identity_review=1,eligibility_review=1,publication=1,orders=1,requests=1 WHERE business_id=?').bind(b).run();
+if(process.argv.includes('approved'))await db.prepare('UPDATE pcom_profiles SET contact_review=1,identity_review=1,eligibility_review=1,publication=1,orders=1,requests=1 WHERE business_id=?').bind(b).run();await db.prepare(APPROVE_SQL).bind(b).run();
 const {access_token:tk}=await call('/api/v1/auth/login','POST',cred,undefined,200);
 console.log(JSON.stringify({base,business:b,branch:br,token_note:'in-memory only',email:cred.email,password:cred.password}));
 globalThis.__r02={call,tk,b,br,biz,img,db};

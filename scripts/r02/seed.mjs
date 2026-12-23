@@ -1,3 +1,4 @@
+import {APPROVE_SQL} from '../../cloudflare/rehearsal/approval-fixture.mjs';
 // Seeds a synthetic menu through the REAL authoring routes (nothing written directly except the synthetic operator approval).
 export async function seed({call,tk,b,br,biz,img,db}){
   const cat=(await call(biz+'/catalogues','POST',{name:'Our menu'},tk,201)).id,cp=biz+'/catalogues/'+cat;
@@ -10,7 +11,7 @@ export async function seed({call,tk,b,br,biz,img,db}){
     await call(cp+'/entries/'+e+'/images','POST',{expected_revision:await rev(),alt:name,base64:img(pic)},tk,201);
     if(qty!==null)await call(biz+'/branches/'+br+'/inventory','POST',{catalogue_id:cat,entry_id:e,on_hand:qty,threshold:1},tk,201);
   }
-  await db.prepare('UPDATE pcom_profiles SET contact_review=1,identity_review=1,eligibility_review=1,publication=1,orders=1,requests=1 WHERE business_id=?').bind(b).run();
+  await db.prepare('UPDATE pcom_profiles SET contact_review=1,identity_review=1,eligibility_review=1,publication=1,orders=1,requests=1 WHERE business_id=?').bind(b).run();await db.prepare(APPROVE_SQL).bind(b).run();
   await call(biz+'/pcom/storefront','PUT',{catalogue_id:cat,alias:'coffee-house',expected_revision:(await call(biz+'/pcom/storefront','GET',undefined,tk,200)).revision},tk,200);
   await call(cp+'/publish','POST',{expected_revision:await rev()},tk,200);
   await call(cp+'/ordering','PUT',{enabled:true},tk,200);
