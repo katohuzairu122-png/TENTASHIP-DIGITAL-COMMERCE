@@ -10,7 +10,8 @@ say "Export"
 WR d1 export "$DB_NAME" --remote --output "$RUN/staging-pre-0034.sql" -y >>"$RUN/wrangler.err" 2>&1 || die "export failed (see wrangler.err)"
 f="$RUN/staging-pre-0034.sql"; [ -s "$f" ] || die "export is empty"
 tables=$(grep -cE '^CREATE TABLE' "$f" || true); rec=$(grep -cE '^INSERT INTO "?schema_migrations"?' "$f" || true)
-[ "$tables" -ge 100 ] || die "export has only $tables tables (expected >=100)"; [ "$rec" -eq 33 ] || die "export has $rec receipt rows (expected 33)"
+# staging has 100 tables in sqlite_master = 98 user tables + _cf_KV + sqlite_sequence (internal, never exported); read-only query 2026-12-23.
+[ "$tables" -eq 98 ] || die "export has $tables CREATE TABLE statements (expected exactly 98 user tables)"; [ "$rec" -eq 33 ] || die "export has $rec receipt rows (expected 33)"
 ok "export: $tables CREATE TABLE, $rec receipt rows, $(wc -c <"$f") bytes"
 ( cd "$RUN" && sha256sum staging-pre-0034.sql BOOKMARK.txt >BACKUP.SHA256 ); chmod 600 "$f" 2>/dev/null || true
 cat "$RUN/BACKUP.SHA256"; touch "$RUN/backup.done"
