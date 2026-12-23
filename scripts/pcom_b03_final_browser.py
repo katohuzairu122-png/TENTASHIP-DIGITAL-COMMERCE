@@ -59,54 +59,47 @@ with tempfile.TemporaryDirectory() as tmp:
                     assert page.locator('#simple-nav').evaluate('(el)=>el.getBoundingClientRect().bottom<=innerHeight'),width
                     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),width
                 page.set_viewport_size({'width':375,'height':850})
-                page.get_by_role('button',name='Catalogue',exact=True).click();page.get_by_label('Catalogue name').fill('Synthetic catalogue');page.get_by_role('button',name='Save create catalogue',exact=True).click();expect(page.locator('#simple-view')).to_contain_text('Draft revision')
-                add=page.locator('form').filter(has=page.get_by_role('heading',name='Add product or service',exact=True));add.get_by_label('Name',exact=True).fill('Synthetic shirt');add.get_by_role('button',name='Save add product or service').click();expect(page.get_by_role('heading',name='Synthetic shirt')).to_be_visible();page.get_by_role('button',name='Edit details: Synthetic shirt').click()
-                price=page.locator('form').filter(has=page.get_by_role('heading',name='Description and price',exact=True));price.get_by_label('Currency',exact=True).select_option('USD');price.get_by_label('Price in currency units (blank: price on request)',exact=True).fill('12.99');page.evaluate("()=>{document.getElementById('status').textContent='';}")
-                # Saving re-renders the whole view and re-enables submits only after the status line is written; clear it first, then wait for that write so the next form's input is not typed into a form that is about to be replaced.
-                price.get_by_role('button',name='Save description and price').click();expect(page.locator('#status')).to_have_text('Saved.');expect(price.get_by_label('Price in currency units (blank: price on request)',exact=True)).to_have_value('12.99')
-                variant=page.locator('form').filter(has=page.get_by_role('heading',name='Add variation',exact=True));variant.get_by_label('SKU',exact=True).fill('blue');variant.get_by_label('Option name (e.g. Size)',exact=True).fill('Color');variant.get_by_label('Option value',exact=True).fill('Blue');variant.get_by_label('Variant price (blank: base price)',exact=True).fill('14.99');variant.get_by_role('button',name='Save add variation').click();expect(page.get_by_text('blue · Color: Blue',exact=True)).to_be_visible()
-                photo=page.locator('form').filter(has=page.get_by_role('heading',name='Attach product or service photo',exact=True))
-                photo_input=photo.get_by_label('Photo (PNG/JPEG, max 512 KiB)',exact=True)
-                feedback=photo.locator('.photo-feedback')
+                page.get_by_role('button',name='Catalogue',exact=True).click();expect(page.get_by_role('heading',name='My products')).to_be_visible()
+                # A beginner never sees a catalogue form, revision numbers or a second product form.
+                assert page.get_by_label('Catalogue name').count()==0 and 'revision' not in page.locator('#simple-view').inner_text().lower()
+                expect(page.locator('#simple-view')).to_contain_text('Add your first product')
+                page.get_by_role('button',name='Add product',exact=True).click()
+                add=page.locator('form.product-editor');expect(add).to_be_visible();assert page.locator('.editor-advanced').is_hidden()
+                add.get_by_label('Product name').fill('Synthetic shirt');add.get_by_label('Price (',exact=False).fill('12.99')
+                add.get_by_role('button',name='More options').click();add.get_by_label('Currency',exact=True).select_option('USD')
+                variant=add.locator('.variant-row');add.get_by_role('button',name='Add variation').click();variant=add.locator('.variant-row').first
+                variant.get_by_label('SKU',exact=True).fill('blue');variant.get_by_label('Option name (e.g. Size)',exact=True).fill('Color');variant.get_by_label('Option value',exact=True).fill('Blue');variant.get_by_label('Variant price (blank: base price)',exact=True).fill('14.99')
                 # Errors must be visible beside the long mobile form, not just in the top status line.
-                photo.get_by_role('button',name='Save attach product or service photo').click()
-                expect(feedback).to_contain_text('Enter a photo description')
-                expect(feedback).to_be_in_viewport()
-                photo.get_by_label('Photo description').fill('Synthetic photo')
-                photo.get_by_role('button',name='Save attach product or service photo').click()
-                expect(feedback).to_contain_text('Choose a PNG or JPEG photo first')
-                expect(feedback).to_be_in_viewport()
-                photo_input.set_input_files(dict(name='oversize.jpg',mimeType='image/jpeg',buffer=b'x'*(512*1024+1)))
-                photo.get_by_role('button',name='Save attach product or service photo').click()
-                expect(feedback).to_contain_text('512 KiB')
-                expect(feedback).to_be_in_viewport()
-                expect(photo.get_by_label('Photo description')).to_have_value('Synthetic photo')
-                photo_input.set_input_files(dict(name='invalid.jpg',mimeType='image/jpeg',buffer=b'not a jpeg'))
-                photo.get_by_role('button',name='Save attach product or service photo').click()
-                expect(feedback).to_contain_text('could not be decoded')
-                expect(feedback).to_be_in_viewport()
-                img=io.BytesIO();Image.new('RGB',(2,2),'red').save(img,format='PNG')
-                photo_input.set_input_files(dict(name='synthetic.png',mimeType='image/png',buffer=img.getvalue()))
-                photo.get_by_role('button',name='Save attach product or service photo').click()
-                expect(page.get_by_text('image · Synthetic photo',exact=True)).to_be_visible()
-                expect(feedback).to_contain_text('Photo saved.')
-                expect(feedback).to_be_in_viewport()
-                page.get_by_role('button',name='Preview attached photo 1').click()
-                expect(page.get_by_role('img',name='Synthetic photo')).to_be_visible()
-                assert page.locator('.tcdc-brandbar').evaluate('(el)=>el.getBoundingClientRect().top===0'), 'branding stays visible during catalogue scroll'
-                # A valid, high-entropy JPEG meets the input budget but expands beyond the PNG budget.
+                feedback=add.locator('.quick-status');picture=add.get_by_label('Product picture')
+                picture.set_input_files(dict(name='invalid.jpg',mimeType='image/jpeg',buffer=b'not a jpeg'))
+                add.get_by_role('button',name='Save as draft').click()
+                expect(feedback).to_contain_text('could not be decoded');expect(feedback).to_be_in_viewport()
+                expect(add.get_by_label('Product name')).to_have_value('Synthetic shirt')
+                picture.set_input_files(dict(name='huge.png',mimeType='image/png',buffer=b'x'*(25*1024*1024+1)))
+                add.get_by_role('button',name='Save as draft').click()
+                expect(feedback).to_contain_text('25 MB');expect(feedback).to_be_in_viewport()
+                # A large, high-entropy phone-style JPEG is resized and compressed in the browser instead of being rejected.
                 import random
-                noisy=Image.frombytes('RGB',(1024,1024),random.Random(42).randbytes(1024*1024*3))
-                jpg=io.BytesIO();noisy.save(jpg,format='JPEG',quality=25)
-                expanded=io.BytesIO();Image.open(io.BytesIO(jpg.getvalue())).save(expanded,format='PNG')
-                assert 0<len(jpg.getvalue())<=512*1024 and len(expanded.getvalue())>512*1024
-                photo_input.set_input_files(dict(name='textured-fixture.jpg',mimeType='image/jpeg',buffer=jpg.getvalue()))
-                photo.get_by_label('Photo description').fill('Synthetic textured JPEG')
-                photo.get_by_role('button',name='Save attach product or service photo').click()
-                expect(page.get_by_text('image · Synthetic textured JPEG',exact=True)).to_be_visible()
-                expect(feedback).to_contain_text('Photo saved.')
-                page.get_by_role('button',name='Preview attached photo 2').click()
-                expect(page.get_by_role('img',name='Synthetic textured JPEG')).to_be_visible()
+                noisy=Image.frombytes('RGB',(2400,1800),random.Random(42).randbytes(2400*1800*3))
+                jpg=io.BytesIO();noisy.save(jpg,format='JPEG',quality=60)
+                assert len(jpg.getvalue())>512*1024
+                picture.set_input_files(dict(name='phone-photo.jpg',mimeType='image/jpeg',buffer=jpg.getvalue()))
+                add.get_by_role('button',name='Save as draft').click()
+                expect(page.locator('#status')).to_have_text('Saved to your catalogue.')
+                row=page.get_by_role('button',name='Edit product: Synthetic shirt');expect(row).to_be_visible();expect(row).to_contain_text('USD 12.99');expect(row).to_contain_text('Available')
+                page.get_by_role('button',name='Actions for Synthetic shirt').click();page.get_by_role('button',name='Mark as sold out').click()
+                expect(page.locator('#status')).to_contain_text('Marked as sold out');expect(page.get_by_role('button',name='Edit product: Synthetic shirt')).to_contain_text('Sold out')
+                page.get_by_role('button',name='Edit product: Synthetic shirt').click()
+                edit=page.locator('form.product-editor');expect(edit.get_by_label('Product name')).to_have_value('Synthetic shirt');expect(edit.get_by_label('Price (USD)')).to_have_value('12.99')
+                edit.get_by_role('button',name='More options').click();expect(edit.locator('.variant-row').first.get_by_label('SKU',exact=True)).to_have_value('blue')
+                expect(edit.get_by_label('Available for sale')).not_to_be_checked()
+                img=io.BytesIO();Image.new('RGB',(2,2),'red').save(img,format='PNG')
+                edit.get_by_label('Product picture').set_input_files(dict(name='synthetic.png',mimeType='image/png',buffer=img.getvalue()))
+                edit.get_by_label('Available for sale').check();edit.get_by_role('button',name='Save as draft').click()
+                expect(page.locator('#status')).to_have_text('Saved to your catalogue.');expect(page.get_by_role('button',name='Edit product: Synthetic shirt')).to_contain_text('Available')
+                assert page.locator('.tcdc-brandbar').evaluate('(el)=>el.getBoundingClientRect().top===0'), 'branding stays visible during catalogue scroll'
+                for width in (320,390):
+                    page.set_viewport_size({'width':width,'height':850});assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),width
                 page.get_by_role('button',name='Orders',exact=True).click();expect(page.get_by_text('No orders yet.')).to_be_visible();page.get_by_role('button',name='Appointments',exact=True).click();expect(page.get_by_text('No appointment requests yet.')).to_be_visible()
                 for width in (320,375,768,1280):
                     page.set_viewport_size({'width':width,'height':850});assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'),width
