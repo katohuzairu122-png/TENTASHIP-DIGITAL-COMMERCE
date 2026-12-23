@@ -1,3 +1,5 @@
+> **Superseded in part (2026-12-23):** CircleCI and Azure DevOps are standby fallbacks only, not release criteria. See `docs/ADR-CI-POLICY-02.md`. The manual-only configuration below is preserved.
+
 # TCDC-CI-FEDERATION-01 — supplemental CI pilot
 
 Owner directive 2026-12-20: connect the four current GitHub repositories to CircleCI and Azure DevOps without moving source code. GitHub remains authoritative. This repository has an independent project, pipeline configuration, test stack and release governance.

@@ -54,3 +54,5 @@ OD01 stack/repository; OD02 infrastructure/cost/region; OD03 MVP pilot and disab
 5. Collect independent security and pilot evidence, then request signed production authorization.
 
 This package is not a production deployment artifact. No production token, signing key, customer data or live database is included.
+
+> **CI policy note (2026-12-23):** GitHub Actions is the authoritative CI/CD. CircleCI and Azure DevOps are standby fallbacks and are not release criteria or blockers (`docs/ADR-CI-POLICY-02.md`). All other gates above are unchanged.

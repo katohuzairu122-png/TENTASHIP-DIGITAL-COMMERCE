@@ -1,3 +1,5 @@
+> **Standby only (2026-12-23):** run this CircleCI verification only when GitHub Actions is unavailable or materially restricted. It is not a release criterion. See `docs/ADR-CI-POLICY-02.md`.
+
 # TCDC-CI-03 — Extended CircleCI verification
 
 Scope: manual supplemental verification of the existing private Commerce repository.
