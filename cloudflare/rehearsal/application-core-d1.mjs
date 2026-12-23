@@ -4,6 +4,7 @@ import {reconcileFinance} from './checkout-finance-http-d1.mjs';
 import {GUARD,AUTH,hashToken,revokeMerchantSession} from './commercial-d1.mjs';
 import {accountStatus,requestVerification,confirmVerification,requestRecovery,resetPassword} from './account-recovery-d1.mjs';
 import {disabledMailer} from './email-d1.mjs';
+import {mfaStart,mfaConfirm,mfaDisable} from './merchant-mfa-d1.mjs';
 import {registerMerchant,loginMerchant,changePassword,revokeAllSessions} from './identity-d1.mjs';
 import {estimateStoreOrder,submitStoreOrder,estimatePersonalCheckout} from './order-submit-d1.mjs';
 import {merchantOrders,transitionMerchantOrder,guestOrder,guestOrderAlerts,cancelGuestOrder} from './order-http-d1.mjs';
@@ -77,7 +78,10 @@ const assets=Object.freeze({
 '/assets/discovery.js':['discovery.js','text/javascript; charset=utf-8'],'/platform/governance':['governance.html','text/html; charset=utf-8'],'/assets/governance.js':['governance.js','text/javascript; charset=utf-8'],'/platform':['platform.html','text/html; charset=utf-8'],'/assets/platform.js':['platform.js','text/javascript; charset=utf-8'],'/assets/requests.js':['requests.js','text/javascript; charset=utf-8'],'/track-request':['requests.html','text/html; charset=utf-8'],'/assets/commerce.js':['commerce.js','text/javascript; charset=utf-8'],'/merchant/personal':['pcom-identity.html','text/html; charset=utf-8'],'/assets/pcom-identity.js':['pcom-identity.js','text/javascript; charset=utf-8'],'/assets/merchant.css':['merchant.css','text/css; charset=utf-8'],'/merchant/finance':['finance.html','text/html; charset=utf-8'],'/track-finance':['finance.html','text/html; charset=utf-8'],'/assets/finance.js':['finance.js','text/javascript; charset=utf-8'],'/merchant/orders':['orders.html','text/html; charset=utf-8'],'/track-order':['track.html','text/html; charset=utf-8'],'/assets/orders.js':['orders.js','text/javascript; charset=utf-8'],'/assets/track.js':['track.js','text/javascript; charset=utf-8'],'/assets/storefront.css':['storefront.css','text/css; charset=utf-8'],'/assets/i18n.js':['i18n.js','text/javascript; charset=utf-8'],'/assets/i18n-attendance.js':['i18n-attendance.js','text/javascript; charset=utf-8'],'/assets/i18n-shell.js':['i18n-shell.js','text/javascript; charset=utf-8'],'/assets/i18n-messages.js':['i18n-messages.js','text/javascript; charset=utf-8']});
 const merchantAuth={
  '/api/v1/auth/register':['POST',['email','password'],(db,k,d,ip)=>registerMerchant(db,d.email,d.password,ip),201],
- '/api/v1/auth/login':['POST',['email','password'],(db,k,d,ip)=>loginMerchant(db,d.email,d.password,ip)],
+ '/api/v1/auth/login':['POST',['email','password','code?'],(db,k,d,ip)=>loginMerchant(db,d.email,d.password,ip,{key:k,code:d.code})],
+ '/api/v1/auth/mfa/start':['POST',['password'],(db,k,d,ip,t)=>mfaStart(db,k,t,d.password,ip)],
+ '/api/v1/auth/mfa/confirm':['POST',['code'],(db,k,d,ip,t)=>mfaConfirm(db,k,t,d.code,ip)],
+ '/api/v1/auth/mfa/disable':['POST',['password','code'],(db,k,d,ip,t)=>mfaDisable(db,k,t,d.password,d.code,ip)],
  '/api/v1/auth/password':['POST',['current_password','new_password'],(db,k,d,ip,t)=>changePassword(db,t,d.current_password,d.new_password,ip)],
  '/api/v1/auth/account':['GET',[],(db,k,d,ip,t)=>accountStatus(db,t)],
  '/api/v1/auth/verify-email/request':['POST',[],(db,k,d,ip,t,m)=>requestVerification(db,t,ip,m)],
@@ -333,6 +337,9 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(['invalid_currency','invalid_reconciliation'].includes(code))return reply(400,{error:code});
     if(code==='rate_limited_or_unavailable')return reply(429,{error:'rate_limited'});
     if(['invalid_credentials','platform_authentication_required'].includes(code))return reply(401,{error:'invalid_credentials'});
+    if(code==='mfa_required')return reply(401,{error:code});
+    if(['mfa_already_enrolled','mfa_not_pending','mfa_not_enrolled'].includes(code))return reply(409,{error:code});
+    if(code==='mfa_unavailable')return reply(503,{error:code});
     if(code==='institutional_unavailable')return reply(403,{error:code});
     if(code==='institutional_enrollment_unavailable')return reply(400,{error:'invalid_enrollment'});
     if(['consent_not_revocable','invalid_revision','invalid_request_token'].includes(code))return reply(409,{error:'consent_not_revocable'});

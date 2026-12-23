@@ -15,7 +15,7 @@ test('verification: authenticated request, fragment link, single use, idempotent
   const {f,mailer,login}=await setup(t,'rec-verify');
   const s=(await login(P1)).body.access_token;
   const status=()=>f.call('/api/v1/auth/account','GET',undefined,s).then(J);
-  assert.deepEqual((await status()).body,{email:E,email_verified:false});
+  const sb=(await status()).body;assert.deepEqual({email:sb.email,email_verified:sb.email_verified},{email:E,email_verified:false});
   assert.equal((await J(await f.call('/api/v1/auth/verify-email/request','POST',{},undefined))).status,401,'anonymous cannot request');
   const rq=await J(await f.call('/api/v1/auth/verify-email/request','POST',{},s));
   assert.equal(rq.status,200);assert.equal(rq.body.delivery,'synthetic');

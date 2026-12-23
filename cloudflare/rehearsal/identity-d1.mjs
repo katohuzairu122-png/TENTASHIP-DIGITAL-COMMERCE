@@ -2,6 +2,7 @@
 import {randomBytes,scrypt,timingSafeEqual,createHash} from 'node:crypto';
 import {promisify} from 'node:util';
 import {GUARD,atomic,randomId,hashToken} from './commercial-d1.mjs';
+import {openSeed,totpCounter,classifyCode,recoveryDigest} from './mfa-core-d1.mjs';
 const derive=promisify(scrypt);
 const sha=v=>createHash('sha256').update(v).digest('hex');
 const validHash=/^[a-f0-9]{32}:[a-f0-9]{64}$/;
@@ -29,7 +30,9 @@ export async function registerMerchant(db,email,password,ip){
   if(r.results.length!==1)throw Error('account_unavailable');
   return r.results[0];
 }
-export async function loginMerchant(db,email,password,ip){
+// `mfa` = {key,code}. A confirmed second factor is mandatory for that account: no code, no session. The replay fence (TOTP counter or
+// recovery-code consumption) is the first statement of the same atomic batch that issues the session, which only proceeds if it changed a row.
+export async function loginMerchant(db,email,password,ip,mfa={}){
   await limit(db,'login-ip:'+origin(ip),30);
   const e=credentials(email,password);
   await limit(db,'login-account:'+e,8);
@@ -38,13 +41,29 @@ export async function loginMerchant(db,email,password,ip){
   const stored=valid?user.password_hash:'0'.repeat(32)+':'+'0'.repeat(64);
   const computed=await passwordHash(password,stored.split(':')[0]);
   if(!timingSafeEqual(Buffer.from(computed),Buffer.from(stored))||!valid)throw Error('invalid_credentials');
-  const token=randomBytes(32).toString('base64url'),hash=await hashToken(token);
+  const factor=await db.prepare("SELECT hex(encrypted_seed) seed,last_counter FROM merchant_mfa_factors WHERE user_id=? AND state='confirmed'").bind(user.id).first();
+  const token=randomBytes(32).toString('base64url'),hash=await hashToken(token),event=randomId();
+  const steps=[],fence=[];let kind=null;
+  if(factor){
+    if(mfa.code===undefined||mfa.code===null||mfa.code==='')throw Error('mfa_required');
+    const c=classifyCode(mfa.code);if(!c)throw Error('invalid_credentials');
+    kind=c.kind;
+    if(c.kind==='totp'){
+      const seed=openSeed(mfa.key,user.id,factor.seed),n=totpCounter(seed,c.code,Math.floor(Date.now()/1000),factor.last_counter);seed.fill(0);
+      if(n===null)throw Error('invalid_credentials');
+      fence.push(db.prepare("UPDATE merchant_mfa_factors SET last_counter=? WHERE user_id=? AND state='confirmed' AND last_counter<? AND "+GUARD).bind(n,user.id,n));
+    }else fence.push(db.prepare("UPDATE merchant_mfa_recovery_codes SET used_at=unixepoch() WHERE code_hash=? AND user_id=? AND used_at IS NULL AND "+GUARD).bind(recoveryDigest(c.code),user.id));
+  }
+  const gate=factor?' AND changes()=1':'';
   const results=await atomic(db,[
-    db.prepare('DELETE FROM sessions WHERE expires_at<=unixepoch() AND '+GUARD),
-    db.prepare('INSERT INTO sessions SELECT ?,id,unixepoch()+3600 FROM users WHERE id=? AND password_hash=? AND '+GUARD+' RETURNING expires_at').bind(hash,user.id,stored)
+    ...fence,
+    db.prepare('INSERT INTO sessions SELECT ?,id,unixepoch()+3600 FROM users WHERE id=? AND password_hash=?'+gate+' AND '+GUARD+' RETURNING expires_at').bind(hash,user.id,stored),
+    ...(factor?[db.prepare("INSERT INTO merchant_mfa_events(id,user_id,event,created_at) SELECT ?,?,?,unixepoch() WHERE changes()=1").bind(event,user.id,kind==='totp'?'mfa_login':'recovery_code_login')]:[]),
+    db.prepare('DELETE FROM sessions WHERE expires_at<=unixepoch() AND '+GUARD)
   ]);
-  if(results[1].results.length!==1)throw Error('invalid_credentials');
-  return {access_token:token,token_type:'Bearer',expires_at:results[1].results[0].expires_at};
+  const ins=results[fence.length];
+  if(ins.results.length!==1)throw Error('invalid_credentials');
+  return {access_token:token,token_type:'Bearer',expires_at:ins.results[0].expires_at};
 }
 // Authenticated credential maintenance (TCDC-MVP-01A). The current password is verified against the stored hash,
 // and the replacement and the revocation of every session of that account commit together or not at all.
@@ -90,6 +109,6 @@ export async function createLegacyBusiness(db,token,name){
   return results[3].results[0];
 }
 
-export {limit as limitRequests,origin as trustedOrigin};
+export {limit as limitRequests,origin as trustedOrigin,sessionUser};
 
 export {credentials,passwordHash};

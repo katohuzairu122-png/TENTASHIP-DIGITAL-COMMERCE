@@ -86,6 +86,8 @@ class ServiceTests(unittest.TestCase):
         with connect(self.cfg.database) as source, connect(cfg.database) as dest:source.backup(dest)
         with connect(cfg.database) as c:
             self.assertEqual(c.execute('SELECT COUNT(*) FROM booking_attendance_outcomes').fetchone()[0],0)
+            for name in ('merchant_mfa_events','merchant_mfa_recovery_codes','merchant_mfa_factors'):c.execute('DROP TABLE '+name)
+            c.execute("DELETE FROM schema_migrations WHERE version='0036_merchant_mfa.sql'")
             for name in ('account_security_events','account_challenges','account_verifications'):c.execute('DROP TABLE '+name)
             c.execute("DELETE FROM schema_migrations WHERE version='0035_account_recovery.sql'")
             c.execute('DROP TABLE booking_attendance_outcomes');c.execute("DELETE FROM schema_migrations WHERE version='0034_booking_attendance_outcomes.sql'")

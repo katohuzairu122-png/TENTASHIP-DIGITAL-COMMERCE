@@ -15,12 +15,12 @@ def expect_error(fn, error):
 
 def verify_fresh():
     with connect() as c:
-        assert initialize(c,'tcdc_ipt02_fresh')==35
+        assert initialize(c,'tcdc_ipt02_fresh')==36
         with transaction(c,'tcdc_ipt02_fresh',write=True):
-            assert migrate_in_transaction(c)==35
-            assert c.execute('SELECT count(*) FROM schema_migrations').fetchone()[0]==35
-            assert c.execute("SELECT count(*) FROM pg_tables WHERE schemaname=current_schema() AND tablename<>'schema_migrations'").fetchone()[0]==101
-            assert c.execute("SELECT count(*) FROM information_schema.triggers WHERE trigger_schema=current_schema()").fetchone()[0]==84
+            assert migrate_in_transaction(c)==36
+            assert c.execute('SELECT count(*) FROM schema_migrations').fetchone()[0]==36
+            assert c.execute("SELECT count(*) FROM pg_tables WHERE schemaname=current_schema() AND tablename<>'schema_migrations'").fetchone()[0]==104
+            assert c.execute("SELECT count(*) FROM information_schema.triggers WHERE trigger_schema=current_schema()").fetchone()[0]==86
             assert c.execute("SELECT json_valid('bad'),json_valid('{\"x\":1}'),tcdc_nocase('ABCÉ')").fetchone()==(False,True,'abcÉ')
         def fail():
             with c.transaction():
@@ -29,14 +29,14 @@ def verify_fresh():
                 c.execute('SELECT * FROM missing_table')
         expect_error(fail,errors.UndefinedTable)
         assert not c.execute("SELECT 1 FROM pg_namespace WHERE nspname='tcdc_ipt02_rollback'").fetchone()
-    print('PASS PostgreSQL 35 migrations, 101 domain tables, 84 triggers, replay and atomic failure rollback',flush=True)
+    print('PASS PostgreSQL 36 migrations, 104 domain tables, 86 triggers, replay and atomic failure rollback',flush=True)
 
 
 def transfer(cfg,order_id,order_secret,request_id,request_secret):
     with sqlite3.connect(cfg.database) as source,connect() as c:
         source.execute('PRAGMA query_only=ON');source.execute('BEGIN')
         result=copy_synthetic(c,source)
-        assert result['tables']==101 and result['counts']['pcom_alerts']>=1 and result['counts']['pcom_checkout_orders']>=1 and result['counts']['pcom_service_allocations']>=1
+        assert result['tables']==104 and result['counts']['pcom_alerts']>=1 and result['counts']['pcom_checkout_orders']>=1 and result['counts']['pcom_service_allocations']>=1
         from tcdc.pg_runtime import PgTestConfig
         from tcdc.orders import Orders
         from tcdc.requests import Requests

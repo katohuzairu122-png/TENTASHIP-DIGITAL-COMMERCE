@@ -1,5 +1,7 @@
 # NEW-TDC-07 — Final certification statement
 
-**Classification: PARTIALLY COMPLETE — HOSTED VERIFIED (for NEW-TDC-01–04 at merge) — PRODUCTION NO-GO.**
+**Classification: DEVELOPMENT COMPLETE FOR THE AUTHORIZED LOCAL SCOPE — NOT "MVP OPERATIONALLY VERIFIED" — PRODUCTION NO-GO.** (Short form: PARTIALLY COMPLETE — HOSTED VERIFIED — PRODUCTION NO-GO.)
 
-The MVP certification string ("MVP DEVELOPMENT COMPLETE — … READY FOR RESTRICTED STAGING ACCEPTANCE") is **not claimed**. Reasons (all open): Worker lacks native routes for most reference-engine domains (NEW-TDC-05 §1); live email unverified; staging migration 0035 pending; no real-device/WCAG/native-language/penetration review; staging credential rotation outstanding; RB-01–13 and OD-01–08 unresolved. No production, provider or financial action occurred. CI authority: GitHub Actions (`docs/ADR-CI-POLICY-02.md`).
+The target classification "DEVELOPMENT COMPLETE — MVP OPERATIONALLY VERIFIED — AWAITING FINAL OWNER RELEASE AUTHORIZATION" is **not claimed**. Operational verification requires evidence this block cannot produce without authorization or external parties: staging migration and deployment, live email delivery, staging account verification, real-device/accessibility review, independent security assessment, and Owner decisions OD-02/05/06/07/08. Those are listed individually in `docs/NEW-TDC-06-RB-OD-RECONCILIATION.md` and `docs/NEW-TDC-07-RELEASE-BLOCKER-REGISTER.md`.
+
+What is verified: local and hosted GitHub Actions regression, three-engine browser acceptance, migration upgrade rehearsal, disposable-PostgreSQL parity scripts, packaging checksums. No production, provider, financial or remote-database action occurred. CI authority: GitHub Actions (`docs/ADR-CI-POLICY-02.md`).
