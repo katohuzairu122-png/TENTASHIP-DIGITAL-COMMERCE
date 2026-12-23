@@ -7,6 +7,7 @@ import {readFileSync} from 'node:fs';
 import {Miniflare} from 'miniflare';
 import {makeFixture,ids} from './attendance-fixture.mjs';
 import {createMediaReader} from './r2-media-d1.mjs';
+import {normalizeWhatsApp,waLink,placeLink,directionsLink} from './contact-links-d1.mjs';
 const png=readFileSync(new URL('../../scripts/r02/images/cappuccino.png',import.meta.url)).toString('base64');
 const J=async r=>({status:r.status,body:await r.json().catch(()=>null)});
 async function world(t,name){
@@ -113,10 +114,74 @@ test('menu requests: ask, offer, counter-offer, accept and conversion; bound sto
   const mv3=await ok(biz+'/commercial-requests/'+r3.id,'GET',undefined,tk);await ok(biz+'/commercial-requests/'+r3.id,'POST',{action:'offer',expected_revision:mv3.revision,offer:{currency:'KWD',amount_minor:1500,terms:'ok',expires_at:ts+3600}},tk);
   const g3='/api/v1/public/requests/'+r3.id,ck3=g3+'/conversion/checkout';await ok(g3,'POST',{action:'accept',expected_revision:(await ok(g3,'GET',undefined,s3)).revision},s3);
   assert.equal((await call(ck3,'POST',{mode:'delivery'},s3)).status,409,'zone required when zones are configured');
+  // R04-D: the guest sees eligible delivery choices before consenting.
+  const opt=await ok(g3+'/conversion/checkout-options','GET',undefined,s3);
+  assert.deepEqual([opt.collection,opt.delivery,opt.pricing.type],[true,true,'zones']);assert.deepEqual(opt.pricing.zones,[{code:'near',label:'Near',amount_minor:500,currency:'KWD'}]);
+  assert.equal((await call(g3+'/conversion/checkout-options','GET',undefined,'9'.repeat(64))).status,404,'options need the request key');
   const pre3=await ok(ck3,'POST',{mode:'delivery',zone_code:'near'},s3);assert.equal(pre3.checkout.amount_minor,2000);assert.equal(pre3.checkout.delivery_fee_minor,500);
   const d3={mode:'delivery',zone_code:'near',expected_revision:pre3.request_revision,customer_name:'Synthetic Customer',customer_phone:'+96550000001',delivery_destination:'Synthetic street 1',consent:{accepted:true,settings_revision:2,payment_method:'cash_on_delivery',currency:'KWD',amount_minor:2000,zone_code:'near'}};
   assert.equal((await call(ck3,'POST',{...d3,consent:{...d3.consent,settings_revision:1}},s3)).status,409,'stale settings revision refused');
   const m3=await ok(ck3,'POST',d3,s3);assert.equal(m3.created,true);assert.equal(m3.checkout.amount_minor,2000);
+  // ---- NEW-TDC-R04: WhatsApp contact, business location, private delivery location ----
+  const cfg=biz+'/pcom/contact',base0={expected_revision:0,whatsapp:null,show_whatsapp:false,address:null,latitude_e6:null,longitude_e6:null,show_location:false};
+  const page=async()=>(await call('/shop/'+b)).text();
+  assert.equal((await ok(cfg,'GET',undefined,tk)).revision,0);
+  let html=await page();assert.ok(!html.includes('data-wa=')&&!html.includes('data-dir='),'nothing public until the owner opts in');
+  const stl=await call(biz+'/orders/'+m3.id+'/contact-links','POST',{},tk);assert.equal(stl.status,200,'merchant links work without public contact');
+  assert.equal((await call('/api/v1/public/orders/'+m3.id+'/contact-links','POST',{topic:'delivery'},s3)).status,409,'WhatsApp contact unavailable until enabled');
+  assert.equal((await call('/api/v1/public/stores/'+cat+'/contact-links','POST',{topic:'general'})).status,409,'public link unavailable until enabled');
+  for(const bad of ['12345','abc','+0123456789','+96550000000x','+965500000000000000'])assert.equal((await call(cfg,'PUT',{...base0,whatsapp:bad,show_whatsapp:true},tk)).status,400,'invalid number '+bad);
+  assert.equal((await call(cfg,'PUT',{...base0,show_whatsapp:true},tk)).status,400,'cannot publish a missing number');
+  assert.equal((await call(cfg,'PUT',{...base0,show_location:true},tk)).status,400,'cannot publish a missing location');
+  assert.equal((await call(cfg,'PUT',{...base0,latitude_e6:29300000},tk)).status,400,'latitude needs longitude');
+  assert.equal((await call(cfg,'PUT',{...base0,latitude_e6:91000000,longitude_e6:1},tk)).status,400,'latitude range');
+  assert.equal((await call('/api/v1/businesses/'+ids.bizB+'/pcom/contact','PUT',base0,tk)).status,404,'another tenant cannot configure');
+  const saved=await ok(cfg,'PUT',{...base0,whatsapp:'00965 5000-0000',show_whatsapp:true,address:'Hawalli, Kuwait',latitude_e6:29337500,longitude_e6:48028600,show_location:true},tk);
+  assert.equal(saved.revision,1);assert.equal(saved.whatsapp,'+96550000000');assert.equal(saved.latitude_e6,29337500);
+  assert.equal((await call(cfg,'PUT',base0,tk)).status,409,'stale revision');
+  html=await page();assert.match(html,/data-wa="1"/);assert.match(html,/data-dir="https:\/\/www\.google\.com\/maps\/dir\/\?api=1&amp;destination=29\.337500,48\.028600"/);assert.ok(!html.includes('96550000000'),'the number is not in the page; it is only in the generated link');
+  const L=async(topic,extra={})=>ok('/api/v1/public/stores/'+cat+'/contact-links','POST',{topic,...extra});
+  const av=new URL((await L('availability',{item_id:e})).url);
+  assert.equal(av.host,'wa.me');assert.equal(av.pathname,'/96550000000');assert.match(av.searchParams.get('text'),/is Cappuccino still available/);assert.ok(av.search.includes('%3Cb%3E'),'business name is encoded');
+  for(const x of ['information','offer'])assert.match(new URL((await L(x,{item_id:e})).url).searchParams.get('text'),/Cappuccino/);
+  assert.match(new URL((await L('general')).url).searchParams.get('text'),/have a question/);
+  assert.equal((await call('/api/v1/public/stores/'+cat+'/contact-links','POST',{topic:'availability',item_id:'a'.repeat(32)})).status,409,'unknown item');
+  assert.equal((await call('/api/v1/public/stores/'+cat+'/contact-links','POST',{topic:'general',item_id:e})).status,400);
+  assert.equal((await call('/api/v1/public/stores/'+cat+'/contact-links','POST',{topic:'free text'})).status,400,'only fixed topics');
+  // Customer order links: owned by the tracking key, topic must match the order's mode.
+  const gl=async(id,key,topic)=>call('/api/v1/public/orders/'+id+'/contact-links','POST',{topic},key);
+  const dl=await J(await gl(m3.id,s3,'delivery'));assert.equal(dl.status,200);assert.match(new URL(dl.body.url).searchParams.get('text'),new RegExp('request '+m3.id.slice(0,8)));
+  assert.equal((await gl(m3.id,s3,'collection')).status,400,'collection topic on a delivery order');assert.equal((await gl(m3.id,'9'.repeat(64),'delivery')).status,404,'wrong key');assert.equal((await gl(m3.id,s3,'order_reference')).status,200);
+  // Delivery location: explicit consent, once, delivery orders only, key-owned.
+  const loc='/api/v1/public/orders/'+m3.id+'/delivery-location',pos={consent:true,latitude_e6:29300000,longitude_e6:48000000,accuracy_m:25};
+  assert.deepEqual(await ok(loc,'GET',undefined,s3),{mode:'delivery',shared:false});
+  assert.equal((await call(loc,'POST',{...pos,consent:false},s3)).status,400,'consent required');assert.equal((await call(loc,'POST',{...pos,latitude_e6:100000000},s3)).status,400);assert.equal((await call(loc,'POST',{...pos,latitude_e6:29.3},s3)).status,400);
+  assert.equal((await call(loc,'POST',pos,'9'.repeat(64))).status,404);
+  assert.equal((await call('/api/v1/public/orders/'+made.id+'/delivery-location','POST',pos,s2)).status,404,'collection orders have no delivery location');
+  assert.equal((await ok(loc,'POST',pos,s3)).created,true);assert.equal((await ok(loc,'POST',pos,s3)).created,false,'idempotent');assert.equal((await call(loc,'POST',{...pos,latitude_e6:30000000},s3)).status,409,'cannot silently change');
+  assert.equal((await ok(loc,'GET',undefined,s3)).shared,true);
+  await assert.rejects(f.db.prepare('UPDATE order_delivery_locations SET latitude_e6=1').run(),/immutable delivery location/);await assert.rejects(f.db.prepare('DELETE FROM order_delivery_locations').run(),/immutable delivery location/);
+  // Merchant: authorized, audited, tenant-scoped.
+  const before=await f.db.prepare("SELECT COUNT(*) n FROM identity_audit WHERE action='order.contact_links.open'").first('n');
+  const ml=await ok(biz+'/orders/'+m3.id+'/contact-links','POST',{},tk);
+  assert.equal(new URL(ml.customer.whatsapp.delivery).pathname,'/96550000001');assert.match(new URL(ml.customer.whatsapp.delivery).searchParams.get('text'),/coordinating delivery/);
+  assert.equal(ml.navigation.source,'shared_location');assert.equal(ml.navigation.url,'https://www.google.com/maps/dir/?api=1&destination=29.300000,48.000000');assert.equal(ml.navigation.accuracy_m,25);
+  assert.equal(await f.db.prepare("SELECT COUNT(*) n FROM identity_audit WHERE action='order.contact_links.open'").first('n'),before+1,'privileged access is audited');
+  assert.equal((await call('/api/v1/businesses/'+ids.bizB+'/orders/'+m3.id+'/contact-links','POST',{},tk)).status,404,'cross-tenant');assert.ok([401,404].includes((await call(biz+'/orders/'+m3.id+'/contact-links','POST',{},'0'.repeat(64))).status),'unauthenticated');
+  const mc=await ok(biz+'/orders/'+made.id+'/contact-links','POST',{},tk);assert.equal(mc.navigation,null);assert.ok(mc.customer.whatsapp.collection&&mc.customer.whatsapp.order_reference);
+  assert.ok(!JSON.stringify([await ok(g3,'GET',undefined,s3),m3.checkout,await ok('/api/v1/public/orders/'+m3.id+'/pcom-checkout','GET',undefined,s3)]).includes('29.3'),'delivery coordinates never reach guest or public responses');
+  // Owner can hide everything again; hidden contact disappears from the page and the link API.
+  await ok(cfg,'PUT',{...base0,expected_revision:1,whatsapp:'+96550000000',address:'Hawalli, Kuwait'},tk);
+  html=await page();assert.ok(!html.includes('data-wa=')&&!html.includes('data-dir='),'visibility is owner controlled');assert.equal((await call('/api/v1/public/stores/'+cat+'/contact-links','POST',{topic:'general'})).status,409);
+});
+test('R04 link helpers: international numbers only, safe encoding, no API key schemes',()=>{
+  assert.equal(normalizeWhatsApp('+965 5000-0000'),'+96550000000');assert.equal(normalizeWhatsApp('(00256) 700 000 000'),'+256700000000');
+  for(const x of ['0700000000','+0','','+1 2345','٠٧٠٠٠٠٠٠٠٠','+96550000000;rm','+256 700 000 000 000 000'])assert.throws(()=>normalizeWhatsApp(x),/invalid_contact/,x);
+  assert.throws(()=>normalizeWhatsApp(12345),/invalid_contact/);
+  assert.equal(waLink('+96550000000','a b&c=d?\n"é"'),'https://wa.me/96550000000?text=a%20b%26c%3Dd%3F%0A%22%C3%A9%22');
+  assert.equal(placeLink(29337500,48028600,null),'https://www.google.com/maps/search/?api=1&query=29.337500,48.028600');
+  assert.equal(directionsLink(null,null,'Block 4, Street 1 & more'),'https://www.google.com/maps/dir/?api=1&destination=Block%204%2C%20Street%201%20%26%20more');
+  for(const u of [waLink('+96550000000','x'),placeLink(1,1,null),directionsLink(1,1,null)])assert.ok(!/key=|token|secret|password/i.test(u));
 });
 test('request message thread: immutable, bounded, idempotent, private to the two parties and never changes request state',async t=>{
   const w=await world(t,'menu-thread'),{f,call,ok,b,br,biz,tk}=w;

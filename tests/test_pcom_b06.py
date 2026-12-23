@@ -86,6 +86,8 @@ class ServiceTests(unittest.TestCase):
         with connect(self.cfg.database) as source, connect(cfg.database) as dest:source.backup(dest)
         with connect(cfg.database) as c:
             self.assertEqual(c.execute('SELECT COUNT(*) FROM booking_attendance_outcomes').fetchone()[0],0)
+            # 0039 (contact and delivery location) is removed first.
+            c.execute('DROP TABLE order_delivery_locations');c.execute('DROP TABLE business_contacts');c.execute("DELETE FROM schema_migrations WHERE version='0039_contact_location.sql'")
             # 0038 (request messages) is removed first.
             c.execute('DROP TABLE request_messages');c.execute("DELETE FROM schema_migrations WHERE version='0038_request_messages.sql'")
             # 0037 (enforcement policy, proofs, custody events, recovery noise) is removed first, together with its trigger.

@@ -118,3 +118,9 @@
 .menu-store .checkout-form label{display:block;margin:8px 0}
 .menu-store .checkout-form label:has(input[type=checkbox]){display:flex;gap:8px;align-items:flex-start;font-weight:400}
 .menu-store .checkout-form input[type=checkbox]{width:auto;min-width:22px;height:22px;margin-top:2px}
+.menu-store .contact-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding-top:10px;padding-bottom:4px}
+.menu-store .store-place{margin:0;flex:1 1 180px}
+.menu-store .contact-actions{display:flex;gap:8px}
+.menu-store .contact-actions button,.menu-store .order-tools button{min-height:44px}
+.menu-store .order-tools{margin-top:10px;display:grid;gap:8px}
+.menu-store a.btn-view{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border-radius:10px;text-decoration:none;font-weight:600}

@@ -13,7 +13,7 @@ export function priceOf(p){
  if(!p||!Number.isSafeInteger(p.amount_minor)||!Number.isInteger(p.minor_unit_digits)||p.minor_unit_digits<0||p.minor_unit_digits>3)return null;
  const m=p.discount_minor??p.amount_minor;return {currency:p.currency,digits:p.minor_unit_digits,amount_minor:m,text:p.currency+' '+(m/10**p.minor_unit_digits).toFixed(p.minor_unit_digits)};
 }
-export function renderMenuPage({snap,kind,id,item,businessName}){
+export function renderMenuPage({snap,kind,id,item,businessName,contact={whatsapp:false,location:null}}){
  const design=snap.storefront??{},title=businessName||snap.name,sub=design.tagline||(businessName&&businessName!==snap.name?snap.name:''),entries=item?snap.entries.filter(e=>e.id===item):snap.entries;
  const cats=(snap.groups??[]).filter(g=>g.kind==='category'||!(snap.groups??[]).some(x=>x.kind==='category'));
  const used=new Set(entries.map(e=>e.category_id).filter(Boolean)),chips=cats.filter(g=>used.has(g.id));
@@ -30,13 +30,14 @@ export function renderMenuPage({snap,kind,id,item,businessName}){
  +'<body class="tcdc-public-store menu-store"><a class="skip" href="#main">Skip to menu</a>'
  +'<header class="store-head"><div class="wrap"><div class="store-id"><div class="store-logo" aria-hidden="true">'+initial+'</div><div><h1>'+esc(title)+'</h1>'+(sub?'<p class="store-sub">'+esc(sub)+'</p>':'')+'</div></div>'
  +'<div class="store-actions"><button type="button" id="share-store">Share</button><button type="button" id="open-contact">Contact business</button><button type="button" id="open-details">Business details</button></div></div></header>'
- +'<main id="main" class="wrap" data-menu="1" data-catalogue="'+esc(snap.id)+'" data-version="'+esc(snap.version)+'" data-kind="'+esc(kind)+'">'
+ +(contact.whatsapp||contact.location?'<div class="wrap contact-row">'+(contact.location?'<p class="store-place">'+esc(contact.location.address||'Location available')+'</p>':'')+'<div class="contact-actions">'+(contact.whatsapp?'<button type="button" id="open-wa">WhatsApp</button>':'')+(contact.location?'<button type="button" id="open-dir">Directions</button>':'')+'</div></div>':'')
+ +'<main id="main" class="wrap" data-menu="1" data-catalogue="'+esc(snap.id)+'" data-version="'+esc(snap.version)+'" data-kind="'+esc(kind)+'"'+(contact.whatsapp?' data-wa="1"':'')+(contact.location?' data-dir="'+esc(contact.location.directions_url)+'" data-addr="'+esc(contact.location.address)+'"':'')+'>'
  +'<section aria-labelledby="menu-title"><h2 id="menu-title">'+(item?'Item':'Our menu')+'</h2>'+(item?'<p><a href="/shop/'+esc(id)+'">Back to full menu</a></p>':'')
  +'<label class="menu-search"><span class="sr">Search menu</span><input id="menu-search" type="search" placeholder="Search menu" autocomplete="off" maxlength="80"></label>'
  +(chips.length?'<div class="chips" role="group" aria-label="Categories">'+chipHtml+'</div>':'')
  +'<p id="menu-count" role="status" aria-live="polite"></p><div class="menu-grid" id="menu-grid">'+(cards||'<p>No items are published yet.</p>')+'</div><p id="menu-empty" hidden>No items match your search.</p></section>'
  +'<section class="info-card"><p>No account needed. No payment is taken online. The business confirms every request before anything is final.</p>'+(kind!=='q'?'<p><a href="/commerce/store/'+esc(snap.id)+'">Compare items and prepare a basket</a></p>':'')+(kind==='shop'?'<p><a href="/shop/'+esc(id)+'/checkout">Guest checkout (if enabled)</a></p>':'')+'<p>No payment taken.</p></section></main>'
- +'<dialog id="item-dialog" aria-labelledby="item-title"></dialog><dialog id="my-dialog" aria-labelledby="my-title"></dialog><dialog id="info-dialog" aria-labelledby="info-title"></dialog>'
+ +'<dialog id="item-dialog" aria-labelledby="item-title"></dialog><dialog id="my-dialog" aria-labelledby="my-title"></dialog><dialog id="info-dialog" aria-labelledby="info-title"></dialog><dialog id="leave-dialog" aria-labelledby="leave-title"></dialog>'
  +'<nav class="bottom-nav" aria-label="Customer navigation"><button type="button" data-nav="menu" aria-current="page">Menu</button><button type="button" data-nav="requests">My requests</button><button type="button" data-nav="details">Details</button></nav>'
  +'<footer class="wrap">Tentaship Digital Commerce · Version '+esc(snap.version)+'</footer></body></html>';
 }

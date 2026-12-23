@@ -18,7 +18,7 @@ Probes with an authorized owner session against the current Worker return 200 fo
 1. ~~No free-text thread~~ — closed by NEW-TDC-R03 (migration 0038 request messages; see `docs/NEW-TDC-R03-QUOTE-CHECKOUT-AND-THREAD.md`).
 2. Quantities are never shown publicly (invariant); badges only. No "Open" badge or cover image (no hours model; no approved safe cover delivery).
 3. No customer account/"Account" tab; replaced by a Details dialog.
-4. ~~Quote → order conversion fails closed for alias-bound storefronts~~ — closed by NEW-TDC-R03 (Worker-native accepted-quotation checkout, collection and flat-fee delivery; delivery with configured zones still needs a public zone list).
+4. ~~Quote → order conversion fails closed for alias-bound storefronts~~ — closed by NEW-TDC-R03 (Worker-native accepted-quotation checkout, collection and flat-fee delivery; delivery zones are now selectable through R04 `checkout-options`).
 5. Customer menu text is English only; fr/ar merchant strings are unreviewed.
 6. Quote requests support single-variant, non-made-to-order items only.
 7. Real-device, WCAG, hosted and staging acceptance pending; the staging revision itself is unaudited.

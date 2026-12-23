@@ -91,3 +91,20 @@ export async function quoteCheckout(db,request,secret,d,ip){
   need(made,'quote_conversion_unavailable');
   return {...await guestOrder(db,secret,o),checkout:await checkoutView(db,secret,null,o),status:'converted',created:true};
 }
+
+/** Public checkout choices for a guest holding an ACCEPTED quotation: modes, delivery zones/fee. Only data the guest must see before consenting. */
+export async function checkoutOptions(db,request,secret,ip){
+  requireId(request);need(typeof secret==='string'&&/^[a-f0-9]{64}$/.test(secret),'not_found');
+  await limitRequests(db,'quote-checkout-options:'+trustedOrigin(ip),60);
+  const r=await db.prepare("SELECT business_id FROM commercial_requests WHERE id=? AND request_hash=? AND state='accepted' AND "+GUARD).bind(request,sha(secret)).first();
+  need(r,'not_found');
+  const s=await db.prepare('SELECT revision,collection,delivery FROM pcom_checkout_settings WHERE business_id=?').bind(r.business_id).first();
+  if(!s)return {collection:false,delivery:false,pricing:{type:'none'}};
+  let pricing={type:'none'};
+  if(s.delivery===1){
+    const z=await db.prepare('SELECT zones FROM delivery_zone_revisions WHERE business_id=? AND revision<=? ORDER BY revision DESC LIMIT 1').bind(r.business_id,s.revision).first(),zones=z?JSON.parse(z.zones):[];
+    if(zones.length)pricing={type:'zones',zones:zones.map(({code,label,amount_minor,currency})=>({code,label,amount_minor,currency}))};
+    else{const f=await db.prepare('SELECT currency,amount_minor FROM pcom_delivery_fee_rules WHERE business_id=? ORDER BY revision DESC LIMIT 1').bind(r.business_id).first();if(f&&f.amount_minor>0)pricing={type:'flat',amount_minor:f.amount_minor,currency:f.currency};}
+  }
+  return {collection:s.collection===1,delivery:s.delivery===1,pricing};
+}
