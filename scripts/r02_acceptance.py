@@ -64,7 +64,7 @@ with sync_playwright() as p:
     c.on('pageerror', lambda e: errors.append(str(e)))
     c.goto(link); expect(c.locator('.menu-card')).to_have_count(3)
     for i in range(3):
-        im = c.locator('.menu-pic img').nth(i); im.scroll_into_view_if_needed(); c.wait_for_function('el=>el.complete&&el.naturalWidth>0', arg=im.element_handle(), timeout=5000)
+        im = c.locator('.menu-pic img').nth(i); im.scroll_into_view_if_needed(); [c.wait_for_timeout(100) for _ in range(50) if not im.evaluate('el=>el.complete&&el.naturalWidth>0')]  # poll: wait_for_function is blocked by the page CSP on some Playwright versions
     c.evaluate('window.scrollTo(0,0)')
     check('customer menu shows pictures for all items', c.locator('.menu-pic img').count() == 3)
     check('customer is not redirected to administration', '/merchant' not in c.url)
