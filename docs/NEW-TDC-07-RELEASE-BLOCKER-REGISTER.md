@@ -22,3 +22,4 @@ CircleCI/Azure acceptance (standby only); Supabase; Hetzner; live payments; Loya
 - External verification: real-device geolocation and WhatsApp/Maps hand-off on iOS and Android; accessibility review of the new dialogs; native fr/ar review of the new merchant strings; customer-side localization.
 - Engineering follow-ups: customer cannot edit a shared delivery location (merchant contact only); no distance-based eligibility; no WhatsApp delivery evidence by design.
 - Remote migration scope is now 0035–0039; Worker must not be rolled back past 0036 while MFA factors exist.
+- Staging package and migration plan: `docs/NEW-TDC-R04-STAGING-PREPARATION.md` (prepared, not executed). Staging ledger recorded at 33 receipts; receipts for 0034 onward unverified in the repository.
