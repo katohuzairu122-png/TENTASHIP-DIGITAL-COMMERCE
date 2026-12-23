@@ -1,3 +1,6 @@
 * text=auto
 migrations/*.sql -text
 postgres_migrations/*.sql -text
+
+scripts/staging-exec/*.sh text eol=lf
+scripts/staging-exec/*.mjs text eol=lf
