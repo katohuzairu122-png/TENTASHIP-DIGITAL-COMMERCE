@@ -37,7 +37,9 @@ with sync_playwright() as p:
     with page.expect_response(lambda r: '/recovery/request' in r.url) as second:
         page.get_by_role('button', name='Send reset link').click()
     check('second request answered 200', second.value.status == 200)
-    check('same message for unknown and known address', status(page) == unknown_msg, status(page))
+    wait(page, '#status', 'reset link was sent')  # the page blanks the status while the request runs; wait for the final text instead of racing the response event
+    final_msg = status(page)
+    check('same message for unknown and known address', final_msg == unknown_msg, final_msg)
     link = last_link(page, r_email)
     check('mail was captured only for the real address', link is not None and last_link(page, 'nobody@example.invalid') is None)
     check('secret travels in the URL fragment', link is not None and '#recover=' in link and '?' not in link)
