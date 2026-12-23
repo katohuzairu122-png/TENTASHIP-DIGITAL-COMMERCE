@@ -308,3 +308,6 @@ Reconciliation and gap register: `docs/NEW-TDC-01-RECONCILIATION.md`. Service co
 
 ## CI/CD policy (Owner directive 2026-12-23)
 GitHub Actions is the primary and authoritative CI/CD. CircleCI (`.circleci/config.yml`) and Azure DevOps (`azure-pipelines.yml`) are preserved as manual, standby fallbacks: do not start them during normal development; use only when GitHub Actions is unavailable or materially restricted. They are not release criteria or blockers. Cloudflare Workers, D1 and R2 remain the authoritative architecture; Supabase and Hetzner are excluded. All migration, deployment, security and Owner-authorization gates are unchanged. NEW-TDC-05–07 are proposed closure blocks, not authorized; do not expand scope or start them without Owner authorization. See `docs/ADR-CI-POLICY-02.md`.
+
+## NEW-TDC-05–07 — Closure (Owner-authorized 2026-12-23, provisional)
+See `docs/NEW-TDC-05-FUNCTIONAL-CLOSURE.md`, `-06-OPERATIONAL-SECURITY-ACCEPTANCE.md`, `-07-FINAL-CERTIFICATION.md`. Recovery delivery is deferred via the optional `defer` hook (Worker `waitUntil`); unknown addresses run a no-op batch; timing is reduced, not proven constant-time. Capacity groups, mobile service and merchant MFA/SSO are excluded from the MVP and fail closed. Python-only route families are not Worker-native. Live email not activated; MVP certification not claimed; production NO-GO.
