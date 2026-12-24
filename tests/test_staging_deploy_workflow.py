@@ -89,6 +89,22 @@ OWN = lambda status='in_progress', conclusion=None: {'name': 'authorize-and-veri
 class CiGateDeadlock(unittest.TestCase):
     def test_own_unfinished_authorize_job_does_not_block(self):   # the actual failure: e8a5487 green, own authorize job in_progress on the run commit
         code, out = gate([chk(n) for n in REQ] + [OWN()]); self.assertEqual(code, 0, out); self.assertIn('1 of this workflow excluded', out)
+    def test_a_newer_run_of_the_same_check_supersedes_an_older_cancelled_or_failed_one(self):   # hosted run #4: a cancelled manual portable-windows run blocked the gate
+        runs = {'workflow_runs': [{'id': 999, 'path': '.github/workflows/staging-deploy.yml'}, {'id': 100, 'path': '.github/workflows/ci.yml'}, {'id': 300, 'path': '.github/workflows/w.yml'}, {'id': 301, 'path': '.github/workflows/w.yml'}]}
+        old = {**chk('portable-windows', conclusion='cancelled', run=300), 'id': 10}; new = {**chk('portable-windows', run=301), 'id': 20}
+        base = [chk(n) for n in REQ]
+        code, out = gate(base + [old], runs=runs); self.assertEqual(code, 1, out); self.assertIn('portable-windows=cancelled', out)           # alone it still blocks
+        code, out = gate(base + [old, new], runs=runs); self.assertEqual(code, 0, out); self.assertIn('1 superseded by a newer run', out)
+        code, out = gate(base + [new, old], runs=runs); self.assertEqual(code, 0, out)                                                         # order in the response does not matter
+        bad = {**chk('portable-windows', conclusion='failure', run=301), 'id': 30}
+        code, out = gate(base + [old, new, bad], runs=runs); self.assertEqual(code, 1, out)                                                    # a newer FAILURE wins over an older success
+    def test_same_name_in_two_workflows_cannot_mask_a_failure(self):
+        runs = {'workflow_runs': [{'id': 999, 'path': '.github/workflows/staging-deploy.yml'}, {'id': 100, 'path': '.github/workflows/ci.yml'}, {'id': 400, 'path': '.github/workflows/other.yml'}]}
+        a = {**chk('browser', conclusion='failure', run=400), 'id': 5}; b = [{**chk(n, run=100), 'id': 50 + i} for i, n in enumerate(REQ)]
+        code, out = gate(b + [a], runs=runs); self.assertEqual(code, 1, out); self.assertIn('browser=failure', out)
+    def test_required_check_must_still_be_success_after_superseding(self):
+        base = [{**chk(n), 'id': 50 + i} for i, n in enumerate(REQ)]; base[2] = {**chk('browser', conclusion='skipped'), 'id': 99}
+        self.assertEqual(gate(base)[0], 1)
     def test_own_later_jobs_and_failed_own_job_are_excluded_too(self):
         code, out = gate([chk(n) for n in REQ] + [OWN('completed', 'failure'), {**OWN(), 'name': 'staging-verify-only'}]); self.assertEqual(code, 0, out)
     def test_release_commit_without_own_checks_passes(self):

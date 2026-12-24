@@ -16,14 +16,19 @@ export function evaluate(checks,runs,sha){
   if(!runs||!Array.isArray(runs.workflow_runs))return fail('workflow-runs response is malformed; cannot identify this workflow\'s own checks');
   const own=new Set(runs.workflow_runs.filter(r=>r&&r.path===SELF_WORKFLOW).map(r=>String(r.id)));
   const ownOf=c=>{const m=/\/actions\/runs\/(\d+)\//.exec(String(c.details_url||''));return !!m&&own.has(m[1]);};
-  const considered=checks.check_runs.filter(c=>!ownOf(c)),excluded=checks.check_runs.length-considered.length;
+  const notOwn=checks.check_runs.filter(c=>!ownOf(c)),excluded=checks.check_runs.length-notOwn.length;
+  // A re-run or re-dispatch of the same workflow job creates a NEWER check run with the same name; the newest one is the verdict (GitHub's own rule), so
+  // an old cancelled or failed attempt cannot block a later green one. Keyed by workflow file + check name so two workflows can never mask each other.
+  const pathOf=new Map(runs.workflow_runs.filter(r=>r).map(r=>[String(r.id),r.path])),runOf=c=>{const m=/\/actions\/runs\/(\d+)\//.exec(String(c.details_url||''));return m?m[1]:null;};
+  const latest=new Map();notOwn.forEach((c,i)=>{const k=(pathOf.get(runOf(c))||'?')+'|'+c.name,r=[Number.isFinite(Number(c.id))?Number(c.id):-1,i],o=latest.get(k);if(!o||r[0]>o.r[0]||(r[0]===o.r[0]&&r[1]>o.r[1]))latest.set(k,{c,r});});
+  const considered=[...latest.values()].map(x=>x.c),superseded=notOwn.length-considered.length;
   const missing=REQUIRED.filter(n=>!considered.some(c=>c.name===n));
   if(missing.length)return fail('required checks missing on '+sha.slice(0,7)+': '+missing.join(', ')+' (CI has not started for this commit, or the check names changed)','MISSING');
   const notDone=considered.filter(c=>c.status!=='completed'),broken=considered.filter(c=>c.status==='completed'&&(!GREEN.includes(c.conclusion)||(REQUIRED.includes(c.name)&&c.conclusion!=='success')));
   const show=l=>l.map(c=>c.name+'='+(c.conclusion||c.status)).join(', ');
   if(broken.length)return fail('checks failed on '+sha.slice(0,7)+': '+show(broken)+(notDone.length?' (also still running: '+show(notDone)+')':'')+'. Fix CI on this commit; waiting will not help.');
   if(notDone.length)return fail(notDone.length+' check(s) still running on '+sha.slice(0,7)+': '+show(notDone)+'. Nothing has failed yet; wait for them to finish and re-run (or let the workflow wait).','PENDING');
-  return {ok:true,message:sha.slice(0,7)+': '+considered.length+' check runs, all green ('+REQUIRED.length+' required present; '+excluded+' of this workflow excluded)'};
+  return {ok:true,message:sha.slice(0,7)+': '+considered.length+' check runs, all green ('+REQUIRED.length+' required present; '+excluded+' of this workflow excluded, '+superseded+' superseded by a newer run)'};
 }
 if(process.argv[1]&&process.argv[1].endsWith('ci_gate.mjs')){
   const [checksFile,runsFile,sha,role]=process.argv.slice(2);let r;
