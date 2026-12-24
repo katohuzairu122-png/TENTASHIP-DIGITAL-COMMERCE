@@ -67,6 +67,52 @@ class WorkflowShape(unittest.TestCase):
         pin = (ROOT / 'scripts/staging-exec-final/RELEASE.pin').read_text()
         self.assertEqual(re.search(r'MIGRATION_0042_SHA256=(\w+)', pin).group(1), SH(ROOT / 'migrations/0042_location_management.sql'))
         self.assertEqual(re.search(r'MIGRATION_0043_SHA256=(\w+)', pin).group(1), SH(ROOT / 'migrations/0043_free_onboarding.sql'))
+GATE = ROOT / 'scripts/staging-deploy/ci_gate.mjs'
+REQ = ['Local acceptance (Python 3.13)', 'Local acceptance (Python 3.11)', 'browser', 'escrow (ubuntu-latest)', 'escrow (windows-latest)', 'atomic-probe', 'd1-runtime', 'runtime', 'container', 'release-package']
+def chk(name, status='completed', conclusion='success', run=100):
+    return {'name': name, 'status': status, 'conclusion': conclusion if status == 'completed' else None, 'details_url': f'https://github.com/o/r/actions/runs/{run}/job/1'}
+def gate(checks, runs=None, total=None):
+    t = pathlib.Path(tempfile.mkdtemp())
+    (t / 'c.json').write_text(json.dumps({'total_count': len(checks) if total is None else total, 'check_runs': checks}))
+    (t / 'r.json').write_text(json.dumps(runs if runs is not None else {'workflow_runs': [{'id': 999, 'path': '.github/workflows/staging-deploy.yml'}, {'id': 100, 'path': '.github/workflows/ci.yml'}]}))
+    r = subprocess.run(['node', str(GATE), str(t / 'c.json'), str(t / 'r.json'), 'e' * 40], capture_output=True, text=True); return r.returncode, r.stdout + r.stderr
+OWN = lambda status='in_progress', conclusion=None: {'name': 'authorize-and-verify-source', 'status': status, 'conclusion': conclusion, 'details_url': 'https://github.com/o/r/actions/runs/999/job/7'}
+
+@unittest.skipUnless(shutil.which('node'), 'node needed')
+class CiGateDeadlock(unittest.TestCase):
+    def test_own_unfinished_authorize_job_does_not_block(self):   # the actual failure: e8a5487 green, own authorize job in_progress on the run commit
+        code, out = gate([chk(n) for n in REQ] + [OWN()]); self.assertEqual(code, 0, out); self.assertIn('1 of this workflow excluded', out)
+    def test_own_later_jobs_and_failed_own_job_are_excluded_too(self):
+        code, out = gate([chk(n) for n in REQ] + [OWN('completed', 'failure'), {**OWN(), 'name': 'staging-verify-only'}]); self.assertEqual(code, 0, out)
+    def test_release_commit_without_own_checks_passes(self):
+        self.assertEqual(gate([chk(n) for n in REQ])[0], 0)
+    def test_extra_path_filtered_checks_must_be_green_when_present(self):
+        self.assertEqual(gate([chk(n) for n in REQ] + [chk('PostgreSQL 16 disposable acceptance')])[0], 0)
+        code, out = gate([chk(n) for n in REQ] + [chk('PostgreSQL 16 disposable acceptance', conclusion='failure')]); self.assertEqual(code, 1); self.assertIn('PostgreSQL', out)
+    def test_missing_required_check_fails_closed(self):
+        for gone in REQ:
+            code, out = gate([chk(n) for n in REQ if n != gone] + [OWN()]); self.assertEqual(code, 1, gone); self.assertIn(gone, out)
+    def test_failed_cancelled_or_incomplete_required_checks_fail_closed(self):
+        for kw in ({'conclusion': 'failure'}, {'conclusion': 'cancelled'}, {'conclusion': 'timed_out'}, {'conclusion': 'skipped'}, {'status': 'in_progress'}, {'status': 'queued'}):
+            checks = [chk(n) for n in REQ]; checks[2] = chk('browser', **kw); code, out = gate(checks + [OWN()]); self.assertEqual(code, 1, kw); self.assertIn('browser', out)
+    def test_only_this_workflows_own_runs_are_excluded(self):
+        other = {'name': 'authorize-and-verify-source', 'status': 'in_progress', 'conclusion': None, 'details_url': 'https://github.com/o/r/actions/runs/555/job/7'}   # same name, different run
+        code, out = gate([chk(n) for n in REQ] + [other]); self.assertEqual(code, 1); self.assertIn('authorize-and-verify-source', out)
+        spoof = {**OWN(), 'details_url': 'https://github.com/o/r/actions/runs/100/job/7'}                                      # run 100 is the CI workflow, not ours
+        self.assertEqual(gate([chk(n) for n in REQ] + [spoof])[0], 1)
+    def test_unidentifiable_or_truncated_evidence_fails_closed(self):
+        self.assertEqual(gate([chk(n) for n in REQ], runs={'message': 'rate limited'})[0], 1)
+        self.assertEqual(gate([chk(n) for n in REQ], total=150)[0], 1)
+        self.assertEqual(gate([])[0], 1)
+        t = pathlib.Path(tempfile.mkdtemp()); (t / 'c.json').write_text('not json'); (t / 'r.json').write_text('{}')
+        self.assertEqual(subprocess.run(['node', str(GATE), str(t / 'c.json'), str(t / 'r.json'), 'x']).returncode, 1)
+    def test_required_list_matches_ci_and_workflow_uses_the_gate(self):
+        self.assertIn('ci_gate.mjs', TXT); self.assertNotIn('c.length<8', TXT); self.assertIn('sparse-checkout: scripts/staging-deploy', TXT)
+        self.assertEqual(TXT.count('ci_gate.mjs'), 1)
+        for sha in ('"$SRC" "${{ github.sha }}"',): self.assertIn(sha, TXT)           # both the release commit and the run commit
+        ci = ''.join(p.read_text() for p in (ROOT / '.github/workflows').glob('*.yml') if p.name != 'staging-deploy.yml')
+        for n in ('release-package', 'd1-runtime', 'atomic-probe', 'escrow', 'container', 'browser', 'runtime', 'Local acceptance'): self.assertIn(n, ci)
+
 @unittest.skipUnless(shutil.which('node') and shutil.which('bash') and (ROOT / 'node_modules').exists(), 'node/bash needed')
 class OfflinePipeline(unittest.TestCase):
     def setUp(self):
