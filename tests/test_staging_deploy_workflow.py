@@ -23,6 +23,33 @@ class WorkflowShape(unittest.TestCase):
         self.assertIn('::add-mask::$TCDC_NAMESPACE', txt)
         self.assertNotRegex(txt, r'[a-f0-9]{32}'); self.assertNotIn('b0ca727d', txt.replace('b0ca727d821092e2e14720223ac07edb', ''))
         for forbidden in ('pull_request_target', 'production', 'workers.dev', 'pages deploy'): self.assertNotIn(forbidden, txt)
+    def test_secrets_are_step_scoped_not_job_scoped(self):
+        deploy = TXT[TXT.index('\n  deploy:'):]
+        header = deploy[:deploy.index('    steps:')]
+        for n in ('secrets.CLOUDFLARE_API_TOKEN', 'secrets.TCDC_NAMESPACE', 'secrets.TCDC_ACCESS_AUD'): self.assertNotIn(n, header)
+        steps = re.split(r'\n      - ', deploy[deploy.index('    steps:'):])
+        holders = [x.splitlines()[0] for x in steps if 'secrets.CLOUDFLARE_API_TOKEN' in x]
+        self.assertEqual(len(holders), 2, holders)
+        for x in steps:
+            if x.startswith(('uses:', 'name: Install', 'name: Build', 'name: Unpack', 'name: Redacted')): self.assertNotIn('secrets.', x)
+    def test_verify_only_scripts_cannot_mutate(self):
+        run = (ROOT / 'scripts/staging-deploy/run.sh').read_text()
+        self.assertRegex(run, r'if \[ "\$MODE" = deploy \]; then bash "\$D/30_migrate.sh"; bash "\$D/40_deploy.sh"; bash "\$D/50_accept.sh"; fi')
+        self.assertNotIn('30_migrate', run.split('if [ "$MODE" = deploy ]')[0]); self.assertNotIn('40_deploy', run.split('if [ "$MODE" = deploy ]')[0])
+        for f in ('common.sh', '10_preflight.sh', '20_backup.sh'):
+            t = (ROOT / 'scripts/staging-deploy' / f).read_text()
+            self.assertNotRegex(t, r'--file|wrangler[^\n]* deploy\b|WR deploy\b|\bversions deploy|d1 (create|delete|migrations)|\bsecret (put|delete)|r2 ')
+            for q in re.findall(r'sql "([^"]*)"', t): self.assertRegex(q.strip(), r'^(SELECT|PRAGMA foreign_key_check|\$union)', q)
+    def test_target_is_fixed_to_staging(self):
+        c = (ROOT / 'scripts/staging-deploy/common.sh').read_text()
+        self.assertIn('DB_NAME=tentaship-commerce-db-staging', c); self.assertIn('WORKER=tentaship-commerce-staging', c); self.assertIn('HOST=commerce-staging.tentaship.com', c)
+        contract = json.loads((ROOT / 'cloudflare/staging-deployment-contract.json').read_text())
+        self.assertEqual(contract['worker']['name'], 'tentaship-commerce-staging'); self.assertFalse(contract['worker']['productionAuthorized'])
+        self.assertEqual(contract['bindings']['DB']['name'], 'tentaship-commerce-db-staging'); self.assertEqual(contract['bindings']['MEDIA']['name'], 'tentaship-commerce-media-staging')
+        for t in ('infinicus_db', 'tentaship-production', 'loyalty', 'studio'):
+            for f in ('scripts/staging-deploy', 'scripts/staging-exec-final', '.github/workflows/staging-deploy.yml'):
+                p = ROOT / f; files = [p] if p.is_file() else list(p.glob('*'))
+                for x in files: self.assertNotIn(t, x.read_text().lower(), (t, str(x)))
     def test_evidence_excludes_database_export_and_secrets(self):
         txt = TXT
         ev = txt[txt.index('Redacted audit evidence'):]
@@ -54,7 +81,7 @@ class OfflinePipeline(unittest.TestCase):
         (t / 'live').write_text('82cf3c08-aaaa-bbbb-cccc-000000000000')
         self.env = {**os.environ, 'FAKE_D1': str(self.db), 'FAKE_LOG': str(t / 'calls.log'), 'FAKE_LIVE': str(t / 'live'), 'WRANGLER_CMD': str(ROOT / 'tests/support/fake_wrangler.py'),
                     'RELEASE_PIN_FILE': str(self.pin), 'RUN_DIR': str(t / 'run'), 'SRC_DIR': str(ROOT), 'BUNDLE_FILE': str(self.bundle), 'EXPECTED_BASELINE_PREFIX': '82cf3c08',
-                    'TCDC_NAMESPACE': 'c' * 32, 'TCDC_ACCESS_AUD': 'd' * 64, 'PROBE_BASE': 'http://127.0.0.1:9', 'CLOUDFLARE_API_TOKEN': 'synthetic-not-a-token'}
+                    'TCDC_NAMESPACE': 'c' * 32, 'TCDC_ACCESS_AUD': 'Zq9.synthetic-aud-value.0123456789', 'PROBE_BASE': 'http://127.0.0.1:9', 'CLOUDFLARE_API_TOKEN': 'synthetic-not-a-token'}
     def tearDown(self): shutil.rmtree(self.t, ignore_errors=True)
     def run_pipe(self, mode, **extra):
         return subprocess.run(['bash', str(ROOT / 'scripts/staging-deploy/run.sh')], env={**self.env, 'MODE': mode, **extra}, capture_output=True, text=True, timeout=300)
@@ -70,8 +97,10 @@ class OfflinePipeline(unittest.TestCase):
         applied = [l for l in self.calls().splitlines() if '--file' in l]; self.assertEqual(len(applied), 2)
         self.assertIn('0042_location_management', applied[0]); self.assertIn('0043_free_onboarding', applied[1])
         self.assertEqual((self.t / 'live').read_text(), '11111111-2222-3333-4444-555555555555')
-        ev = (self.t / 'run/EVIDENCE.txt').read_text(); self.assertNotIn('c' * 32, ev); self.assertNotIn('d' * 64, ev); self.assertNotIn('synthetic-not-a-token', ev)
+        ev = (self.t / 'run/EVIDENCE.txt').read_text(); self.assertNotIn('c' * 32, ev); self.assertNotIn('Zq9.synthetic-aud-value', ev); self.assertNotIn('synthetic-not-a-token', ev)
         self.assertFalse(list((self.t / 'run').glob('**/wrangler.jsonc')), 'config with live values must not remain')
+        for f in (self.t / 'run').glob('*.redacted.log'): self.assertNotIn('Zq9.synthetic-aud-value', f.read_text()); self.assertNotIn('c' * 32, f.read_text())
+        self.assertIn('<redacted-aud>', (self.t / 'run/dry-run.redacted.log').read_text())
         c = sqlite3.connect(self.db); self.assertEqual(c.execute('SELECT count(*) FROM free_onboarding_policy').fetchone()[0], 1)
     def test_rerun_after_success_is_idempotent(self):
         self.assertEqual(self.run_pipe('deploy').returncode, 0)

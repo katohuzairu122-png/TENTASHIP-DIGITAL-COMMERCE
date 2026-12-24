@@ -47,13 +47,16 @@ test('the policy is operator-only, revision-checked, validated and audited; a di
   await assert.rejects(setFreeOnboardingPolicy(f.db,key,opTok,{enabled:true,listing_limit:999,orders:true,requests:true,expected_revision:2,reason:'Too many'}),/invalid_free_policy/);
   await assert.rejects(setFreeOnboardingPolicy(f.db,key,opTok,{enabled:'yes',listing_limit:2,orders:true,requests:true,expected_revision:2,reason:'Bad type'}),/invalid_free_policy/);
   assert.equal(await f.db.prepare('SELECT COUNT(*) n FROM free_onboarding_policy_events').first('n'),2);
-  // The grant's own limit (50) is bounded by the live policy limit (2).
+  // The live policy limit (2) is what applies; the grant only marks eligibility.
   const biz='/api/v1/businesses/'+A,cat=(await ok(biz+'/catalogues','POST',{name:'Menu'},tk,201)).id,cp=biz+'/catalogues/'+cat;
   await ok(cp+'/entries','POST',{name:'One',kind:'product'},tk,201);await ok(cp+'/entries','POST',{name:'Two',kind:'product'},tk,201);
-  await bad(cp+'/entries','POST',{name:'Three',kind:'product'},tk,409);
+  await bad(cp+'/entries','POST',{name:'Blocked at two',kind:'product'},tk,409);
   assert.equal((await ent(w,A)).listing_limit,2);
+  // The limit is a live, provisional operator setting in BOTH directions: raising it takes effect for existing grants (no snapshot cap).
+  await setFreeOnboardingPolicy(f.db,key,opTok,{enabled:true,listing_limit:60,orders:true,requests:true,expected_revision:2,reason:'Raise pilot limit'});
+  assert.equal((await ent(w,A)).listing_limit,60);await ok(cp+'/entries','POST',{name:'Three',kind:'product'},tk,201);
   // Disabled: no new listings anywhere, orders/requests are not permitted, and new profiles get no grant.
-  await setFreeOnboardingPolicy(f.db,key,opTok,{enabled:false,listing_limit:50,orders:true,requests:true,expected_revision:2,reason:'Pause free onboarding'});
+  await setFreeOnboardingPolicy(f.db,key,opTok,{enabled:false,listing_limit:50,orders:true,requests:true,expected_revision:3,reason:'Pause free onboarding'});
   const off=await ent(w,A);assert.equal(off.free_onboarding.active,false);assert.equal(off.plan,'no_entitlement');assert.equal(off.listing_limit,null);
   const base={account_name:'Synthetic owner',phone:'+256000000000',legal_identity:'individual',workspace:'personal',operating_model:'home',activity:'products',country:'UG',timezone:'Africa/Kampala'};
   const late=(await ok('/api/v1/pcom/profiles','POST',{...base,business_name:'Late shop',request_key:'d'.repeat(32)},tk,201)).id;
@@ -61,7 +64,7 @@ test('the policy is operator-only, revision-checked, validated and audited; a di
   const cat2=(await ok('/api/v1/businesses/'+late+'/catalogues','POST',{name:'Menu'},tk,201)).id;
   await bad('/api/v1/businesses/'+late+'/catalogues/'+cat2+'/entries','POST',{name:'Blocked',kind:'product'},tk,409);
   assert.equal((await ent(w,late)).plan,'no_entitlement');
-  assert.equal(await f.db.prepare("SELECT COUNT(*) n FROM free_onboarding_policy_events WHERE actor_id LIKE 'institutional:%'").first('n'),2);
+  assert.equal(await f.db.prepare("SELECT COUNT(*) n FROM free_onboarding_policy_events WHERE actor_id LIKE 'institutional:%'").first('n'),3);
 });
 test('a profile without any entitlement cannot take orders or requests; an operator tier above display and the free grant both permit them; tenants stay isolated',async t=>{
   const w=await world(t,'free-gates'),{f,A,B}=w;

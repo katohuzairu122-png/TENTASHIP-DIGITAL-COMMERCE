@@ -6,6 +6,7 @@ say "Pinned bundle"; got=$(sha256sum "$BUNDLE" | cut -d' ' -f1); [ "$got" = "$BU
 say "Source migrations equal the pins"
 for f in "${MIGRATIONS[@]}"; do h=$(sha256sum "$SRC_DIR/migrations/$f" | cut -d' ' -f1); [ "$h" = "$(PIN_OF "$f")" ] || die "$f differs from RELEASE.pin"; done; ok "0042 and 0043 bytes equal the pins"
 say "Cloudflare identity"; WR whoami >"$RUN_DIR/whoami.txt" 2>>"$RUN_DIR/wrangler.err" || true; grep -q "$CLOUDFLARE_ACCOUNT_ID" "$RUN_DIR/whoami.txt" || die "credential does not belong to the staging account"; ok "authenticated for the INFINICUS staging account"
+say "Database identity"; [ "$(sql "SELECT count(*) AS n FROM system_metadata WHERE key='product' AND value='TCDC'" | jfield n)" = 1 ] || die "database is not the Tentaship Commerce database"; ok "$DB_NAME is a Tentaship Commerce database"
 say "Live ledger"
 n=$(sql "SELECT count(*) AS n FROM schema_migrations" | jfield n)
 case "$n" in "$EXPECTED_BEFORE") echo before >"$RUN_DIR/LEDGER_STATE";; "$EXPECTED_AFTER") echo after >"$RUN_DIR/LEDGER_STATE";; *) die "ledger has $n receipts; expected $EXPECTED_BEFORE (before) or $EXPECTED_AFTER (already migrated)";; esac
