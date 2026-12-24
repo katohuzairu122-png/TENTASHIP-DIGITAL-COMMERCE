@@ -1,0 +1,98 @@
+"""TCDC-FINAL-R01E: static and offline behavioural tests for the Owner-authorized staging deployment workflow. Nothing here contacts GitHub or
+Cloudflare: Wrangler is replaced by tests/support/fake_wrangler.py over a local SQLite file; no credential exists."""
+import hashlib, json, os, pathlib, re, shutil, sqlite3, subprocess, tempfile, unittest
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+TXT = (ROOT / '.github/workflows/staging-deploy.yml').read_text()
+SH = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
+class WorkflowShape(unittest.TestCase):
+    def test_manual_only_and_protected(self):
+        on = re.search(r'^on:\n((?:  .*\n|\n)+)', TXT, re.M).group(1)
+        self.assertEqual(re.findall(r'^  (\w+):', on, re.M), ['workflow_dispatch'], 'must never run on push or pull_request')
+        self.assertRegex(TXT, r'(?m)^    environment: staging\b')
+        self.assertRegex(TXT, r'(?m)^concurrency:\n  group: tcdc-staging-deploy\n  cancel-in-progress: false')
+        self.assertRegex(TXT, r'(?m)^permissions:\n  contents: read\n  checks: read\n(?=\S)')
+        self.assertRegex(TXT, r'(?m)^    needs: authorize$')
+    def test_inputs_require_commit_and_typed_confirmation(self):
+        self.assertRegex(TXT, r'source_commit:\n(?:        .*\n)*?        required: true')
+        self.assertRegex(TXT, r'default: verify-only')
+        self.assertIn('DEPLOY TO STAGING', TXT); self.assertIn('default_branch', TXT); self.assertIn('check-runs', TXT)
+    def test_secrets_only_from_environment_and_never_echoed(self):
+        txt = TXT
+        for s in ('CLOUDFLARE_API_TOKEN', 'TCDC_NAMESPACE', 'TCDC_ACCESS_AUD'): self.assertIn('secrets.' + s, txt)
+        self.assertNotRegex(re.sub(r'echo "::add-mask::\$\w+"', '', txt), r'echo[^\n]*\$\{?(CLOUDFLARE_API_TOKEN|TCDC_NAMESPACE|TCDC_ACCESS_AUD)')
+        self.assertIn('::add-mask::$TCDC_NAMESPACE', txt)
+        self.assertNotRegex(txt, r'[a-f0-9]{32}'); self.assertNotIn('b0ca727d', txt.replace('b0ca727d821092e2e14720223ac07edb', ''))
+        for forbidden in ('pull_request_target', 'production', 'workers.dev', 'pages deploy'): self.assertNotIn(forbidden, txt)
+    def test_evidence_excludes_database_export_and_secrets(self):
+        txt = TXT
+        ev = txt[txt.index('Redacted audit evidence'):]
+        self.assertNotIn('staging-pre-release.sql', ev); self.assertNotIn('wrangler.jsonc', ev); self.assertIn('BACKUP.SHA256', ev)
+    def test_scripts_parse(self):
+        for f in sorted((ROOT / 'scripts/staging-deploy').glob('*.sh')) + sorted((ROOT / 'scripts/staging-exec-final').glob('*.sh')):
+            self.assertEqual(subprocess.run(['bash', '-n', str(f)]).returncode, 0, f.name)
+    def test_pins_and_package_contract(self):
+        pin = (ROOT / 'scripts/staging-exec-final/RELEASE.pin').read_text()
+        self.assertEqual(re.search(r'MIGRATION_0042_SHA256=(\w+)', pin).group(1), SH(ROOT / 'migrations/0042_location_management.sql'))
+        self.assertEqual(re.search(r'MIGRATION_0043_SHA256=(\w+)', pin).group(1), SH(ROOT / 'migrations/0043_free_onboarding.sql'))
+@unittest.skipUnless(shutil.which('node') and shutil.which('bash') and (ROOT / 'node_modules').exists(), 'node/bash needed')
+class OfflinePipeline(unittest.TestCase):
+    def setUp(self):
+        self.t = pathlib.Path(tempfile.mkdtemp()); t = self.t
+        self.db = t / 'd1.sqlite'; c = sqlite3.connect(self.db)
+        c.execute('CREATE TABLE IF NOT EXISTS schema_migrations(version TEXT PRIMARY KEY, sha256 TEXT NOT NULL, applied_at TEXT)') if False else None
+        files = sorted((ROOT / 'migrations').glob('*.sql'))[:41]
+        for f in files: c.executescript(f.read_text(encoding='utf-8'))
+        have = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE name='schema_migrations'")}
+        if not have: c.execute('CREATE TABLE schema_migrations(version TEXT PRIMARY KEY, sha256 TEXT NOT NULL)')
+        cols = [r[1] for r in c.execute('PRAGMA table_info(schema_migrations)')]
+        for f in files:
+            if not c.execute('SELECT 1 FROM schema_migrations WHERE version=?', (f.name,)).fetchone(): c.execute('INSERT INTO schema_migrations(version,sha256) VALUES (?,?)', (f.name, SH(f)))
+        c.commit(); c.close()
+        self.bundle = t / 'bundle.mjs'; self.bundle.write_text('export default {fetch(){return new Response("fake")}}\n')
+        self.pin = t / 'RELEASE.pin'
+        self.pin.write_text('SOURCE_COMMIT=%s\nBUNDLE_SHA256=%s\nASSET_COUNT=31\nMIGRATION_0042_SHA256=%s\nMIGRATION_0043_SHA256=%s\n' % ('a' * 40, SH(self.bundle), SH(ROOT / 'migrations/0042_location_management.sql'), SH(ROOT / 'migrations/0043_free_onboarding.sql')))
+        (t / 'live').write_text('82cf3c08-aaaa-bbbb-cccc-000000000000')
+        self.env = {**os.environ, 'FAKE_D1': str(self.db), 'FAKE_LOG': str(t / 'calls.log'), 'FAKE_LIVE': str(t / 'live'), 'WRANGLER_CMD': str(ROOT / 'tests/support/fake_wrangler.py'),
+                    'RELEASE_PIN_FILE': str(self.pin), 'RUN_DIR': str(t / 'run'), 'SRC_DIR': str(ROOT), 'BUNDLE_FILE': str(self.bundle), 'EXPECTED_BASELINE_PREFIX': '82cf3c08',
+                    'TCDC_NAMESPACE': 'c' * 32, 'TCDC_ACCESS_AUD': 'd' * 64, 'PROBE_BASE': 'http://127.0.0.1:9', 'CLOUDFLARE_API_TOKEN': 'synthetic-not-a-token'}
+    def tearDown(self): shutil.rmtree(self.t, ignore_errors=True)
+    def run_pipe(self, mode, **extra):
+        return subprocess.run(['bash', str(ROOT / 'scripts/staging-deploy/run.sh')], env={**self.env, 'MODE': mode, **extra}, capture_output=True, text=True, timeout=300)
+    def receipts(self): return sqlite3.connect(self.db).execute('SELECT count(*) FROM schema_migrations').fetchone()[0]
+    def calls(self): return (self.t / 'calls.log').read_text() if (self.t / 'calls.log').exists() else ''
+    def test_verify_only_changes_nothing_remote(self):
+        r = self.run_pipe('verify-only'); self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.receipts(), 41); self.assertNotIn('deploy', [l.split()[0] for l in self.calls().splitlines()])
+        self.assertNotIn('--file', self.calls()); self.assertTrue((self.t / 'run/BACKUP.SHA256').exists())
+    def test_full_deploy_applies_0042_0043_in_order_and_accepts(self):
+        r = self.run_pipe('deploy'); self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.receipts(), 43)
+        applied = [l for l in self.calls().splitlines() if '--file' in l]; self.assertEqual(len(applied), 2)
+        self.assertIn('0042_location_management', applied[0]); self.assertIn('0043_free_onboarding', applied[1])
+        self.assertEqual((self.t / 'live').read_text(), '11111111-2222-3333-4444-555555555555')
+        ev = (self.t / 'run/EVIDENCE.txt').read_text(); self.assertNotIn('c' * 32, ev); self.assertNotIn('d' * 64, ev); self.assertNotIn('synthetic-not-a-token', ev)
+        self.assertFalse(list((self.t / 'run').glob('**/wrangler.jsonc')), 'config with live values must not remain')
+        c = sqlite3.connect(self.db); self.assertEqual(c.execute('SELECT count(*) FROM free_onboarding_policy').fetchone()[0], 1)
+    def test_rerun_after_success_is_idempotent(self):
+        self.assertEqual(self.run_pipe('deploy').returncode, 0)
+        (self.t / 'live').write_text('82cf3c08-aaaa-bbbb-cccc-000000000000')
+        shutil.rmtree(self.t / 'run'); r = self.run_pipe('deploy'); self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertEqual(self.receipts(), 43)
+        self.assertEqual(len([l for l in self.calls().splitlines() if '--file' in l]), 2, 'no second migration application')
+    def test_unpinned_or_drifted_bundle_stops_before_any_remote_call(self):
+        self.bundle.write_text('tampered'); r = self.run_pipe('deploy'); self.assertNotEqual(r.returncode, 0); self.assertIn('differs from the pin', r.stderr); self.assertEqual(self.calls(), '')
+    def test_unset_pin_refuses(self):
+        self.pin.write_text(self.pin.read_text().replace('a' * 40, 'UNSET')); r = self.run_pipe('verify-only'); self.assertNotEqual(r.returncode, 0); self.assertEqual(self.calls(), '')
+    def test_wrong_baseline_stops(self):
+        (self.t / 'live').write_text('deadbeef-0000'); r = self.run_pipe('deploy'); self.assertNotEqual(r.returncode, 0); self.assertEqual(self.receipts(), 41)
+    def test_wrong_account_stops(self):
+        shim = self.t / 'wr.sh'; shim.write_text('#!/bin/bash\nif [ "$1" = whoami ]; then echo "Account ID | 0000"; exit 0; fi\nexec %s "$@"\n' % (ROOT / 'tests/support/fake_wrangler.py')); shim.chmod(0o755)
+        r = self.run_pipe('verify-only', WRANGLER_CMD=str(shim)); self.assertNotEqual(r.returncode, 0); self.assertIn('staging account', r.stderr)
+    def test_receipt_drift_stops_before_backup(self):
+        c = sqlite3.connect(self.db); c.execute("UPDATE schema_migrations SET sha256='0'*64 WHERE version LIKE '0010%'".replace("'0'*64", "'" + '0' * 64 + "'")); c.commit()
+        r = self.run_pipe('deploy'); self.assertNotEqual(r.returncode, 0); self.assertFalse((self.t / 'run/BACKUP.SHA256').exists()); self.assertEqual(self.receipts(), 41)
+    def test_corrupt_backup_blocks_migration(self):
+        r = self.run_pipe('deploy', FAKE_FAIL='corrupt-export'); self.assertNotEqual(r.returncode, 0); self.assertEqual(self.receipts(), 41); self.assertNotIn('--file', self.calls())
+    def test_migration_failure_never_deploys(self):
+        r = self.run_pipe('deploy', FAKE_FAIL='0043'); self.assertNotEqual(r.returncode, 0)
+        self.assertNotIn('deploy', [l.split()[0] for l in self.calls().splitlines()]); self.assertEqual(self.receipts(), 42)
+if __name__ == '__main__': unittest.main()

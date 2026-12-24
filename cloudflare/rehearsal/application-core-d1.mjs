@@ -15,12 +15,13 @@ import {quoteCheckout,checkoutOptions} from './quote-checkout-d1.mjs';
 import {getContact,putContact,publicContact,publicLinks,guestOrderLinks,shareDeliveryLocation,guestDeliveryLocationStatus,merchantOrderLinks} from './contact-links-d1.mjs';
 import {guestMessages,merchantMessages,guestPostMessage,merchantPostMessage} from './request-messages-d1.mjs';
 import {financeView,changeFinance,checkoutView,changeCheckoutProgress,submitPersonalCheckout,recoverPersonalCheckout,merchantCheckoutSettings} from './checkout-finance-http-d1.mjs';
-import {accountView,profileList,createProfile,profileView,profileLocations,addLocation,merchantInbox,merchantEntitlement,changeWorkspace} from './onboarding-d1.mjs';
+import {accountView,profileList,createProfile,profileView,profileLocations,addLocation,renameLocation,retireLocation,merchantInbox,merchantEntitlement,changeWorkspace} from './onboarding-d1.mjs';
 import {readCatalogue,createCatalogue,updateCatalogue,createEntry,replaceBaseDetails,publicCatalogue,publicPersonalCatalogue,storefrontView,configureStorefront,resolveAlias} from './catalogue-authoring-d1.mjs';
 import {stockView,initializeStock,reconcileStock} from './inventory-authoring-d1.mjs';
 import {overview} from './merchant-overview-d1.mjs';
 import {publishDraft} from './catalogue-stock-d1.mjs';
 import {withdrawCatalogue} from './commercial-d1.mjs';
+import {freeOnboardingPolicy,setFreeOnboardingPolicy} from './free-onboarding-d1.mjs';
 import {catalogueSettings,configureCheckout} from './commerce-settings-d1.mjs';
 import {requestView,submitRequestHttp,merchantRequestAction,guestRequestAction,authorizeRequestHttp,convertRequestHttp} from './request-http-d1.mjs';
 import {createGroup,linkCollection,renameEntry,uploadCatalogueImage} from './catalogue-authoring-d1.mjs';
@@ -76,6 +77,11 @@ async function body(req,keys,limit=16384){
   return out;
 }
 const assets=Object.freeze({
+ '/app.webmanifest':['app.webmanifest','application/manifest+json'],
+ '/app-sw.js':['app-sw.js','text/javascript; charset=utf-8'],
+ '/assets/app-install.js':['app-install.js','text/javascript; charset=utf-8'],
+ '/assets/app-192.png':['app-192.png','image/png'],
+ '/assets/app-512.png':['app-512.png','image/png'],
  '/transactions':['transactions-native.html','text/html; charset=utf-8'],
  '/assets/transactions.js':['transactions.js','text/javascript; charset=utf-8'],
 
@@ -124,6 +130,8 @@ function authoringRoute(path,method){
   if(kind==='alerts'&&method==='POST')return ['POST',['id'],(db,k,d,ip,t)=>merchantInbox(db,t,b,{mark:true,readId:d.id})];
   return ['GET',[],(db,k,d,ip,t)=>merchantInbox(db,t,b,{unreadOnly:kind==='alerts/unread'})];
  }
+ const loca=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/locations\/([a-f0-9]{32})\/(rename|retire)$/.exec(path);
+ if(loca&&method==='POST'){const [,b,br,act]=loca;return act==='rename'?['POST',['private_label'],(db,k,d,ip,t)=>renameLocation(db,t,b,br,d)]:['POST',[],(db,k,d,ip,t)=>retireLocation(db,t,b,br)];}
  const p=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/(pcom|pcom\/locations|pcom\/storefront|overview)$/.exec(path);
  if(p){const [,b,kind]=p;if(kind==='overview')return ['GET',[],(db,k,d,ip,t)=>overview(db,t,b)];
   if(kind==='pcom')return method==='PUT'?['PUT',['legal_identity','workspace','operating_model','activity','country','expected_revision'],(db,k,d,ip,t)=>changeWorkspace(db,t,b,d)]:['GET',[],(db,k,d,ip,t)=>profileView(db,t,b)];
@@ -189,6 +197,7 @@ function commerceRoute(path,method){
  if(update)return method==='POST'?['POST',['kind','expected_revision','reason'],(db,k,d,ip,t)=>incidentUpdates(db,k,t,update[1],d)]:['GET',[],(db,k,d,ip,t)=>incidentUpdates(db,k,t,update[1])];
  const page=/^\/api\/v1\/platform\/audit-page\/([0-9]{1,19})$/.exec(path);
  if(page)return ['GET',[],(db,k,d,ip,t)=>auditPage(db,k,t,Number(page[1]))];
+ if(path==='/api/v1/platform/free-onboarding')return method==='PUT'?['PUT',['enabled','listing_limit','orders','requests','expected_revision','reason'],(db,k,d,ip,t)=>setFreeOnboardingPolicy(db,k,t,d)]:['GET',[],(db,k,d,ip,t)=>freeOnboardingPolicy(db,k,t)];
  const prv=/^\/api\/v1\/platform\/publication-reviews(?:\/([a-f0-9]{32}))?$/.exec(path);
  if(prv){const [,id]=prv;if(!id)return method==='GET'?['GET',[],(db,k,d,ip,t)=>listReviews(db,k,t)]:null;return method==='POST'?['POST',['decision','expected_revision','reason'],(db,k,d,ip,t)=>decideReview(db,k,t,id,d)]:['GET',[],(db,k,d,ip,t)=>readReview(db,k,t,id)];}
  const platform=/^\/api\/v1\/platform\/(overview|controls|businesses|incidents|audit|pcom)(?:\/([a-f0-9]{32}))?$/.exec(path);
@@ -330,7 +339,7 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
       if(!['GET','HEAD'].includes(req.method))return reply(405,{error:'method_not_allowed'},{Allow:'GET, HEAD'});
       const [file,type]=assets[url.pathname];
       const content=await loadAsset(file);
-      return new Response(req.method==='HEAD'?null:content,{status:200,headers:{...headers,'Content-Type':type,'Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
+      return new Response(req.method==='HEAD'?null:content,{status:200,headers:{...headers,'Content-Type':type,'Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"+(file==='pcom-identity.html'?"; img-src 'self' blob:":'')}});
     }
     const requestPage=/^\/requests\/store\/([a-f0-9]{32})$/.exec(url.pathname);
     if(requestPage){
@@ -388,7 +397,7 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(['invalid_checkout_quote','invalid_fulfilment','invalid_finance_event','invalid_customer_details','invalid_customer_phone','explicit_checkout_consent_required'].includes(code))return reply(400,{error:code});
     if(['checkout_mode_disabled','checkout_terms_changed','delivery_zone_unavailable','delivery_zone_not_applicable','delivery_currency_mismatch','checkout_amount_limit','finance_unavailable_or_balance_exceeded','fulfilment_unavailable_or_stale','delivery_unavailable_or_stale'].includes(code))return reply(409,{error:code});
     if(['invalid_name','invalid_timezone','invalid_classification','invalid_country_code','invalid_phone','invalid_request_key','invalid_location','invalid_industry','invalid_entry_kind','invalid_product_details','invalid_local_image_reference','invalid_upload','invalid_raster','encoded_image_size_limit','unsupported_product_details','invalid_storefront_alias','unsupported_stock_configuration'].includes(code))return reply(400,{error:code});
-    if(['profile_unavailable','request_key_conflict','location_unavailable','catalogue_unavailable','entry_media_limit','publication_unavailable','storefront_unavailable','stock_unavailable','not_found_or_stale_revision'].includes(code))return reply(409,{error:code});
+    if(['profile_unavailable','request_key_conflict','location_unavailable','location_in_use','catalogue_unavailable','entry_media_limit','publication_unavailable','storefront_unavailable','stock_unavailable','not_found_or_stale_revision'].includes(code))return reply(409,{error:code});
     if(['invalid_settings','invalid_delivery_fee','invalid_delivery_zones','invalid_delivery_zone','invalid_request','invalid_quote','unsupported_quote_line','invalid_offer','invalid_contract_amounts','invalid_reschedule'].includes(code))return reply(400,{error:code});
     if(['settings_unavailable','quote_unavailable','quote_offer_unavailable_or_stale','request_unavailable_or_stale','booking_unavailable_or_stale','reschedule_unavailable_or_stale','quote_conversion_unavailable','price_changed','unsupported_request_transition'].includes(code))return reply(409,{error:code});
     if(['invalid_group_kind','duplicate_variant','invalid_schedule','invalid_qr','invalid_context','invalid_status'].includes(code))return reply(400,{error:code});
@@ -397,14 +406,14 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(['service_rule_unavailable_or_stale','service_rule_required','service_mode_restricted','service_duration_restricted','ambiguous_service_time','outside_service_window','service_unavailable','walkin_unavailable_or_stale','walkin_transition_not_allowed'].includes(code))return reply(409,{error:code});
     if(['invalid_resource','invalid_controls','invalid_review'].includes(code))return reply(400,{error:code});
     if(code==='platform_forbidden')return reply(403,{error:code});
-    if(['platform_forbidden_or_stale','review_prerequisites_required','consent_stale','review_required'].includes(code))return reply(409,{error:code});
+    if(['platform_forbidden_or_stale','free_policy_stale','review_prerequisites_required','consent_stale','review_required'].includes(code))return reply(409,{error:code});
     if(['invalid_case','invalid_policy_scope','invalid_policy_content','invalid_update','invalid_cursor'].includes(code))return reply(400,{error:code});
     if(code==='self_review_forbidden')return reply(403,{error:code});
     if(['governance_stale','privacy_unavailable'].includes(code))return reply(409,{error:code});
     if(['invalid_reservation','invalid_action'].includes(code))return reply(400,{error:code});
     if(['reservation_unavailable','hold_unavailable_or_stale','commercial_hold_managed_by_request','compensation_unavailable_or_stale','reservation_conversion_unavailable','expiry_job_unavailable'].includes(code))return reply(409,{error:code});
     if(code==='media_unavailable')return reply(503,{error:code});
-    if(['invalid_alert','invalid_workspace_revision','invalid_review_request'].includes(code))return reply(400,{error:code});
+    if(['invalid_alert','invalid_workspace_revision','invalid_review_request','invalid_free_policy'].includes(code))return reply(400,{error:code});
     if(['review_unavailable','review_not_required','review_already_pending','business_review_first','menu_incomplete','review_stale','stale_review','item_unavailable','publication_approval_required'].includes(code))return reply(409,{error:code});
     if(['stale_workspace_revision','material_classification_unavailable','unchanged_classification'].includes(code))return reply(409,{error:code});
     if([

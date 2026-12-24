@@ -1,0 +1,43 @@
+name: TCDC staging release package
+# Builds and verifies the staging release package (source archive, Worker bundle, manifest, checksums). It never reads a secret,
+# never contacts Cloudflare, never migrates or deploys. The Owner reviews the artifact and the pins before any staging run.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    name: release-package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install pinned bundle tools (no scripts, nothing saved)
+        run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund esbuild@0.25.2 qrcode-generator@1.4.4
+      - name: Build the package twice and require byte-identical output
+        run: |
+          python scripts/staging_package.py HEAD "$RUNNER_TEMP/pkg-a"
+          python scripts/staging_package.py HEAD "$RUNNER_TEMP/pkg-b"
+          a=$(sha256sum "$RUNNER_TEMP"/pkg-a/tentaship-commerce-worker-*.mjs | cut -d' ' -f1)
+          b=$(sha256sum "$RUNNER_TEMP"/pkg-b/tentaship-commerce-worker-*.mjs | cut -d' ' -f1)
+          test "$a" = "$b" || { echo "bundle is not reproducible: $a vs $b"; exit 1; }
+          echo "reproducible Worker bundle sha256 $a"
+      - name: Verify the manifest against the release contract
+        run: python scripts/verify_release_package.py "$RUNNER_TEMP/pkg-a"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tcdc-staging-release-package
+          path: ${{ runner.temp }}/pkg-a
+          retention-days: 14

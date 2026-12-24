@@ -4,6 +4,7 @@ import {need,label} from './onboarding-d1.mjs';
 import {canonicalUploadPng} from './png-integrity.mjs';
 const catalogueFields='c.id,c.name,c.industry,c.revision,c.status,c.public_version';
 const industries=['general','restaurant','fashion','jewellery','retail','wholesale','services','hospitality'];
+import {LISTING_LIMIT} from './free-gates-d1.mjs';
 const licence="EXISTS(SELECT 1 FROM licence_policy p WHERE p.id=1 AND (EXISTS(SELECT 1 FROM commercial_licences l WHERE l.business_id=c.business_id AND l.status='active' AND l.starts_at<=unixepoch() AND l.expires_at>unixepoch()) OR (p.strict=0 AND NOT EXISTS(SELECT 1 FROM commercial_licences l WHERE l.business_id=c.business_id))))";
 const editable="c.status<>'archived' AND "+licence;
 const witness="EXISTS(SELECT 1 FROM identity_audit WHERE id=? AND business_id=?)";
@@ -43,7 +44,7 @@ export async function updateCatalogue(db,token,b,k,d){
 export async function createEntry(db,token,b,k,d){
  requireId(b);requireId(k);const id=randomId(),a=randomId(),h=await hashToken(token),name=label(d.name),kind=d.kind,cat=d.category_id??null;need(['product','service'].includes(kind),'invalid_entry_kind');if(cat)requireId(cat);
  const r=await atomic(db,[
-  db.prepare("INSERT INTO catalogue_entries SELECT ?,c.business_id,c.id,?,?,? FROM catalogues c WHERE c.business_id=? AND c.id=? AND "+editable+" AND EXISTS("+AUTH+") AND (? IS NULL OR EXISTS(SELECT 1 FROM catalogue_groups g WHERE g.business_id=c.business_id AND g.catalogue_id=c.id AND g.id=? AND g.kind='category')) AND (SELECT COUNT(*) FROM catalogue_entries WHERE business_id=c.business_id AND catalogue_id=c.id)<200 AND (SELECT COUNT(*) FROM catalogue_entries WHERE business_id=c.business_id)<COALESCE((SELECT CASE tier WHEN 'display' THEN 10 WHEN 'personal' THEN 50 WHEN 'microbusiness' THEN 200 ELSE 0 END FROM pcom_entitlements WHERE business_id=c.business_id),100000)").bind(id,kind,name,cat,b,k,b,h,cat,cat),
+  db.prepare("INSERT INTO catalogue_entries SELECT ?,c.business_id,c.id,?,?,? FROM catalogues c WHERE c.business_id=? AND c.id=? AND "+editable+" AND EXISTS("+AUTH+") AND (? IS NULL OR EXISTS(SELECT 1 FROM catalogue_groups g WHERE g.business_id=c.business_id AND g.catalogue_id=c.id AND g.id=? AND g.kind='category')) AND (SELECT COUNT(*) FROM catalogue_entries WHERE business_id=c.business_id AND catalogue_id=c.id)<200 AND (SELECT COUNT(*) FROM catalogue_entries WHERE business_id=c.business_id)<"+LISTING_LIMIT("c.business_id")+"").bind(id,kind,name,cat,b,k,b,h,cat,cat),
   db.prepare("INSERT INTO identity_audit SELECT ?,e.business_id,a.user_id,'catalogue.entry.create',e.id,unixepoch() FROM catalogue_entries e JOIN ("+AUTH+") a WHERE e.business_id=? AND e.id=?").bind(a,b,h,b,id),
   db.prepare("UPDATE catalogues SET revision=revision+1 WHERE business_id=? AND id=? AND "+witness).bind(b,k,a,b),
   db.prepare("SELECT id,kind,name,category_id FROM catalogue_entries WHERE business_id=? AND id=? AND "+witness).bind(b,id,a,b)

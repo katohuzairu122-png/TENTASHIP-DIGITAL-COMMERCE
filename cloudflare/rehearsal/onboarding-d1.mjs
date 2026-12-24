@@ -20,8 +20,8 @@ function values(d){
 function participation(r){
  return r?{business_id:r.business_id,enrolled:true,revision:r.revision,classification:Object.fromEntries([...Object.keys(classes),'country'].map(k=>[k,r[k]])),local_reviews:Object.fromEntries(['contact_review','identity_review','eligibility_review'].map(k=>[k,!!r[k]])),local_capabilities:Object.fromEntries(['publication','orders','appointments','requests'].map(k=>[k,!!r[k]])),review_scope:'synthetic_local_only',production_identity_verified:false,legal_eligibility_verified:false,payment_enabled:false,production_authorized:false}:null;
 }
-function loc(r){return {id:r.branch_id,kind:r.kind,private_label:r.private_label,operational_label:r.name,timezone:r.timezone,is_default:!!r.is_default,public_address:false,pickup_enabled:false};}
-const locationSQL="SELECT l.*,br.name,br.timezone FROM pcom_locations l JOIN branches br ON br.business_id=l.business_id AND br.id=l.branch_id";
+function loc(r){return {id:r.branch_id,kind:r.kind,private_label:r.private_label,operational_label:r.name,timezone:r.timezone,is_default:!!r.is_default,retired:!!r.retired,public_address:false,pickup_enabled:false};}
+const locationSQL="SELECT l.*,br.name,br.timezone,CASE WHEN rt.branch_id IS NULL THEN 0 ELSE 1 END AS retired FROM pcom_locations l JOIN branches br ON br.business_id=l.business_id AND br.id=l.branch_id LEFT JOIN pcom_location_retirements rt ON rt.business_id=l.business_id AND rt.branch_id=l.branch_id";
 const owner=AUTH.replace("m.role IN ('owner','manager')","m.role='owner'");
 export async function accountView(db,token){
  const r=await db.prepare("SELECT s.user_id,a.display_name,a.declared_phone FROM ("+auth+") s LEFT JOIN pcom_accounts a ON a.user_id=s.user_id").bind(await hashToken(token)).first();need(r,'authentication_required');
@@ -86,6 +86,30 @@ export async function addLocation(db,token,b,d){
  ]);need(r[3].results.length===1,'location_unavailable');return loc(r[3].results[0]);
 }
 
+// Owner-only location management. Rename changes the private label only; retirement is irreversible,
+// refused for the default location or any location that already has stock, QR, resources, orders, requests or staff.
+const notRetired="NOT EXISTS(SELECT 1 FROM pcom_location_retirements rt WHERE rt.business_id=l.business_id AND rt.branch_id=l.branch_id)";
+export async function renameLocation(db,token,b,branch,d){
+ requireId(b);requireId(branch);const name=label(d.private_label),h=await hashToken(token),audit=randomId();
+ const r=await atomic(db,[
+  db.prepare("INSERT INTO identity_audit SELECT ?,l.business_id,a.user_id,'pcom.location.rename',l.branch_id,unixepoch() FROM pcom_locations l JOIN ("+owner+") a WHERE l.business_id=? AND l.branch_id=? AND "+notRetired+" AND l.private_label<>?").bind(audit,b,h,b,branch,name),
+  db.prepare("UPDATE pcom_locations SET private_label=? WHERE business_id=? AND branch_id=? AND EXISTS(SELECT 1 FROM identity_audit WHERE id=? AND business_id=? AND action='pcom.location.rename' AND target_id=?)").bind(name,b,branch,audit,b,branch),
+  db.prepare(locationSQL+" WHERE l.business_id=? AND l.branch_id=? AND EXISTS("+owner+")").bind(b,branch,b,h)
+ ]);
+ need(r[0].meta.changes===1&&r[1].meta.changes===1&&r[2].results.length===1,'location_unavailable');return loc(r[2].results[0]);
+}
+export async function retireLocation(db,token,b,branch){
+ requireId(b);requireId(branch);const h=await hashToken(token),audit=randomId();let r;
+ try{
+  r=await atomic(db,[
+   db.prepare("INSERT INTO identity_audit SELECT ?,l.business_id,a.user_id,'pcom.location.retire',l.branch_id,unixepoch() FROM pcom_locations l JOIN ("+owner+") a WHERE l.business_id=? AND l.branch_id=? AND "+notRetired).bind(audit,b,h,b,branch),
+   db.prepare("INSERT INTO pcom_location_retirements SELECT l.business_id,l.branch_id,a.user_id,unixepoch() FROM pcom_locations l JOIN ("+owner+") a WHERE l.business_id=? AND l.branch_id=? AND "+notRetired+" AND EXISTS(SELECT 1 FROM identity_audit WHERE id=? AND action='pcom.location.retire' AND target_id=l.branch_id)").bind(b,h,b,branch,audit),
+   db.prepare(locationSQL+" WHERE l.business_id=? AND l.branch_id=? AND EXISTS("+owner+")").bind(b,branch,b,h)
+  ]);
+ }catch(e){if(/location in use or default/.test(String(e&&e.message)))throw Error('location_in_use');throw e;}
+ need(r[0].meta.changes===1&&r[1].meta.changes===1&&r[2].results.length===1,'location_unavailable');return loc(r[2].results[0]);
+}
+
 
  // Native merchant inbox/entitlements reuse the existing PCOM tables. No
  // delivery, tier assignment, publication or institutional authority.
@@ -109,9 +133,11 @@ export async function merchantInbox(db,token,b,{unreadOnly=false,readId=null,mar
 const TIERS={display:[10,false,false],personal:[50,true,true],microbusiness:[200,true,true]};
 export async function merchantEntitlement(db,token,b){
  requireId(b);const h=await hashToken(token),scope=[b,h,b];
- const r=await atomic(db,[db.prepare(PCOM_SCOPE).bind(...scope),db.prepare("SELECT e.tier,e.revision,(SELECT COUNT(*) FROM catalogue_entries ce WHERE ce.business_id=p.business_id) listings_used FROM pcom_profiles p JOIN ("+PCOM_SCOPE+") s LEFT JOIN pcom_entitlements e ON e.business_id=p.business_id WHERE p.business_id=?").bind(...scope,b)]);
+ const r=await atomic(db,[db.prepare(PCOM_SCOPE).bind(...scope),db.prepare("SELECT e.tier,e.revision,(SELECT COUNT(*) FROM catalogue_entries ce WHERE ce.business_id=p.business_id) listings_used,g.listing_limit g_limit,g.orders g_orders,g.requests g_requests,g.granted_at,fo.enabled fo_enabled,fo.listing_limit fo_limit,fo.orders fo_orders,fo.requests fo_requests FROM pcom_profiles p JOIN ("+PCOM_SCOPE+") s LEFT JOIN pcom_entitlements e ON e.business_id=p.business_id LEFT JOIN free_onboarding_grants g ON g.business_id=p.business_id LEFT JOIN free_onboarding_policy fo ON fo.id=1 WHERE p.business_id=?").bind(...scope,b)]);
  need(r[0].results.length===1&&r[1].results.length===1);const row=r[1].results[0],tier=row.tier,limits=tier===null?null:TIERS[tier];need(tier===null||limits,'storage_unavailable');
- return {tier,revision:row.revision??0,listing_limit:limits?.[0]??null,listings_used:row.listings_used,orders_permitted_by_overlay:limits?.[1]??null,requests_permitted_by_overlay:limits?.[2]??null,scope:'synthetic_local_only',price:null,billing_live:false,legacy_local_compatibility:tier===null};
+ const free=tier===null&&row.g_limit!=null&&!!row.fo_enabled,freeLimit=free?Math.min(row.g_limit,row.fo_limit):null;
+ return {tier,revision:row.revision??0,listing_limit:limits?.[0]??freeLimit,listings_used:row.listings_used,orders_permitted_by_overlay:limits?.[1]??(free?!!(row.g_orders&&row.fo_orders):null),requests_permitted_by_overlay:limits?.[2]??(free?!!(row.g_requests&&row.fo_requests):null),scope:'synthetic_local_only',price:null,billing_live:false,payment_collected:false,
+  plan:tier!==null?'operator_tier':free?'free_onboarding':'no_entitlement',free_onboarding:{granted:row.g_limit!=null,active:free,granted_at:row.granted_at??null,policy_enabled:!!row.fo_enabled},legacy_local_compatibility:false};
 }
 // Menu workspace changes are presentation-only. Material classification edits
 // require the separately reviewed authority/withdrawal path, not this command.

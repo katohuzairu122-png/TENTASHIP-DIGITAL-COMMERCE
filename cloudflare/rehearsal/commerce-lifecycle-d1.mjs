@@ -1,5 +1,6 @@
 // Internal local-only D1 commands. All witnesses, domain writes and events
 // share one batch. Unported policy paths are deliberately denied.
+import {FREE_REQUESTS} from './free-gates-d1.mjs';
 import {AUTH,GUARD,atomic,hashToken,randomId,requireId} from './commercial-d1.mjs';
 function revision(v){if(!Number.isSafeInteger(v)||v<1)throw Error('invalid_revision');}
 const witness="EXISTS(SELECT 1 FROM identity_audit WHERE id=? AND business_id=? AND target_id=?)";
@@ -150,6 +151,7 @@ export async function counterQuote(db,request,secret,d){
           WHERE e.business_id=r.business_id
             AND e.tier='display'
         )
+        AND ${FREE_REQUESTS('r.business_id')}
         AND ${GUARD}
     `).bind(
       marker,request,hash,

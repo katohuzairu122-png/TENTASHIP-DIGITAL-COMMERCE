@@ -12,5 +12,7 @@
   "0038_request_messages.sql": "42ba4cb8cc61b7ef990c704e124bd36383de7cf65960b6611234f66f18a56852",
   "0039_contact_location.sql": "f1ee75119603077294a8bc3651e1a99bf6352f3b822d30943e8759988a6fbdeb",
   "0040_publication_governance.sql": "55b62d302787760e15d354aacd7331e8e9d66d0986dac152cb1b6f03a9edf389",
-  "0041_publication_enforcement.sql": "f42c12b1dda8eff18c18c6842114571b56100abceca66214a3287cda1c1d9ea7"
+  "0041_publication_enforcement.sql": "f42c12b1dda8eff18c18c6842114571b56100abceca66214a3287cda1c1d9ea7",
+  "0042_location_management.sql": "1729b72b1e3158e41e2706dacfe24b0e145d8fd77ae5778d317d37dfcd6b3978",
+  "0043_free_onboarding.sql": "33fc51b188cef4eb69ba61d3ffeab74adf559ecdbb2c0f32cf760cc54034dcde"
 }

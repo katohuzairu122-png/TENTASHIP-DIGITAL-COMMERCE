@@ -2015,3 +2015,107 @@ TCDC_I18N.messages([["Archive product", "Archiver le produit", "أرشفة ال�
 TCDC_I18N.messages([[" menu directly", " — menu direct", " — القائمة مباشرة"], ["Download QR", "Télécharger le QR", "تنزيل رمز QR"], ["QR code that opens ", "Code QR qui ouvre le menu de ", "رمز QR يفتح قائمة "], ["Set up your business link", "Configurer le lien de votre entreprise", "إعداد رابط نشاطك"], ["Share on WhatsApp", "Partager sur WhatsApp", "المشاركة عبر واتساب"], ["Share your business", "Partagez votre entreprise", "شارك نشاطك"], ["This link and QR code stay the same when you change products, prices, pictures or menu content. Sharing on WhatsApp opens WhatsApp, outside Tentaship.", "Ce lien et ce code QR restent identiques lorsque vous modifiez produits, prix, images ou menu. Le partage sur WhatsApp ouvre WhatsApp, en dehors de Tentaship.", "يبقى هذا الرابط ورمز QR كما هما عند تغيير المنتجات أو الأسعار أو الصور أو القائمة. تفتح المشاركة عبر واتساب تطبيق واتساب خارج Tentaship."]]);
 TCDC_I18N.messages([["Welcome to Tentaship", "Bienvenue sur Tentaship", "مرحبًا بك في Tentaship"], ["One account. Multiple businesses.", "Un compte. Plusieurs entreprises.", "حساب واحد. أنشطة متعددة."], ["Enter your email", "Saisissez votre e-mail", "أدخل بريدك الإلكتروني"], ["Password", "Mot de passe", "كلمة المرور"], ["Enter your password", "Saisissez votre mot de passe", "أدخل كلمة المرور"], ["Show", "Afficher", "إظهار"], ["Hide", "Masquer", "إخفاء"], ["Sign in", "Se connecter", "تسجيل الدخول"], ["New to Tentaship?", "Nouveau sur Tentaship ?", "جديد على Tentaship؟"], ["Create an account", "Créer un compte", "إنشاء حساب"], ["Explore businesses", "Découvrir des entreprises", "استكشف الأنشطة"], ["Your account", "Votre compte", "حسابك"], ["Your personal account can manage multiple businesses.", "Votre compte personnel peut gérer plusieurs entreprises.", "يمكن لحسابك الشخصي إدارة عدة أنشطة."], ["Full name", "Nom complet", "الاسم الكامل"], ["Your name", "Votre nom", "اسمك"], ["Your email", "Votre e-mail", "بريدك الإلكتروني"], ["Phone number", "Numéro de téléphone", "رقم الهاتف"], ["Include the country code, for example +256. Tentaship does not verify it.", "Incluez l'indicatif du pays, par exemple +256. Tentaship ne le vérifie pas.", "أدخل رمز الدولة، مثل 256+. لا تتحقق Tentaship منه."], ["At least 12 characters", "Au moins 12 caractères", "12 حرفًا على الأقل"], ["Your business", "Votre entreprise", "نشاطك"], ["Business name", "Nom de l'entreprise", "اسم النشاط"], ["For example: Amina's Bakery", "Par exemple : Boulangerie d'Amina", "مثال: مخبز أمينة"], ["This is the name customers will see after approval.", "C'est le nom que les clients verront après approbation.", "هذا هو الاسم الذي سيراه العملاء بعد الموافقة."], ["Ownership and location", "Propriété et lieu", "الملكية والموقع"], ["Country", "Pays", "الدولة"], ["Choose your country", "Choisissez votre pays", "اختر دولتك"], ["Time zone", "Fuseau horaire", "المنطقة الزمنية"], ["Suggested automatically from your country. Change it if your business runs on a different time zone.", "Suggéré automatiquement d'après votre pays. Modifiez-le si votre entreprise suit un autre fuseau horaire.", "مقترحة تلقائيًا حسب دولتك. غيّرها إذا كان نشاطك يعمل بمنطقة زمنية أخرى."], ["Enter a time zone such as Africa/Kampala.", "Saisissez un fuseau horaire tel que Africa/Kampala.", "أدخل منطقة زمنية مثل Africa/Kampala."], ["Review", "Vérification", "المراجعة"], ["Your business starts as a private draft. Nothing is public until Tentaship approves your business and then your first menu.", "Votre entreprise démarre en brouillon privé. Rien n'est public tant que Tentaship n'a pas approuvé votre entreprise, puis votre premier menu.", "يبدأ نشاطك كمسودة خاصة. لا يظهر شيء للعامة حتى توافق Tentaship على نشاطك ثم على قائمتك الأولى."], ["Ownership and phone are what you declare. Tentaship has not verified them.", "La propriété et le téléphone sont déclaratifs. Tentaship ne les a pas vérifiés.", "الملكية والهاتف بيانات تصرّح بها أنت. لم تتحقق منها Tentaship."], ["No street address is collected. A default business location is created for you.", "Aucune adresse postale n'est collectée. Un lieu d'activité par défaut est créé pour vous.", "لا يتم جمع عنوان الشارع. يُنشأ موقع نشاط افتراضي لك."], ["Continue", "Continuer", "متابعة"], ["Cancel", "Annuler", "إلغاء"], ["Add another business", "Ajouter une autre entreprise", "إضافة نشاط آخر"], ["Step ", "Étape ", "الخطوة "], [" of ", " sur ", " من "], ["Create your account", "Créez votre compte", "أنشئ حسابك"], ["Tell us about your business", "Parlez-nous de votre entreprise", "حدّثنا عن نشاطك"], ["Review and create", "Vérifier et créer", "مراجعة وإنشاء"], ["Create private business", "Créer l'entreprise privée", "إنشاء النشاط الخاص"], ["(declared, not verified)", "(déclaré, non vérifié)", "(مُصرَّح به، غير موثّق)"], ["Offers", "Propose", "يقدّم"], ["Ownership", "Propriété", "الملكية"], ["How you operate", "Votre mode d'activité", "طريقة عملك"], ["What does your business offer?", "Que propose votre entreprise ?", "ماذا يقدّم نشاطك؟"], ["Items you sell, such as food, clothes or devices.", "Articles que vous vendez : nourriture, vêtements, appareils.", "سلع تبيعها مثل الطعام أو الملابس أو الأجهزة."], ["Work you do for customers, such as repairs or beauty.", "Travail pour vos clients : réparations, beauté.", "عمل تؤديه للعملاء مثل الإصلاح أو التجميل."], ["Both of the above.", "Les deux.", "كلاهما."], ["Quotes on request", "Devis sur demande", "عروض أسعار عند الطلب"], ["You agree the price with each customer.", "Vous convenez du prix avec chaque client.", "تتفق على السعر مع كل عميل."], ["Who owns this business? (you declare this)", "Qui possède cette entreprise ? (déclaratif)", "من يملك هذا النشاط؟ (تصريح منك)"], ["Just me", "Moi seul(e)", "أنا فقط"], ["An individual.", "Une personne.", "فرد."], ["Sole proprietor", "Entrepreneur individuel", "مالك منفرد"], ["You trade in your own name.", "Vous exercez en votre nom.", "تتاجر باسمك الشخصي."], ["Partnership", "Partenariat", "شراكة"], ["Owned with one or more partners.", "Détenue avec un ou plusieurs associés.", "مملوك مع شريك أو أكثر."], ["Company", "Société", "شركة"], ["A registered company.", "Une société enregistrée.", "شركة مسجلة."], ["Organization", "Organisation", "منظمة"], ["A group, club or non-profit.", "Un groupe, club ou association.", "مجموعة أو نادٍ أو جهة غير ربحية."], ["How do you operate?", "Comment travaillez-vous ?", "كيف تعمل؟"], ["From home", "Depuis chez vous", "من المنزل"], ["You work from home.", "Vous travaillez depuis chez vous.", "تعمل من منزلك."], ["On the move", "En déplacement", "متنقل"], ["You travel to customers.", "Vous vous déplacez chez les clients.", "تذهب إلى العملاء."], ["Online only", "En ligne uniquement", "عبر الإنترنت فقط"], ["Customers find you online.", "Les clients vous trouvent en ligne.", "يجدك العملاء عبر الإنترنت."], ["Shop or premises", "Boutique ou local", "متجر أو مقر"], ["You have one place of business.", "Vous avez un lieu d'activité.", "لديك مكان عمل واحد."], ["Several places", "Plusieurs lieux", "عدة أماكن"], ["More than one location.", "Plus d'un lieu.", "أكثر من موقع."]]);
 TCDC_I18N.messages([["Your email address", "Votre adresse e-mail", "بريدك الإلكتروني"], ["Choose a password", "Choisissez un mot de passe", "اختر كلمة مرور"]]);
+// TCDC-FINAL-01: integrated UAT-03 strings. French and Arabic are unreviewed.
+TCDC_I18N.messages([
+["Choose a PNG, JPEG or WebP photo.", "Choisissez une photo PNG, JPEG ou WebP.", "اختر صورة بصيغة PNG أو JPEG أو WebP."],
+["This photo could not be decoded. Choose a different PNG, JPEG or WebP.", "Cette photo n'a pas pu être lue. Choisissez un autre fichier PNG, JPEG ou WebP.", "تعذّرت قراءة هذه الصورة. اختر ملف PNG أو JPEG أو WebP آخر."],
+["Choose a smaller photo.", "Choisissez une photo plus petite.", "اختر صورة أصغر حجماً."],
+["Your plan", "Votre formule", "خطتك"],
+["No paid subscription. Plan limits have not been assigned.", "Aucun abonnement payant. Les limites de la formule n'ont pas été attribuées.", "لا يوجد اشتراك مدفوع. لم يتم تعيين حدود الخطة."],
+["Stock list is incomplete. Contact support for assistance.", "La liste de stock est incomplète. Contactez l'assistance.", "قائمة المخزون غير مكتملة. تواصل مع الدعم للمساعدة."],
+["Back to services", "Retour aux services", "العودة إلى الخدمات"],
+["Add service", "Ajouter un service", "إضافة خدمة"],
+["Edit service", "Modifier le service", "تعديل الخدمة"],
+["Service name", "Nom du service", "اسم الخدمة"],
+["My services", "Mes services", "خدماتي"],
+["Add your first service", "Ajoutez votre premier service", "أضف خدمتك الأولى"]
+]);
+// TCDC-FINAL-02: location management strings and error. French and Arabic are unreviewed.
+TCDC_I18N.messages([
+["Default", "Par défaut", "الافتراضي"],
+["Retired", "Retiré", "متقاعد"],
+["No public address or pickup enabled", "Aucune adresse publique ni retrait activé", "لا يوجد عنوان عام ولا استلام مفعّل"],
+["Location name (private)", "Nom du lieu (privé)", "اسم الموقع (خاص)"],
+["Save name", "Enregistrer le nom", "حفظ الاسم"],
+["Location name saved.", "Nom du lieu enregistré.", "تم حفظ اسم الموقع."],
+["Retire location", "Retirer le lieu", "إيقاف الموقع"],
+["Confirm: retire this location (cannot be undone)", "Confirmer : retirer ce lieu (irréversible)", "تأكيد: إيقاف هذا الموقع (لا يمكن التراجع)"],
+["A location with stock, QR codes, bookings, orders, requests or staff cannot be retired.", "Un lieu avec du stock, des codes QR, des réservations, des commandes, des demandes ou du personnel ne peut pas être retiré.", "لا يمكن إيقاف موقع فيه مخزون أو رموز QR أو حجوزات أو طلبات أو موظفون."],
+["Location retired.", "Lieu retiré.", "تم إيقاف الموقع."],
+["The default location cannot be retired.", "Le lieu par défaut ne peut pas être retiré.", "لا يمكن إيقاف الموقع الافتراضي."]
+]);
+TCDC_I18N.errorMessages([["location_in_use", "This location is the default or already has stock, QR codes, bookings, orders, requests or staff, so it cannot be retired.", "Ce lieu est le lieu par défaut ou contient déjà du stock, des codes QR, des réservations, des commandes, des demandes ou du personnel ; il ne peut pas être retiré.", "هذا الموقع افتراضي أو يحتوي على مخزون أو رموز QR أو حجوزات أو طلبات أو موظفين، لذلك لا يمكن إيقافه."]]);
+TCDC_I18N.messages([
+["Unread alerts", "Alertes non lues", "تنبيهات غير مقروءة"],
+["Open alerts", "Ouvrir les alertes", "فتح التنبيهات"],
+["Mark all shown as read", "Marquer tout comme lu", "تحديد الكل كمقروء"]
+]);
+TCDC_I18N.messages([["Free to start. No card or payment details are collected.", "Gratuit pour commencer. Aucune carte ni donnée de paiement n'est demandée.", "مجاني للبدء. لا يتم جمع بطاقة أو بيانات دفع."]]);
+// TCDC-FINAL-R01A/B: settings hub, free plan and dashboards. French and Arabic are unreviewed.
+TCDC_I18N.messages([
+["Business profile", "Profil de l'entreprise", "ملف النشاط التجاري"],
+["Business settings", "Paramètres de l'entreprise", "إعدادات النشاط التجاري"],
+["Contact and directions", "Contact et itinéraire", "الاتصال والاتجاهات"],
+["Customer questions", "Questions des clients", "أسئلة العملاء"],
+["Customer questions, quotations and bookings appear under Messages. Alerts are shown here only; no email or text messages are sent.", "Les questions, devis et réservations des clients apparaissent dans Messages. Les alertes s'affichent ici uniquement ; aucun e-mail ni SMS n'est envoyé.", "تظهر أسئلة العملاء وعروض الأسعار والحجوزات ضمن الرسائل. تظهر التنبيهات هنا فقط ولا يتم إرسال بريد إلكتروني أو رسائل نصية."],
+["Customers and messages", "Clients et messages", "العملاء والرسائل"],
+["Everything about your business in one place. Day-to-day work stays in Home, Products or Services, Menu, Orders and Messages.", "Tout sur votre entreprise au même endroit. Le travail quotidien reste dans Accueil, Produits ou Services, Menu, Commandes et Messages.", "كل ما يخص نشاطك في مكان واحد. يبقى العمل اليومي في الرئيسية والمنتجات أو الخدمات والقائمة والطلبات والرسائل."],
+["Free to start", "Gratuit pour commencer", "مجاني للبدء"],
+["Help", "Aide", "مساعدة"],
+["History", "Historique", "السجل"],
+["Listings", "Fiches", "القوائم"],
+["Locations", "Lieux", "المواقع"],
+["Mark an item sold out from its menu. Remove it from your menu to hide it. Nothing is deleted and your history is kept.", "Marquez un article comme épuisé depuis son menu. Retirez-le de votre menu pour le masquer. Rien n'est supprimé et votre historique est conservé.", "حدّد عنصرًا كنافد من قائمته. أزله من قائمتك لإخفائه. لا يُحذف شيء ويُحفظ سجلك."],
+["New booking requests", "Nouvelles demandes de réservation", "طلبات حجز جديدة"],
+["New quotation requests", "Nouvelles demandes de devis", "طلبات عروض أسعار جديدة"],
+["No active plan", "Aucune offre active", "لا توجد خطة نشطة"],
+["No alerts yet.", "Aucune alerte pour le moment.", "لا توجد تنبيهات بعد."],
+["No reviews yet.", "Aucune vérification pour le moment.", "لا توجد مراجعات بعد."],
+["Not allowed", "Non autorisé", "غير مسموح"],
+["Notifications", "Notifications", "الإشعارات"],
+["Paid plans are not available. Free limits can change; your orders and history are always kept.", "Les offres payantes ne sont pas disponibles. Les limites gratuites peuvent changer ; vos commandes et votre historique sont toujours conservés.", "الخطط المدفوعة غير متاحة. قد تتغير الحدود المجانية، وتبقى طلباتك وسجلك محفوظة دائمًا."],
+["Plan", "Offre", "الخطة"],
+["Plan set by Tentaship", "Offre définie par Tentaship", "خطة حددتها Tentaship"],
+["Published menus", "Menus publiés", "القوائم المنشورة"],
+["Published services", "Services publiés", "الخدمات المنشورة"],
+["Publishing", "Publication", "النشر"],
+["Recent alerts", "Alertes récentes", "التنبيهات الأخيرة"],
+["Requests and quotations", "Demandes et devis", "الطلبات وعروض الأسعار"],
+["Review decisions", "Décisions de vérification", "قرارات المراجعة"],
+["Review decisions and recent alerts. Orders, requests and stock keep their own history in their own tabs.", "Décisions de vérification et alertes récentes. Les commandes, demandes et stocks gardent leur historique dans leurs onglets.", "قرارات المراجعة والتنبيهات الأخيرة. للطلبات والطلبات الخاصة والمخزون سجلها في تبويباتها."],
+["Sold out or removed items", "Articles épuisés ou retirés", "العناصر النافدة أو المزالة"],
+["The free plan has no card, no payment and no subscription.", "L'offre gratuite n'a ni carte, ni paiement, ni abonnement.", "الخطة المجانية بلا بطاقة ولا دفع ولا اشتراك."],
+["You can keep preparing items privately. New listings, orders and requests are paused until Tentaship turns the free plan on for your business.", "Vous pouvez continuer à préparer vos articles en privé. Les nouvelles fiches, commandes et demandes sont suspendues tant que Tentaship n'a pas activé l'offre gratuite pour votre entreprise.", "يمكنك متابعة تجهيز العناصر بشكل خاص. تتوقف القوائم والطلبات والطلبات الجديدة إلى أن تفعّل Tentaship الخطة المجانية لنشاطك."],
+["Your business and first menu are checked once by Tentaship. Later products, prices, stock and menu updates never need review.", "Votre entreprise et votre premier menu sont vérifiés une seule fois par Tentaship. Les produits, prix, stocks et mises à jour de menu ultérieurs ne nécessitent aucune vérification.", "تراجع Tentaship نشاطك وقائمتك الأولى مرة واحدة. لا تحتاج المنتجات والأسعار والمخزون وتحديثات القائمة اللاحقة إلى مراجعة."],
+["Your business dashboard", "Tableau de bord de votre entreprise", "لوحة نشاطك التجاري"],
+["Your business is on the free plan. No card or payment details are collected and there is no paid subscription.", "Votre entreprise est sur l'offre gratuite. Aucune carte ni donnée de paiement n'est collectée et il n'y a pas d'abonnement payant.", "نشاطك على الخطة المجانية. لا تُجمع بطاقة أو بيانات دفع ولا يوجد اشتراك مدفوع."],
+["Your product dashboard", "Tableau de bord de vos produits", "لوحة منتجاتك"],
+["Your quotation dashboard", "Tableau de bord de vos devis", "لوحة عروض الأسعار"],
+["Your service dashboard", "Tableau de bord de vos services", "لوحة خدماتك"],
+["listings", "fiches", "قوائم"]
+]);
+TCDC_I18N.messages([
+["Allowed", "Autorisé", "مسموح"],
+["Back to settings", "Retour aux paramètres", "العودة إلى الإعدادات"]
+]);
+// TCDC-FINAL-R01C: unified merchant inbox. French and Arabic are unreviewed.
+TCDC_I18N.messages([
+["Customer quotations, bookings, questions and new orders in one list. Replies stay in the same conversation as the request. No email or text messages are sent.", "Devis, réservations, questions et nouvelles commandes des clients dans une seule liste. Les réponses restent dans la même conversation que la demande. Aucun e-mail ni SMS n'est envoyé.", "عروض الأسعار والحجوزات والأسئلة والطلبات الجديدة للعملاء في قائمة واحدة. تبقى الردود في نفس محادثة الطلب. لا يتم إرسال بريد إلكتروني أو رسائل نصية."],
+["Filter messages", "Filtrer les messages", "تصفية الرسائل"],
+["Manage booking", "Gérer la réservation", "إدارة الحجز"],
+["New order", "Nouvelle commande", "طلب جديد"],
+["No messages in this view.", "Aucun message dans cette vue.", "لا توجد رسائل في هذا العرض."],
+["Nothing is waiting for you.", "Rien n'attend votre réponse.", "لا شيء ينتظرك."],
+["Open orders", "Ouvrir les commandes", "فتح الطلبات"],
+["Refresh messages", "Actualiser les messages", "تحديث الرسائل"],
+["Waiting for you to accept or reject.", "En attente de votre acceptation ou de votre refus.", "بانتظار قبولك أو رفضك."],
+["waiting for your reply or decision", "en attente de votre réponse ou décision", "بانتظار ردك أو قرارك"],
+["Bookings", "Réservations", "الحجوزات"],
+["Questions", "Questions", "الأسئلة"],
+["Product question", "Question sur un produit", "سؤال عن منتج"]
+]);
+TCDC_I18N.messages([
+["Read the note above, make the changes, then send it again. Your products stay private and nothing is lost.", "Lisez la note ci-dessus, apportez les modifications puis renvoyez. Vos produits restent privés et rien n'est perdu.", "اقرأ الملاحظة أعلاه وأجرِ التعديلات ثم أرسل مرة أخرى. تبقى منتجاتك خاصة ولا يضيع شيء."],
+["Resubmit business for review", "Soumettre à nouveau l'entreprise", "إعادة إرسال النشاط للمراجعة"],
+["Resubmit menu for review", "Soumettre à nouveau le menu", "إعادة إرسال القائمة للمراجعة"]
+]);

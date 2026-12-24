@@ -24,6 +24,6 @@ with sync_playwright() as p:
         pg.keyboard.press('Escape'); pg.get_by_role('button', name='Preview menu').click(); pg.wait_for_selector('.preview-frame', timeout=20000); shot('16-preview-desktop')
         pg.get_by_role('button', name='Mobile', exact=True).click(); shot('17-preview-mobile-mode'); pg.get_by_role('button', name='Keep editing').click(); pg.wait_for_timeout(500)
         pg.locator('#simple-nav').get_by_role('button', name='More', exact=True).click(); pg.wait_for_timeout(500); shot('18-more')
-        pg.get_by_role('button', name='Business settings and locations').click(); expect(pg.locator('#locations')).to_be_visible(); shot('19-business-settings-locations')
+        pg.get_by_role('button', name='Locations', exact=True).click(); expect(pg.locator('#locations')).to_be_visible(); shot('19-business-settings-locations')
         pg.context.close()
     b.close()

@@ -1,0 +1,119 @@
+name: TCDC staging deploy (Owner-authorized, manual)
+# TCDC-FINAL-R01E. Deploys ONLY the restricted staging environment, ONLY from an exact pinned commit, ONLY after a person with access to the
+# protected GitHub Environment "staging" approves. It never runs on push or pull_request. Production is not reachable from this file.
+# Cloudflare credentials, TCDC_NAMESPACE and TCDC_ACCESS_AUD exist only as secrets of the "staging" Environment; they are never written to
+# Git, logs or artifacts (the evidence artifact is redacted and contains no secret). See docs/TCDC-STAGING-DEPLOY-WORKFLOW.md.
+on:
+  workflow_dispatch:
+    inputs:
+      source_commit:
+        description: 'Full 40-character SOURCE commit to deploy (the reviewed release commit). Must equal SOURCE_COMMIT in RELEASE.pin on the branch this workflow runs from.'
+        required: true
+        type: string
+      mode:
+        description: 'verify-only makes no remote change (preflight + verified backup). deploy migrates 0042-0043, deploys and accepts.'
+        required: true
+        type: choice
+        options: [verify-only, deploy]
+        default: verify-only
+      confirmation:
+        description: 'Type exactly: DEPLOY TO STAGING   (verify-only needs no confirmation)'
+        required: false
+        type: string
+permissions:
+  contents: read
+  checks: read
+concurrency:
+  group: tcdc-staging-deploy
+  cancel-in-progress: false
+jobs:
+  authorize:
+    name: authorize-and-verify-source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      commit: ${{ steps.gate.outputs.commit }}
+    steps:
+      - name: Refuse anything but a typed, well-formed request on the default branch
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SRC: ${{ inputs.source_commit }}
+          MODE: ${{ inputs.mode }}
+          CONFIRM: ${{ inputs.confirmation }}
+        run: |
+          set -euo pipefail
+          [ "${{ github.ref }}" = "refs/heads/${{ github.event.repository.default_branch }}" ] || { echo "::error::run this workflow from the default branch only"; exit 1; }
+          [[ "$SRC" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::source_commit must be a full 40-character lowercase SHA"; exit 1; }
+          if [ "$MODE" = deploy ] && [ "$CONFIRM" != "DEPLOY TO STAGING" ]; then echo "::error::deploy requires the exact confirmation text"; exit 1; fi
+          # The pinned commit must be reachable from the default branch (i.e. reviewed and merged by the Owner).
+          code=$(gh api "repos/${{ github.repository }}/compare/${{ github.event.repository.default_branch }}...$SRC" --jq .status 2>/dev/null || echo unknown)
+          case "$code" in identical|behind) ;; *) echo "::error::commit is not an ancestor of the default branch (status: $code); merge it first"; exit 1;; esac
+          # Hosted CI must be green on BOTH the release commit and the pins commit this run executes from.
+          for sha in "$SRC" "${{ github.sha }}"; do
+            gh api "repos/${{ github.repository }}/commits/$sha/check-runs?per_page=100" --jq '[.check_runs[]|{name,status,conclusion}]' >"$RUNNER_TEMP/checks-$sha.json"
+            node -e 'const c=JSON.parse(require("fs").readFileSync(process.argv[1]));if(c.length<8){console.error("fewer than 8 check runs on "+process.argv[2]+": CI has not run");process.exit(1)}const bad=c.filter(x=>x.status!=="completed"||!["success","skipped","neutral"].includes(x.conclusion));if(bad.length){console.error("not green: "+bad.map(x=>x.name+"="+(x.conclusion||x.status)).join(", "));process.exit(1)}console.log(process.argv[2].slice(0,7)+": "+c.length+" check runs, all green")' "$RUNNER_TEMP/checks-$sha.json" "$sha"
+          done
+          echo "commit=$SRC" >>"$GITHUB_OUTPUT"
+  deploy:
+    name: staging-${{ inputs.mode }}
+    needs: authorize
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: staging   # Required reviewers + branch restriction are configured on this Environment by the Owner.
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      TCDC_NAMESPACE: ${{ secrets.TCDC_NAMESPACE }}
+      TCDC_ACCESS_AUD: ${{ secrets.TCDC_ACCESS_AUD }}
+      MODE: ${{ inputs.mode }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Require all three Environment secrets (values are never printed)
+        run: |
+          for v in CLOUDFLARE_API_TOKEN TCDC_NAMESPACE TCDC_ACCESS_AUD; do [ -n "${!v}" ] || { echo "::error::Environment secret $v is not configured"; exit 1; }; done
+          echo "::add-mask::$TCDC_NAMESPACE"; echo "::add-mask::$TCDC_ACCESS_AUD"
+      - name: The pins on this branch must name the requested release commit
+        run: |
+          source scripts/staging-exec-final/RELEASE.pin
+          [ "$SOURCE_COMMIT" = "${{ needs.authorize.outputs.commit }}" ] || { echo "::error::RELEASE.pin SOURCE_COMMIT is $SOURCE_COMMIT, not the requested commit"; exit 1; }
+      - name: Install pinned bundle tools (no scripts)
+        run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund esbuild@0.25.2 qrcode-generator@1.4.4 wrangler@4.176.0
+      - name: Build the release package twice and require identical bytes
+        run: |
+          python scripts/staging_package.py "${{ needs.authorize.outputs.commit }}" "$RUNNER_TEMP/pkg-a"
+          python scripts/staging_package.py "${{ needs.authorize.outputs.commit }}" "$RUNNER_TEMP/pkg-b"
+          a=$(sha256sum "$RUNNER_TEMP"/pkg-a/tentaship-commerce-worker-*.mjs | cut -d' ' -f1); b=$(sha256sum "$RUNNER_TEMP"/pkg-b/tentaship-commerce-worker-*.mjs | cut -d' ' -f1)
+          test "$a" = "$b" || { echo "::error::bundle is not reproducible"; exit 1; }
+          python scripts/verify_release_package.py "$RUNNER_TEMP/pkg-a"
+          ( cd "$RUNNER_TEMP/pkg-a" && sha256sum -c SHA256SUMS )
+      - name: Unpack the exact source from the verified archive
+        run: |
+          mkdir -p "$RUNNER_TEMP/src" && unzip -q "$RUNNER_TEMP"/pkg-a/TCDC-*-cumulative-source.zip -d "$RUNNER_TEMP/src"
+          test -f "$RUNNER_TEMP/src/migrations/0043_free_onboarding.sql"
+      - name: Staging pipeline (${{ inputs.mode }})
+        run: |
+          export RUN_DIR="$RUNNER_TEMP/run" SRC_DIR="$RUNNER_TEMP/src" BUNDLE_FILE="$(ls $RUNNER_TEMP/pkg-a/tentaship-commerce-worker-*.mjs)" EXPECTED_BASELINE_PREFIX="${{ vars.STAGING_BASELINE_VERSION_PREFIX }}"
+          export WRANGLER_CMD="$GITHUB_WORKSPACE/node_modules/.bin/wrangler"
+          export RELEASE_PIN_FILE="$GITHUB_WORKSPACE/scripts/staging-exec-final/RELEASE.pin"
+          [ -n "$EXPECTED_BASELINE_PREFIX" ] || { echo "::error::Environment variable STAGING_BASELINE_VERSION_PREFIX is not configured"; exit 1; }
+          bash scripts/staging-deploy/run.sh
+      - name: Redacted audit evidence (no secrets, no database export)
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/evidence"; for f in EVIDENCE.txt BACKUP.SHA256 backup-verify.txt BASELINE_VERSION NEW_VERSION COUNTS receipts-baseline.json receipts-after.json dry-run.redacted.log deploy.redacted.log; do [ -f "$RUNNER_TEMP/run/$f" ] && cp "$RUNNER_TEMP/run/$f" "$RUNNER_TEMP/evidence/" || true; done
+          { echo "workflow_run=$GITHUB_RUN_ID mode=$MODE commit=${{ needs.authorize.outputs.commit }} actor=$GITHUB_ACTOR"; } >"$RUNNER_TEMP/evidence/RUN.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: staging-deploy-evidence-${{ github.run_id }}
+          path: ${{ runner.temp }}/evidence
+          retention-days: 90
