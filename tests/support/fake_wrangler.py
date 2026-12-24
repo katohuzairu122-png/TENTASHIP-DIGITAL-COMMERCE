@@ -43,6 +43,10 @@ if a[:2] == ['d1', 'export']:
 if a[:2] == ['deployments', 'list']:
     v = open(os.environ['FAKE_LIVE'] if os.path.exists(os.environ['FAKE_LIVE']) else os.devnull).read().strip()
     print(json.dumps([{'versions': [{'version_id': v, 'percentage': 100}]}])); sys.exit(0)
+if a[:2] == ['secret', 'list']:
+    sf = os.environ['FAKE_LIVE'] + '.secrets'; names = open(sf).read().split() if os.path.exists(sf) else ['TCDC_MFA_CUSTODY', 'TCDC_SESSION_PEPPER']
+    if fail == 'secret-list-error': sys.stderr.write('Authentication error [code: 10000]\n'); sys.exit(1)
+    print(json.dumps([{'name': n, 'type': 'secret_text'} for n in names], indent=2)); sys.exit(0)
 if a[0] == 'deploy':
     cfg = json.load(open(opt('-c'))); d = os.path.dirname(opt('-c'))
     if '--dry-run' in a:
@@ -53,5 +57,6 @@ if a[0] == 'deploy':
         sys.exit(0)
     if fail == 'deploy': sys.exit(1)
     nv = '11111111-2222-3333-4444-555555555555'; open(os.environ['FAKE_LIVE'], 'w').write(nv)
+    if fail == 'secret-drop': open(os.environ['FAKE_LIVE'] + '.secrets', 'w').write('TCDC_MFA_CUSTODY')
     print('Current Version ID: ' + nv); sys.exit(0)
 sys.exit('unsupported fake wrangler call: %s' % a)

@@ -42,6 +42,11 @@ export function bookmark(text) {
   const p = parseJson(text); if (p.error) throw Error(p.error); const b = p.value && p.value.bookmark;
   if (typeof b !== 'string' || !/^[0-9a-f]{8}(-[0-9a-f]{8}){2}-[0-9a-f]{16,64}$/.test(b)) throw Error('no valid Time Travel bookmark in the response'); return b; }
 function parseRows(line) { let v; try { v = JSON.parse(line); } catch { throw Error('a count chunk is not valid JSON'); } if (!Array.isArray(v)) throw Error('a count chunk is not a row list'); return v; }
+export function secretNames(text) {
+  const p = parseJson(text); if (p.error) throw Error(p.error); const v = p.value;
+  if (!Array.isArray(v)) throw Error('the secret list is not a list');
+  const n = v.map(x => { if (!x || typeof x.name !== 'string' || !/^[A-Za-z0-9_]{1,128}$/.test(x.name)) throw Error('a secret entry has no usable name'); return x.name; });
+  if (new Set(n).size !== n.length) throw Error('duplicate secret names'); return n.sort(); }
 export function mergeCounts(expected, chunkLines) {
   const out = {}; for (const line of chunkLines) for (const r of parseRows(line)) {
     if (typeof r.t !== 'string' || !Number.isSafeInteger(r.c) || r.c < 0) throw Error('a count row is malformed');
@@ -59,6 +64,7 @@ if (process.argv[1] && process.argv[1].endsWith('d1json.mjs')) {
       else if (b === 'column') console.log(rowsOf(text).map(r => { if (typeof r[c] !== 'string') throw Error('column "' + c + '" missing'); return r[c]; }).join(' '));
       else if (b === 'liveversion') console.log(liveVersion(text));
       else if (b === 'bookmark') console.log(bookmark(text));
+      else if (b === 'secretnames') console.log(secretNames(text).join(' '));
       else die('unknown mode'); }
   } catch (e) { die(String(e.message)); }
 }

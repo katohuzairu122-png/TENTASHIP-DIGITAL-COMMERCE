@@ -19,5 +19,15 @@ case "$lv" in $EXPECTED_BASELINE_PREFIX*) ;; *) die "live version $lv is not the
 echo "$lv" >"$RUN_DIR/BASELINE_VERSION"; ok "live Worker version $lv recorded as the forward-fix reference"
 pb=$(qfield "SELECT count(*) AS n FROM pcom_profiles" n); mb=$(qfield "SELECT (SELECT count(*) FROM merchant_mfa_factors)+(SELECT count(*) FROM institutional_mfa_factors) AS n" n)
 [[ "$pb" =~ ^[0-9]+$ && "$mb" =~ ^[0-9]+$ ]] || die "protected counts are not integers"
+# Forward recovery: when the ledger is already at 43 the pre-migration values cannot be re-read, so the Owner states them (from the earlier verified evidence)
+# and they must equal the live counts. Optional when the ledger is at 41 (then they are recorded from the live database).
+for e in EXPECT_PROFILES EXPECT_MFA; do v="${!e:-}"; [ -z "$v" ] || [[ "$v" =~ ^[0-9]{1,6}$ ]] || die "$e must be a whole number"; done
+if [ "$state" = after ]; then
+  [ -n "${EXPECT_PROFILES:-}" ] && [ -n "${EXPECT_MFA:-}" ] || die "the ledger is already at $EXPECTED_AFTER receipts (forward recovery): state the protected profile and MFA-factor counts recorded before the migration (workflow inputs expected_profiles and expected_mfa) so their preservation can be verified"
+  say "Forward recovery from the migrated database"; ok "ledger already at $EXPECTED_AFTER receipts: migrations 0042 and 0043 will NOT be applied again"
+fi
+[ -z "${EXPECT_PROFILES:-}" ] || [ "$pb" = "$EXPECT_PROFILES" ] || die "protected profiles are $pb, expected $EXPECT_PROFILES: stop and investigate before any deployment"
+[ -z "${EXPECT_MFA:-}" ] || [ "$mb" = "$EXPECT_MFA" ] || die "MFA factors are $mb, expected $EXPECT_MFA: stop and investigate before any deployment"
 printf 'PROFILES_BEFORE=%s\nMFA_FACTORS_BEFORE=%s\n' "$pb" "$mb" >"$RUN_DIR/COUNTS"
+if [ "$state" = after ]; then ung=$(qfield "SELECT count(*) AS n FROM pcom_profiles p WHERE NOT EXISTS(SELECT 1 FROM free_onboarding_grants g WHERE g.business_id=p.business_id)" n); [ "$ung" = 0 ] || die "$ung enrolled profiles have no free-onboarding grant"; ok "every enrolled profile has its free-onboarding grant"; fi
 ok "protected counts recorded: $(tr '\n' ' ' <"$RUN_DIR/COUNTS")"
