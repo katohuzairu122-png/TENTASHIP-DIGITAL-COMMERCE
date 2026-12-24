@@ -2119,4 +2119,3 @@ TCDC_I18N.messages([
 ["Resubmit business for review", "Soumettre à nouveau l'entreprise", "إعادة إرسال النشاط للمراجعة"],
 ["Resubmit menu for review", "Soumettre à nouveau le menu", "إعادة إرسال القائمة للمراجعة"]
 ]);
-TCDC_I18N.messages([["New orders", "Nouvelles commandes", "طلبات جديدة"]]);
