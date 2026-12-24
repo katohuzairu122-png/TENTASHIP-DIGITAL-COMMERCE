@@ -30,7 +30,7 @@ jobs:
   authorize:
     name: authorize-and-verify-source
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 35   # includes the bounded CI wait below; this job holds no secrets
     outputs:
       commit: ${{ steps.gate.outputs.commit }}
     steps:
@@ -50,15 +50,27 @@ jobs:
           [ "${{ github.ref }}" = "refs/heads/${{ github.event.repository.default_branch }}" ] || { echo "::error::run this workflow from the default branch only"; exit 1; }
           [[ "$SRC" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::source_commit must be a full 40-character lowercase SHA"; exit 1; }
           if [ "$MODE" = deploy ] && [ "$CONFIRM" != "DEPLOY TO STAGING" ]; then echo "::error::deploy requires the exact confirmation text"; exit 1; fi
+          # Every GitHub API call goes through one wrapper so a failure names the endpoint, the HTTP problem and the likely cause (never empty, never a secret).
+          ghj() { local out; if ! out=$(gh api "$1" 2>"$RUNNER_TEMP/gh.err"); then echo "::error title=GitHub API request failed::GET $1 -> $(head -c 300 "$RUNNER_TEMP/gh.err" | tr '\n' ' ') (a 403 here means the workflow token lacks read access to this endpoint; a 404 means the commit or run does not exist)"; return 1; fi; printf '%s' "$out"; }
           # The pinned commit must be reachable from the default branch (i.e. reviewed and merged by the Owner).
-          code=$(gh api "repos/${{ github.repository }}/compare/${{ github.event.repository.default_branch }}...$SRC" --jq .status 2>/dev/null || echo unknown)
-          case "$code" in identical|behind) ;; *) echo "::error::commit is not an ancestor of the default branch (status: $code); merge it first"; exit 1;; esac
-          # Hosted CI must be green on BOTH the release commit and the pins commit this run executes from.
-          for sha in "$SRC" "${{ github.sha }}"; do
-            gh api "repos/${{ github.repository }}/commits/$sha/check-runs?per_page=100" >"$RUNNER_TEMP/checks-$sha.json"
-            gh api "repos/${{ github.repository }}/actions/runs?head_sha=$sha&per_page=100" >"$RUNNER_TEMP/runs-$sha.json"
-            node scripts/staging-deploy/ci_gate.mjs "$RUNNER_TEMP/checks-$sha.json" "$RUNNER_TEMP/runs-$sha.json" "$sha"
-          done
+          code=$(ghj "repos/${{ github.repository }}/compare/${{ github.event.repository.default_branch }}...$SRC" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).status||"unknown")}catch{console.log("unknown")}})') || exit 1
+          case "$code" in identical|behind) ;; *) echo "::error title=Release commit not on main::commit $SRC is not an ancestor of the default branch (compare status: $code); merge it first or check the commit id"; exit 1;; esac
+          # Hosted CI must be green on BOTH the release commit and the commit this run executes from. Only PENDING checks are waited for (bounded);
+          # any failed, missing, cancelled or unreadable evidence fails immediately. The gate never counts this workflow's own jobs.
+          gate_commit() { # $1 sha  $2 role
+            local sha="$1" role="$2" attempt=0 rc
+            while :; do
+              ghj "repos/${{ github.repository }}/commits/$sha/check-runs?per_page=100" >"$RUNNER_TEMP/checks-$sha.json" || return 1
+              ghj "repos/${{ github.repository }}/actions/runs?head_sha=$sha&per_page=100" >"$RUNNER_TEMP/runs-$sha.json" || return 1
+              rc=0; node scripts/staging-deploy/ci_gate.mjs "$RUNNER_TEMP/checks-$sha.json" "$RUNNER_TEMP/runs-$sha.json" "$sha" "$role" || rc=$?
+              [ "$rc" = 0 ] && return 0
+              [ "$rc" = 2 ] || return 1
+              attempt=$((attempt+1)); [ "$attempt" -lt 50 ] || { echo "::error title=CI still running::checks on $role ${sha:0:7} did not finish within 25 minutes; re-run this workflow when they complete"; return 1; }
+              echo "waiting 30s for CI on $role ${sha:0:7} (attempt $attempt/50)"; sleep 30
+            done
+          }
+          gate_commit "$SRC" "release commit" || exit 1
+          gate_commit "${{ github.sha }}" "run commit" || exit 1
           echo "commit=$SRC" >>"$GITHUB_OUTPUT"
   deploy:
     name: staging-${{ inputs.mode }}
@@ -119,7 +131,7 @@ jobs:
       - name: Redacted audit evidence (no secrets, no database export)
         if: always()
         run: |
-          mkdir -p "$RUNNER_TEMP/evidence"; for f in EVIDENCE.txt BACKUP.SHA256 backup-verify.txt BASELINE_VERSION NEW_VERSION COUNTS receipts-baseline.json receipts-after.json dry-run.redacted.log deploy.redacted.log; do [ -f "$RUNNER_TEMP/run/$f" ] && cp "$RUNNER_TEMP/run/$f" "$RUNNER_TEMP/evidence/" || true; done
+          mkdir -p "$RUNNER_TEMP/evidence"; for f in EVIDENCE.txt BACKUP.SHA256 backup-verify.txt BASELINE_VERSION NEW_VERSION COUNTS receipts-baseline.json receipts-after.json dry-run.redacted.log deploy.redacted.log failure.redacted.log; do [ -f "$RUNNER_TEMP/run/$f" ] && cp "$RUNNER_TEMP/run/$f" "$RUNNER_TEMP/evidence/" || true; done
           { echo "workflow_run=$GITHUB_RUN_ID mode=$MODE commit=${{ needs.authorize.outputs.commit }} actor=$GITHUB_ACTOR"; } >"$RUNNER_TEMP/evidence/RUN.txt"
       - uses: actions/upload-artifact@v4
         if: always()

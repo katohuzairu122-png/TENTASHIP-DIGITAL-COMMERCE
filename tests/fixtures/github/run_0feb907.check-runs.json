@@ -1,0 +1,125 @@
+{
+ "total_count": 12,
+ "check_runs": [
+  {
+   "id": 159610305894,
+   "name": "staging-${{ inputs.mode }}",
+   "status": "completed",
+   "conclusion": "skipped",
+   "details_url": "https://github.com/katohuzairu122-png/TENTASHIP-DIGITAL-COMMERCE/actions/runs/51637024504/job/159610305894",
+   "app": {
+    "slug": "github-actions"
+   }
+  },
+  {
+   "id": 159610141046,
+   "name": "authorize-and-verify-source",
+   "status": "completed",
+   "conclusion": "failure",
+   "details_url": "https://github.com/katohuzairu122-png/TENTASHIP-DIGITAL-COMMERCE/actions/runs/51637024504/job/159610141046",
+   "app": {
+    "slug": "github-actions"
+   }
+  },
+  {
+   "id": 159607219275,
+   "name": "escrow (windows-latest)",
+   "status": "completed",
+   "conclusion": "success",
+   "details_url": "https://github.com/katohuzairu122-png/TENTASHIP-DIGITAL-COMMERCE/actions/runs/51636149085/job/159607219275",
+   "app": {
+    "slug": "github-actions"
+   }
+  },
+  {
+   "id": 159607218808,
+   "name": "Local acceptance (Python 3.13)",
+   "status": "completed",
+   "conclusion": "success",
+   "details_url": "https://github.com/katohuzairu122-png/TENTASHIP-DIGITAL-COMMERCE/actions/runs/51636149040/job/159607218808",
+   "app": {
+    "slug": "github-actions"
+   }
+  },
+  {
+   "id": 159607218776,
+   "name": "atomic-probe",
+   "status": "completed",
+   "conclusion": "success",
+   "details_url": "https://github.com/katohuzairu122-png/TENTASHIP-DIGITAL-COMMERCE/actions/runs/51636149189/job/159607218776",
+   "app": {
+    "slug": "github-actions"
+   }
+  },
+  {
+   "id": 159607218607,
+   "name": "escrow (ubuntu-latest)",
+   "status": "completed",
+   "conclusion": "success",
+   "details_url": "https://github.com/katohuzairu122-png/TENTASHIP-DIGITAL-COMMERCE/actions/runs/51636149085/job/159607218607",
+   "app": {
+    "slug": "github-actions"
+   }
+  },
+  {
+   "id": 159607218550,
+   "name": "container",
+   "status": "completed",
+   "conclusion": "success",
+   "details_url": "https://github.com/katohuzairu122-png/TENTASHIP-DIGITAL-COMMERCE/actions/runs/51636149079/job/159607218550",
+   "app": {
+    "slug": "github-actions"
+   }
+  },
+  {
+   "id": 159607218355,
+   "name": "d1-runtime",
+   "status": "completed",
+   "conclusion": "success",
+   "details_url": "https://github.com/katohuzairu122-png/TENTASHIP-DIGITAL-COMMERCE/actions/runs/51636149054/job/159607218355",
+   "app": {
+    "slug": "github-actions"
+   }
+  },
+  {
+   "id": 159607218352,
+   "name": "Local acceptance (Python 3.11)",
+   "status": "completed",
+   "conclusion": "success",
+   "details_url": "https://github.com/katohuzairu122-png/TENTASHIP-DIGITAL-COMMERCE/actions/runs/51636149040/job/159607218352",
+   "app": {
+    "slug": "github-actions"
+   }
+  },
+  {
+   "id": 159607218229,
+   "name": "browser",
+   "status": "in_progress",
+   "conclusion": null,
+   "details_url": "https://github.com/katohuzairu122-png/TENTASHIP-DIGITAL-COMMERCE/actions/runs/51636149015/job/159607218229",
+   "app": {
+    "slug": "github-actions"
+   }
+  },
+  {
+   "id": 159607218132,
+   "name": "runtime",
+   "status": "completed",
+   "conclusion": "success",
+   "details_url": "https://github.com/katohuzairu122-png/TENTASHIP-DIGITAL-COMMERCE/actions/runs/51636149023/job/159607218132",
+   "app": {
+    "slug": "github-actions"
+   }
+  },
+  {
+   "id": 159607218126,
+   "name": "release-package",
+   "status": "completed",
+   "conclusion": "success",
+   "details_url": "https://github.com/katohuzairu122-png/TENTASHIP-DIGITAL-COMMERCE/actions/runs/51636149004/job/159607218126",
+   "app": {
+    "slug": "github-actions"
+   }
+  }
+ ]
+}

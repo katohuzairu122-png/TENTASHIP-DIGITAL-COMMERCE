@@ -76,6 +76,13 @@ def gate(checks, runs=None, total=None):
     (t / 'c.json').write_text(json.dumps({'total_count': len(checks) if total is None else total, 'check_runs': checks}))
     (t / 'r.json').write_text(json.dumps(runs if runs is not None else {'workflow_runs': [{'id': 999, 'path': '.github/workflows/staging-deploy.yml'}, {'id': 100, 'path': '.github/workflows/ci.yml'}]}))
     r = subprocess.run(['node', str(GATE), str(t / 'c.json'), str(t / 'r.json'), 'e' * 40], capture_output=True, text=True); return r.returncode, r.stdout + r.stderr
+FIX = ROOT / 'tests/fixtures/github'
+def real(tag, role=None, patch=None, env=None):
+    t = pathlib.Path(tempfile.mkdtemp()); c = json.loads((FIX / f'{tag}.check-runs.json').read_text())
+    for x in c['check_runs']:
+        if patch and x['name'] in patch: x['status'], x['conclusion'] = patch[x['name']][0], (patch[x['name']][1] if patch[x['name']][0] == 'completed' else None)
+    (t / 'c.json').write_text(json.dumps(c)); (t / 'r.json').write_text((FIX / f'{tag}.runs.json').read_text())
+    r = subprocess.run(['node', str(GATE), str(t / 'c.json'), str(t / 'r.json'), 'e' * 40] + ([role] if role else []), capture_output=True, text=True, env={**os.environ, 'GITHUB_ACTIONS': 'true', **(env or {})}); return r.returncode, r.stdout + r.stderr
 OWN = lambda status='in_progress', conclusion=None: {'name': 'authorize-and-verify-source', 'status': status, 'conclusion': conclusion, 'details_url': 'https://github.com/o/r/actions/runs/999/job/7'}
 
 @unittest.skipUnless(shutil.which('node'), 'node needed')
@@ -93,25 +100,65 @@ class CiGateDeadlock(unittest.TestCase):
         for gone in REQ:
             code, out = gate([chk(n) for n in REQ if n != gone] + [OWN()]); self.assertEqual(code, 1, gone); self.assertIn(gone, out)
     def test_failed_cancelled_or_incomplete_required_checks_fail_closed(self):
-        for kw in ({'conclusion': 'failure'}, {'conclusion': 'cancelled'}, {'conclusion': 'timed_out'}, {'conclusion': 'skipped'}, {'status': 'in_progress'}, {'status': 'queued'}):
+        for kw in ({'conclusion': 'failure'}, {'conclusion': 'cancelled'}, {'conclusion': 'timed_out'}, {'conclusion': 'skipped'}):
             checks = [chk(n) for n in REQ]; checks[2] = chk('browser', **kw); code, out = gate(checks + [OWN()]); self.assertEqual(code, 1, kw); self.assertIn('browser', out)
+        for kw in ({'status': 'in_progress'}, {'status': 'queued'}):                 # incomplete: not green; exit 2 so the workflow may wait, never treated as success
+            checks = [chk(n) for n in REQ]; checks[2] = chk('browser', **kw); code, out = gate(checks + [OWN()]); self.assertEqual(code, 2, kw); self.assertIn('PENDING', out)
     def test_only_this_workflows_own_runs_are_excluded(self):
         other = {'name': 'authorize-and-verify-source', 'status': 'in_progress', 'conclusion': None, 'details_url': 'https://github.com/o/r/actions/runs/555/job/7'}   # same name, different run
-        code, out = gate([chk(n) for n in REQ] + [other]); self.assertEqual(code, 1); self.assertIn('authorize-and-verify-source', out)
+        code, out = gate([chk(n) for n in REQ] + [other]); self.assertNotEqual(code, 0); self.assertIn('authorize-and-verify-source', out)
         spoof = {**OWN(), 'details_url': 'https://github.com/o/r/actions/runs/100/job/7'}                                      # run 100 is the CI workflow, not ours
-        self.assertEqual(gate([chk(n) for n in REQ] + [spoof])[0], 1)
+        self.assertNotEqual(gate([chk(n) for n in REQ] + [spoof])[0], 0)
+        self.assertEqual(gate([chk(n) for n in REQ] + [{**other, 'status': 'completed', 'conclusion': 'failure'}])[0], 1)
     def test_unidentifiable_or_truncated_evidence_fails_closed(self):
         self.assertEqual(gate([chk(n) for n in REQ], runs={'message': 'rate limited'})[0], 1)
         self.assertEqual(gate([chk(n) for n in REQ], total=150)[0], 1)
         self.assertEqual(gate([])[0], 1)
         t = pathlib.Path(tempfile.mkdtemp()); (t / 'c.json').write_text('not json'); (t / 'r.json').write_text('{}')
         self.assertEqual(subprocess.run(['node', str(GATE), str(t / 'c.json'), str(t / 'r.json'), 'x']).returncode, 1)
+    def test_real_github_metadata_release_commit_is_green(self):          # captured from the actual API for e8a5487
+        code, out = real('release_e8a5487'); self.assertEqual(code, 0, out); self.assertIn('10 required present', out)
+    def test_real_github_metadata_run_commit_with_unfinished_browser_is_pending_not_failed(self):   # the actual run #2 failure, captured live
+        code, out = real('run_0feb907', role='run commit'); self.assertEqual(code, 2, out)
+        self.assertIn('[PENDING] [run commit]', out); self.assertIn('browser=in_progress', out); self.assertIn('Nothing has failed yet', out)
+        self.assertNotIn('authorize-and-verify-source', out)                                    # the workflow's own failed job is excluded
+        self.assertIn('::error title=CI prerequisite not met (PENDING)::', out)
+    def test_real_metadata_turns_green_when_browser_finishes_and_red_when_it_fails(self):
+        self.assertEqual(real('run_0feb907', patch={'browser': ('completed', 'success')})[0], 0)
+        code, out = real('run_0feb907', patch={'browser': ('completed', 'failure')}); self.assertEqual(code, 1); self.assertIn('[FAILED]', out); self.assertIn('waiting will not help', out)
+        self.assertEqual(real('run_0feb907', patch={'browser': ('completed', 'cancelled')})[0], 1)
+    def test_diagnostics_are_never_empty(self):
+        for case in (gate([]), gate([chk(n) for n in REQ[:-1]]), gate([chk(n) for n in REQ], runs={'message': 'Resource not accessible by integration'})):
+            self.assertEqual(case[0], 1); self.assertRegex(case[1], r'\[(MISSING|EVIDENCE|FAILED)\] \S+')
+    def test_workflow_waits_only_for_pending_and_names_every_api_failure(self):
+        self.assertIn('ghj()', TXT); self.assertIn('GitHub API request failed', TXT); self.assertIn('[ "$rc" = 2 ] || return 1', TXT); self.assertIn('attempt" -lt 50', TXT)
+        self.assertIn('gate_commit "$SRC" "release commit"', TXT); self.assertIn('gate_commit "${{ github.sha }}" "run commit"', TXT)
+        self.assertNotIn('2>/dev/null', TXT[TXT.index('authorize:'):TXT.index('  deploy:')])        # no swallowed errors in the gate
+        head = TXT[TXT.index('authorize:'):TXT.index('    steps:')]; self.assertIn('timeout-minutes: 35', head); self.assertNotIn('secrets.', TXT[TXT.index('authorize:'):TXT.index('  deploy:')])
     def test_required_list_matches_ci_and_workflow_uses_the_gate(self):
         self.assertIn('ci_gate.mjs', TXT); self.assertNotIn('c.length<8', TXT); self.assertIn('sparse-checkout: scripts/staging-deploy', TXT)
         self.assertEqual(TXT.count('ci_gate.mjs'), 1)
-        for sha in ('"$SRC" "${{ github.sha }}"',): self.assertIn(sha, TXT)           # both the release commit and the run commit
         ci = ''.join(p.read_text() for p in (ROOT / '.github/workflows').glob('*.yml') if p.name != 'staging-deploy.yml')
         for n in ('release-package', 'd1-runtime', 'atomic-probe', 'escrow', 'container', 'browser', 'runtime', 'Local acceptance'): self.assertIn(n, ci)
+
+def _build(ref, out):
+    r = subprocess.run(['python3', str(ROOT / 'scripts/staging_package.py'), ref, str(out)], cwd=ROOT, capture_output=True, text=True)
+    return r.returncode, hashlib.sha256(next(pathlib.Path(out).glob('tentaship-commerce-worker-*.mjs')).read_bytes()).hexdigest() if r.returncode == 0 else r.stderr[-300:]
+_HAVE_BUILD = bool(shutil.which('node') and shutil.which('git') and (ROOT / 'node_modules/esbuild').exists() and (ROOT / 'node_modules/qrcode-generator').exists())
+
+@unittest.skipUnless(_HAVE_BUILD, 'esbuild and git needed')
+class BundleIsLocationIndependent(unittest.TestCase):
+    """Root cause found during hosted verification: the bundle recorded the bundled dependency's path relative to the build directory, so the hash
+    differed between a developer machine and the hosted runner and the pin could never match. The hash must not depend on where the build runs."""
+    def test_same_source_same_hash_from_different_output_depths(self):
+        a = pathlib.Path(tempfile.mkdtemp()) / 'out'; deep = pathlib.Path(tempfile.mkdtemp()); d = deep / 'x' / 'y' / 'z' / 'w' / 'out'; d.parent.mkdir(parents=True)
+        (ca, ha), (cb, hb) = _build('HEAD', a), _build('HEAD', d); self.assertEqual((ca, cb), (0, 0), (ha, hb)); self.assertEqual(ha, hb)
+        text = next(a.glob('tentaship-commerce-worker-*.mjs')).read_text(); self.assertIn('// node_modules/qrcode-generator/qrcode.js', text); self.assertNotIn('../', text.split('node_modules/qrcode-generator/qrcode.js')[0].splitlines()[-1])
+    def test_pinned_bundle_hash_is_what_the_pinned_source_builds_to(self):
+        pin = (ROOT / 'scripts/staging-exec-final/RELEASE.pin').read_text(); c = re.search(r'^SOURCE_COMMIT=(\w+)', pin, re.M).group(1); b = re.search(r'^BUNDLE_SHA256=(\w+)', pin, re.M).group(1)
+        if c == 'UNSET' or subprocess.run(['git', 'cat-file', '-e', c + '^{commit}'], cwd=ROOT, capture_output=True).returncode: self.skipTest('pinned commit not available in this checkout')
+        code, h = _build(c, pathlib.Path(tempfile.mkdtemp()) / 'out'); self.assertEqual(code, 0, h); self.assertEqual(h, b, 'RELEASE.pin BUNDLE_SHA256 does not match the bundle built from SOURCE_COMMIT')
+
 
 @unittest.skipUnless(shutil.which('node') and shutil.which('bash') and (ROOT / 'node_modules').exists(), 'node/bash needed')
 class OfflinePipeline(unittest.TestCase):
@@ -173,6 +220,14 @@ class OfflinePipeline(unittest.TestCase):
         r = self.run_pipe('deploy'); self.assertNotEqual(r.returncode, 0); self.assertFalse((self.t / 'run/BACKUP.SHA256').exists()); self.assertEqual(self.receipts(), 41)
     def test_corrupt_backup_blocks_migration(self):
         r = self.run_pipe('deploy', FAKE_FAIL='corrupt-export'); self.assertNotEqual(r.returncode, 0); self.assertEqual(self.receipts(), 41); self.assertNotIn('--file', self.calls())
+    def test_unexpected_failure_prints_actionable_redacted_diagnostics(self):
+        r = self.run_pipe('verify-only', FAKE_FAIL='auth-error'); self.assertNotEqual(r.returncode, 0)
+        out = r.stdout + r.stderr
+        self.assertIn('STOP:', out); self.assertIn('last Wrangler messages (redacted)', out); self.assertIn('lacks D1 permission', out)
+        self.assertNotIn('SyntaxError', out); self.assertNotIn('at JSON.parse', out)                         # no raw stack traces
+        for secret in ('Zq9.synthetic-aud-value', 'c' * 32): self.assertNotIn(secret, out)
+        log = (self.t / 'run/failure.redacted.log').read_text(); self.assertIn('lacks D1 permission', log); self.assertNotIn('Zq9.synthetic-aud-value', log)
+        self.assertNotIn('--file', self.calls()); self.assertEqual(self.receipts(), 41)
     def test_migration_failure_never_deploys(self):
         r = self.run_pipe('deploy', FAKE_FAIL='0043'); self.assertNotEqual(r.returncode, 0)
         self.assertNotIn('deploy', [l.split()[0] for l in self.calls().splitlines()]); self.assertEqual(self.receipts(), 42)

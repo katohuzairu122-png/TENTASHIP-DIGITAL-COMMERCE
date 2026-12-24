@@ -2,7 +2,7 @@
 Usage: staging_package.py <git-ref> <out_dir>
 Prepares artifacts only. It never reads credentials, contacts Cloudflare, migrates a remote database or deploys.
 Only tracked files are archived (git archive), so secrets, databases, caches and dist/ are excluded by construction."""
-import hashlib, json, re, subprocess, sys
+import shutil, hashlib, json, re, subprocess, sys
 from pathlib import Path
 ref, out = sys.argv[1], Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True)
 def git(*a): return subprocess.run(['git', *a], check=True, capture_output=True).stdout
@@ -23,7 +23,15 @@ work = out / f'_checkout_{short}'
 if work.exists(): subprocess.run(['rm', '-rf', str(work)], check=True)
 work.mkdir(); subprocess.run(['tar', '-x', '-C', str(work)], input=git('archive', '--format=tar', commit), check=True)
 nm = Path('node_modules')
-if nm.exists(): (work / 'node_modules').symlink_to(nm.resolve())
+if nm.exists():
+    # The bundler records the path of every bundled dependency relative to the build directory. A symlinked node_modules therefore made the
+    # bundle hash depend on WHERE the build ran (local vs hosted runner). Copy the one bundled dependency into the checkout so the recorded path is
+    # 'node_modules/qrcode-generator/...' everywhere; the bundler's own tools stay symlinked (they never enter the bundle).
+    (work / 'node_modules').mkdir()
+    for entry in nm.resolve().iterdir():
+        dest = work / 'node_modules' / entry.name
+        if entry.name == 'qrcode-generator': shutil.copytree(entry, dest, symlinks=False)
+        else: dest.symlink_to(entry)
 bundle = out / f'tentaship-commerce-worker-{short}.mjs'
 r = subprocess.run(['node', '--input-type=module', '-e', "import {buildWorker} from './cloudflare/worker-build.mjs';import {writeFileSync} from 'node:fs';writeFileSync(process.argv[1],await buildWorker())", str(bundle.resolve())], cwd=work, capture_output=True, text=True)
 subprocess.run(['rm', '-rf', str(work)], check=True)

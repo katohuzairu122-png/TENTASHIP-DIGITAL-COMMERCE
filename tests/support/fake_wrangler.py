@@ -12,6 +12,8 @@ if a[0] == 'whoami':
     print('You are logged in with an API Token.\n| Account Name | Account ID |\n| INFINICUS LLC | b0ca727d821092e2e14720223ac07edb |'); sys.exit(0)
 if a[:2] == ['d1', 'execute']:
     c = sqlite3.connect(db_path); c.isolation_level = None
+    if fail == 'auth-error' and opt('--command'):
+        sys.stderr.write('Authentication error [code: 10000] for ' + os.environ.get('TCDC_ACCESS_AUD', '') + ': token lacks D1 permission\n'); sys.exit(1)
     if opt('--command'):
         cur = c.execute(opt('--command')); cols = [d[0] for d in cur.description] if cur.description else []
         out_json([dict(zip(cols, r)) for r in cur.fetchall()]); sys.exit(0)
