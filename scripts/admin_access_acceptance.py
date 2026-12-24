@@ -19,6 +19,10 @@ def owner(action, *args):
     srv.stdin.write(json.dumps({'action': action, 'args': list(args)}) + '\n'); srv.stdin.flush(); r = line()
     assert 'owner_result' in r, r; return r['owner_result']
 results = []
+def shot(pg, name):
+    # Screenshots are evidence only; a slow renderer must not fail behavioural checks. Skips are reported.
+    try: pg.screenshot(path=str(out / name), timeout=15000)
+    except Exception as e: print('NOTE screenshot skipped:', name, type(e).__name__, flush=True)
 def check(name, cond):
     results.append((name, bool(cond))); print(('PASS ' if cond else 'FAIL ') + name, flush=True); assert cond, name
 def totp(seed, counter):
@@ -51,8 +55,8 @@ try:
         page.get_by_role('button', name='Sign in with MFA').click(); expect(page.locator('#status')).to_contain_text("We couldn't sign you in", timeout=15000)
         txt = page.locator('#status').inner_text()
         check('failed sign-in shows a plain-language message without raw codes or account hints', 'invalid_credentials' not in txt and 'exist' not in txt.lower() and 'authenticator' in txt)
-        page.screenshot(path=str(out / 'a01-signin-friendly-error.png'), full_page=True)
-        mob.goto(base + '/platform'); mob.screenshot(path=str(out / 'a02-signin-mobile.png'), full_page=True)
+        shot(page, 'a01-signin-friendly-error.png')
+        mob.goto(base + '/platform'); shot(mob, 'a02-signin-mobile.png')
         check('mobile sign-in has no horizontal overflow', mob.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
         # 1. owner issues the account (owner-run tool); activation page sets the owner's own password
         iss = owner('issue', EMAIL, 'Platform owner', 'operator'); acc = iss['expected']['id']
@@ -65,24 +69,24 @@ try:
         page.locator('#activation-password2').fill(PW); page.get_by_role('button', name='Set password').click()
         expect(page.locator('#tab-mfa')).to_be_visible(timeout=15000); expect(page.locator('#status')).to_contain_text('Password set')
         check('activation moves to authenticator setup and clears the activation form', page.get_by_label('Activation code').input_value() == '')
-        page.screenshot(path=str(out / 'a03-activated.png'), full_page=True)
+        shot(page, 'a03-activated.png')
         # 2. authenticator setup
         auth = owner('authorize', acc)
         page.locator('#mfa-email').fill(EMAIL); page.locator('#mfa-password').fill(PW); page.locator('#mfa-authorization').fill(auth['secret'])
         page.get_by_role('button', name='Create authenticator key').click(); expect(page.locator('#mfa-confirm-form')).to_be_visible(timeout=15000)
         seed = base64.b32decode(page.locator('#mfa-seed').inner_text().replace(' ', '').strip() + '=' * ((8 - len(page.locator('#mfa-seed').inner_text().replace(' ', '').strip()) % 8) % 8))
         check('authenticator key is shown once and password fields were cleared', len(seed) == 20 and page.locator('#mfa-password').input_value() == '')
-        page.screenshot(path=str(out / 'a04-authenticator-key.png'), full_page=True)
+        shot(page, 'a04-authenticator-key.png')
         page.locator('#mfa-code').fill('000000'); page.get_by_role('button', name='Confirm authenticator').click(); expect(page.locator('#status')).to_contain_text("We couldn't sign you in")
         page.locator('#mfa-code').fill(code_for(seed)); page.get_by_role('button', name='Confirm authenticator').click()
         expect(page.locator('#tab-signin')).to_be_visible(timeout=15000); check('seed is wiped from the page after confirmation', page.locator('#mfa-seed').inner_text() == '')
         # 3. sign in: operator must turn on named authority (one-way) before the console opens
         page.locator('#institutional-password').fill(PW); page.get_by_label('Authenticator code').fill(code_for(seed)); page.get_by_role('button', name='Sign in with MFA').click()
-        expect(page.locator('#authority-panel')).to_be_visible(timeout=25000); page.screenshot(path=str(out / 'a05-authority-step.png'), full_page=True)
+        expect(page.locator('#authority-panel')).to_be_visible(timeout=25000); shot(page, 'a05-authority-step.png')
         check('console stays closed until named authority is on', not page.locator('#review-centre').is_visible())
         page.get_by_role('button', name='Turn on named authority').click(); expect(page.locator('#review-centre')).to_be_visible(timeout=25000); expect(page.locator('#review-counts')).to_contain_text('Pending', timeout=25000)
         check('Control Console opens for the named operator', page.locator('#workspace').is_visible())
-        page.screenshot(path=str(out / 'a06-console.png'), full_page=True)
+        shot(page, 'a06-console.png')
         page.reload(); check('legacy access stays hidden after named authority is on', not page.locator('#legacy-access').is_visible())
         s, d = api('/api/v1/institutional/status'); check('public status reports named authority on, legacy off', s == 200 and d == {'named_authority': True, 'legacy_access_available': False})
         # 4. merchant separation and first-business approval
@@ -95,7 +99,7 @@ try:
         page.locator('#review-detail').get_by_label('Decision reason').fill('Synthetic acceptance approval'); page.locator('#review-detail').get_by_role('button', name='Approve', exact=True).click()
         expect(page.locator('#review-detail')).to_have_text('', timeout=25000); page.get_by_role('button', name='Refresh all').click(); expect(page.locator('#review-counts')).to_contain_text('Approved 1', timeout=25000)
         check('named administrator approved the first business publication', True)
-        page.screenshot(path=str(out / 'a07-approved.png'), full_page=True)
+        shot(page, 'a07-approved.png')
         # 5. Governance workspace with the same named identity
         g = ctx.new_page(); g.on('dialog', lambda d: d.accept()); g.on('pageerror', lambda e: errors.append(str(e))); g.goto(base + '/platform/governance')
         check('governance legacy access hidden', not g.locator('#legacy-access').is_visible())
@@ -104,7 +108,7 @@ try:
         g.get_by_label('Institutional email').fill(EMAIL); g.locator('#institutional-password').fill(PW); g.get_by_label('Authenticator code').fill(code_for(seed)); g.get_by_role('button', name='Sign in with MFA').click()
         expect(g.locator('#workspace')).to_be_visible(timeout=25000); g.locator('#action').select_option('incidents'); g.get_by_role('button', name=re.compile('Run|Submit|Go|Perform', re.I)).first.click(); g.wait_for_timeout(1500)
         check('Governance workspace opens and runs an authorized operation', 'platform_forbidden' not in g.locator('#output').inner_text() and 'Unauthorized' not in g.locator('#output').inner_text())
-        g.screenshot(path=str(out / 'a08-governance.png'), full_page=True)
+        shot(g, 'a08-governance.png')
         # 6. recovery: owner-run recovery ends the session, the old password stops working, MFA stays mandatory
         owner('reset-limits')  # harness only: the per-account limit (10 per 15 min) is covered by unit tests; this run makes more than 10 sign-ins
         rev = owner('revision', acc)['revision']; rec = owner('recover', acc, rev)
@@ -120,7 +124,7 @@ try:
         expect(page.locator('#status')).to_contain_text("We couldn't sign you in", timeout=15000); check('recovered password alone is not enough: authenticator code still required', not page.locator('#workspace').is_visible())
         page.locator('#institutional-email').fill(EMAIL); page.locator('#institutional-password').fill(PW2); page.get_by_label('Authenticator code').fill(code_for(seed)); page.get_by_role('button', name='Sign in with MFA').click()
         expect(page.locator('#review-centre')).to_be_visible(timeout=25000); check('after recovery the same authenticator signs in and the console opens (authority already on)', True)
-        page.screenshot(path=str(out / 'a09-after-recovery.png'), full_page=True)
+        shot(page, 'a09-after-recovery.png')
         check('no page errors', not errors)
         br.close()
 finally:
