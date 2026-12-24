@@ -58,6 +58,10 @@ jobs:
           scripts/r02/run.sh "$RUNNER_TEMP/r02" chromium firefox webkit
       - name: Accepted-quotation checkout and request conversation (synthetic, all engines)
         run: scripts/r02/run_checkout.sh "$RUNNER_TEMP/r03" chromium firefox webkit
+      - name: Mobile usability, installable app wiring, free-start wording and location management (synthetic, all engines)
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts miniflare@4.20250404.0 qrcode-generator@1.4.4 jsqr@1.4.0
+          scripts/final_run.sh "$RUNNER_TEMP/final-acceptance" chromium firefox webkit
       - name: Institutional administrator activation, recovery, console, governance and approvals (synthetic, all engines)
         run: |
           npm install --no-save --package-lock=false --ignore-scripts miniflare@4.20250404.0 qrcode-generator@1.4.4 jsqr@1.4.0

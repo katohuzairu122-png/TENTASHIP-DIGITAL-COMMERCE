@@ -2030,3 +2030,24 @@ TCDC_I18N.messages([
 ["My services", "Mes services", "خدماتي"],
 ["Add your first service", "Ajoutez votre premier service", "أضف خدمتك الأولى"]
 ]);
+// TCDC-FINAL-02: location management strings and error. French and Arabic are unreviewed.
+TCDC_I18N.messages([
+["Default", "Par défaut", "الافتراضي"],
+["Retired", "Retiré", "متقاعد"],
+["No public address or pickup enabled", "Aucune adresse publique ni retrait activé", "لا يوجد عنوان عام ولا استلام مفعّل"],
+["Location name (private)", "Nom du lieu (privé)", "اسم الموقع (خاص)"],
+["Save name", "Enregistrer le nom", "حفظ الاسم"],
+["Location name saved.", "Nom du lieu enregistré.", "تم حفظ اسم الموقع."],
+["Retire location", "Retirer le lieu", "إيقاف الموقع"],
+["Confirm: retire this location (cannot be undone)", "Confirmer : retirer ce lieu (irréversible)", "تأكيد: إيقاف هذا الموقع (لا يمكن التراجع)"],
+["A location with stock, QR codes, bookings, orders, requests or staff cannot be retired.", "Un lieu avec du stock, des codes QR, des réservations, des commandes, des demandes ou du personnel ne peut pas être retiré.", "لا يمكن إيقاف موقع فيه مخزون أو رموز QR أو حجوزات أو طلبات أو موظفون."],
+["Location retired.", "Lieu retiré.", "تم إيقاف الموقع."],
+["The default location cannot be retired.", "Le lieu par défaut ne peut pas être retiré.", "لا يمكن إيقاف الموقع الافتراضي."]
+]);
+TCDC_I18N.errorMessages([["location_in_use", "This location is the default or already has stock, QR codes, bookings, orders, requests or staff, so it cannot be retired.", "Ce lieu est le lieu par défaut ou contient déjà du stock, des codes QR, des réservations, des commandes, des demandes ou du personnel ; il ne peut pas être retiré.", "هذا الموقع افتراضي أو يحتوي على مخزون أو رموز QR أو حجوزات أو طلبات أو موظفين، لذلك لا يمكن إيقافه."]]);
+TCDC_I18N.messages([
+["Unread alerts", "Alertes non lues", "تنبيهات غير مقروءة"],
+["Open alerts", "Ouvrir les alertes", "فتح التنبيهات"],
+["Mark all shown as read", "Marquer tout comme lu", "تحديد الكل كمقروء"]
+]);
+TCDC_I18N.messages([["Free to start. No card or payment details are collected.", "Gratuit pour commencer. Aucune carte ni donnée de paiement n'est demandée.", "مجاني للبدء. لا يتم جمع بطاقة أو بيانات دفع."]]);

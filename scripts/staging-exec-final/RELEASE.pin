@@ -1,0 +1,7 @@
+# Release pin for the TCDC-FINAL staging release. Plain KEY=VALUE, sourced by lib.sh. Contains no secret.
+# UNSET values make every script refuse to run. The pins-only follow-up change fills them in from the merged commit's
+# release package (scripts/staging_release.mjs / the "Staging release package" workflow) after the Owner has reviewed it.
+SOURCE_COMMIT=UNSET
+BUNDLE_SHA256=UNSET
+ASSET_COUNT=31
+MIGRATION_0042_SHA256=1729b72b1e3158e41e2706dacfe24b0e145d8fd77ae5778d317d37dfcd6b3978
