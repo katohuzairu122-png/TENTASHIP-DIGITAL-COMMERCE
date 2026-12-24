@@ -2,6 +2,7 @@
 """NEW-TDC-07-R02 visual/functional acceptance against the LOCAL synthetic Worker (scripts/r02/serve.mjs approved).
 Merchant (mobile viewport) creates a menu with pictures; a separate anonymous customer context browses, asks, negotiates and confirms;
 the merchant responds and creates the order. Local synthetic only; not a hosted or WCAG certification."""
+import re
 import sys, os, json, pathlib
 from playwright.sync_api import sync_playwright, expect
 base, out = sys.argv[1], pathlib.Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True)
@@ -22,9 +23,9 @@ with sync_playwright() as p:
     m.get_by_role('button', name='Sign in to existing account').click()
     m.get_by_role('button', name='Open business').click(); expect(m.locator('#simple-nav')).to_be_visible()
     nav = [b.inner_text() for b in m.locator('#simple-nav button').all()]
-    check('primary navigation is Home, Catalogue, Menu, Orders, Messages, More', nav[:3] == ['Home', 'Catalogue', 'Menu'] and 'Messages' in nav and nav[-1] == 'More')
+    check('primary navigation is Home, Products, Menu, Orders, Messages, More', nav[:3] == ['Home', 'Products', 'Menu'] and 'Messages' in nav and nav[-1] == 'More')
     m.screenshot(path=str(out / 'm1-home.png'))
-    m.get_by_role('button', name='Catalogue', exact=True).click()
+    m.get_by_role('button', name=re.compile(r'^(Catalogue|Products|Services)$')).click()
     expect(m.get_by_role('heading', name='My products')).to_be_visible()
     check('no catalogue form is shown to a beginner; the first product creates the default catalogue', m.get_by_label('Catalogue name').count() == 0 and 'Add your first product' in m.locator('#simple-view').inner_text())
     check('draft revision numbers are hidden from the merchant', 'revision' not in m.locator('#simple-view').inner_text().lower())
@@ -57,7 +58,7 @@ with sync_playwright() as p:
     check('merchant is told requests are off by default', 'Customers cannot send you questions' in m.locator('#simple-view').inner_text())
     req = m.locator('form').filter(has=m.get_by_role('heading', name='Customer requests')); req.get_by_label('Availability questions, offers and quotations').select_option('yes'); req.get_by_role('button', name='Save customer requests').click(); expect(m.locator('#status')).to_have_text('Saved.')
     m.screenshot(path=str(out / 'm4b-requests-on.png'))
-    m.get_by_role('button', name='Catalogue', exact=True).click(); m.get_by_role('button', name='Publishing and storefront settings').click()
+    m.get_by_role('button', name=re.compile(r'^(Catalogue|Products|Services)$')).click(); m.get_by_role('button', name='Publishing and storefront settings').click()
     od = m.locator('form').filter(has=m.get_by_role('heading', name='Customer ordering')); od.get_by_label('Order requests').select_option('yes'); od.get_by_role('button', name='Save customer ordering').click(); expect(m.locator('#status')).to_have_text('Saved.')
     m.get_by_role('button', name='Menu', exact=True).click()
     link = m.get_by_label('Shareable menu link').input_value(); check('menu has a shareable customer link', link.startswith(base))

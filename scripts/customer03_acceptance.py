@@ -66,7 +66,7 @@ with sync_playwright() as pw:
         check(label + ': no merchant credential or business-id fields on the customer page', p.locator('#business, #key, #load, input[type=password]').count() == 0)
         p.screenshot(path=f'{out}/c3-{label}-4-payment-summary.png', full_page=True)
         # -- Navigation
-        navt = p.locator('nav.cust-nav').inner_text().split()
+        navt = p.locator('#customer-nav').inner_text().split()
         check(label + ': consistent Home / Explore / Orders / Requests / Account navigation', navt == ['Home', 'Explore', 'Orders', 'Requests', 'Account'])
         p.get_by_role('link', name='Requests').click(); expect(p.locator('#myreq')).to_be_visible(timeout=10000)
         check(label + ': nav reaches My requests', '/track-request' in p.url)

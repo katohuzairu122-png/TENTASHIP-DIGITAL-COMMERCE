@@ -15,6 +15,6 @@ def register(page, full_name, email, phone, password, business, activity='produc
 def add_business(page, business, activity='products', **kw):
     if not page.locator('#setup').is_visible():
         add = page.get_by_role('button', name='Add another business')
-        if not add.is_visible(): page.get_by_role('button', name='Back to profiles').click()
+        if not add.is_visible(): page.get_by_role('button', name='My businesses', exact=True).click()
         add.click()
     expect(page.locator('#setup')).to_be_visible(); finish_business(page, business, activity, **kw)

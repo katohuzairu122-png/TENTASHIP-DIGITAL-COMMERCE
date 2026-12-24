@@ -103,8 +103,8 @@ def create_app(config, *, media_replica=None, institutional_mfa=None):
             filename='pcom-identity.js' if path.endswith('.js') else 'pcom-identity.html'
             content_type='text/javascript; charset=utf-8' if filename.endswith('.js') else 'text/html; charset=utf-8'
             data=(Path(__file__).parent/'static'/filename).read_text(encoding='utf-8')
-        elif path in ('/merchant/design','/assets/storefront.css','/assets/editor.js','/merchant/orders','/track-order','/assets/orders.js','/assets/track.js'):
-            filename,content_type={'/merchant/design':('editor.html','text/html; charset=utf-8'),'/assets/storefront.css':('storefront.css','text/css; charset=utf-8'),'/assets/editor.js':('editor.js','text/javascript; charset=utf-8'),'/merchant/orders':('orders.html','text/html; charset=utf-8'),'/track-order':('track.html','text/html; charset=utf-8'),'/assets/orders.js':('orders.js','text/javascript; charset=utf-8'),'/assets/track.js':('track.js','text/javascript; charset=utf-8')}[path]
+        elif path in ('/merchant/design','/assets/storefront.css','/assets/editor.js','/merchant/orders','/track-order','/assets/orders.js','/assets/track.js','/assets/customer-shell.js'):
+            filename,content_type={'/merchant/design':('editor.html','text/html; charset=utf-8'),'/assets/storefront.css':('storefront.css','text/css; charset=utf-8'),'/assets/editor.js':('editor.js','text/javascript; charset=utf-8'),'/merchant/orders':('orders.html','text/html; charset=utf-8'),'/track-order':('track.html','text/html; charset=utf-8'),'/assets/orders.js':('orders.js','text/javascript; charset=utf-8'),'/assets/track.js':('track.js','text/javascript; charset=utf-8'),'/assets/customer-shell.js':('customer-shell.js','text/javascript; charset=utf-8')}[path]
             data=(Path(__file__).parent/'static'/filename).read_text(encoding='utf-8')
         elif path in ('/merchant/operations','/assets/operations.js'):
             filename='operations.js' if path.endswith('.js') else 'operations.html'
