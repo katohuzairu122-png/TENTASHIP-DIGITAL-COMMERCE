@@ -24,11 +24,11 @@ const call=async(p,m='GET',d,t,expect)=>{const r=await fetch(base+p,{method:m,he
 const img=n=>readFileSync('scripts/r02/images/'+n+'.png').toString('base64');
 await db.prepare('UPDATE merchant_mfa_policy SET enforce_privileged=0').run();
 // Synthetic named operator (confirmed TOTP factor, authority activated). The seed is printed for the local acceptance script only.
-const ts=Math.floor(Date.now()/1000),password='synthetic-operator-pass',salt=randomBytes(16),ph=salt.toString('hex')+':'+scryptSync(password,salt,32,{N:16384,r:8,p:1}).toString('hex'),seed=randomBytes(20),op='9'.repeat(32);
+const NO_OPERATOR=!!process.env.TCDC_NO_OPERATOR;if(!NO_OPERATOR){var ts=Math.floor(Date.now()/1000),password='synthetic-operator-pass',salt=randomBytes(16),ph=salt.toString('hex')+':'+scryptSync(password,salt,32,{N:16384,r:8,p:1}).toString('hex'),seed=randomBytes(20),op='9'.repeat(32);
 const nonce=randomBytes(12),c=createCipheriv('aes-256-gcm',key,nonce);c.setAAD(Buffer.from('TCDC:institutional:totp:v1:'+op));
 await db.batch([db.prepare("INSERT INTO institutional_accounts VALUES (?,?,?,?,'pending_mfa',?,NULL,NULL,1,?)").bind(op,'operator@example.invalid','operator','operator',ph,ts),db.prepare("INSERT INTO institutional_mfa_factors VALUES (?,'confirmed',?,NULL,NULL,?,0)").bind(op,Array.from(Buffer.concat([Buffer.from([1]),nonce,c.update(seed),c.final(),c.getAuthTag()])),ts)]);
 const {createHmac}=await import("node:crypto");const code=n=>{const b=Buffer.alloc(8);b.writeBigUInt64BE(BigInt(n));const m=createHmac('sha1',seed).update(b).digest();return String((m.readUInt32BE(m[19]&15)&0x7fffffff)%1000000).padStart(6,'0');};
-const tok=(await loginInstitutional(db,key,'operator@example.invalid',password,code(Math.floor(Date.now()/30000)),'uat02')).access_token;await activateNamedAuthority(db,key,tok);
+const tok=(await loginInstitutional(db,key,'operator@example.invalid',password,code(Math.floor(Date.now()/30000)),'uat02')).access_token;await activateNamedAuthority(db,key,tok);}
 const cred={email:'uat02-merchant@example.invalid',password:'synthetic-uat02-password'};
 const base0={account_name:'Synthetic owner',phone:'+256000000000',legal_identity:'individual',workspace:'personal',operating_model:'home',activity:'products',country:'UG',timezone:'Africa/Kampala'};
 const reg=await call('/api/v1/pcom/register','POST',{...base0,business_name:'Alpha Coffee House',request_key:'a'.repeat(32),...cred},undefined,201);
@@ -39,5 +39,10 @@ const A=reg.profile.id,seedItems=async(b,items,catName)=>{const biz='/api/v1/bus
   for(const [name,desc,price,pic] of items){const e=(await call(cp+'/entries','POST',{name,kind:'product'},tk,201)).id;out[name]=e;await call(cp+'/entries/'+e+'/details','PUT',{expected_revision:await rev(),details:{description:desc,price:{currency:'KWD',amount_minor:price},specifications:{Availability:'In stock'}}},tk,200);await call(cp+'/entries/'+e+'/images','POST',{expected_revision:await rev(),alt:name,base64:img(pic)},tk,201);}return {catalogue:cat,entries:out};};
 const alpha=await seedItems(A,[['Cappuccino','Espresso with steamed milk.',1500,'cappuccino'],['Butter croissant','Freshly baked pastry.',750,'croissant'],['Iced latte','Cold milk and espresso.',1750,'iced-latte']],'Our menu');
 const betaSeed=await seedItems(beta.id,[['Silk scarf','Hand-finished scarf.',4500,'cake']],'Boutique range');
-console.log(JSON.stringify({base,merchant:cred,operator:{email:'operator@example.invalid',password,seed_hex:seed.toString('hex')},businesses:{alpha:A,beta:beta.id,gamma:gamma.id},alpha,beta:betaSeed}));
+console.log(JSON.stringify({base,merchant:cred,operator:NO_OPERATOR?null:{email:'operator@example.invalid',password,seed_hex:seed.toString('hex')},businesses:{alpha:A,beta:beta.id,gamma:gamma.id},alpha,beta:betaSeed}));
+if(process.env.TCDC_OWNER_CONTROL){
+  // Acceptance-only stand-in for the OWNER-RUN admin tool: same planner, applied to this synthetic local database. One JSON command per line.
+  const {buildPlan}=await import('../staging-exec-admin/plan.mjs');let buf='';
+  process.stdin.on('data',async d=>{buf+=d;let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i);buf=buf.slice(i+1);if(!line.trim())continue;try{const {action,args}=JSON.parse(line);if(action==='reset-limits'){await db.prepare('DELETE FROM auth_limits').run();console.log(JSON.stringify({owner_result:{reset:true}}));continue;}if(action==='revision'){console.log(JSON.stringify({owner_result:{revision:await db.prepare('SELECT revision FROM institutional_accounts WHERE id=?').bind(args[0]).first('revision')}}));continue;}const p=await buildPlan(action,args);await db.batch(p.statements.map(s=>db.prepare(s)));console.log(JSON.stringify({owner_result:{action,expected:p.plan.expected,secret:p.plan.secret.value}}));}catch(e){console.log(JSON.stringify({owner_error:String(e.message)}));}}});
+}
 process.stdin.resume();

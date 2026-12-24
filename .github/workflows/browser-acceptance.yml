@@ -58,6 +58,13 @@ jobs:
           scripts/r02/run.sh "$RUNNER_TEMP/r02" chromium firefox webkit
       - name: Accepted-quotation checkout and request conversation (synthetic, all engines)
         run: scripts/r02/run_checkout.sh "$RUNNER_TEMP/r03" chromium firefox webkit
+      - name: Institutional administrator activation, recovery, console, governance and approvals (synthetic, all engines)
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts miniflare@4.20250404.0 qrcode-generator@1.4.4 jsqr@1.4.0
+          for engine in chromium firefox webkit; do
+            echo "== $engine"
+            TCDC_BROWSER=$engine python scripts/admin_access_acceptance.py "$RUNNER_TEMP/admin-access-$engine" || exit 1
+          done
       - name: Attendance workspace, guest tracking and responsive checks against D1
         env:
           TCDC_D1_BROWSER: '1'

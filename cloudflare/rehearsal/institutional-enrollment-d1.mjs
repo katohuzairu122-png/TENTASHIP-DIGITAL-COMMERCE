@@ -32,3 +32,21 @@ export async function disableInstitutionalLocal(db,id,revision){
  const r=await atomic(db,[db.prepare("UPDATE institutional_accounts SET state='disabled',password_hash=NULL,enrollment_hash=NULL,enrollment_expires_at=NULL,revision=revision+1 WHERE id=? AND revision=? AND state<>'disabled' AND "+GUARD+" RETURNING revision").bind(id,revision),db.prepare(event).bind(witness,'local_os','account.disable',id),db.prepare("DELETE FROM institutional_sessions WHERE account_id=? AND "+guard).bind(id,witness,id),db.prepare("DELETE FROM institutional_mfa_factors WHERE account_id=? AND "+guard).bind(id,witness,id)]);
  need(r[0].results.length===1);return {id,state:'disabled',revision:revision+1,access_enabled:false};
 }
+// Owner-run recovery (trusted OS/Cloudflare-credential operation, never an HTTP route). The account returns to
+// pending_enrollment with a fresh 15-minute single-use token; the old password and all sessions are removed in the same
+// batch. By default the confirmed MFA factor is KEPT, so a recovered password still needs the authenticator code at login.
+// device=true additionally removes the factor (lost authenticator) and forces full MFA re-enrolment; it never grants access.
+export async function recoverInstitutionalLocal(db,id,revision,device=false){
+ requireId(id);need(Number.isSafeInteger(revision)&&revision>=1&&typeof device==='boolean');const key=secret(),witness=randomId(),guard="EXISTS(SELECT 1 FROM institutional_identity_events WHERE id=? AND account_id=?)";
+ const r=await atomic(db,[
+  db.prepare("UPDATE institutional_accounts SET state='pending_enrollment',password_hash=NULL,enrollment_hash=?,enrollment_expires_at=unixepoch()+900,revision=revision+1 WHERE id=? AND revision=? AND state='pending_mfa' AND "+GUARD+" RETURNING enrollment_expires_at").bind(sha(key),id,revision),
+  db.prepare(event).bind(witness,'local_os',device?'account.recover_device':'account.recover_password',id),
+  db.prepare("DELETE FROM institutional_sessions WHERE account_id=? AND "+guard).bind(id,witness,id),
+  ...(device?[db.prepare("DELETE FROM institutional_mfa_factors WHERE account_id=? AND "+guard).bind(id,witness,id)]:[])]);
+ need(r[0].results.length===1);return {id,enrollment:key,expires_at:r[0].results[0].enrollment_expires_at,revision:revision+1,mfa_factor_removed:device,access_enabled:false};
+}
+// Non-secret inventory for the owner (no hashes, no seeds, no tokens).
+export async function listInstitutionalLocal(db){
+ const r=await db.prepare("SELECT a.id,a.email,a.label,a.role,a.state,a.revision,f.state AS factor_state,(SELECT count(*) FROM institutional_sessions s WHERE s.account_id=a.id AND s.expires_at>unixepoch()) AS live_sessions,(SELECT value FROM system_metadata WHERE key='institutional_authority_mode') AS authority_mode FROM institutional_accounts a LEFT JOIN institutional_mfa_factors f ON f.account_id=a.id WHERE "+GUARD+" ORDER BY a.created_at").all();
+ return r.results;
+}

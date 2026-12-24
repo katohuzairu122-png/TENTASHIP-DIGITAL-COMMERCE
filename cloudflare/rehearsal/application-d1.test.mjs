@@ -34,7 +34,7 @@ test('loopback HTTP D1 composition: bounded decoder, enrollment, authorization a
  assert.equal(setup.status,200);assert.equal((await setup.json()).access_enabled,false);
  assert.equal((await post(prefix+'mfa/start',{email:'runtime@example.invalid',password,authorization:auth.authorization})).status,401);
  assert.equal((await fetch(base+prefix+'session')).status,401);
- assert.equal((await post(prefix+'authority/activate',{})).status,404);
+ assert.equal((await post(prefix+'authority/activate',{})).status,401); // intentional owner route (admin access recovery): requires a named operator session
  assert.equal((await app(new Request('https://example.invalid'+prefix+'session'))).status,403);
  await db.prepare("INSERT INTO system_metadata VALUES ('restore_quarantine','1')").run();
  assert.equal((await fetch(base+prefix+'session')).status,503);
