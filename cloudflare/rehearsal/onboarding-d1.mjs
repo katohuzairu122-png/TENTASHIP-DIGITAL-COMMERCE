@@ -135,8 +135,8 @@ export async function merchantEntitlement(db,token,b){
  requireId(b);const h=await hashToken(token),scope=[b,h,b];
  const r=await atomic(db,[db.prepare(PCOM_SCOPE).bind(...scope),db.prepare("SELECT e.tier,e.revision,(SELECT COUNT(*) FROM catalogue_entries ce WHERE ce.business_id=p.business_id) listings_used,g.listing_limit g_limit,g.orders g_orders,g.requests g_requests,g.granted_at,fo.enabled fo_enabled,fo.listing_limit fo_limit,fo.orders fo_orders,fo.requests fo_requests FROM pcom_profiles p JOIN ("+PCOM_SCOPE+") s LEFT JOIN pcom_entitlements e ON e.business_id=p.business_id LEFT JOIN free_onboarding_grants g ON g.business_id=p.business_id LEFT JOIN free_onboarding_policy fo ON fo.id=1 WHERE p.business_id=?").bind(...scope,b)]);
  need(r[0].results.length===1&&r[1].results.length===1);const row=r[1].results[0],tier=row.tier,limits=tier===null?null:TIERS[tier];need(tier===null||limits,'storage_unavailable');
- const free=tier===null&&row.g_limit!=null&&!!row.fo_enabled,freeLimit=free?Math.min(row.g_limit,row.fo_limit):null;
- return {tier,revision:row.revision??0,listing_limit:limits?.[0]??freeLimit,listings_used:row.listings_used,orders_permitted_by_overlay:limits?.[1]??(free?!!(row.g_orders&&row.fo_orders):null),requests_permitted_by_overlay:limits?.[2]??(free?!!(row.g_requests&&row.fo_requests):null),scope:'synthetic_local_only',price:null,billing_live:false,payment_collected:false,
+ const free=tier===null&&row.g_limit!=null&&!!row.fo_enabled,freeLimit=free?row.fo_limit:null;
+ return {tier,revision:row.revision??0,listing_limit:limits?.[0]??freeLimit,listings_used:row.listings_used,orders_permitted_by_overlay:limits?.[1]??(free?!!row.fo_orders:null),requests_permitted_by_overlay:limits?.[2]??(free?!!row.fo_requests:null),scope:'synthetic_local_only',price:null,billing_live:false,payment_collected:false,
   plan:tier!==null?'operator_tier':free?'free_onboarding':'no_entitlement',free_onboarding:{granted:row.g_limit!=null,active:free,granted_at:row.granted_at??null,policy_enabled:!!row.fo_enabled},legacy_local_compatibility:false};
 }
 // Menu workspace changes are presentation-only. Material classification edits

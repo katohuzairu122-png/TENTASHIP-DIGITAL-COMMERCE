@@ -62,10 +62,7 @@ jobs:
     timeout-minutes: 30
     environment: staging   # Required reviewers + branch restriction are configured on this Environment by the Owner.
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      TCDC_NAMESPACE: ${{ secrets.TCDC_NAMESPACE }}
-      TCDC_ACCESS_AUD: ${{ secrets.TCDC_ACCESS_AUD }}
-      MODE: ${{ inputs.mode }}
+      MODE: ${{ inputs.mode }}   # Secrets are NOT job-level: only the two steps that need them receive them (not npm, git, build or package steps).
     steps:
       - uses: actions/checkout@v4
         with:
@@ -78,6 +75,10 @@ jobs:
         with:
           python-version: '3.13'
       - name: Require all three Environment secrets (values are never printed)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          TCDC_NAMESPACE: ${{ secrets.TCDC_NAMESPACE }}
+          TCDC_ACCESS_AUD: ${{ secrets.TCDC_ACCESS_AUD }}
         run: |
           for v in CLOUDFLARE_API_TOKEN TCDC_NAMESPACE TCDC_ACCESS_AUD; do [ -n "${!v}" ] || { echo "::error::Environment secret $v is not configured"; exit 1; }; done
           echo "::add-mask::$TCDC_NAMESPACE"; echo "::add-mask::$TCDC_ACCESS_AUD"
@@ -100,6 +101,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/src" && unzip -q "$RUNNER_TEMP"/pkg-a/TCDC-*-cumulative-source.zip -d "$RUNNER_TEMP/src"
           test -f "$RUNNER_TEMP/src/migrations/0043_free_onboarding.sql"
       - name: Staging pipeline (${{ inputs.mode }})
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          TCDC_NAMESPACE: ${{ secrets.TCDC_NAMESPACE }}
+          TCDC_ACCESS_AUD: ${{ secrets.TCDC_ACCESS_AUD }}
         run: |
           export RUN_DIR="$RUNNER_TEMP/run" SRC_DIR="$RUNNER_TEMP/src" BUNDLE_FILE="$(ls $RUNNER_TEMP/pkg-a/tentaship-commerce-worker-*.mjs)" EXPECTED_BASELINE_PREFIX="${{ vars.STAGING_BASELINE_VERSION_PREFIX }}"
           export WRANGLER_CMD="$GITHUB_WORKSPACE/node_modules/.bin/wrangler"

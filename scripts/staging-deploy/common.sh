@@ -19,7 +19,9 @@ WR(){ ${WRANGLER_CMD:-npx --yes wrangler@4.176.0} "$@"; }
 say(){ printf '\n== %s\n' "$*"; }
 ok(){ printf '   OK   %s\n' "$*"; printf 'OK   %s\n' "$*" >>"$EVIDENCE"; }
 die(){ printf '\nSTOP: %s\n' "$*" >&2; printf 'STOP %s\n' "$*" >>"$EVIDENCE"; exit 1; }
-redact(){ sed -E 's/\b[a-f0-9]{64}\b/<redacted64>/g; s/\b[a-f0-9]{32}\b/<redacted32>/g'; }
+lit(){ printf '%s' "$1" | sed 's/[][\.*^$/|]/\\&/g'; }
+# Exact-value redaction first (Actions masks only the live log, not uploaded files), then any 32/64-hex identifier.
+redact(){ local a n; a="$(lit "${TCDC_ACCESS_AUD:-@@none@@}")"; n="$(lit "${TCDC_NAMESPACE:-@@none@@}")"; sed -E "s/$a/<redacted-aud>/g; s/$n/<redacted-ns>/g" | sed -E 's/\b[a-f0-9]{64}\b/<redacted64>/g; s/\b[a-f0-9]{32}\b/<redacted32>/g'; }
 sql(){ WR d1 execute "$DB_NAME" --remote --json --command "$1" 2>>"$RUN_DIR/wrangler.err"; }
 jfield(){ node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const i=s.search(/^\[\s*$/m);const j=JSON.parse(s.slice(i));console.log(j[0].results[0][process.argv[1]])})' "$1"; }
 jrows(){ node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const i=s.search(/^\[\s*$/m);const j=JSON.parse(s.slice(i));console.log(JSON.stringify(j[0].results))})'; }
