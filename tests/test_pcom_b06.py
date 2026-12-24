@@ -86,6 +86,9 @@ class ServiceTests(unittest.TestCase):
         with connect(self.cfg.database) as source, connect(cfg.database) as dest:source.backup(dest)
         with connect(cfg.database) as c:
             self.assertEqual(c.execute('SELECT COUNT(*) FROM booking_attendance_outcomes').fetchone()[0],0)
+            # 0042 (location management) is removed first; its guards and immutable table are empty in this fixture.
+            for name in ('pcom_retired_no_stock','pcom_retired_no_qr','pcom_retired_no_resource','pcom_retired_no_member','pcom_location_retire_guard','pcom_location_retirements_no_update','pcom_location_retirements_no_delete'):c.execute('DROP TRIGGER '+name)
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM pcom_location_retirements').fetchone()[0],0);c.execute('DROP TABLE pcom_location_retirements');c.execute("DELETE FROM schema_migrations WHERE version='0042_location_management.sql'")
             # 0041 (publication enforcement), then 0040 (publication governance and product lifecycle), are removed first.
             c.execute('DROP TRIGGER catalogue_versions_require_publication_approval');c.execute('DROP TABLE publication_approval_legacy');c.execute("DELETE FROM schema_migrations WHERE version='0041_publication_enforcement.sql'")
             for name in ('entry_lifecycle_events','entry_lifecycle','publication_review_events','publication_reviews','publication_approvals'):c.execute('DROP TABLE '+name)
