@@ -2,7 +2,7 @@
 # UNSET values make every script refuse to run. The pins-only follow-up change fills them in from the merged commit's
 # release package (scripts/staging_release.mjs / the "Staging release package" workflow) after the Owner has reviewed it.
 SOURCE_COMMIT=e8a548741ae2a612c20c0b15f54e99a0f015f230
-BUNDLE_SHA256=a8454eab6730c8441c56820c7011916efc75db90e4b7b396b46e0d5ec2a38334
+BUNDLE_SHA256=65c4192c36dc04b0ca26183b50cc0559d08e13b3de416969490fb58908ab88dd
 ASSET_COUNT=31
 MIGRATION_0042_SHA256=1729b72b1e3158e41e2706dacfe24b0e145d8fd77ae5778d317d37dfcd6b3978
 MIGRATION_0043_SHA256=33fc51b188cef4eb69ba61d3ffeab74adf559ecdbb2c0f32cf760cc54034dcde

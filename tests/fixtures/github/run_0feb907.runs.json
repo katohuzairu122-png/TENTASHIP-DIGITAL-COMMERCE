@@ -1,0 +1,86 @@
+{
+ "total_count": 9,
+ "workflow_runs": [
+  {
+   "id": 51637024504,
+   "name": "TCDC staging deploy (Owner-authorized, manual)",
+   "path": ".github/workflows/staging-deploy.yml",
+   "status": "completed",
+   "conclusion": "failure",
+   "head_sha": "0feb9079bd59e020070679aeb687022cd6c770ed",
+   "event": "workflow_dispatch"
+  },
+  {
+   "id": 51636149015,
+   "name": "TCDC MVP browser acceptance",
+   "path": ".github/workflows/browser-acceptance.yml",
+   "status": "in_progress",
+   "conclusion": null,
+   "head_sha": "0feb9079bd59e020070679aeb687022cd6c770ed",
+   "event": "push"
+  },
+  {
+   "id": 51636149023,
+   "name": "TCDC bounded runtime rehearsal",
+   "path": ".github/workflows/ipt03a-runtime.yml",
+   "status": "completed",
+   "conclusion": "success",
+   "head_sha": "0feb9079bd59e020070679aeb687022cd6c770ed",
+   "event": "push"
+  },
+  {
+   "id": 51636149004,
+   "name": "TCDC staging release package",
+   "path": ".github/workflows/staging-release-package.yml",
+   "status": "completed",
+   "conclusion": "success",
+   "head_sha": "0feb9079bd59e020070679aeb687022cd6c770ed",
+   "event": "push"
+  },
+  {
+   "id": 51636149079,
+   "name": "TCDC CF01 container rehearsal",
+   "path": ".github/workflows/cf01-container.yml",
+   "status": "completed",
+   "conclusion": "success",
+   "head_sha": "0feb9079bd59e020070679aeb687022cd6c770ed",
+   "event": "push"
+  },
+  {
+   "id": 51636149189,
+   "name": "TCDC CF02 atomic compatibility",
+   "path": ".github/workflows/cf02-atomic.yml",
+   "status": "completed",
+   "conclusion": "success",
+   "head_sha": "0feb9079bd59e020070679aeb687022cd6c770ed",
+   "event": "push"
+  },
+  {
+   "id": 51636149085,
+   "name": "TCDC offline staging custody escrow",
+   "path": ".github/workflows/staging-custody-escrow.yml",
+   "status": "completed",
+   "conclusion": "success",
+   "head_sha": "0feb9079bd59e020070679aeb687022cd6c770ed",
+   "event": "push"
+  },
+  {
+   "id": 51636149040,
+   "name": "TCDC local acceptance",
+   "path": ".github/workflows/local-acceptance.yml",
+   "status": "completed",
+   "conclusion": "success",
+   "head_sha": "0feb9079bd59e020070679aeb687022cd6c770ed",
+   "event": "push"
+  },
+  {
+   "id": 51636149054,
+   "name": "TCDC CF06A D1 runtime acceptance",
+   "path": ".github/workflows/cf06-d1-acceptance.yml",
+   "status": "completed",
+   "conclusion": "success",
+   "head_sha": "0feb9079bd59e020070679aeb687022cd6c770ed",
+   "event": "push"
+  }
+ ]
+}

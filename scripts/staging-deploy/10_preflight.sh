@@ -2,7 +2,7 @@
 # Read-only. Verifies identity, pinned bundle, live baseline and the migration ledger BEFORE anything can change.
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 : "${EXPECTED_BASELINE_PREFIX:?expected live Worker version prefix is required}"; BUNDLE="${BUNDLE_FILE:?BUNDLE_FILE required}"
-say "Pinned bundle"; got=$(sha256sum "$BUNDLE" | cut -d' ' -f1); [ "$got" = "$BUNDLE_SHA256" ] || die "bundle sha256 $got differs from the pin"; ok "bundle sha256 equals RELEASE.pin"
+say "Pinned bundle"; got=$(sha256sum "$BUNDLE" | cut -d' ' -f1); [ "$got" = "$BUNDLE_SHA256" ] || die "bundle sha256 $got differs from the pin ${BUNDLE_SHA256:0:16}…: the Worker bundle built on this runner is not the pinned one. Re-pin from a hosted build of the same source commit (see docs/TCDC-STAGING-DEPLOY-WORKFLOW.md); never edit the bundle"; ok "bundle sha256 equals RELEASE.pin"
 say "Source migrations equal the pins"
 for f in "${MIGRATIONS[@]}"; do h=$(sha256sum "$SRC_DIR/migrations/$f" | cut -d' ' -f1); [ "$h" = "$(PIN_OF "$f")" ] || die "$f differs from RELEASE.pin"; done; ok "0042 and 0043 bytes equal the pins"
 say "Cloudflare identity"; WR whoami >"$RUN_DIR/whoami.txt" 2>>"$RUN_DIR/wrangler.err" || true; grep -q "$CLOUDFLARE_ACCOUNT_ID" "$RUN_DIR/whoami.txt" || die "credential does not belong to the staging account"; ok "authenticated for the INFINICUS staging account"
