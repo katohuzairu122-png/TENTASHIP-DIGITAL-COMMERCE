@@ -57,6 +57,12 @@ class WorkflowShape(unittest.TestCase):
     def test_scripts_parse(self):
         for f in sorted((ROOT / 'scripts/staging-deploy').glob('*.sh')) + sorted((ROOT / 'scripts/staging-exec-final').glob('*.sh')):
             self.assertEqual(subprocess.run(['bash', '-n', str(f)]).returncode, 0, f.name)
+    def test_pin_values_are_unset_or_wellformed_and_not_obsolete(self):
+        pin = (ROOT / 'scripts/staging-exec-final/RELEASE.pin').read_text()
+        c = re.search(r'^SOURCE_COMMIT=(\S+)', pin, re.M).group(1); b = re.search(r'^BUNDLE_SHA256=(\S+)', pin, re.M).group(1)
+        self.assertEqual(c == 'UNSET', b == 'UNSET')
+        if c != 'UNSET': self.assertRegex(c, r'^[0-9a-f]{40}$'); self.assertRegex(b, r'^[0-9a-f]{64}$')
+        self.assertNotIn('686f39304c1dddf8a0b799975a2f59dc228d7d41b00602bcc1f1166e17714695', pin)  # obsolete pre-ACCEPTANCE-01 bundle
     def test_pins_and_package_contract(self):
         pin = (ROOT / 'scripts/staging-exec-final/RELEASE.pin').read_text()
         self.assertEqual(re.search(r'MIGRATION_0042_SHA256=(\w+)', pin).group(1), SH(ROOT / 'migrations/0042_location_management.sql'))
