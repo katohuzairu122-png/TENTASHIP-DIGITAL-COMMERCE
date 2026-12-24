@@ -225,3 +225,6 @@ body.pcom-shell:not(.pcom-signed-in) .lang-slot{margin-top:14px;display:flex;jus
 .tcdc-institutional-access #status{margin-top:12px;padding:10px 12px;border-radius:8px;background:#eef6f4;border:1px solid #cfe3de}
 .tcdc-institutional-access #authority-panel{margin-top:16px;padding:12px;border:1px solid #cfe3de;border-radius:8px;background:#f4faf8}
 .tcdc-institutional-access input,.tcdc-institutional-access button{max-width:100%}
+
+/* UAT-03A: all merchant destinations visible without horizontal scrolling. */
+@media(max-width:767px){.tcdc-workspace #simple-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;overflow:visible;margin:0;padding:4px;top:0}.tcdc-workspace #simple-nav button{width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;padding:6px 3px;font-size:.85rem;min-height:44px;text-align:center;justify-content:center}.p-preview canvas{max-height:200px;object-fit:contain}}

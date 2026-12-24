@@ -76,6 +76,11 @@ async function body(req,keys,limit=16384){
   return out;
 }
 const assets=Object.freeze({
+ '/app.webmanifest':['app.webmanifest','application/manifest+json'],
+ '/app-sw.js':['app-sw.js','text/javascript; charset=utf-8'],
+ '/assets/app-install.js':['app-install.js','text/javascript; charset=utf-8'],
+ '/assets/app-192.png':['app-192.png','image/png'],
+ '/assets/app-512.png':['app-512.png','image/png'],
  '/transactions':['transactions-native.html','text/html; charset=utf-8'],
  '/assets/transactions.js':['transactions.js','text/javascript; charset=utf-8'],
 
@@ -330,7 +335,7 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
       if(!['GET','HEAD'].includes(req.method))return reply(405,{error:'method_not_allowed'},{Allow:'GET, HEAD'});
       const [file,type]=assets[url.pathname];
       const content=await loadAsset(file);
-      return new Response(req.method==='HEAD'?null:content,{status:200,headers:{...headers,'Content-Type':type,'Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
+      return new Response(req.method==='HEAD'?null:content,{status:200,headers:{...headers,'Content-Type':type,'Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"+(file==='pcom-identity.html'?"; img-src 'self' blob:":'')}});
     }
     const requestPage=/^\/requests\/store\/([a-f0-9]{32})$/.exec(url.pathname);
     if(requestPage){
