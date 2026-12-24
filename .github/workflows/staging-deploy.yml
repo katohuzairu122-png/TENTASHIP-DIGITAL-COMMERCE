@@ -131,7 +131,7 @@ jobs:
       - name: Redacted audit evidence (no secrets, no database export)
         if: always()
         run: |
-          mkdir -p "$RUNNER_TEMP/evidence"; for f in EVIDENCE.txt BACKUP.SHA256 backup-verify.txt BASELINE_VERSION NEW_VERSION COUNTS receipts-baseline.json receipts-after.json dry-run.redacted.log deploy.redacted.log failure.redacted.log; do [ -f "$RUNNER_TEMP/run/$f" ] && cp "$RUNNER_TEMP/run/$f" "$RUNNER_TEMP/evidence/" || true; done
+          mkdir -p "$RUNNER_TEMP/evidence"; for f in EVIDENCE.txt BACKUP.SHA256 backup-verify.txt BASELINE_VERSION NEW_VERSION COUNTS receipts-baseline.json receipts-after.json counts-at-export.json COUNTS dry-run.redacted.log deploy.redacted.log failure.redacted.log; do [ -f "$RUNNER_TEMP/run/$f" ] && cp "$RUNNER_TEMP/run/$f" "$RUNNER_TEMP/evidence/" || true; done
           { echo "workflow_run=$GITHUB_RUN_ID mode=$MODE commit=${{ needs.authorize.outputs.commit }} actor=$GITHUB_ACTOR"; } >"$RUNNER_TEMP/evidence/RUN.txt"
       - uses: actions/upload-artifact@v4
         if: always()

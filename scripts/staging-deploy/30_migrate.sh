@@ -6,16 +6,16 @@ source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 if [ "$(cat "$RUN_DIR/LEDGER_STATE")" = after ]; then ok "ledger already at $EXPECTED_AFTER receipts; no migration applied"; touch "$RUN_DIR/migrations.done"; exit 0; fi
 [ -f "$RUN_DIR/backup.done" ] || die "a verified backup is required before any migration"
 for f in "${MIGRATIONS[@]}"; do
- say "$f"; have=$(sql "SELECT count(*) AS n FROM schema_migrations WHERE version='$f'" | jfield n); [ "$have" = 0 ] || die "$f already has a receipt; state is not the expected prefix"
+ say "$f"; have=$(qfield "SELECT count(*) AS n FROM schema_migrations WHERE version='$f'" n); [ "$have" = 0 ] || die "$f already has a receipt; state is not the expected prefix"
  h=$(sha256sum "$SRC_DIR/migrations/$f" | cut -d' ' -f1); [ "$h" = "$(PIN_OF "$f")" ] || die "$f hash drift"
  { cat "$SRC_DIR/migrations/$f"; printf "\nINSERT INTO schema_migrations(version,sha256) VALUES ('%s','%s');\n" "$f" "$h"; } >"$RUN_DIR/apply-$f"
- WR d1 execute "$DB_NAME" --remote --file "$RUN_DIR/apply-$f" -y >>"$RUN_DIR/migrate.log" 2>&1 || die "$f FAILED (see the run log). Nothing was deployed. Restore decision belongs to the Owner; the bookmark is in the evidence."
- [ "$(sql "SELECT count(*) AS n FROM schema_migrations WHERE version='$f' AND sha256='$h'" | jfield n)" = 1 ] || die "receipt for $f missing after apply"
- [ "$(sql "PRAGMA foreign_key_check" | jrows)" = "[]" ] || die "foreign key violations after $f"
+ WR d1 execute "$DB_NAME" --remote --file "$RUN_DIR/apply-$f" -y >>"$RUN_DIR/migrate.log" 2>&1 || { tail -n 12 "$RUN_DIR/migrate.log" | redact; die "$f FAILED (last Wrangler lines above). Nothing was deployed. Restore decision belongs to the Owner; the bookmark is in the evidence."; }
+ got1=$(qfield "SELECT count(*) AS n FROM schema_migrations WHERE version='$f' AND sha256='$h'" n); [ "$got1" = 1 ] || die "receipt for $f missing after apply"
+ fkc=$(qrows "PRAGMA foreign_key_check"); [ "$fkc" = "[]" ] || die "foreign key violations after $f"
  ok "$f applied, receipt recorded, foreign_key_check clean"
 done
-sql "SELECT version,sha256 FROM schema_migrations ORDER BY version" | jrows >"$RUN_DIR/receipts-after.json"
+rcpt=$(qrows "SELECT version,sha256 FROM schema_migrations ORDER BY version"); printf '%s\n' "$rcpt" >"$RUN_DIR/receipts-after.json"
 receipts_match_source "$RUN_DIR/receipts-after.json" "$EXPECTED_AFTER" || die "receipts after apply do not equal the pinned source"
-[ "$(sql "SELECT count(*) AS n FROM sqlite_master WHERE name IN ('pcom_location_retirements','free_onboarding_policy','free_onboarding_grants','pcom_profiles_free_grant')" | jfield n)" = 4 ] || die "expected 0042/0043 objects are not all present"
-un=$(sql "SELECT count(*) AS n FROM pcom_profiles p WHERE NOT EXISTS(SELECT 1 FROM free_onboarding_grants g WHERE g.business_id=p.business_id)" | jfield n); [ "$un" = 0 ] || die "$un enrolled profiles have no free-onboarding grant"
+objs=$(qfield "SELECT count(*) AS n FROM sqlite_master WHERE name IN ('pcom_location_retirements','free_onboarding_policy','free_onboarding_grants','pcom_profiles_free_grant')" n); [ "$objs" = 4 ] || die "expected 0042/0043 objects are not all present"
+un=$(qfield "SELECT count(*) AS n FROM pcom_profiles p WHERE NOT EXISTS(SELECT 1 FROM free_onboarding_grants g WHERE g.business_id=p.business_id)" n); [ "$un" = 0 ] || die "$un enrolled profiles have no free-onboarding grant"
 ok "$EXPECTED_AFTER receipts equal source bytes; 0042/0043 objects present; every enrolled profile has its grant"; touch "$RUN_DIR/migrations.done"

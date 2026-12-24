@@ -160,6 +160,90 @@ class BundleIsLocationIndependent(unittest.TestCase):
         code, h = _build(c, pathlib.Path(tempfile.mkdtemp()) / 'out'); self.assertEqual(code, 0, h); self.assertEqual(h, b, 'RELEASE.pin BUNDLE_SHA256 does not match the bundle built from SOURCE_COMMIT')
 
 
+GATE_D1 = ROOT / 'scripts/staging-deploy/d1json.mjs'
+def d1(text, *args):
+    f = pathlib.Path(tempfile.mkdtemp()) / 'o.json'; f.write_text(text); r = subprocess.run(['node', str(GATE_D1), str(f), *args], capture_output=True, text=True); return r.returncode, r.stdout.strip(), r.stderr.strip()
+@unittest.skipUnless(shutil.which('node'), 'node needed')
+class D1ResponseParser(unittest.TestCase):
+    """TCDC-STAGING-PIPELINE-R04: compact, multi-line, empty, malformed and unsuccessful D1 responses."""
+    ROW = {'results': [{'n': 3}], 'success': True, 'meta': {}}
+    def test_multiline_and_compact_and_banner(self):
+        for text in (json.dumps([self.ROW], indent=2), json.dumps([self.ROW]), 'banner line\n----\n' + json.dumps([self.ROW], indent=2), '\n\n' + json.dumps([self.ROW]) + '\n'):
+            self.assertEqual(d1(text, 'field', 'n'), (0, '3', ''))
+        self.assertEqual(d1(json.dumps([self.ROW]), 'rows')[1], '[{"n":3}]')
+    def test_zero_is_a_value_not_an_error(self): self.assertEqual(d1(json.dumps([{'results': [{'n': 0}], 'success': True}]), 'field', 'n'), (0, '0', ''))
+    def test_empty_and_whitespace_and_malformed(self):
+        for text, needle in (('', 'no output on stdout'), ('  \n ', 'no output on stdout'), ('[ {"results": [', 'not valid JSON'), ('Error: boom', 'not valid JSON'), ('[]', 'empty result list')):
+            code, out, err = d1(text, 'rows'); self.assertEqual(code, 3, text); self.assertIn(needle, err); self.assertEqual(out, '')
+    def test_unsuccessful_and_error_objects(self):
+        for text, needle in ((json.dumps([{'results': [], 'success': False}]), 'unsuccessful'), (json.dumps({'error': {'text': 'too many terms in compound SELECT', 'code': 7500}}), 'too many terms'),
+                             (json.dumps([{'success': True}]), 'no results array'), (json.dumps([{'results': [], 'success': True, 'error': 'D1_ERROR: x'}]), 'failed'),
+                             (json.dumps([self.ROW, self.ROW]), 'expected one statement')):
+            code, out, err = d1(text, 'rows'); self.assertEqual(code, 3, text); self.assertIn(needle, err)
+    def test_field_shape_errors(self):
+        for text in (json.dumps([{'results': [], 'success': True}]), json.dumps([{'results': [{'n': 1}, {'n': 2}], 'success': True}]), json.dumps([{'results': [{'m': 1}], 'success': True}]), json.dumps([{'results': [{'n': None}], 'success': True}])):
+            self.assertEqual(d1(text, 'field', 'n')[0], 3)
+    def test_errors_never_echo_row_data(self):
+        code, out, err = d1('[{"results":[{"secret":"HUNTER2-VALUE"}],"success":true}', 'rows'); self.assertEqual(code, 3); self.assertLess(len(err), 400)
+    def test_liveversion_and_bookmark(self):
+        v = '82cf3c08-df60-4b1f-b87f-0f8ee15753ca'; dep = [{'versions': [{'version_id': v, 'percentage': 100}]}]
+        self.assertEqual(d1(json.dumps(dep, indent=2), 'liveversion')[1], v); self.assertEqual(d1('', 'liveversion')[0], 3); self.assertEqual(d1('[]', 'liveversion')[0], 3)
+        self.assertEqual(d1(json.dumps([{'versions': [{'version_id': 'nope', 'percentage': 100}]}]), 'liveversion')[0], 3)
+        self.assertEqual(d1(json.dumps({'bookmark': '00000085-0000024c-00004c6d-8e61117bf38d7adb71b934ebbf891683'}), 'bookmark')[0], 0); self.assertEqual(d1('{}', 'bookmark')[0], 3)
+    def test_mergecounts_requires_exact_coverage(self):
+        d = pathlib.Path(tempfile.mkdtemp()); (d / 'n').write_text('a b c'); ok = '[{"t":"a","c":1},{"t":"b","c":0}]\n[{"t":"c","c":5}]\n'
+        def run(chunks): (d / 'c').write_text(chunks); r = subprocess.run(['node', str(GATE_D1), 'mergecounts', str(d / 'n'), str(d / 'c')], capture_output=True, text=True); return r.returncode, r.stdout.strip(), r.stderr
+        self.assertEqual(run(ok)[1], '{"a":1,"b":0,"c":5}')
+        for bad in ('[{"t":"a","c":1},{"t":"b","c":0}]\n', ok + '[{"t":"a","c":1}]\n', '[{"t":"a","c":"1"},{"t":"b","c":0}]\n[{"t":"c","c":5}]\n', ok + '[{"t":"zz","c":1}]\n', 'not json\n'): self.assertEqual(run(bad)[0], 3, bad)
+
+class PipelineAudit(unittest.TestCase):
+    """Static audit of every staging script for the failure classes seen on hosted runs."""
+    DIR = ROOT / 'scripts/staging-deploy'
+    def scripts(self): return sorted(self.DIR.glob('*.sh'))
+    def test_no_pipe_into_a_parser_and_no_masked_substitution(self):
+        for f in self.scripts():
+            t = f.read_text()
+            self.assertNotRegex(t, r'(?<![\w.\-/])sql\s+"', f.name); self.assertNotRegex(t, r'\|\s*(jfield|jrows)\b', f.name)
+            self.assertNotRegex(t, r'\[ "\$\((qfield|qrows|qcolumn|live_version)\b', f.name + ': a failed query inside [ "$(...)" ] would be masked')
+    def test_every_d1_read_goes_through_the_checked_helpers(self):
+        for f in self.scripts():
+            if f.name == 'common.sh': continue
+            self.assertNotRegex(f.read_text(), r'WR d1 execute "\$DB_NAME" --remote --json', f.name)
+    def test_node_parsers_are_not_fed_by_pipes_in_the_stage_scripts(self):
+        for f in self.scripts():
+            if f.name in ('common.sh',): continue
+            for line in f.read_text().splitlines():
+                if line.lstrip().startswith('#'): continue
+                self.assertNotRegex(line, r'WR [^|]*\|\s*node', f.name + ': ' + line[:80])
+    def test_common_sets_strict_mode_and_error_trap(self):
+        t = (self.DIR / 'common.sh').read_text(); self.assertIn('set -E; trap on_err ERR', t); self.assertIn('set -euo pipefail', (self.DIR / 'common.sh').read_text() + '')
+    def test_backup_cannot_complete_on_a_partial_copy(self):
+        t = (self.DIR / '20_backup.sh').read_text(); self.assertIn('COMPOUND_MAX=5', t); self.assertIn('mergecounts', t); self.assertIn('verify_backup.py', t); self.assertIn('backup.done', t)
+        v = (self.DIR / 'verify_backup.py').read_text(); self.assertIn('not counted live', v); self.assertIn('MFA factors', v); self.assertIn('migration receipts', v)
+
+def _export_and_counts(extra=None, drop=None):
+    c = sqlite3.connect(':memory:'); c.executescript('CREATE TABLE schema_migrations(version TEXT, sha256 TEXT); CREATE TABLE pcom_profiles(id INT); CREATE TABLE merchant_mfa_factors(id INT); CREATE TABLE institutional_mfa_factors(id INT);')
+    c.executemany('INSERT INTO schema_migrations VALUES (?,?)', [('%04d' % i, 'x') for i in range(41)]); c.executemany('INSERT INTO pcom_profiles VALUES (?)', [(i,) for i in range(3)])
+    c.executemany('INSERT INTO merchant_mfa_factors VALUES (?)', [(i,) for i in range(2)])
+    counts = {t: c.execute('SELECT count(*) FROM "%s"' % t).fetchone()[0] for t in ('schema_migrations', 'pcom_profiles', 'merchant_mfa_factors', 'institutional_mfa_factors')}
+    if extra: extra(c)
+    if drop: drop(counts)
+    d = pathlib.Path(tempfile.mkdtemp()); (d / 'e.sql').write_text('\n'.join(c.iterdump())); (d / 'c.json').write_text(json.dumps(counts)); (d / 'COUNTS').write_text('PROFILES_BEFORE=3\nMFA_FACTORS_BEFORE=2\n'); return d
+def verify(d, state='before', counts=None):
+    return subprocess.run(['python3', str(ROOT / 'scripts/staging-deploy/verify_backup.py'), str(d / 'e.sql'), str(d / 'c.json'), str(d / (counts or 'COUNTS')), state], capture_output=True, text=True)
+class BackupVerification(unittest.TestCase):
+    def test_complete_backup_passes_with_the_protected_values(self):
+        r = verify(_export_and_counts()); self.assertEqual(r.returncode, 0, r.stderr); self.assertIn('receipts 41, profiles 3, MFA factors 2', r.stdout)
+    def test_each_discrepancy_fails_closed(self):
+        self.assertNotEqual(verify(_export_and_counts(lambda c: c.execute('INSERT INTO pcom_profiles VALUES (99)'))).returncode, 0)              # row drift after counting
+        self.assertNotEqual(verify(_export_and_counts(lambda c: c.execute('CREATE TABLE uncounted(x)'))).returncode, 0)                          # table not counted live
+        self.assertNotEqual(verify(_export_and_counts(drop=lambda cn: cn.pop('pcom_profiles'))).returncode, 0)                                  # counted table missing
+        self.assertNotEqual(verify(_export_and_counts(), state='after').returncode, 0)                                                           # 41 receipts but 43 expected
+        d = _export_and_counts(); (d / 'COUNTS').write_text('PROFILES_BEFORE=4\nMFA_FACTORS_BEFORE=2\n'); self.assertNotEqual(verify(d).returncode, 0)
+        d = _export_and_counts(); (d / 'COUNTS').write_text('PROFILES_BEFORE=3\nMFA_FACTORS_BEFORE=1\n'); self.assertNotEqual(verify(d).returncode, 0)
+        d = _export_and_counts(); (d / 'e.sql').write_text((d / 'e.sql').read_text() + '\nINSERT INTO nowhere VALUES (1);\n')
+        with self.assertRaises(Exception): verify(d).check_returncode()
+
 @unittest.skipUnless(shutil.which('node') and shutil.which('bash') and (ROOT / 'node_modules').exists(), 'node/bash needed')
 class OfflinePipeline(unittest.TestCase):
     def setUp(self):
@@ -228,6 +312,52 @@ class OfflinePipeline(unittest.TestCase):
         for secret in ('Zq9.synthetic-aud-value', 'c' * 32): self.assertNotIn(secret, out)
         log = (self.t / 'run/failure.redacted.log').read_text(); self.assertIn('lacks D1 permission', log); self.assertNotIn('Zq9.synthetic-aud-value', log)
         self.assertNotIn('--file', self.calls()); self.assertEqual(self.receipts(), 41)
+    # ---- TCDC-STAGING-PIPELINE-R04: hosted run #3 regression and D1 response handling ----
+    def tables(self): return [r[0] for r in sqlite3.connect(self.db).execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name NOT LIKE '\\_cf\\_%' ESCAPE '\\'")]
+    def test_hosted_run3_regression_counts_are_chunked_under_the_d1_compound_limit(self):
+        # D1 rejects a compound SELECT of more than 5 terms (verified against the real staging database). The old script sent ~120 and failed at 20_backup.sh:13.
+        r = self.run_pipe('verify-only'); self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        count_calls = [l for l in self.calls().splitlines() if 'UNION ALL' in l or 'count(*) AS c FROM' in l]
+        self.assertGreater(len(count_calls), 5); self.assertTrue(all(l.count('UNION ALL') + 1 <= 5 for l in count_calls))
+        got = json.loads((self.t / 'run/counts-at-export.json').read_text()); self.assertEqual(sorted(got), sorted(self.tables()))
+        self.assertIn('receipts 41', (self.t / 'run/backup-verify.txt').read_text()); self.assertNotIn('--file', self.calls())
+    def test_the_unchunked_statement_reproduces_the_hosted_failure_with_an_actionable_message(self):
+        union = ' UNION ALL '.join("SELECT '%s' AS t,count(*) AS c FROM \"%s\"" % (t, t) for t in self.tables()[:12])
+        script = 'source "%s/scripts/staging-deploy/common.sh"; say x; qrows "$1" >/dev/null; echo "REACHED-AFTER-FAILURE"' % ROOT
+        r = subprocess.run(['bash', '-c', script, 'x', union], env={**self.env, 'FAKE_D1': str(self.db)}, capture_output=True, text=True); out = r.stdout + r.stderr
+        self.assertNotEqual(r.returncode, 0); self.assertNotIn('REACHED-AFTER-FAILURE', out)
+        self.assertIn('Wrangler exited with status 1', out); self.assertIn('too many terms in compound SELECT', out); self.assertIn('--- Wrangler stdout (redacted', out)
+        for bad in ('SyntaxError', 'at JSON.parse', 'Unexpected end of JSON input'): self.assertNotIn(bad, out)          # no downstream parsing of the failed response
+        self.assertIn('too many terms in compound SELECT', (self.t / 'run/failure.redacted.log').read_text())
+    def test_wrangler_stdout_error_text_is_redacted(self):
+        script = 'source "%s/scripts/staging-deploy/common.sh"; qfield "SELECT 1" n' % ROOT; self.env['FAKE_FAIL'] = 'auth-error'
+        r = subprocess.run(['bash', '-c', script], env=self.env, capture_output=True, text=True); out = r.stdout + r.stderr + (self.t / 'run/failure.redacted.log').read_text()
+        self.assertNotEqual(r.returncode, 0); self.assertNotIn('Zq9.synthetic-aud-value', out); self.assertNotIn('c' * 32, out); self.assertIn('lacks D1 permission', out)
+    def test_unusable_d1_responses_stop_with_a_clear_message_and_change_nothing(self):
+        for mode, needle in (('empty-json', 'no output on stdout'), ('malformed-json', 'not valid JSON'), ('unsuccessful', 'D1 result 1 failed'), ('no-results', 'no results array')):
+            with self.subTest(mode):
+                r = self.run_pipe('verify-only', FAKE_FAIL=mode); out = r.stdout + r.stderr
+                self.assertNotEqual(r.returncode, 0); self.assertIn('D1 query failed', out); self.assertIn(needle, out)
+                for bad in ('SyntaxError', 'at JSON.parse', 'TypeError'): self.assertNotIn(bad, out)
+                self.assertNotIn('--file', self.calls()); self.assertFalse((self.t / 'run/backup.done').exists()); self.assertEqual(self.receipts(), 41)
+    def test_compact_and_banner_prefixed_json_are_accepted(self):
+        for mode in ('compact', 'banner'):
+            with self.subTest(mode):
+                r = self.run_pipe('verify-only', FAKE_FAIL=mode); self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertTrue((self.t / 'run/backup.done').exists())
+    def test_time_travel_and_deployments_failures_are_reported_not_parsed(self):
+        script = 'source "%s/scripts/staging-deploy/common.sh"; live_version; echo REACHED' % ROOT; (self.t / 'live').write_text('')
+        r = subprocess.run(['bash', '-c', script], env=self.env, capture_output=True, text=True); out = r.stdout + r.stderr
+        self.assertNotEqual(r.returncode, 0); self.assertNotIn('REACHED', out); self.assertIn('D1 RESPONSE ERROR', out); self.assertNotIn('SyntaxError', out)
+    def test_backup_proves_receipts_profiles_and_mfa_and_the_checksum(self):
+        r = self.run_pipe('verify-only'); self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        v = (self.t / 'run/backup-verify.txt').read_text(); self.assertIn('receipts 41', v); self.assertIn('profiles', v); self.assertIn('MFA factors', v)
+        sums = (self.t / 'run/BACKUP.SHA256').read_text().split(); self.assertEqual(sums[0], SH(self.t / 'run/staging-pre-release.sql'))
+    def test_state_drift_between_preflight_and_backup_is_refused(self):
+        self.env['FAKE_FAIL'] = ''; (self.t / 'run').mkdir(exist_ok=True)
+        r0 = self.run_pipe('verify-only'); self.assertEqual(r0.returncode, 0)
+        c = sqlite3.connect(self.db); (self.t / 'run/COUNTS').write_text('PROFILES_BEFORE=7\nMFA_FACTORS_BEFORE=0\n')
+        r = subprocess.run(['python3', str(ROOT / 'scripts/staging-deploy/verify_backup.py'), str(self.t / 'run/staging-pre-release.sql'), str(self.t / 'run/counts-at-export.json'), str(self.t / 'run/COUNTS'), 'before'], capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0); self.assertIn('profiles', r.stderr + r.stdout)
     def test_migration_failure_never_deploys(self):
         r = self.run_pipe('deploy', FAKE_FAIL='0043'); self.assertNotEqual(r.returncode, 0)
         self.assertNotIn('deploy', [l.split()[0] for l in self.calls().splitlines()]); self.assertEqual(self.receipts(), 42)
