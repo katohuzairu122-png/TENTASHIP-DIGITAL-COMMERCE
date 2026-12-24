@@ -9,7 +9,7 @@ import {registerMerchant,loginMerchant,changePassword,revokeAllSessions} from '.
 import {estimateStoreOrder,submitStoreOrder,estimatePersonalCheckout} from './order-submit-d1.mjs';
 import {merchantOrders,transitionMerchantOrder,guestOrder,guestOrderAlerts,cancelGuestOrder} from './order-http-d1.mjs';
 import {confirmInstitutionalEnrollment} from './institutional-enrollment-d1.mjs';
-import {startInstitutionalFactor,confirmInstitutionalFactor,loginInstitutional,institutionalSessionStatus,logoutInstitutional} from './institutional-mfa-d1.mjs';
+import {startInstitutionalFactor,confirmInstitutionalFactor,loginInstitutional,institutionalSessionStatus,logoutInstitutional,institutionalPublicStatus,activateNamedAuthority} from './institutional-mfa-d1.mjs';
 import {revokeConversionConsent} from './quote-conversion-d1.mjs';
 import {quoteCheckout,checkoutOptions} from './quote-checkout-d1.mjs';
 import {getContact,putContact,publicContact,publicLinks,guestOrderLinks,shareDeliveryLocation,guestDeliveryLocationStatus,merchantOrderLinks} from './contact-links-d1.mjs';
@@ -264,7 +264,9 @@ const institutional={
  '/api/v1/institutional/mfa/confirm':['POST',['email','password','confirmation','code'],(db,k,d,ip)=>confirmInstitutionalFactor(db,k,d.email,d.password,d.confirmation,d.code,ip)],
  '/api/v1/institutional/login':['POST',['email','password','code'],(db,k,d,ip)=>loginInstitutional(db,k,d.email,d.password,d.code,ip)],
  '/api/v1/institutional/session':['GET',[],(db,k,d,ip,t)=>institutionalSessionStatus(db,k,t)],
- '/api/v1/institutional/logout':['POST',[],(db,k,d,ip,t)=>logoutInstitutional(db,k,t)]
+ '/api/v1/institutional/logout':['POST',[],(db,k,d,ip,t)=>logoutInstitutional(db,k,t)],
+ '/api/v1/institutional/status':['GET',[],(db)=>institutionalPublicStatus(db)],
+ '/api/v1/institutional/authority/activate':['POST',[],(db,k,d,ip,t)=>activateNamedAuthority(db,k,t)]
 };
 // Explicitly inject trusted origin at transport boundary. Never trust request headers for IP.
 export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=null,authorizeStaging=null,mailer=disabledMailer,defer=null,mfaRing=null}){
@@ -376,6 +378,7 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(['mfa_already_enrolled','mfa_not_pending','mfa_not_enrolled'].includes(code))return reply(409,{error:code});
     if(code==='mfa_unavailable')return reply(503,{error:code});
     if(code==='institutional_unavailable')return reply(403,{error:code});
+    if(code==='transition_not_allowed')return reply(409,{error:code});
     if(code==='institutional_enrollment_unavailable')return reply(400,{error:'invalid_enrollment'});
     if(['consent_not_revocable','invalid_revision','invalid_request_token'].includes(code))return reply(409,{error:'consent_not_revocable'});
     if(['invalid_contact','invalid_location','invalid_contact_topic','consent_required'].includes(code))return reply(400,{error:code});

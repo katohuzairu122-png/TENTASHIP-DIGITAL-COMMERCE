@@ -213,3 +213,15 @@ body.pcom-shell:not(.pcom-signed-in) .lang-slot{margin-top:14px;display:flex;jus
 .pcom-shell .preview-shell .preview-frame{height:calc(100vh - 340px)}
 .pcom-shell fieldset[data-step=setup]{display:block}.pcom-shell fieldset[data-step=setup] .choice-group{width:100%}
 @media(max-width:420px){.pcom-shell .pcom-appbar{gap:6px}.pcom-shell .pcom-appbar button{padding:6px 10px;font-size:.88rem;min-height:40px}}
+/* Institutional administrator access: tabs, activation, authenticator setup. Same design system; no new authority. */
+.tcdc-institutional-access .access-intro{margin:0 0 12px;color:#44524e}
+.tcdc-institutional-access .access-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.tcdc-institutional-access .access-tabs button{flex:1 1 auto;min-height:44px;margin:0;border-radius:8px;white-space:normal}
+.tcdc-institutional-access .access-tabs button[aria-pressed=true]{background:#005b50;color:#fff}
+.tcdc-institutional-access .access-secret{display:block;padding:12px;border:1px dashed #087f70;border-radius:8px;background:#f4f6f5;font-size:1.05rem;letter-spacing:.08em;overflow-wrap:anywhere;user-select:all}
+.tcdc-institutional-access .access-hint{color:#44524e;font-size:.92rem}
+.tcdc-institutional-access .access-steps{padding-left:1.2em}
+.tcdc-institutional-access #status:empty{display:none}
+.tcdc-institutional-access #status{margin-top:12px;padding:10px 12px;border-radius:8px;background:#eef6f4;border:1px solid #cfe3de}
+.tcdc-institutional-access #authority-panel{margin-top:16px;padding:12px;border:1px solid #cfe3de;border-radius:8px;background:#f4faf8}
+.tcdc-institutional-access input,.tcdc-institutional-access button{max-width:100%}

@@ -197,3 +197,10 @@ export async function changeNamedPlatform(db,key,token,resource,target,d){
 
 // Internal scoped SQL witness for delegated governance; not a public endpoint.
 export {scoped as namedGovernanceScope};
+
+// Non-secret workspace posture for the sign-in page. Reveals only whether named MFA authority is on and whether any
+// unexpired legacy synthetic credential still exists, so the interface can hide legacy access once it is retired.
+export async function institutionalPublicStatus(db){
+  const r=await db.prepare("SELECT ("+MODE+") AS named,EXISTS(SELECT 1 FROM platform_credentials WHERE revoked_at IS NULL AND expires_at>unixepoch()) AS legacy WHERE "+GUARD).first();
+  need(r);return {named_authority:!!r.named,legacy_access_available:!r.named&&!!r.legacy};
+}
