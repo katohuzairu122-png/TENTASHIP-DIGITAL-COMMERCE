@@ -34,6 +34,10 @@ jobs:
     outputs:
       commit: ${{ steps.gate.outputs.commit }}
     steps:
+      - uses: actions/checkout@v4   # the CI gate script comes from the default branch this run executes from (never from the release commit)
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/staging-deploy
       - name: Refuse anything but a typed, well-formed request on the default branch
         id: gate
         env:
@@ -51,8 +55,9 @@ jobs:
           case "$code" in identical|behind) ;; *) echo "::error::commit is not an ancestor of the default branch (status: $code); merge it first"; exit 1;; esac
           # Hosted CI must be green on BOTH the release commit and the pins commit this run executes from.
           for sha in "$SRC" "${{ github.sha }}"; do
-            gh api "repos/${{ github.repository }}/commits/$sha/check-runs?per_page=100" --jq '[.check_runs[]|{name,status,conclusion}]' >"$RUNNER_TEMP/checks-$sha.json"
-            node -e 'const c=JSON.parse(require("fs").readFileSync(process.argv[1]));if(c.length<8){console.error("fewer than 8 check runs on "+process.argv[2]+": CI has not run");process.exit(1)}const bad=c.filter(x=>x.status!=="completed"||!["success","skipped","neutral"].includes(x.conclusion));if(bad.length){console.error("not green: "+bad.map(x=>x.name+"="+(x.conclusion||x.status)).join(", "));process.exit(1)}console.log(process.argv[2].slice(0,7)+": "+c.length+" check runs, all green")' "$RUNNER_TEMP/checks-$sha.json" "$sha"
+            gh api "repos/${{ github.repository }}/commits/$sha/check-runs?per_page=100" >"$RUNNER_TEMP/checks-$sha.json"
+            gh api "repos/${{ github.repository }}/actions/runs?head_sha=$sha&per_page=100" >"$RUNNER_TEMP/runs-$sha.json"
+            node scripts/staging-deploy/ci_gate.mjs "$RUNNER_TEMP/checks-$sha.json" "$RUNNER_TEMP/runs-$sha.json" "$sha"
           done
           echo "commit=$SRC" >>"$GITHUB_OUTPUT"
   deploy:

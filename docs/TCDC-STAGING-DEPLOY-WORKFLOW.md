@@ -41,3 +41,7 @@ Git Bash prompts with GitHub's Environment approval, and keeps `scripts/staging-
 
 ## Not verified
 Real Wrangler output formats beyond those already exercised by the Owner's earlier staging runs; GitHub Environment gating (configuration is the Owner's); the live `unauthenticated != 200` probe. Production remains NO-GO.
+
+## CI prerequisite gate and the self-check deadlock (TCDC-STAGING-ACCEPTANCE-03)
+Root cause: the authorize job required every check run on both the release commit and the commit the workflow executes from to be completed and green. A manually dispatched run attaches its own jobs (`authorize-and-verify-source`, `staging-*`) to the run commit, so the gate saw its own unfinished job and could never pass (exit 1).
+Correction: `scripts/staging-deploy/ci_gate.mjs` (loaded from the default branch). It excludes ONLY check runs whose job belongs to a run of `.github/workflows/staging-deploy.yml` (matched by workflow path and by the run id in `details_url`, never by name). It then requires ten explicit checks (Local acceptance 3.11 and 3.13, browser, escrow ubuntu and windows, atomic-probe, d1-runtime, runtime, container, release-package) to be present and `success`, and every other check present to be completed and success/skipped/neutral. Missing, failed, cancelled, timed-out, queued, in-progress, truncated (>100) or unidentifiable evidence fails closed. Owner approval, main-only, pins, checksums and verify-only protections are unchanged. Offline tests: `CiGateDeadlock` in `tests/test_staging_deploy_workflow.py`.
