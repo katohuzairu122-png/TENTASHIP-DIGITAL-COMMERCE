@@ -32,9 +32,23 @@ on_err(){ local rc=$? line="${BASH_LINENO[0]}" cmd="$BASH_COMMAND" msg tail; tra
   { echo; echo "$msg"; [ -z "$tail" ] || { echo "--- last Wrangler messages (redacted):"; echo "$tail"; }; } | tee -a "$RUN_DIR/failure.redacted.log" >&2
   printf 'STOP %s\n' "$msg" >>"$EVIDENCE"; echo "::error title=Staging step failed::$msg" >&2; exit "$rc"; }
 set -E; trap on_err ERR
-sql(){ WR d1 execute "$DB_NAME" --remote --json --command "$1" 2>>"$RUN_DIR/wrangler.err"; }
-jfield(){ node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const i=s.search(/^\[\s*$/m);if(i<0)throw Error("no JSON result");const j=JSON.parse(s.slice(i));console.log(j[0].results[0][process.argv[1]])}catch(e){console.error("Wrangler returned no usable JSON result ("+e.message+")");process.exit(1)}})' "$1"; }
-jrows(){ node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const i=s.search(/^\[\s*$/m);if(i<0)throw Error("no JSON result");const j=JSON.parse(s.slice(i));console.log(JSON.stringify(j[0].results))}catch(e){console.error("Wrangler returned no usable JSON result ("+e.message+")");process.exit(1)}})'; }
-live_version(){ WR deployments list --name "$WORKER" --json 2>>"$RUN_DIR/wrangler.err" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const d=JSON.parse(s.slice(s.search(/[\[{]/)));const l=Array.isArray(d)?d:(d.deployments||[]);const x=l[l.length-1]||l[0];const v=x&&(x.versions||[]).sort((a,b)=>b.percentage-a.percentage)[0];console.log(v?v.version_id:"")})'; }
+# ---- D1 access. Every query writes Wrangler's STDOUT to a file and its stderr to wrangler.err; the exit status is checked BEFORE anything is parsed, and the
+# parser (d1json.mjs) reads that file, never a pipe. A failed or unusable response therefore stops with one actionable, redacted message (the real cause:
+# Wrangler's own error text, which with --json is printed on STDOUT), and nothing downstream ever parses it. Use qrows/qfield via an assignment:
+#   v=$(qfield "SELECT ..." n) || die ...   (never inside "[ $(...) = x ]", where a failure would be masked).
+D1_OUT="$RUN_DIR/d1.out"; D1_ERR="$RUN_DIR/d1.parse.err"; HERE="${HERE:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
+q_fail(){ # $1 reason  $2 statement (first 200 characters are shown; statements here contain no secrets)
+  { echo; echo "STOP: D1 query failed: $1"; echo "statement: $(printf '%s' "$2" | tr '\n' ' ' | head -c 200 | redact)"
+    if [ -s "$D1_OUT" ]; then echo "--- Wrangler stdout (redacted, last 12 lines):"; tail -n 12 "$D1_OUT" | head -c 1500 | redact; fi
+    if [ -s "$RUN_DIR/wrangler.err" ]; then echo "--- Wrangler stderr (redacted, last 12 lines):"; tail -n 12 "$RUN_DIR/wrangler.err" | redact; fi; } | tee -a "$RUN_DIR/failure.redacted.log" >&2
+  printf 'STOP D1 query failed: %s\n' "$1" >>"$EVIDENCE"; return 1; }
+q(){ local rc=0; : >"$D1_OUT"; WR d1 execute "$DB_NAME" --remote --json --command "$1" >"$D1_OUT" 2>>"$RUN_DIR/wrangler.err" || rc=$?
+  [ "$rc" = 0 ] || { q_fail "Wrangler exited with status $rc" "$1"; return 1; }; }
+qrows(){ q "$1" || return 1; node "$HERE/d1json.mjs" "$D1_OUT" rows 2>"$D1_ERR" || { q_fail "$(cat "$D1_ERR")" "$1"; return 1; }; }
+qfield(){ q "$1" || return 1; node "$HERE/d1json.mjs" "$D1_OUT" field "$2" 2>"$D1_ERR" || { q_fail "$(cat "$D1_ERR")" "$1"; return 1; }; }
+qcolumn(){ q "$1" || return 1; node "$HERE/d1json.mjs" "$D1_OUT" column "$2" 2>"$D1_ERR" || { q_fail "$(cat "$D1_ERR")" "$1"; return 1; }; }
+live_version(){ local rc=0 f="$RUN_DIR/deployments.out"; : >"$f"; WR deployments list --name "$WORKER" --json >"$f" 2>>"$RUN_DIR/wrangler.err" || rc=$?
+  if [ "$rc" != 0 ]; then D1_OUT="$f" q_fail "wrangler deployments list exited with status $rc" "deployments list"; return 1; fi
+  node "$HERE/d1json.mjs" "$f" liveversion 2>"$D1_ERR" || { D1_OUT="$f" q_fail "$(cat "$D1_ERR")" "deployments list"; return 1; }; }
 receipts_match_source(){ # $1 receipts json file, $2 expected count: every receipt hash equals the pinned source bytes
  node -e 'const fs=require("fs"),c=require("crypto");const r=JSON.parse(fs.readFileSync(process.argv[1]));const d=process.argv[2];let bad=[];for(const x of r){const p=d+"/"+x.version;if(!fs.existsSync(p)||c.createHash("sha256").update(fs.readFileSync(p)).digest("hex")!==x.sha256)bad.push(x.version)}if(r.length!==Number(process.argv[3])||bad.length){console.error("receipts:",r.length,"mismatch:",bad.join(","));process.exit(1)}' "$1" "$SRC_DIR/migrations" "$2"; }

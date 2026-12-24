@@ -5,7 +5,15 @@ import json, os, re, shutil, sqlite3, sys, hashlib
 a = sys.argv[1:]; db_path = os.environ['FAKE_D1']; log = os.environ['FAKE_LOG']
 open(log, 'a').write(' '.join(a) + '\n')
 fail = os.environ.get('FAKE_FAIL', '')
-def out_json(rows): print(json.dumps([{'results': rows, 'success': True}], indent=2))
+def out_json(rows):
+    # Real `wrangler d1 execute --json` prints a multi-line array; FAKE_FAIL selects other shapes a hosted run could meet.
+    if fail == 'empty-json': return
+    if fail == 'malformed-json': print('[ {"results": [ {"n": '); return
+    if fail == 'unsuccessful': print(json.dumps([{'results': [], 'success': False, 'error': 'D1_ERROR: something failed'}], indent=2)); return
+    if fail == 'no-results': print(json.dumps([{'success': True}], indent=2)); return
+    if fail == 'banner': print(' \u26c5\ufe0f wrangler 4.176.0\n-------------------')
+    doc = [{'results': rows, 'success': True}]
+    print(json.dumps(doc) if fail == 'compact' else json.dumps(doc, indent=2))
 def opt(n):
     return a[a.index(n) + 1] if n in a else None
 if a[0] == 'whoami':
@@ -14,6 +22,10 @@ if a[:2] == ['d1', 'execute']:
     c = sqlite3.connect(db_path); c.isolation_level = None
     if fail == 'auth-error' and opt('--command'):
         sys.stderr.write('Authentication error [code: 10000] for ' + os.environ.get('TCDC_ACCESS_AUD', '') + ': token lacks D1 permission\n'); sys.exit(1)
+    if opt('--command') and opt('--command').upper().count('UNION ALL') + 1 > 5 and not os.environ.get('FAKE_NO_COMPOUND_LIMIT'):
+        # D1 really rejects a compound SELECT with more than 5 terms. Wrangler --json prints the error object on STDOUT, exits 1 and leaves STDERR empty:
+        # exactly what the hosted run #3 showed (empty "last Wrangler messages", no explanation).
+        print(json.dumps({'error': {'text': 'too many terms in compound SELECT: SQLITE_ERROR [code: 7500]', 'kind': 'error', 'name': 'APIError', 'code': 7500}}, indent=2)); sys.exit(1)
     if opt('--command'):
         cur = c.execute(opt('--command')); cols = [d[0] for d in cur.description] if cur.description else []
         out_json([dict(zip(cols, r)) for r in cur.fetchall()]); sys.exit(0)
