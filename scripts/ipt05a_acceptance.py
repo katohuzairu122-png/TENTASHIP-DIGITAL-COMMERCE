@@ -130,7 +130,7 @@ def main():
     from tcdc.pg_runtime import PgTestConfig
     from tcdc.pg_pool import PgPool
     with TemporaryDirectory() as root:
-        with pg_connect() as raw:check(initialize(raw,'tcdc_ipt05_reservations')==42,'schema')
+        with pg_connect() as raw:check(initialize(raw,'tcdc_ipt05_reservations')==43,'schema')
         pool=PgPool(maximum=4)
         try:
             cfg=PgTestConfig('test',Path(root),schema='tcdc_ipt05_reservations',pool=pool)

@@ -5,7 +5,8 @@ import {createHash} from 'node:crypto';
 const sha=v=>createHash('sha256').update(v).digest('hex');
 const integer=(n,lo,hi)=>Number.isSafeInteger(n)&&n>=lo&&n<=hi;
 function need(ok,code){if(!ok)throw Error(code);}
-export const requestGate=b=> "EXISTS(SELECT 1 FROM platform_controls p WHERE p.id=1 AND p.requests_paused=0) AND NOT EXISTS(SELECT 1 FROM business_governance p WHERE p.business_id="+b+" AND p.state='paused') AND EXISTS(SELECT 1 FROM licence_policy p WHERE p.id=1 AND ((p.strict=0 AND NOT EXISTS(SELECT 1 FROM commercial_licences l WHERE l.business_id="+b+")) OR EXISTS(SELECT 1 FROM commercial_licences l WHERE l.business_id="+b+" AND l.plan_id IN ('growth','white_label','enterprise') AND l.status='active' AND l.starts_at<=unixepoch() AND l.expires_at>unixepoch()))) AND NOT EXISTS(SELECT 1 FROM pcom_entitlements e WHERE e.business_id="+b+" AND e.tier='display')";
+import {FREE_REQUESTS} from './free-gates-d1.mjs';
+export const requestGate=b=> "EXISTS(SELECT 1 FROM platform_controls p WHERE p.id=1 AND p.requests_paused=0) AND NOT EXISTS(SELECT 1 FROM business_governance p WHERE p.business_id="+b+" AND p.state='paused') AND EXISTS(SELECT 1 FROM licence_policy p WHERE p.id=1 AND ((p.strict=0 AND NOT EXISTS(SELECT 1 FROM commercial_licences l WHERE l.business_id="+b+")) OR EXISTS(SELECT 1 FROM commercial_licences l WHERE l.business_id="+b+" AND l.plan_id IN ('growth','white_label','enterprise') AND l.status='active' AND l.starts_at<=unixepoch() AND l.expires_at>unixepoch()))) AND NOT EXISTS(SELECT 1 FROM pcom_entitlements e WHERE e.business_id="+b+" AND e.tier='display') AND "+FREE_REQUESTS(b);
 const witness="EXISTS(SELECT 1 FROM identity_audit a WHERE a.id=? AND a.business_id=? AND a.target_id=?)";
 function eligible(lo,hi){
   // Current revision determines the candidate weight; each existing

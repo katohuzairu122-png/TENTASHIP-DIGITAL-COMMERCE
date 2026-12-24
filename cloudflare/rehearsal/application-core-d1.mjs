@@ -21,6 +21,7 @@ import {stockView,initializeStock,reconcileStock} from './inventory-authoring-d1
 import {overview} from './merchant-overview-d1.mjs';
 import {publishDraft} from './catalogue-stock-d1.mjs';
 import {withdrawCatalogue} from './commercial-d1.mjs';
+import {freeOnboardingPolicy,setFreeOnboardingPolicy} from './free-onboarding-d1.mjs';
 import {catalogueSettings,configureCheckout} from './commerce-settings-d1.mjs';
 import {requestView,submitRequestHttp,merchantRequestAction,guestRequestAction,authorizeRequestHttp,convertRequestHttp} from './request-http-d1.mjs';
 import {createGroup,linkCollection,renameEntry,uploadCatalogueImage} from './catalogue-authoring-d1.mjs';
@@ -196,6 +197,7 @@ function commerceRoute(path,method){
  if(update)return method==='POST'?['POST',['kind','expected_revision','reason'],(db,k,d,ip,t)=>incidentUpdates(db,k,t,update[1],d)]:['GET',[],(db,k,d,ip,t)=>incidentUpdates(db,k,t,update[1])];
  const page=/^\/api\/v1\/platform\/audit-page\/([0-9]{1,19})$/.exec(path);
  if(page)return ['GET',[],(db,k,d,ip,t)=>auditPage(db,k,t,Number(page[1]))];
+ if(path==='/api/v1/platform/free-onboarding')return method==='PUT'?['PUT',['enabled','listing_limit','orders','requests','expected_revision','reason'],(db,k,d,ip,t)=>setFreeOnboardingPolicy(db,k,t,d)]:['GET',[],(db,k,d,ip,t)=>freeOnboardingPolicy(db,k,t)];
  const prv=/^\/api\/v1\/platform\/publication-reviews(?:\/([a-f0-9]{32}))?$/.exec(path);
  if(prv){const [,id]=prv;if(!id)return method==='GET'?['GET',[],(db,k,d,ip,t)=>listReviews(db,k,t)]:null;return method==='POST'?['POST',['decision','expected_revision','reason'],(db,k,d,ip,t)=>decideReview(db,k,t,id,d)]:['GET',[],(db,k,d,ip,t)=>readReview(db,k,t,id)];}
  const platform=/^\/api\/v1\/platform\/(overview|controls|businesses|incidents|audit|pcom)(?:\/([a-f0-9]{32}))?$/.exec(path);
@@ -404,14 +406,14 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(['service_rule_unavailable_or_stale','service_rule_required','service_mode_restricted','service_duration_restricted','ambiguous_service_time','outside_service_window','service_unavailable','walkin_unavailable_or_stale','walkin_transition_not_allowed'].includes(code))return reply(409,{error:code});
     if(['invalid_resource','invalid_controls','invalid_review'].includes(code))return reply(400,{error:code});
     if(code==='platform_forbidden')return reply(403,{error:code});
-    if(['platform_forbidden_or_stale','review_prerequisites_required','consent_stale','review_required'].includes(code))return reply(409,{error:code});
+    if(['platform_forbidden_or_stale','free_policy_stale','review_prerequisites_required','consent_stale','review_required'].includes(code))return reply(409,{error:code});
     if(['invalid_case','invalid_policy_scope','invalid_policy_content','invalid_update','invalid_cursor'].includes(code))return reply(400,{error:code});
     if(code==='self_review_forbidden')return reply(403,{error:code});
     if(['governance_stale','privacy_unavailable'].includes(code))return reply(409,{error:code});
     if(['invalid_reservation','invalid_action'].includes(code))return reply(400,{error:code});
     if(['reservation_unavailable','hold_unavailable_or_stale','commercial_hold_managed_by_request','compensation_unavailable_or_stale','reservation_conversion_unavailable','expiry_job_unavailable'].includes(code))return reply(409,{error:code});
     if(code==='media_unavailable')return reply(503,{error:code});
-    if(['invalid_alert','invalid_workspace_revision','invalid_review_request'].includes(code))return reply(400,{error:code});
+    if(['invalid_alert','invalid_workspace_revision','invalid_review_request','invalid_free_policy'].includes(code))return reply(400,{error:code});
     if(['review_unavailable','review_not_required','review_already_pending','business_review_first','menu_incomplete','review_stale','stale_review','item_unavailable','publication_approval_required'].includes(code))return reply(409,{error:code});
     if(['stale_workspace_revision','material_classification_unavailable','unchanged_classification'].includes(code))return reply(409,{error:code});
     if([

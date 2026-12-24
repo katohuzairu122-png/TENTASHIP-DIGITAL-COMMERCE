@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Shared settings for the TCDC-FINAL staging release (migration 0042 + Worker + 31 assets) (restricted staging only). Sourced by the numbered scripts.
+# Shared settings for the TCDC-FINAL staging release (migrations 0042 and 0043 + Worker + 31 assets) (restricted staging only). Sourced by the numbered scripts.
 # Nothing here reads or prints a secret. The only operator-supplied non-secret values (namespace, Access AUD) are
 # prompted in 03_deploy.sh, kept in a private run folder outside Git, and the generated config is deleted afterwards.
 set -euo pipefail
@@ -8,7 +8,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$HERE/RELEASE.pin"
 case "${SOURCE_COMMIT:-UNSET}" in UNSET*|"") echo "STOP: RELEASE.pin is not filled in. The Owner-reviewed release package must be pinned first." >&2; exit 1;; esac
 [[ "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ && "$BUNDLE_SHA256" =~ ^[0-9a-f]{64}$ && "$ASSET_COUNT" =~ ^[0-9]+$ ]] || { echo "STOP: RELEASE.pin has malformed values" >&2; exit 1; }
-export SOURCE_COMMIT BUNDLE_SHA256 ASSET_COUNT MIGRATION_0042_SHA256
+export SOURCE_COMMIT BUNDLE_SHA256 ASSET_COUNT MIGRATION_0042_SHA256 MIGRATION_0043_SHA256
 export CLOUDFLARE_ACCOUNT_ID=b0ca727d821092e2e14720223ac07edb      # INFINICUS LLC
 export DB_NAME=tentaship-commerce-db-staging
 export WORKER=tentaship-commerce-staging
@@ -16,9 +16,9 @@ export HOST=commerce-staging.tentaship.com
 export WRANGLER_SEND_METRICS=false
 export CI=1
 ROOT="${TCDC_EXEC_ROOT:-/d/TCDC-staging-exec-final}"                      # private backup/run area on D: (Git Bash path style)
-EXPECTED_RECEIPTS_BEFORE=41; EXPECTED_LAST_BEFORE=0041_publication_enforcement.sql; EXPECTED_RECEIPTS_AFTER=42; EXPECTED_LAST_AFTER=0042_location_management.sql
+EXPECTED_RECEIPTS_BEFORE=41; EXPECTED_LAST_BEFORE=0041_publication_enforcement.sql; EXPECTED_RECEIPTS_AFTER=43; EXPECTED_LAST_AFTER=0043_free_onboarding.sql
 EXPECTED_BASELINE_PREFIX=82cf3c08   # Worker version deployed by the RFINAL staging run (read from live by preflight; must match)
-MIGRATION_FILE=0042_location_management.sql
+MIGRATIONS=(0042_location_management.sql 0043_free_onboarding.sql); PIN_OF(){ case "$1" in 0042_*) echo "$MIGRATION_0042_SHA256";; 0043_*) echo "$MIGRATION_0043_SHA256";; esac; }
 WR(){ npx --yes wrangler@4.176.0 "$@"; }
 say(){ printf '\n== %s\n' "$*"; }
 ok(){ printf '   OK   %s\n' "$*"; }

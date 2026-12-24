@@ -2051,3 +2051,72 @@ TCDC_I18N.messages([
 ["Mark all shown as read", "Marquer tout comme lu", "تحديد الكل كمقروء"]
 ]);
 TCDC_I18N.messages([["Free to start. No card or payment details are collected.", "Gratuit pour commencer. Aucune carte ni donnée de paiement n'est demandée.", "مجاني للبدء. لا يتم جمع بطاقة أو بيانات دفع."]]);
+// TCDC-FINAL-R01A/B: settings hub, free plan and dashboards. French and Arabic are unreviewed.
+TCDC_I18N.messages([
+["Business profile", "Profil de l'entreprise", "ملف النشاط التجاري"],
+["Business settings", "Paramètres de l'entreprise", "إعدادات النشاط التجاري"],
+["Contact and directions", "Contact et itinéraire", "الاتصال والاتجاهات"],
+["Customer questions", "Questions des clients", "أسئلة العملاء"],
+["Customer questions, quotations and bookings appear under Messages. Alerts are shown here only; no email or text messages are sent.", "Les questions, devis et réservations des clients apparaissent dans Messages. Les alertes s'affichent ici uniquement ; aucun e-mail ni SMS n'est envoyé.", "تظهر أسئلة العملاء وعروض الأسعار والحجوزات ضمن الرسائل. تظهر التنبيهات هنا فقط ولا يتم إرسال بريد إلكتروني أو رسائل نصية."],
+["Customers and messages", "Clients et messages", "العملاء والرسائل"],
+["Everything about your business in one place. Day-to-day work stays in Home, Products or Services, Menu, Orders and Messages.", "Tout sur votre entreprise au même endroit. Le travail quotidien reste dans Accueil, Produits ou Services, Menu, Commandes et Messages.", "كل ما يخص نشاطك في مكان واحد. يبقى العمل اليومي في الرئيسية والمنتجات أو الخدمات والقائمة والطلبات والرسائل."],
+["Free to start", "Gratuit pour commencer", "مجاني للبدء"],
+["Help", "Aide", "مساعدة"],
+["History", "Historique", "السجل"],
+["Listings", "Fiches", "القوائم"],
+["Locations", "Lieux", "المواقع"],
+["Mark an item sold out from its menu. Remove it from your menu to hide it. Nothing is deleted and your history is kept.", "Marquez un article comme épuisé depuis son menu. Retirez-le de votre menu pour le masquer. Rien n'est supprimé et votre historique est conservé.", "حدّد عنصرًا كنافد من قائمته. أزله من قائمتك لإخفائه. لا يُحذف شيء ويُحفظ سجلك."],
+["New booking requests", "Nouvelles demandes de réservation", "طلبات حجز جديدة"],
+["New quotation requests", "Nouvelles demandes de devis", "طلبات عروض أسعار جديدة"],
+["No active plan", "Aucune offre active", "لا توجد خطة نشطة"],
+["No alerts yet.", "Aucune alerte pour le moment.", "لا توجد تنبيهات بعد."],
+["No reviews yet.", "Aucune vérification pour le moment.", "لا توجد مراجعات بعد."],
+["Not allowed", "Non autorisé", "غير مسموح"],
+["Notifications", "Notifications", "الإشعارات"],
+["Paid plans are not available. Free limits can change; your orders and history are always kept.", "Les offres payantes ne sont pas disponibles. Les limites gratuites peuvent changer ; vos commandes et votre historique sont toujours conservés.", "الخطط المدفوعة غير متاحة. قد تتغير الحدود المجانية، وتبقى طلباتك وسجلك محفوظة دائمًا."],
+["Plan", "Offre", "الخطة"],
+["Plan set by Tentaship", "Offre définie par Tentaship", "خطة حددتها Tentaship"],
+["Published menus", "Menus publiés", "القوائم المنشورة"],
+["Published services", "Services publiés", "الخدمات المنشورة"],
+["Publishing", "Publication", "النشر"],
+["Recent alerts", "Alertes récentes", "التنبيهات الأخيرة"],
+["Requests and quotations", "Demandes et devis", "الطلبات وعروض الأسعار"],
+["Review decisions", "Décisions de vérification", "قرارات المراجعة"],
+["Review decisions and recent alerts. Orders, requests and stock keep their own history in their own tabs.", "Décisions de vérification et alertes récentes. Les commandes, demandes et stocks gardent leur historique dans leurs onglets.", "قرارات المراجعة والتنبيهات الأخيرة. للطلبات والطلبات الخاصة والمخزون سجلها في تبويباتها."],
+["Sold out or removed items", "Articles épuisés ou retirés", "العناصر النافدة أو المزالة"],
+["The free plan has no card, no payment and no subscription.", "L'offre gratuite n'a ni carte, ni paiement, ni abonnement.", "الخطة المجانية بلا بطاقة ولا دفع ولا اشتراك."],
+["You can keep preparing items privately. New listings, orders and requests are paused until Tentaship turns the free plan on for your business.", "Vous pouvez continuer à préparer vos articles en privé. Les nouvelles fiches, commandes et demandes sont suspendues tant que Tentaship n'a pas activé l'offre gratuite pour votre entreprise.", "يمكنك متابعة تجهيز العناصر بشكل خاص. تتوقف القوائم والطلبات والطلبات الجديدة إلى أن تفعّل Tentaship الخطة المجانية لنشاطك."],
+["Your business and first menu are checked once by Tentaship. Later products, prices, stock and menu updates never need review.", "Votre entreprise et votre premier menu sont vérifiés une seule fois par Tentaship. Les produits, prix, stocks et mises à jour de menu ultérieurs ne nécessitent aucune vérification.", "تراجع Tentaship نشاطك وقائمتك الأولى مرة واحدة. لا تحتاج المنتجات والأسعار والمخزون وتحديثات القائمة اللاحقة إلى مراجعة."],
+["Your business dashboard", "Tableau de bord de votre entreprise", "لوحة نشاطك التجاري"],
+["Your business is on the free plan. No card or payment details are collected and there is no paid subscription.", "Votre entreprise est sur l'offre gratuite. Aucune carte ni donnée de paiement n'est collectée et il n'y a pas d'abonnement payant.", "نشاطك على الخطة المجانية. لا تُجمع بطاقة أو بيانات دفع ولا يوجد اشتراك مدفوع."],
+["Your product dashboard", "Tableau de bord de vos produits", "لوحة منتجاتك"],
+["Your quotation dashboard", "Tableau de bord de vos devis", "لوحة عروض الأسعار"],
+["Your service dashboard", "Tableau de bord de vos services", "لوحة خدماتك"],
+["listings", "fiches", "قوائم"]
+]);
+TCDC_I18N.messages([
+["Allowed", "Autorisé", "مسموح"],
+["Back to settings", "Retour aux paramètres", "العودة إلى الإعدادات"]
+]);
+// TCDC-FINAL-R01C: unified merchant inbox. French and Arabic are unreviewed.
+TCDC_I18N.messages([
+["Customer quotations, bookings, questions and new orders in one list. Replies stay in the same conversation as the request. No email or text messages are sent.", "Devis, réservations, questions et nouvelles commandes des clients dans une seule liste. Les réponses restent dans la même conversation que la demande. Aucun e-mail ni SMS n'est envoyé.", "عروض الأسعار والحجوزات والأسئلة والطلبات الجديدة للعملاء في قائمة واحدة. تبقى الردود في نفس محادثة الطلب. لا يتم إرسال بريد إلكتروني أو رسائل نصية."],
+["Filter messages", "Filtrer les messages", "تصفية الرسائل"],
+["Manage booking", "Gérer la réservation", "إدارة الحجز"],
+["New order", "Nouvelle commande", "طلب جديد"],
+["No messages in this view.", "Aucun message dans cette vue.", "لا توجد رسائل في هذا العرض."],
+["Nothing is waiting for you.", "Rien n'attend votre réponse.", "لا شيء ينتظرك."],
+["Open orders", "Ouvrir les commandes", "فتح الطلبات"],
+["Refresh messages", "Actualiser les messages", "تحديث الرسائل"],
+["Waiting for you to accept or reject.", "En attente de votre acceptation ou de votre refus.", "بانتظار قبولك أو رفضك."],
+["waiting for your reply or decision", "en attente de votre réponse ou décision", "بانتظار ردك أو قرارك"],
+["Bookings", "Réservations", "الحجوزات"],
+["Questions", "Questions", "الأسئلة"],
+["Product question", "Question sur un produit", "سؤال عن منتج"]
+]);
+TCDC_I18N.messages([
+["Read the note above, make the changes, then send it again. Your products stay private and nothing is lost.", "Lisez la note ci-dessus, apportez les modifications puis renvoyez. Vos produits restent privés et rien n'est perdu.", "اقرأ الملاحظة أعلاه وأجرِ التعديلات ثم أرسل مرة أخرى. تبقى منتجاتك خاصة ولا يضيع شيء."],
+["Resubmit business for review", "Soumettre à nouveau l'entreprise", "إعادة إرسال النشاط للمراجعة"],
+["Resubmit menu for review", "Soumettre à nouveau le menu", "إعادة إرسال القائمة للمراجعة"]
+]);
+TCDC_I18N.messages([["New orders", "Nouvelles commandes", "طلبات جديدة"]]);

@@ -1,0 +1,43 @@
+# TCDC-FINAL-R01E — Owner-authorized staging deployment workflow
+
+Status: IMPLEMENTED — VALIDATION PENDING on GitHub-hosted runners. **Never executed against Cloudflare.** Production is not reachable from it.
+
+## What it is
+`.github/workflows/staging-deploy.yml` (manual `workflow_dispatch` only) plus `scripts/staging-deploy/` (non-interactive steps). It replaces typed
+Git Bash prompts with GitHub's Environment approval, and keeps `scripts/staging-exec-final/` as the emergency fallback (also updated for 0042 → 0043).
+
+## Gates, in order (the run stops at the first failure)
+1. **authorize job** — runs only from the default branch; `source_commit` is a full 40-hex SHA; `deploy` needs the exact text `DEPLOY TO STAGING`;
+   the commit must be an ancestor of the default branch; hosted CI must be completed and green on both the release commit and the pins commit.
+2. **`staging` Environment approval** — required reviewers (Owner) before the deploy job receives any secret.
+3. Secrets present (values masked, never printed); `RELEASE.pin` `SOURCE_COMMIT` equals the requested commit.
+4. Package built twice from the commit; byte-identical Worker bundle required; `verify_release_package.py`; `sha256sum -c SHA256SUMS`.
+5. **Preflight (read-only)**: bundle hash = pin; 0042/0043 bytes = pins; Cloudflare account = INFINICUS; live ledger is exactly 41 (before) or 43 (already
+   migrated) receipts, every receipt hash equals source bytes, 0 foreign-key violations; live Worker version starts with `STAGING_BASELINE_VERSION_PREFIX`;
+   protected counts recorded (profiles, MFA factors).
+6. **Backup**: Time Travel bookmark recorded; D1 export; export is loaded into an empty SQLite, `integrity_check` must be `ok` and every table's row count must equal
+   the remote counts taken at export time. Only then may a migration run.
+7. **Migrate** (deploy mode): 0042 then 0043; each file + its receipt as ONE import, receipt last; hash and FK checks after each; stop on any failure; never retry;
+   final check: 43 receipts equal source bytes, expected objects present, every enrolled profile has a free-onboarding grant.
+8. **Deploy**: config generated without `routes`, `workers_dev` / previews off; dry run must upload the verified bundle byte-for-byte with 31 assets and expected bindings; config deleted afterwards.
+9. **Accept**: live version = deployed version; receipts 43; FK clean; profile and MFA-factor counts unchanged; unauthenticated requests to the staging host must not return 200 (Cloudflare Access).
+10. **Evidence artifact** (always): redacted log, backup *checksum* (the export itself is never uploaded), receipts, versions. No secrets.
+
+`verify-only` performs steps 1–6 and makes **no remote change**. `concurrency: tcdc-staging-deploy` (no cancel) prevents two runs at once.
+
+## Owner configuration (one-time, in GitHub → Settings; nothing is done by the agent)
+1. Environments → **New environment `staging`**: add yourself as *Required reviewer*; restrict deployment branches to `main`.
+2. Environment **secrets**: `CLOUDFLARE_API_TOKEN` (least privilege: Workers Scripts Edit, D1 Edit, R2 Read/Edit and Account Settings Read, scoped to the INFINICUS staging resources only — create a *new* token; never reuse one pasted in chat), `TCDC_NAMESPACE`, `TCDC_ACCESS_AUD`.
+3. Environment **variable** `STAGING_BASELINE_VERSION_PREFIX` = first 8 characters of the live Worker version (currently `82cf3c08`).
+4. Merge PR #82, then a pins-only change filling `SOURCE_COMMIT` and `BUNDLE_SHA256` in `scripts/staging-exec-final/RELEASE.pin` from the *Staging release package* artifact.
+5. Actions → *TCDC staging deploy* → Run workflow on `main`: first `verify-only`, review the evidence, then `deploy` with the typed confirmation.
+
+## Recovery and rollback (MFA-safe)
+- Failure before the migration step: nothing changed. Failure during migration: the failed file's receipt is absent (single import); the Worker was **not** deployed and the previous Worker still works with the additive schema. The Time Travel bookmark is in the evidence; any restore is an Owner decision.
+- Failure after deployment: **forward-fix only**. Never promote a Worker older than migration 0037 once any MFA factor exists (it would bypass MFA). Re-running `deploy` after success applies nothing.
+
+## Tested offline (no Cloudflare)
+`tests/test_staging_deploy_workflow.py` (16 tests): workflow shape (manual only, Environment, concurrency, least permissions, no secret echo, evidence excludes the database export), pins, script syntax, and a fake-Wrangler pipeline over a local SQLite staging copy: verify-only changes nothing; full run applies 0042 → 0043 once and accepts; idempotent re-run; tampered bundle / UNSET pin / wrong baseline / wrong account / receipt drift / corrupt backup / migration failure each stop before any harm and never deploy.
+
+## Not verified
+Real Wrangler output formats beyond those already exercised by the Owner's earlier staging runs; GitHub Environment gating (configuration is the Owner's); the live `unauthenticated != 200` probe. Production remains NO-GO.

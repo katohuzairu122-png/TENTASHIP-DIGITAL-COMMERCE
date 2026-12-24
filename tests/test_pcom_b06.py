@@ -86,6 +86,10 @@ class ServiceTests(unittest.TestCase):
         with connect(self.cfg.database) as source, connect(cfg.database) as dest:source.backup(dest)
         with connect(cfg.database) as c:
             self.assertEqual(c.execute('SELECT COUNT(*) FROM booking_attendance_outcomes').fetchone()[0],0)
+            # 0043 (free onboarding) is removed first; its policy, grants and immutable history are synthetic in this fixture.
+            for name in ('pcom_profiles_free_grant','free_onboarding_grants_no_update','free_onboarding_grants_no_delete','free_onboarding_policy_no_delete','free_onboarding_policy_events_no_update','free_onboarding_policy_events_no_delete'):c.execute('DROP TRIGGER '+name)
+            for table in ('free_onboarding_grants','free_onboarding_policy_events','free_onboarding_policy'):c.execute('DROP TABLE '+table)
+            c.execute("DELETE FROM schema_migrations WHERE version='0043_free_onboarding.sql'")
             # 0042 (location management) is removed first; its guards and immutable table are empty in this fixture.
             for name in ('pcom_retired_no_stock','pcom_retired_no_qr','pcom_retired_no_resource','pcom_retired_no_member','pcom_location_retire_guard','pcom_location_retirements_no_update','pcom_location_retirements_no_delete'):c.execute('DROP TRIGGER '+name)
             self.assertEqual(c.execute('SELECT COUNT(*) FROM pcom_location_retirements').fetchone()[0],0);c.execute('DROP TABLE pcom_location_retirements');c.execute("DELETE FROM schema_migrations WHERE version='0042_location_management.sql'")

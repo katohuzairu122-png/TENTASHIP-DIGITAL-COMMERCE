@@ -33,7 +33,7 @@ def main():
     with TemporaryDirectory() as tmp:
         root=Path(tmp)
         with pg.connect() as raw:
-            assert pg.initialize(raw,'tcdc_ipt03_pool')==42
+            assert pg.initialize(raw,'tcdc_ipt03_pool')==43
         pool=PgPool(maximum=2, wait_seconds=1, idle_seconds=1, max_waiters=1)
         target=PgTarget('tcdc_ipt03_pool',pool)
         try:

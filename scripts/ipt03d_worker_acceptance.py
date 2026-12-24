@@ -14,7 +14,7 @@ from tcdc.db import connect
 def main():
     with TemporaryDirectory() as tmp:
         with pg.connect() as raw:
-            assert pg.initialize(raw,'tcdc_ipt03_jobs')==42
+            assert pg.initialize(raw,'tcdc_ipt03_jobs')==43
         pool=PgPool(maximum=4)
         try:
             cfg=PgTestConfig('test',Path(tmp),schema='tcdc_ipt03_jobs',pool=pool)

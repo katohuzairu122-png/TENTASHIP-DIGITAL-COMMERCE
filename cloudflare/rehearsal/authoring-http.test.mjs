@@ -61,11 +61,13 @@ test('D1 private onboarding, catalogue publication, stock and public rendering',
  assert.equal((await ok(unread,'GET',undefined,otherToken)).unread,1);
  assert.equal((await ok(inbox,'POST',{id:due},otherToken)).unread,0);
  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM pcom_alert_reads WHERE alert_id=?").bind(due).first()).n,2);
- assert.deepEqual(await ok(ent,'GET',undefined,token),{tier:null,revision:0,listing_limit:null,listings_used:1,orders_permitted_by_overlay:null,requests_permitted_by_overlay:null,scope:'synthetic_local_only',price:null,billing_live:false,legacy_local_compatibility:true});
+ { // TCDC-FINAL-R01A: a new profile receives the explicit free-onboarding grant (no payment, no price) instead of a silent local compatibility pass.
+  const e=await ok(ent,'GET',undefined,token);const {granted_at,...fo}=e.free_onboarding;assert.equal(typeof granted_at,'number');
+  assert.deepEqual({...e,free_onboarding:fo},{tier:null,plan:'free_onboarding',revision:0,listing_limit:50,listings_used:1,orders_permitted_by_overlay:true,requests_permitted_by_overlay:true,scope:'synthetic_local_only',price:null,billing_live:false,payment_collected:false,legacy_local_compatibility:false,free_onboarding:{granted:true,active:true,policy_enabled:true}});}
  // Entitlement fixture only, never a merchant write or live tier assignment.
  await db.prepare("INSERT INTO pcom_entitlements VALUES (?,'display',1,unixepoch())").bind(b).run();
  data=await ok(ent,'GET',undefined,otherToken);
- assert.deepEqual(data,{tier:'display',revision:1,listing_limit:10,listings_used:1,orders_permitted_by_overlay:false,requests_permitted_by_overlay:false,scope:'synthetic_local_only',price:null,billing_live:false,legacy_local_compatibility:false});
+ {const {granted_at,...fo}=data.free_onboarding;assert.equal(typeof granted_at,'number');assert.deepEqual({...data,free_onboarding:fo},{tier:'display',plan:'operator_tier',revision:1,listing_limit:10,listings_used:1,orders_permitted_by_overlay:false,requests_permitted_by_overlay:false,scope:'synthetic_local_only',price:null,billing_live:false,payment_collected:false,legacy_local_compatibility:false,free_onboarding:{granted:true,active:false,policy_enabled:true}});}
  assert.equal((await call(ent,'PUT',{tier:'microbusiness'},token)).status,405);
  await db.prepare("DELETE FROM pcom_entitlements WHERE business_id=?").bind(b).run();
  const pcom=base+'/pcom',before=await ok(pcom,'GET',undefined,token);

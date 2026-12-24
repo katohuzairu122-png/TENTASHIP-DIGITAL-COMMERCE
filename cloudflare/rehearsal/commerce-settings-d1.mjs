@@ -4,8 +4,9 @@ import {need,label} from './onboarding-d1.mjs';
 import {requestGate} from './booking-capacity-d1.mjs';
 import {merchantCheckoutSettings} from './checkout-finance-http-d1.mjs';
 const owner=AUTH.replace("m.role IN ('owner','manager')","m.role='owner'");
+import {FREE_ORDERS} from './free-gates-d1.mjs';
 const licence=b=>"EXISTS(SELECT 1 FROM licence_policy p WHERE p.id=1 AND (EXISTS(SELECT 1 FROM commercial_licences l WHERE l.business_id="+b+" AND l.status='active' AND l.starts_at<=unixepoch() AND l.expires_at>unixepoch()) OR (p.strict=0 AND NOT EXISTS(SELECT 1 FROM commercial_licences l WHERE l.business_id="+b+"))))";
-const orders=b=>"EXISTS(SELECT 1 FROM platform_controls p WHERE p.id=1 AND p.orders_paused=0) AND NOT EXISTS(SELECT 1 FROM business_governance p WHERE p.business_id="+b+" AND p.state='paused') AND NOT EXISTS(SELECT 1 FROM pcom_profiles p WHERE p.business_id="+b+" AND p.orders=0) AND NOT EXISTS(SELECT 1 FROM pcom_entitlements p WHERE p.business_id="+b+" AND p.tier='display') AND "+licence(b);
+const orders=b=>"EXISTS(SELECT 1 FROM platform_controls p WHERE p.id=1 AND p.orders_paused=0) AND NOT EXISTS(SELECT 1 FROM business_governance p WHERE p.business_id="+b+" AND p.state='paused') AND NOT EXISTS(SELECT 1 FROM pcom_profiles p WHERE p.business_id="+b+" AND p.orders=0) AND NOT EXISTS(SELECT 1 FROM pcom_entitlements p WHERE p.business_id="+b+" AND p.tier='display') AND "+FREE_ORDERS(b)+" AND "+licence(b);
 const modes=['product','appointment','table','room','quote'];
 export async function catalogueSettings(db,token,b,k,kind,d=null){
  requireId(b);requireId(k);const h=await hashToken(token),a=randomId(),ordering=kind==='ordering';

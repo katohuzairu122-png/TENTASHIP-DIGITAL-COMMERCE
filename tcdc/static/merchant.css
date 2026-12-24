@@ -232,3 +232,7 @@ body.pcom-shell:not(.pcom-signed-in) .lang-slot{margin-top:14px;display:flex;jus
 /* TCDC-FINAL-02: destructive confirmation and location cards on small screens. */
 .tcdc-workspace button.danger{background:#fff;color:#8a1c1c;border:1px solid #8a1c1c}
 @media(max-width:767px){.tcdc-workspace .record button{min-height:44px;width:100%;margin-top:6px}.tcdc-workspace .record input{max-width:100%}}
+
+/* TCDC-FINAL-R01B: the hidden file input must not widen the page on desktop (it extended the document to 1400px at a 1280px viewport). */
+.pic-drop{position:relative}
+.pic-drop>.visually-hidden{left:0;top:0}
