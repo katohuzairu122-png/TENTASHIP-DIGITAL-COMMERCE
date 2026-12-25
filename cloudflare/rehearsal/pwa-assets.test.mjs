@@ -25,5 +25,5 @@ test('installable-app assets are served, network-only and carry no private data'
  // the Worker allow-list serves exactly the files present in the repository's static directory it names
  const w=readFileSync('cloudflare/worker.mjs','utf8'),allowed=[...w.match(/const allowed=new Set\(\[(.*?)\]\)/)[1].matchAll(/'([^']+)'/g)].map(x=>x[1]),files=new Set(readdirSync('tcdc/static'));
  for(const f of allowed)assert.ok(files.has(f),'missing static file '+f);
- assert.equal(allowed.length,31);
+ assert.equal(allowed.length,33);
 });

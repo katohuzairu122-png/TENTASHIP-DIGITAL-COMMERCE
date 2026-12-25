@@ -3,6 +3,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createCipheriv,createHmac,randomBytes,scryptSync} from 'node:crypto';
+import {approveStatement} from './approval-fixture.mjs';
 import {makeFixture,ids,sha,id} from './attendance-fixture.mjs';
 import {loginInstitutional,activateNamedAuthority} from './institutional-mfa-d1.mjs';
 const J=async r=>({status:r.status,body:await r.json().catch(()=>null)});
@@ -186,4 +187,25 @@ test('admin overview reports measured counts and runtime evidence, not fixed val
   assert.equal(o2.counts.open_reports,1);
   const biz=await ok('/api/v1/platform/trust-businesses','GET',undefined,opTok);
   assert.equal(biz.items.length,2);assert.equal(biz.items.find(b=>b.id===A).open_reports,1);assert.equal(biz.items.find(b=>b.id===A).verification,'not_verified');
+});
+
+test('storefront shows an administrator badge and hours as escaped text, plus a report link; help page is served',async t=>{
+  const w=await world(t,'ts-store'),{ok,opTok}=w;
+  const {tok}=await import('./attendance-fixture.mjs');
+  const snap={id:ids.catA,name:'Menu',version:1,entries:[{id:w.entry,kind:'product',name:'Item',details:{price:{currency:'UGX',amount_minor:1000}}}]};
+  await w.f.db.prepare('UPDATE pcom_profiles SET contact_review=1,identity_review=1,eligibility_review=1,publication=1 WHERE business_id=?').bind(A).run();
+  await approveStatement(w.f.db,A).run();
+  await w.f.db.prepare('INSERT INTO catalogue_versions VALUES (?,?,1,?,?,?)').bind(A,ids.catA,JSON.stringify(snap),w.f.ts,ids.ownerA).run();
+  const page=async()=>{const r=await w.call('/store/'+ids.catA);assert.equal(r.status,200);return r.text();};
+  let html=await page();
+  assert.equal(html.includes('Verified by Tentaship'),false,'no badge by default');assert.equal(html.includes('/help?business='+A),true);
+  const days=Array.from({length:7},(_,d)=>({day:d,closed:d===6,...(d===6?{}:{open:'08:00',close:'18:00'})}));
+  await ok('/api/v1/businesses/'+A+'/pcom/hours','PUT',{expected_revision:0,days},tok.ownerA);
+  await ok('/api/v1/platform/verification/'+A,'POST',{status:'verified',expected_revision:0,reason:'Synthetic check'},opTok);
+  html=await page();
+  assert.equal(html.includes('Verified by Tentaship'),true);assert.match(html,/Monday: 08:00 – 18:00/);assert.match(html,/Sunday: Closed/);
+  await ok('/api/v1/platform/verification/'+A,'POST',{status:'revoked',expected_revision:1,reason:'Withdrawn'},opTok);
+  assert.equal((await page()).includes('Verified by Tentaship'),false,'revocation removes the badge at once');
+  const help=await w.call('/help');assert.equal(help.status,200);const hh=await help.text();assert.match(hh,/Draft policies/);assert.match(hh,/does not guarantee refunds/);
+  assert.equal((await w.call('/assets/help.js')).status,200);
 });

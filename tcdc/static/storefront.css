@@ -189,3 +189,5 @@ body.pcom-signed-in .cust-shell-nav{display:none}body.pcom-signed-in.has-cust-na
 #zoom-dialog .zoom-img{display:block;max-width:100%;max-height:calc(100vh - 80px);margin:8px auto 0;object-fit:contain;cursor:zoom-in}
 #zoom-dialog .zoom-img.x2{max-width:none;max-height:none;width:200vw;cursor:zoom-out}
 @media(prefers-reduced-motion:reduce){.gallery .g-track{scroll-behavior:auto}}
+.trust-row{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:8px 0;font-size:.9rem}.verified-badge{background:#e4f5ef;color:#005b50;border:1px solid #9fd5c6;border-radius:999px;padding:2px 10px;font-weight:600}.store-hours ul{margin:6px 0;padding-left:18px}.store-report{color:#5a6b66;text-decoration:underline}.help-list{padding-left:18px}.help-list li{margin:6px 0}.legal ul,.legal ol{padding-left:20px}
+.tc-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.tc-tile{border:1px solid #d5dedb;border-radius:8px;padding:8px;background:#fff}.tc-tile strong{font-size:1.4rem}

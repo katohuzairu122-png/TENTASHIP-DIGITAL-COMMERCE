@@ -1,6 +1,20 @@
 // Message catalogue for the personal workspace and guest flows (en source, fr, ar). Provisional; no native-speaker review.
 // Source strings are the English literals used by the UI; untranslated strings fall back to English.
 TCDC_I18N.messages([
+["Customer cases", "Litiges clients", "حالات العملاء"],
+["Customers can open a case about an order or booking. Reply promptly; an administrator only steps in if the case is not resolved. Tentaship does not promise a refund.", "Les clients peuvent ouvrir un dossier sur une commande ou une réservation. Répondez rapidement ; un administrateur n'intervient que si le dossier n'est pas résolu. Tentaship ne promet aucun remboursement.", "يمكن للعملاء فتح حالة بشأن طلب أو حجز. ردّ بسرعة؛ لا يتدخل المسؤول إلا إذا لم تُحل الحالة. لا تعد Tentaship بأي استرداد."],
+["No cases.", "Aucun dossier.", "لا توجد حالات."],
+["No notices.", "Aucun avis.", "لا توجد إشعارات."],
+["Notices from Tentaship", "Avis de Tentaship", "إشعارات من Tentaship"],
+["Opening hours", "Horaires d'ouverture", "ساعات العمل"],
+["Shown to customers for information. They do not stop orders or requests.", "Affichés aux clients à titre indicatif. Ils n'empêchent pas les commandes ni les demandes.", "تُعرض للعملاء للمعلومات فقط. ولا توقف الطلبات."],
+["Weekly hours (your local time)", "Horaires hebdomadaires (heure locale)", "الساعات الأسبوعية (بتوقيتك المحلي)"],
+["Your business has a Tentaship verification badge. Only an administrator can change it.", "Votre entreprise a un badge de vérification Tentaship. Seul un administrateur peut le modifier.", "لدى نشاطك شارة توثيق من Tentaship. لا يمكن إلا للمسؤول تغييرها."],
+["Your reply", "Votre réponse", "ردك"],
+["closed", "fermé", "مغلق"],
+["opens", "ouvre", "يفتح"],
+["closes", "ferme", "يغلق"],
+["waiting for your reply", "en attente de votre réponse", "بانتظار ردك"],
 ["Close menu", "Fermer le menu", "إغلاق القائمة"],
 ["Customer preview", "Aperçu client", "معاينة العميل"],
 ["Preview size", "Taille de l'aperçu", "حجم المعاينة"],

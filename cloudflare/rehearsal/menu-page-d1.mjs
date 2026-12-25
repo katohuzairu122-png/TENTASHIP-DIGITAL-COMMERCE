@@ -15,7 +15,16 @@ export function priceOf(p){
  if(!p||!Number.isSafeInteger(p.amount_minor)||!Number.isInteger(p.minor_unit_digits)||p.minor_unit_digits<0||p.minor_unit_digits>3)return null;
  const m=p.discount_minor??p.amount_minor;return {currency:p.currency,digits:p.minor_unit_digits,amount_minor:m,text:formatMoney(m,p.currency,p.minor_unit_digits)};
 }
-export function renderMenuPage({snap,kind,id,item,businessName,contact={whatsapp:false,location:null}}){
+
+const DAY=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+// Trust facts are server-derived: the badge is an administrator decision (never merchant-supplied), hours are plain text.
+function trustRow(trust,item){
+ if(!trust)return '';
+ const hrs=Array.isArray(trust.hours)?'<details class="store-hours"><summary>Opening hours</summary><ul>'+trust.hours.map(h=>'<li>'+DAY[h.day]+': '+(h.closed?'Closed':esc(h.open)+' – '+esc(h.close))+'</li>').join('')+'</ul><p class="note">Local time of the business. For information only.</p></details>':'';
+ const rep=/^[a-f0-9]{32}$/.test(trust.business_id||'')?'<a class="store-report" href="/help?business='+trust.business_id+(item&&/^[a-f0-9]{32}$/.test(item)?'&item='+item:'')+'#report-business">Report this '+(item?'item':'business')+'</a>':'';
+ return '<div class="wrap trust-row">'+(trust.verified?'<span class="verified-badge" title="An administrator checked this business\'s information. This is not a guarantee of quality.">✓ Verified by Tentaship</span>':'')+hrs+rep+'</div>';
+}
+export function renderMenuPage({snap,kind,id,item,businessName,contact={whatsapp:false,location:null},trust=null}){
  const design=snap.storefront??{},title=businessName||snap.name,sub=design.tagline||(businessName&&businessName!==snap.name?snap.name:''),entries=item?snap.entries.filter(e=>e.id===item):snap.entries;
  const cats=(snap.groups??[]).filter(g=>g.kind==='category'||!(snap.groups??[]).some(x=>x.kind==='category'));
  const used=new Set(entries.map(e=>e.category_id).filter(Boolean)),chips=cats.filter(g=>used.has(g.id));
@@ -33,6 +42,7 @@ export function renderMenuPage({snap,kind,id,item,businessName,contact={whatsapp
  +'<header class="store-head"><div class="wrap"><div class="store-id"><div class="store-logo" aria-hidden="true">'+initial+'</div><div><h1>'+esc(title)+'</h1>'+(sub?'<p class="store-sub">'+esc(sub)+'</p>':'')+'</div></div>'
  +'<div class="store-actions"><button type="button" id="share-store">Share</button><button type="button" id="open-contact">Contact business</button><button type="button" id="open-details">Business details</button></div></div></header>'
  +(contact.whatsapp||contact.location?'<div class="wrap contact-row">'+(contact.location?'<p class="store-place">'+esc(contact.location.address||'Location available')+'</p>':'')+'<div class="contact-actions">'+(contact.whatsapp?'<button type="button" id="open-wa">WhatsApp</button>':'')+(contact.location?'<button type="button" id="open-dir">Directions</button>':'')+'</div></div>':'')
+ +trustRow(trust,item)
  +'<main id="main" class="wrap" data-menu="1" data-catalogue="'+esc(snap.id)+'" data-version="'+esc(snap.version)+'" data-kind="'+esc(kind)+'"'+(contact.whatsapp?' data-wa="1"':'')+(contact.location?' data-dir="'+esc(contact.location.directions_url)+'" data-addr="'+esc(contact.location.address)+'"':'')+'>'
  +'<section aria-labelledby="menu-title"><h2 id="menu-title">'+(item?'Item':'Our menu')+'</h2>'+(item?'<p><a href="/shop/'+esc(id)+'">Back to full menu</a></p>':'')
  +'<label class="menu-search"><span class="sr">Search menu</span><input id="menu-search" type="search" placeholder="Search menu" autocomplete="off" maxlength="80"></label>'
