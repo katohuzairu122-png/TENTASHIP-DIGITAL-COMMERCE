@@ -15,7 +15,7 @@
   "cron": []
  },
  "bindings": {
-  "DB": {"name": "tentaship-commerce-db-production", "id": "SUPPLIED_AT_RUN_TIME_AFTER_OWNER_CREATES_IT"},
+  "DB": {"name": "tentaship-commerce-db-production", "id": "77031bf2-c848-41ee-bbae-5827a0195daf"},
   "MEDIA": {"name": "tentaship-commerce-media-production"}
  },
  "variables": {

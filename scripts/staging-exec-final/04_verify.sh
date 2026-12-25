@@ -6,9 +6,9 @@ E="$RUN/EVIDENCE.txt"; : >"$E"; log(){ echo "$*" | tee -a "$E"; }
 NEW=$(cat "$RUN/NEW_VERSION.txt"); log "TCDC-FINAL staging evidence $(date -u +%FT%TZ) source ${SOURCE_COMMIT:0:7}"
 log "bookmark: $(cat "$RUN/BOOKMARK.txt")"; log "backup sha256: $(cut -d' ' -f1 "$RUN/BACKUP.SHA256" | head -1)"
 log "live version: $(live_version) (expected $NEW)"; [ "$(live_version)" = "$NEW" ] || die "live version differs from the deployed one"
-log "receipts: $(sql "SELECT count(*) AS n FROM schema_migrations" | jfield n) (expect 45); fk rows: $(sql "PRAGMA foreign_key_check" | jrows) (expect [])"
+log "receipts: $(sql "SELECT count(*) AS n FROM schema_migrations" | jfield n) (expect 46); fk rows: $(sql "PRAGMA foreign_key_check" | jrows) (expect [])"
 log "publication governance objects: $(sql "SELECT (SELECT count(*) FROM publication_approvals) AS approvals,(SELECT count(*) FROM publication_reviews) AS reviews,(SELECT count(*) FROM publication_approval_legacy) AS legacy" | jrows) (expect approvals=legacy=reconcile preview, reviews 0)"
-log "0044/0045 objects: $(sql "SELECT (SELECT count(*) FROM sqlite_master WHERE name='session_lifetimes') AS lifetimes,(SELECT count(*) FROM sqlite_master WHERE name='product_media_guarded_delete') AS media_guard" | jrows) (expect lifetimes=1, media_guard=1)"
+log "0044-0046 objects: $(sql "SELECT (SELECT count(*) FROM sqlite_master WHERE name='session_lifetimes') AS lifetimes,(SELECT count(*) FROM sqlite_master WHERE name='product_media_guarded_delete') AS media_guard" | jrows) (expect lifetimes=1, media_guard=1)"
 log "profiles preserved: $(sql "SELECT count(*) AS n FROM pcom_profiles" | jfield n)"
 log "MFA enforcement policy rows: $(sql "SELECT count(*) AS n FROM merchant_mfa_policy" | jfield n)"
 bad=0

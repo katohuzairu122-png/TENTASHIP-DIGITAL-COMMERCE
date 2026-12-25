@@ -30,12 +30,13 @@ with sync_playwright() as p:
         check('%d: a new tab of the same browser resumes the session' % width, m2.locator('#access').is_hidden()); m2.close()
         # 04C: navigation is compact, in normal flow and never overlays content
         nav = m.locator('#simple-nav'); pos = nav.evaluate('e=>getComputedStyle(e).position')
-        if width < 768: check('%d: mobile navigation is not sticky or fixed' % width, pos not in ('sticky', 'fixed'))
+        # MVP-FINAL R02 supersedes the 04C 'not sticky' rule: the phone navigation is a compact fixed bottom bar and the workspace reserves room so it never covers content.
+        if width < 768: check('%d: mobile navigation is a compact fixed bottom bar that reserves space' % width, pos == 'fixed' and nav.evaluate('e=>getComputedStyle(e).bottom') == '0px' and m.evaluate("()=>parseFloat(getComputedStyle(document.querySelector('#simple-workspace')).paddingBottom)") >= 60)
         nb = nav.bounding_box(); check('%d: navigation height is compact' % width, nb['height'] <= (110 if width < 768 else 600))
         m.get_by_role('button', name='Home', exact=True).click(); m.wait_for_timeout(300)
-        y0 = m.locator('#simple-nav').evaluate('e=>e.getBoundingClientRect().top+scrollY'); m.evaluate('window.scrollTo(0,400)'); m.wait_for_timeout(200)
-        y1 = m.locator('#simple-nav').evaluate('e=>e.getBoundingClientRect().top+scrollY')
-        check('%d: phone navigation stays in the page flow (does not follow the scroll)' % width, width >= 768 or abs(y1 - y0) < 2)
+        y0 = m.locator('#simple-nav').evaluate('e=>e.getBoundingClientRect().top'); m.evaluate('window.scrollTo(0,400)'); m.wait_for_timeout(200)
+        y1 = m.locator('#simple-nav').evaluate('e=>e.getBoundingClientRect().top')
+        check('%d: phone navigation stays pinned to the bottom edge while scrolling (R02)' % width, width >= 768 or abs(y1 - y0) < 2)
         check('%d: page fits the viewport' % width, no_overflow(m))
         # 04E: locations
         m.evaluate('window.scrollTo(0,0)')

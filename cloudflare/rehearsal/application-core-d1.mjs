@@ -38,6 +38,7 @@ import {readNamedPlatform,changeNamedPlatform} from './institutional-mfa-d1.mjs'
 import {privacyCases,policyDrafts,policyReviews,incidentUpdates,auditPage} from './delegated-governance-d1.mjs';
 import {expireBranchHolds,reserveInternal,transitionInternal,inventoryHistory,compensateAcceptedOrder} from './transaction-integrity-d1.mjs';
 import {enqueueExpiryJob} from './expiry-jobs-d1.mjs';
+import * as TS from './trust-support-d1.mjs';
 import {
     discoveryConsent,
     updateDiscoveryConsent,
@@ -89,7 +90,7 @@ const assets=Object.freeze({
  '/transactions':['transactions-native.html','text/html; charset=utf-8'],
  '/assets/transactions.js':['transactions.js','text/javascript; charset=utf-8'],
 
-'/discover':['discovery.html','text/html; charset=utf-8'],
+'/discover':['discovery.html','text/html; charset=utf-8'],'/help':['help.html','text/html; charset=utf-8'],'/assets/help.js':['help.js','text/javascript; charset=utf-8'],
 '/assets/discovery.js':['discovery.js','text/javascript; charset=utf-8'],'/assets/customer-shell.js':['customer-shell.js','text/javascript; charset=utf-8'],'/platform/governance':['governance.html','text/html; charset=utf-8'],'/assets/governance.js':['governance.js','text/javascript; charset=utf-8'],'/platform':['platform.html','text/html; charset=utf-8'],'/assets/platform.js':['platform.js','text/javascript; charset=utf-8'],'/assets/requests.js':['requests.js','text/javascript; charset=utf-8'],'/track-request':['requests.html','text/html; charset=utf-8'],'/assets/commerce.js':['commerce.js','text/javascript; charset=utf-8'],'/merchant/personal':['pcom-identity.html','text/html; charset=utf-8'],'/assets/pcom-identity.js':['pcom-identity.js','text/javascript; charset=utf-8'],'/assets/merchant.css':['merchant.css','text/css; charset=utf-8'],'/merchant/finance':['finance.html','text/html; charset=utf-8'],'/track-finance':['finance.html','text/html; charset=utf-8'],'/assets/finance.js':['finance.js','text/javascript; charset=utf-8'],'/merchant/orders':['orders.html','text/html; charset=utf-8'],'/track-order':['track.html','text/html; charset=utf-8'],'/assets/orders.js':['orders.js','text/javascript; charset=utf-8'],'/assets/track.js':['track.js','text/javascript; charset=utf-8'],'/assets/storefront.css':['storefront.css','text/css; charset=utf-8'],'/assets/i18n.js':['i18n.js','text/javascript; charset=utf-8'],'/assets/i18n-attendance.js':['i18n-attendance.js','text/javascript; charset=utf-8'],'/assets/i18n-shell.js':['i18n-shell.js','text/javascript; charset=utf-8'],'/assets/i18n-messages.js':['i18n-messages.js','text/javascript; charset=utf-8']});
 const merchantAuth={
  '/api/v1/auth/register':['POST',['email','password'],(db,k,d,ip)=>registerMerchant(db,d.email,d.password,ip),201],
@@ -234,6 +235,30 @@ function commerceRoute(path,method){
  if(msgMerchant)return method==='POST'?['POST',['body','message_key'],(db,k,d,ip,t)=>merchantPostMessage(db,t,msgMerchant[1],msgMerchant[2],d)]:['GET',[],(db,k,d,ip,t)=>merchantMessages(db,t,msgMerchant[1],msgMerchant[2])];
  const optionsRoute=/^\/api\/v1\/public\/requests\/([a-f0-9]{32})\/conversion\/checkout-options$/.exec(path);
  if(optionsRoute)return ['GET',[],(db,k,d,ip,t)=>checkoutOptions(db,optionsRoute[1],t,ip)];
+ // MVP-FINAL-01..04 trust, cases, receipts, announcements
+ if(path==='/api/v1/public/reports')return ['POST',['business_id','entry_id?','reason','detail?'],(db,k,d,ip)=>TS.submitReport(db,d,ip),201];
+ if(path==='/api/v1/public/disputes')return ['POST',['kind','subject_id','reason','detail','tracking_key'],(db,k,d,ip)=>TS.openDispute(db,d,ip),201];
+ const gCase=/^\/api\/v1\/public\/disputes\/([a-f0-9]{32})$/.exec(path);
+ if(gCase)return method==='POST'?['POST',['action','body?','expected_revision'],(db,k,d,ip,t)=>TS.guestDisputeAct(db,t,gCase[1],d,ip)]:['GET',[],(db,k,d,ip,t)=>TS.guestDispute(db,t,gCase[1])];
+ const rcpt=/^\/api\/v1\/public\/orders\/([a-f0-9]{32})\/receipt$/.exec(path);
+ if(rcpt)return ['GET',[],(db,k,d,ip,t)=>TS.orderReceipt(db,t,rcpt[1])];
+ if(path==='/api/v1/public/announcements')return ['GET',[],(db)=>TS.publicAnnouncements(db)];
+ const mAnn=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/announcements$/.exec(path);
+ if(mAnn)return ['GET',[],(db,k,d,ip,t)=>TS.merchantAnnouncements(db,t,mAnn[1])];
+ const mHours=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/hours$/.exec(path);
+ if(mHours)return method==='PUT'?['PUT',['expected_revision','days'],(db,k,d,ip,t)=>TS.putHours(db,t,mHours[1],d)]:['GET',[],(db,k,d,ip,t)=>TS.getHours(db,t,mHours[1])];
+ const mDis=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/disputes(?:\/([a-f0-9]{32}))?(\/respond)?$/.exec(path);
+ if(mDis)return mDis[3]?(method==='POST'?['POST',['body','expected_revision'],(db,k,d,ip,t)=>TS.respondDispute(db,t,mDis[1],mDis[2],d)]:null):['GET',[],(db,k,d,ip,t)=>TS.merchantDisputes(db,t,mDis[1],mDis[2]??null)];
+ if(path==='/api/v1/platform/trust-overview')return ['GET',[],(db,k,d,ip,t)=>TS.trustOverview(db,k,t)];
+ if(path==='/api/v1/platform/trust-businesses')return ['GET',[],(db,k,d,ip,t)=>TS.adminBusinesses(db,k,t)];
+ const aRep=/^\/api\/v1\/platform\/reports(?:\/([a-f0-9]{32}))?$/.exec(path);
+ if(aRep)return aRep[1]?(method==='POST'?['POST',['decision','expected_revision','reason'],(db,k,d,ip,t)=>TS.decideReport(db,k,t,aRep[1],d)]:null):['GET',[],(db,k,d,ip,t)=>TS.listReports(db,k,t)];
+ const aVer=/^\/api\/v1\/platform\/verification\/([a-f0-9]{32})$/.exec(path);
+ if(aVer)return method==='POST'?['POST',['status','expected_revision','reason'],(db,k,d,ip,t)=>TS.setVerification(db,k,t,aVer[1],d)]:null;
+ const aDis=/^\/api\/v1\/platform\/disputes(?:\/([a-f0-9]{32}))?$/.exec(path);
+ if(aDis)return aDis[1]&&method==='POST'?['POST',['action','body','expected_revision'],(db,k,d,ip,t)=>TS.adminDisputeAct(db,k,t,aDis[1],d)]:['GET',[],(db,k,d,ip,t)=>TS.adminDisputes(db,k,t,aDis[1]??null)];
+ const aAnn=/^\/api\/v1\/platform\/announcements(?:\/([a-f0-9]{32}))?$/.exec(path);
+ if(aAnn)return aAnn[1]?(method==='POST'?['POST',['action','expected_revision'],(db,k,d,ip,t)=>TS.changeAnnouncement(db,k,t,aAnn[1],d)]:null):method==='POST'?['POST',['audience','title','body'],(db,k,d,ip,t)=>TS.createAnnouncement(db,k,t,d),201]:['GET',[],(db,k,d,ip,t)=>TS.listAnnouncements(db,k,t)];
  const contactCfg=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/contact$/.exec(path);
  if(contactCfg)return method==='PUT'?['PUT',['expected_revision','whatsapp','show_whatsapp','address','latitude_e6','longitude_e6','show_location'],(db,k,d,ip,t)=>putContact(db,t,contactCfg[1],d)]:['GET',[],(db,k,d,ip,t)=>getContact(db,t,contactCfg[1])];
  const storeLinks=/^\/api\/v1\/public\/stores\/([a-f0-9]{32})\/contact-links$/.exec(path);
@@ -380,7 +405,9 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
       const snap=kind==='q'?await resolveQR(db,id,req.method==='GET'):kind==='shop'?await publicPersonalCatalogue(db,id):await publicCatalogue(db,id);
       const entries=item?snap.entries.filter(e=>e.id===item):snap.entries;if(item&&!entries.length)return reply(404,{error:'not_found'});
       const businessName=(await db.prepare("SELECT b.name FROM catalogues c JOIN businesses b ON b.id=c.business_id WHERE c.id=?").bind(snap.id).first())?.name??null;
-      const html=renderMenuPage({snap:{...snap,entries},kind,id,item,businessName,contact:await publicContact(db,snap.id)});
+      const bizId=(await db.prepare("SELECT business_id FROM catalogues WHERE id=?").bind(snap.id).first())?.business_id;
+      const trust=bizId?{...(await TS.publicTrust(db,bizId)),business_id:bizId}:null;
+      const html=renderMenuPage({snap:{...snap,entries},kind,id,item,businessName,contact:await publicContact(db,snap.id),trust});
       return new Response(req.method==='HEAD'?null:html,{status:200,headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
     }
     if(url.pathname==='/api/v1/health'){if(!['GET','HEAD'].includes(req.method))return reply(405,{error:'method_not_allowed'},{Allow:'GET, HEAD'});return reply(200,{service:'TCDC',status:'ok'});}
@@ -453,12 +480,15 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
       return reply(403,{error:code});
 
     if(code==='not_found')return reply(404,{error:code});
+    if(['invalid_hours','invalid_report','invalid_dispute','invalid_verification','invalid_announcement'].includes(code))return reply(400,{error:code});
+    if(['hours_stale','report_stale','report_unavailable','dispute_stale','dispute_exists','verification_stale','announcement_stale'].includes(code))return reply(409,{error:code});
     if(code==='authentication_required')return reply(401,{error:code});
     if(code==='reauthentication_required')return reply(403,{error:code});
     if(code==='reauthentication_unavailable')return reply(409,{error:code});
     if(code==='invalid_recovery_token')return reply(400,{error:code});
     if(['invalid_email','invalid_password','invalid_reference','invalid_basket','invalid_transition','invalid_order','unsupported_order_line','duplicate_line','invalid_variant','unsupported_variant_options'].includes(code))return reply(400,{error:code});
     if(['account_unavailable','order_unavailable_or_stale','order_allocation_unavailable_or_stale','order_unavailable_or_terms_changed','publication_changed','idempotency_conflict','prices_not_displayed','mixed_currency_order','invalid_price','order_amount_limit'].includes(code))return reply(409,{error:code});
+    if(process.env.TCDC_TEST_DEBUG)console.error('DEBUG',e?.message);
     return reply(503,{error:'storage_unavailable'});
   }
  };

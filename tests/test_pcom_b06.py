@@ -86,6 +86,10 @@ class ServiceTests(unittest.TestCase):
         with connect(self.cfg.database) as source, connect(cfg.database) as dest:source.backup(dest)
         with connect(cfg.database) as c:
             self.assertEqual(c.execute('SELECT COUNT(*) FROM booking_attendance_outcomes').fetchone()[0],0)
+            # 0046 (trust and support) is removed first; its tables are additive and synthetic in this fixture.
+            for name in ('business_verification_events_no_update','business_verification_events_no_delete','dispute_events_no_update','dispute_events_no_delete','platform_announcement_events_no_update','platform_announcement_events_no_delete'):c.execute('DROP TRIGGER '+name)
+            for table in ('platform_announcement_events','platform_announcements','dispute_events','disputes','trust_reports','business_hours','business_verification_events','business_verification'):c.execute('DROP TABLE '+table)
+            c.execute("DELETE FROM schema_migrations WHERE version='0046_trust_support.sql'")
             # 0045 (media cleanup) is removed first: restore the unconditional delete refusal it replaced.
             c.execute('DROP TRIGGER product_media_guarded_delete');c.execute("CREATE TRIGGER product_media_no_delete BEFORE DELETE ON product_media_objects BEGIN SELECT RAISE(ABORT,'immutable image'); END")
             c.execute("DELETE FROM schema_migrations WHERE version='0045_media_cleanup.sql'")

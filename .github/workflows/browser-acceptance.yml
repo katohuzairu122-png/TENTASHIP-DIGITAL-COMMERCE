@@ -9,7 +9,7 @@ permissions:
 jobs:
   browser:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     env:
       TCDC_ENV: test
       TCDC_HOST: 127.0.0.1
@@ -62,6 +62,12 @@ jobs:
         run: |
           npm install --no-save --package-lock=false --ignore-scripts miniflare@4.20250404.0 qrcode-generator@1.4.4 jsqr@1.4.0
           scripts/final_run.sh "$RUNNER_TEMP/final-acceptance" chromium firefox webkit
+      - name: Help and safety centre (synthetic, chromium)
+        run: scripts/mvp_final_run.sh "$RUNNER_TEMP/mvp-final"
+      - name: R02 visual compliance capture (synthetic, chromium)
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts miniflare@4.20250404.0 qrcode-generator@1.4.4 jsqr@1.4.0
+          scripts/r02_visual_run.sh "$RUNNER_TEMP/r02-visual"
       - name: Institutional administrator activation, recovery, console, governance and approvals (synthetic, all engines)
         run: |
           npm install --no-save --package-lock=false --ignore-scripts miniflare@4.20250404.0 qrcode-generator@1.4.4 jsqr@1.4.0

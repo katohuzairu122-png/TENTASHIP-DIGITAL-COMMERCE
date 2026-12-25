@@ -71,7 +71,7 @@ with sync_playwright() as p:
     # public routes must not expose the unapproved draft
     cat = world['alpha']['catalogue']; pr = C.goto(base + '/store/' + cat); check('unapproved menu is not public', pr.status == 404)
     # 3. gate 1: first business publication
-    m.get_by_role('button', name='Submit business for review').click(); status_is(m, 'Submitted'); expect(m.locator('.review-list')).to_contain_text('Waiting for review', timeout=20000)
+    m.get_by_role('button', name='Submit business for review').first.click(); status_is(m, 'Submitted'); expect(m.locator('.review-list')).to_contain_text('Waiting for review', timeout=20000)
     check('duplicate submission is not offered while pending', m.get_by_role('button', name='Submit business for review').count() == 0)
     m.screenshot(path=str(out / 'm05-review-pending.png'), full_page=True)
     admin_login(A); check('admin review centre shows one pending review', 'Pending 1' in A.locator('#review-counts').inner_text())
@@ -80,7 +80,7 @@ with sync_playwright() as p:
     admin_decide(A, 'Review business — Alpha Coffee House', 'Return for corrections', 'Please confirm the business category')
     tab(m, 'Home'); tab(m, 'Catalogue'); expect(m.locator('.review-list')).to_contain_text('Corrections requested — Please confirm the business category', timeout=20000)
     m.screenshot(path=str(out / 'm06-corrections.png'), full_page=True)
-    m.get_by_role('button', name='Submit business for review').click(); status_is(m, 'Submitted')
+    m.get_by_role('button', name='Submit business for review').first.click(); status_is(m, 'Submitted')
     admin_decide(A, 'Review business — Alpha Coffee House', 'Approve', 'Synthetic approval'); 
     tab(m, 'Home'); tab(m, 'Catalogue'); expect(m.locator('.review-list')).to_contain_text('Approved', timeout=20000)
     check('business approval alone does not allow publishing the menu', m.get_by_role('button', name='Publish menu').count() == 0 and m.get_by_role('button', name='Submit menu for review').count() == 1)

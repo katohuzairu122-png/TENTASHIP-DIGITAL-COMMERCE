@@ -39,5 +39,19 @@ async function load(id,secret,cancel=false){
 $('refresh').onclick=()=>{const id=$('reference').value.trim(),secret=$('secret').value.trim();if(!/^[a-f0-9]{32}$/.test(id)||!/^[a-f0-9]{64}$/.test(secret)){$('status').textContent='Enter the complete reference and key.';return}cur=null;load(id,secret)};
 $('cancel').onclick=()=>{const v=recall();if(v&&cur&&cur.state==='submitted'&&confirm('Cancel this order? This cannot be undone.'))load(v.id,v.secret,true)};
 for(const id of ['reference','secret'])$(id).oninput=()=>{$('cancel').disabled=true;rev=null};
+
+// Digital receipt: server-built from the immutable order snapshot. Payment is shown as the business's report, never as verified.
+function receiptText(r){
+  const d=r.minor_unit_digits,f=n=>fmt(n,r.currency,d),L=['Tentaship Commerce — order receipt','Reference: '+r.reference,'Business: '+r.business_name,'Date: '+new Date(r.ordered_at*1000).toISOString().slice(0,16).replace('T',' ')+' UTC','Status: '+r.status_label,''];
+  for(const l of r.lines)L.push(l.quantity+' × '+l.name+'  '+f(l.line_total_minor));
+  L.push('','Items: '+f(r.merchandise_subtotal_minor));if(r.delivery_fee_minor)L.push('Delivery: '+f(r.delivery_fee_minor));L.push('Total: '+f(r.total_minor),'Payment: '+r.payment.label+(r.payment.reported_received_minor?' ('+f(r.payment.reported_received_minor)+')':'')+' — not verified by Tentaship','',r.notice);
+  return L.join('\n');
+}
+function paintReceipt(r){const d=r.minor_unit_digits,f=n=>fmt(n,r.currency,d),kv=$('rc-kv');kv.replaceChildren();$('rc-status').textContent=(['fulfilled'].includes(r.status)?'\u2713 Transaction completed':r.status_label);$('rc-biz').textContent=r.business_name;
+  const row=(k,v)=>{kv.append(el('dt',k),el('dd',v))};row('Reference',r.reference);row('Date',new Date(r.ordered_at*1000).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}));
+  for(const l of r.lines)row(l.name+' \u00d7 '+l.quantity,f(l.line_total_minor));if(r.delivery_fee_minor)row('Delivery',f(r.delivery_fee_minor));row('Total',f(r.total_minor));row('Payment',(r.payment.label||'')+(r.payment.reported_received_minor?' ('+f(r.payment.reported_received_minor)+')':'')+' \u2014 not verified by Tentaship');}
+$('receipt-btn').onclick=async()=>{const v=recall();if(!v)return;const r=await get('/api/v1/public/orders/'+v.id+'/receipt',v.secret);if(!r){$('status').textContent='Receipt unavailable.';return}
+  const t=receiptText(r);$('rc-text').textContent=t;paintReceipt(r);$('receipt').hidden=false;$('rc-save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/plain'}));a.download=r.reference+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+  if(navigator.share){$('rc-share').hidden=false;$('rc-share').onclick=()=>navigator.share({title:r.reference,text:t}).catch(()=>{})}$('receipt').scrollIntoView()};
 const v=recall();if(v){$('status').textContent='Loading your order…';load(v.id,v.secret)}
 })();
