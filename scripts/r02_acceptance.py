@@ -116,9 +116,9 @@ with sync_playwright() as p:
     # NEW-TDC-R04: merchant contact and location settings (private until switched on; invalid numbers are refused).
     m.get_by_role('button', name='More', exact=True).click(); m.get_by_role('button', name='Contact and directions', exact=True).click(); m.wait_for_timeout(300)
     form = m.locator('form').filter(has=m.get_by_role('heading', name='Business contact and location'))
-    form.get_by_label('WhatsApp business number (with country code, e.g. +965 5000 0000)').fill('0700000000'); form.get_by_label('Show WhatsApp to customers').check(); form.get_by_role('button', name='Save').click(); m.wait_for_timeout(500)
+    form.get_by_label('WhatsApp number (without the country code)').fill('abc12'); form.get_by_label('Show WhatsApp to customers').check(); form.get_by_role('button', name='Save').click(); m.wait_for_timeout(500)
     check('invalid WhatsApp number is refused', 'Saved.' not in m.locator('#status').inner_text())
-    form.get_by_label('WhatsApp business number (with country code, e.g. +965 5000 0000)').fill('+965 5000 0000'); form.get_by_role('button', name='Save').click(); expect(m.locator('#status')).to_have_text('Saved.'); m.screenshot(path=str(out / 'm10-contact.png'))
+    form.get_by_label('Country code for WhatsApp').select_option('965'); form.get_by_label('WhatsApp number (without the country code)').fill('5000 0000'); form.get_by_role('button', name='Save').click(); expect(m.locator('#status')).to_have_text('Saved.'); m.screenshot(path=str(out / 'm10-contact.png'))
     check('merchant can save WhatsApp contact settings', True)
     # Tenant isolation quick check on the public page: draft/withdrawn content is not exposed after withdrawal.
     check('no page errors', not errors)

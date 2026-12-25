@@ -36,7 +36,7 @@ def transfer(cfg,order_id,order_secret,request_id,request_secret):
     with sqlite3.connect(cfg.database) as source,connect() as c:
         source.execute('PRAGMA query_only=ON');source.execute('BEGIN')
         result=copy_synthetic(c,source)
-        assert result['tables']==122 and result['counts']['pcom_alerts']>=1 and result['counts']['pcom_checkout_orders']>=1 and result['counts']['pcom_service_allocations']>=1
+        assert result['tables']==123 and result['counts']['pcom_alerts']>=1 and result['counts']['pcom_checkout_orders']>=1 and result['counts']['pcom_service_allocations']>=1
         from tcdc.pg_runtime import PgTestConfig
         from tcdc.orders import Orders
         from tcdc.requests import Requests
