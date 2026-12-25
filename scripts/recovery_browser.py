@@ -63,7 +63,7 @@ with sync_playwright() as p:
     wait(page, '#email-verification', 'Email verified')
     check('reset also confirms the mailbox', 'Email verified' in page.locator('#email-verification').inner_text())
     # --- email verification ----------------------------------------------------------------
-    page.goto(base + '/merchant/personal'); login(page, v_email, v_pw)
+    page.context.clear_cookies(); page.goto(base + '/merchant/personal'); login(page, v_email, v_pw)  # switching account: drop the previous account's session cookie
     open_account(page); page.wait_for_selector('#account-security', state='visible', timeout=15000)
     wait(page, '#email-verification', 'Email not yet verified')
     check('unverified state shown with a send button', page.get_by_role('button', name='Send verification email').is_visible())
@@ -78,10 +78,11 @@ with sync_playwright() as p:
     v2.get_by_role('button', name='Confirm email address').click()
     wait(v2, '#status', 'Email address confirmed')
     v2.screenshot(path=out + '/02-verified.png')
-    page.reload(); login(page, v_email, v_pw); open_account(page); page.wait_for_selector('#account-security', state='visible', timeout=15000)
+    page.reload(); open_account(page); check('reload resumes the same signed-in account without asking for the password', page.locator('#access').is_hidden()); page.wait_for_selector('#account-security', state='visible', timeout=15000)
     wait(page, '#email-verification', 'Email verified')
     check('verified state persisted after sign-in', 'Email verified' in page.locator('#email-verification').inner_text())
     # --- localization ----------------------------------------------------------------------
+    page.context.clear_cookies()  # the signed-in session now resumes after a reload; this section needs the signed-out screen
     page.goto(base + '/merchant/personal'); page.locator('.lang-switch select').select_option('fr'); page.wait_for_timeout(300)
     page.get_by_role('button', name='Mot de passe oublié ?').click()
     check('fr recovery panel', page.locator('#recovery h2').inner_text() == 'Mot de passe oublié ?')
