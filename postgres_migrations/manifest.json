@@ -42,5 +42,5 @@
   "0041_publication_enforcement.sql": "01fb2e11c40f27dacfc04e026f71eb37a902188133b88502991f54820cdc5a98",
   "0042_location_management.sql": "58c70b7491b3799f71e5eb45c88e0a34a997ab4b052bffc8353c7ce35f23ec84",
   "0043_free_onboarding.sql": "bbd2aa075096ca7d7c710cf951ff9fd13b3d50868dfd2dc502f250ae86c9b2f0",
-  "0044_session_policy.sql": "754e257088357aa1ad173ac2dff6d0ce072008351cb0b5d46c39031801e88175"
+  "0044_session_policy.sql": "35fc7a5a13f8da54384d71e60a88e2629bb43df31e6bf53bbca4a1f71fb57d09"
 }

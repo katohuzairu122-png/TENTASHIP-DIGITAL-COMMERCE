@@ -9,9 +9,11 @@ export function availability(d){
  if(v==='Made to order'||d?.production)return {key:'order',label:'Available to order'};
  return {key:'ask',label:'Ask availability'};
 }
+// Grouped thousands, fixed minor-unit digits: UGX 150,000 / USD 12.50. Integer minor units are the only source of truth.
+export function formatMoney(minor,currency,digits){const neg=minor<0,abs=Math.abs(minor),unit=10**digits,whole=Math.floor(abs/unit),frac=abs%unit;const g=String(whole).replace(/\B(?=(\d{3})+(?!\d))/g,',');return (neg?'-':'')+currency+' '+g+(digits>0?'.'+String(frac).padStart(digits,'0'):'');}
 export function priceOf(p){
  if(!p||!Number.isSafeInteger(p.amount_minor)||!Number.isInteger(p.minor_unit_digits)||p.minor_unit_digits<0||p.minor_unit_digits>3)return null;
- const m=p.discount_minor??p.amount_minor;return {currency:p.currency,digits:p.minor_unit_digits,amount_minor:m,text:p.currency+' '+(m/10**p.minor_unit_digits).toFixed(p.minor_unit_digits)};
+ const m=p.discount_minor??p.amount_minor;return {currency:p.currency,digits:p.minor_unit_digits,amount_minor:m,text:formatMoney(m,p.currency,p.minor_unit_digits)};
 }
 export function renderMenuPage({snap,kind,id,item,businessName,contact={whatsapp:false,location:null}}){
  const design=snap.storefront??{},title=businessName||snap.name,sub=design.tagline||(businessName&&businessName!==snap.name?snap.name:''),entries=item?snap.entries.filter(e=>e.id===item):snap.entries;
@@ -36,8 +38,8 @@ export function renderMenuPage({snap,kind,id,item,businessName,contact={whatsapp
  +'<label class="menu-search"><span class="sr">Search menu</span><input id="menu-search" type="search" placeholder="Search menu" autocomplete="off" maxlength="80"></label>'
  +(chips.length?'<div class="chips" role="group" aria-label="Categories">'+chipHtml+'</div>':'')
  +'<p id="menu-count" role="status" aria-live="polite"></p><div class="menu-grid" id="menu-grid">'+(cards||'<p>No items are published yet.</p>')+'</div><p id="menu-empty" hidden>No items match your search.</p></section>'
- +'<section class="info-card"><p>No account needed. No payment is taken online. The business confirms every request before anything is final.</p>'+(kind!=='q'?'<p><a href="/commerce/store/'+esc(snap.id)+'">Compare items and prepare a basket</a></p>':'')+(kind==='shop'?'<p><a href="/shop/'+esc(id)+'/checkout">Guest checkout (if enabled)</a></p>':'')+'<p>No payment taken.</p></section></main>'
+ +'<section class="info-card"><p>No account needed. The business confirms every request before anything is final.</p>'+(kind!=='q'?'<p><a href="/commerce/store/'+esc(snap.id)+'">Compare items and prepare a basket</a></p>':'')+(kind==='shop'?'<p><a href="/shop/'+esc(id)+'/checkout">Guest checkout (if enabled)</a></p>':'')+'<p>No payment taken.</p></section></main>'
  +'<dialog id="item-dialog" aria-labelledby="item-title"></dialog><dialog id="my-dialog" aria-labelledby="my-title"></dialog><dialog id="info-dialog" aria-labelledby="info-title"></dialog><dialog id="leave-dialog" aria-labelledby="leave-title"></dialog>'
- +'<nav class="bottom-nav" aria-label="Customer navigation"><button type="button" data-nav="menu" aria-current="page">Menu</button><button type="button" data-nav="requests">My requests</button><button type="button" data-nav="details">Details</button></nav>'
+ +'<nav class="bottom-nav" aria-label="Customer navigation"><button type="button" data-nav="menu" aria-current="page">Menu</button>'+(kind!=='q'?'<button type="button" data-nav="basket">Basket</button>':'')+'<button type="button" data-nav="requests">Requests</button><button type="button" data-nav="details">Details</button></nav>'
  +'<footer class="wrap">Tentaship Digital Commerce · Version '+esc(snap.version)+'</footer></body></html>';
 }

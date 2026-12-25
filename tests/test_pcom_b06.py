@@ -86,7 +86,10 @@ class ServiceTests(unittest.TestCase):
         with connect(self.cfg.database) as source, connect(cfg.database) as dest:source.backup(dest)
         with connect(cfg.database) as c:
             self.assertEqual(c.execute('SELECT COUNT(*) FROM booking_attendance_outcomes').fetchone()[0],0)
-            # 0043 (free onboarding) is removed first; its policy, grants and immutable history are synthetic in this fixture.
+            # 0044 (session policy) is removed first; its lifetime rows are synthetic and re-derivable.
+            for name in ('sessions_lifetime_on_insert','sessions_lifetime_on_delete'):c.execute('DROP TRIGGER '+name)
+            c.execute('DROP TABLE session_lifetimes');c.execute("DELETE FROM schema_migrations WHERE version='0044_session_policy.sql'")
+            # 0043 (free onboarding) is removed next; its policy, grants and immutable history are synthetic in this fixture.
             for name in ('pcom_profiles_free_grant','free_onboarding_grants_no_update','free_onboarding_grants_no_delete','free_onboarding_policy_no_delete','free_onboarding_policy_events_no_update','free_onboarding_policy_events_no_delete'):c.execute('DROP TRIGGER '+name)
             for table in ('free_onboarding_grants','free_onboarding_policy_events','free_onboarding_policy'):c.execute('DROP TABLE '+table)
             c.execute("DELETE FROM schema_migrations WHERE version='0043_free_onboarding.sql'")

@@ -77,3 +77,8 @@ jobs:
             echo "== $engine"
             TCDC_BROWSER=$engine TCDC_EVIDENCE_DIR="$RUNNER_TEMP/attendance-$engine" node --test cloudflare/rehearsal/attendance-browser.test.mjs && TCDC_BROWSER=$engine TCDC_EVIDENCE_DIR="$RUNNER_TEMP/recovery-$engine" node --test cloudflare/rehearsal/account-recovery-browser.test.mjs && TCDC_BROWSER=$engine TCDC_EVIDENCE_DIR="$RUNNER_TEMP/mfa-$engine" node --test cloudflare/rehearsal/merchant-mfa-browser.test.mjs || exit 1
           done
+      - name: TCDC-UAT-04 operational stabilization (synthetic, all engines)
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts miniflare@4.20250404.0 qrcode-generator@1.4.4 jsqr@1.4.0
+          scripts/uat04_batch1_run.sh "$RUNNER_TEMP/uat04-b1" chromium firefox webkit
+          scripts/uat04_batch2_run.sh "$RUNNER_TEMP/uat04-b2" chromium firefox webkit

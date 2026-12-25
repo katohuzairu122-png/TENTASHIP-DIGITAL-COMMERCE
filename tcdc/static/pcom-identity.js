@@ -469,8 +469,8 @@ async function renderContact(root,url){
   lat.parentElement.hidden=true;lon.parentElement.hidden=true;
   const pin=node('p');const paintPin=()=>{pin.textContent=lat.value&&lon.value?L('A map pin is saved for this business.'):L('No map pin yet. You can type the address or add a pin.');};paintPin();
   const consent=node('div');consent.hidden=true;const agree=field(consent,L('I agree to save this device\'s current position as my business map pin.'),'',null,'checkbox');
-  const grab=node('button',L('Capture current position'));grab.type='button';grab.disabled=true;agree.onchange=()=>{grab.disabled=!agree.checked;};
-  grab.onclick=()=>{if(!agree.checked)return;if(!navigator.geolocation){status(L('Location is not available on this device. Type the address instead.'));return;}navigator.geolocation.getCurrentPosition(p=>{lat.value=p.coords.latitude.toFixed(6);lon.value=p.coords.longitude.toFixed(6);paintPin();consent.hidden=true;status(L('Pin captured. Save to keep it.'));},()=>status(L('Location permission was not given. Type the address instead.')),{timeout:15000,maximumAge:0});};
+  const grab=node('button',L('Capture current position'));grab.type='button';grab.setAttribute('aria-disabled','true');agree.onchange=()=>{grab.setAttribute('aria-disabled',String(!agree.checked));};
+  grab.onclick=()=>{if(!agree.checked||grab.getAttribute('aria-disabled')==='true')return;if(!navigator.geolocation){status(L('Location is not available on this device. Type the address instead.'));return;}navigator.geolocation.getCurrentPosition(p=>{lat.value=p.coords.latitude.toFixed(6);lon.value=p.coords.longitude.toFixed(6);paintPin();consent.hidden=true;status(L('Pin captured. Save to keep it.'));},()=>status(L('Location permission was not given. Type the address instead.')),{timeout:15000,maximumAge:0});};
   consent.append(grab);
   const here=node('button',L('Add or update map pin'));here.type='button';here.setAttribute('aria-expanded','false');here.onclick=()=>{consent.hidden=!consent.hidden;here.setAttribute('aria-expanded',String(!consent.hidden));};
   const clr=node('button',L('Remove map pin'));clr.type='button';clr.onclick=()=>{lat.value='';lon.value='';paintPin();};
@@ -546,13 +546,15 @@ const REQUEST_LABEL={quote:'Quotation',appointment:'Appointment',table:'Table bo
 async function renderInbox(root,url,prod){
  root.append(node('h3',L('Messages')),node('p',L('Customer quotations, bookings, questions and new orders in one list. Replies stay in the same conversation as the request. No email or text messages are sent.')));
  const bar=node('div');bar.className='segmented';bar.setAttribute('role','group');bar.setAttribute('aria-label',L('Filter messages'));
+ // Buttons exist immediately; counts are filled in once the records have loaded.
+ const btns=INBOX_FILTERS.map(([v,t])=>{const b=action(bar,L(t),async()=>{inboxFilter=v;await renderSimple();});b.setAttribute('aria-pressed',String(inboxFilter===v));b.dataset.filter=v;return [v,t,b];});
+ root.append(bar);action(root,L('Refresh messages'),renderSimple);
  const reqs=(await api(url+'/commercial-requests')).items,orders=prod?(await api(url+'/orders')).items.filter(o=>o.state==='submitted'):[];
  const group=r=>r.kind==='quote'?'quote':['appointment','table','room'].includes(r.kind)?'booking':'question';
  // "Needs reply" = still waiting for the merchant; "History" = already answered or closed. Derived from authoritative request state, not a read receipt.
  const all=[...reqs.map(r=>({t:r.created_at||0,g:group(r),open:r.state==='submitted',r})),...orders.map(o=>({t:o.created_at||0,g:'order',open:true,o}))];
  const inGroup=(x,v)=>v==='all'||(v==='new'?x.open:v==='history'?!x.open:x.g===v);
- for(const [v,t] of INBOX_FILTERS){const n=all.filter(x=>inGroup(x,v)).length;const b=action(bar,L(t)+' ('+n+')',async()=>{inboxFilter=v;await renderSimple();});b.setAttribute('aria-pressed',String(inboxFilter===v));b.dataset.filter=v;}
- root.append(bar);action(root,L('Refresh messages'),renderSimple);
+ for(const [v,t,b] of btns)b.textContent=L(t)+' ('+all.filter(x=>inGroup(x,v)).length+')';
  const rows=all.filter(x=>inGroup(x,inboxFilter)).sort((a,b)=>(b.open-a.open)||(b.t-a.t));
  const needs=reqs.filter(r=>r.state==='submitted').length+orders.length;
  root.append(node('p',needs?needs+' '+L('waiting for your reply or decision'):L('Nothing is waiting for you.')));

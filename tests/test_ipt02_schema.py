@@ -22,7 +22,7 @@ class PgFoundationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp)/'db';migrate(p)
             with connect(p) as c:
-                tables=source_tables(c);self.assertEqual(len(tables),122)
+                tables=source_tables(c);self.assertEqual(len(tables),123)
                 for t in tables:
                     for fk in c.execute('PRAGMA foreign_key_list('+identifier(t)+')'):self.assertLess(tables.index(fk[2]),tables.index(t))
     def test_fingerprint_preserves_exact_type_and_bytes(self):
