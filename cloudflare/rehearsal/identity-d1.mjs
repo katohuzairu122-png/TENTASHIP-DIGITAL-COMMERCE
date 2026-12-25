@@ -128,6 +128,41 @@ export async function createLegacyBusiness(db,token,name){
   return results[3].results[0];
 }
 
+
+// UAT-04 session policy (migration 0044). sessions.expires_at is the INACTIVITY deadline (one hour); session_lifetimes bounds the whole
+// session to eight hours and records the last password confirmation. Sliding is capped at the absolute limit and writes at most once per
+// five minutes of activity, so the effective inactivity window is 55-60 minutes. Sessions that predate 0044 have no lifetime row, are
+// never extended and simply expire. Nothing here can mint a session or bypass the MFA proof trigger.
+export const SESSION_IDLE_SECONDS=3600,SESSION_ABSOLUTE_SECONDS=28800,REAUTH_WINDOW_SECONDS=600;
+export async function touchSession(db,token){
+  if(typeof token!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(token))return false;
+  const hash=await hashToken(token);
+  const r=await db.prepare('UPDATE sessions SET expires_at=MIN(unixepoch()+3600,(SELECT l.absolute_expires_at FROM session_lifetimes l WHERE l.token_hash=sessions.token_hash)) WHERE token_hash=? AND expires_at>unixepoch() AND expires_at<unixepoch()+3300 AND EXISTS(SELECT 1 FROM session_lifetimes l WHERE l.token_hash=sessions.token_hash AND l.absolute_expires_at>unixepoch()) AND '+GUARD+' RETURNING 1 AS n').bind(hash).all();
+  return (r.results||[]).length===1;
+}
+export async function sessionStatus(db,token){
+  const u=await sessionUser(db,token);
+  const row=await db.prepare('SELECT s.expires_at idle_expires_at,l.absolute_expires_at absolute_expires_at,l.reauthenticated_at reauthenticated_at,unixepoch() now FROM sessions s LEFT JOIN session_lifetimes l ON l.token_hash=s.token_hash WHERE s.token_hash=? AND s.expires_at>unixepoch() AND '+GUARD).bind(u.hash).first();
+  if(!row)throw Error('authentication_required');
+  return {idle_expires_at:row.idle_expires_at,absolute_expires_at:row.absolute_expires_at??row.idle_expires_at,server_time:row.now,recently_confirmed:row.reauthenticated_at!=null&&row.reauthenticated_at>row.now-REAUTH_WINDOW_SECONDS,idle_timeout_seconds:SESSION_IDLE_SECONDS,maximum_session_seconds:SESSION_ABSOLUTE_SECONDS};
+}
+// Confirms the signed-in person again with the account password (rate limited, same hash comparison as sign-in) and stamps THIS session only.
+export async function reauthenticate(db,token,password,ip){
+  const u=await sessionUser(db,token);
+  await limit(db,'reauth-ip:'+origin(ip),30);await limit(db,'reauth-account:'+sha(u.id),8);
+  if(typeof password!=='string'||password.length>256)throw Error('invalid_credentials');
+  const stored=u.password_hash,valid=validHash.test(stored);
+  const computed=await passwordHash(password,(valid?stored:'0'.repeat(32)+':'+'0'.repeat(64)).split(':')[0]);
+  if(!valid||!timingSafeEqual(Buffer.from(computed),Buffer.from(stored)))throw Error('invalid_credentials');
+  const r=await atomic(db,[db.prepare('UPDATE session_lifetimes SET reauthenticated_at=unixepoch() WHERE token_hash=? AND EXISTS(SELECT 1 FROM sessions s JOIN users x ON x.id=s.user_id WHERE s.token_hash=session_lifetimes.token_hash AND s.expires_at>unixepoch() AND x.password_hash=?) RETURNING 1 AS n').bind(u.hash,stored)]);
+  if(r[0].results.length!==1)throw Error('reauthentication_unavailable');
+  return {status:'confirmed',valid_for_seconds:REAUTH_WINDOW_SECONDS};
+}
+export async function requireRecentAuth(db,token){
+  const u=await sessionUser(db,token);
+  const row=await db.prepare('SELECT 1 AS n FROM session_lifetimes WHERE token_hash=? AND reauthenticated_at>unixepoch()-600').bind(u.hash).first();
+  if(!row)throw Error('reauthentication_required');
+}
 export {limit as limitRequests,origin as trustedOrigin,sessionUser};
 
 export {credentials,passwordHash};

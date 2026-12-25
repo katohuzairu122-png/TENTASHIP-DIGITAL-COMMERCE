@@ -168,3 +168,24 @@
 body.has-cust-nav{padding-bottom:calc(64px + env(safe-area-inset-bottom))}
 body.pcom-signed-in .cust-shell-nav{display:none}body.pcom-signed-in.has-cust-nav{padding-bottom:0}
 @media(min-width:760px){.cust-shell-nav{position:sticky;top:0;bottom:auto;border-top:0;border-bottom:1px solid #d5dedb;grid-template-columns:repeat(5,minmax(0,120px));justify-content:center;padding-bottom:0}.cust-shell-nav a{flex-direction:row;gap:8px;min-height:48px;font-size:.88rem;border-top:0;border-bottom:3px solid transparent}.cust-shell-nav a{border-left:0;border-right:0}.cust-shell-nav a[aria-current=page]{border-bottom-color:#005b50}body.has-cust-nav{padding-bottom:0}}
+/* UAT-04R customer photo gallery */
+.gallery{position:relative;margin:0 0 12px}
+.gallery .g-track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;border-radius:12px;background:#e6efec;overscroll-behavior-x:contain}
+.gallery .g-track::-webkit-scrollbar{display:none}
+.gallery .g-slide{flex:0 0 100%;scroll-snap-align:center}
+.gallery .g-zoom{display:block;width:100%;padding:0;border:0;background:none;cursor:zoom-in;min-height:0}
+.gallery .g-zoom img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover}
+.gallery .g-nav{position:absolute;top:calc(50% - 22px);width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.9);font-size:1.6rem;line-height:1;box-shadow:0 1px 4px rgba(0,0,0,.3);padding:0}
+.gallery .g-prev{left:6px}.gallery .g-next{right:6px}
+@media(pointer:coarse){.gallery .g-nav{display:none}}
+.gallery .g-count{margin:6px 0 0;text-align:center;font-size:.85rem}
+.gallery .g-thumbs{display:flex;gap:6px;overflow-x:auto;padding:6px 0}
+.gallery .g-thumbs button{flex:0 0 56px;width:56px;height:56px;padding:0;border:2px solid transparent;border-radius:8px;overflow:hidden;min-height:0}
+.gallery .g-thumbs button[aria-current=true]{border-color:#005b50}
+.gallery .g-thumbs img{width:100%;height:100%;object-fit:cover;display:block}
+.menu-store .menu-pic{position:relative}
+.menu-store .more-photos{position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.65);color:#fff;border-radius:999px;padding:1px 8px;font-size:.78rem}
+#zoom-dialog{border:0;padding:8px;max-width:100vw;max-height:100vh;width:100vw;height:100vh;background:rgba(0,0,0,.92);overflow:auto}
+#zoom-dialog .zoom-img{display:block;max-width:100%;max-height:calc(100vh - 80px);margin:8px auto 0;object-fit:contain;cursor:zoom-in}
+#zoom-dialog .zoom-img.x2{max-width:none;max-height:none;width:200vw;cursor:zoom-out}
+@media(prefers-reduced-motion:reduce){.gallery .g-track{scroll-behavior:auto}}

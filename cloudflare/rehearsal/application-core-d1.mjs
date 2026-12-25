@@ -5,7 +5,7 @@ import {GUARD,AUTH,hashToken,revokeMerchantSession} from './commercial-d1.mjs';
 import {accountStatus,requestVerification,confirmVerification,requestRecovery,resetPassword} from './account-recovery-d1.mjs';
 import {disabledMailer} from './email-d1.mjs';
 import {mfaStart,mfaConfirm,mfaDisable} from './merchant-mfa-d1.mjs';
-import {registerMerchant,loginMerchant,changePassword,revokeAllSessions,resumeSession} from './identity-d1.mjs';
+import {registerMerchant,loginMerchant,changePassword,revokeAllSessions,resumeSession,touchSession,sessionStatus,reauthenticate,requireRecentAuth} from './identity-d1.mjs';
 import {estimateStoreOrder,submitStoreOrder,estimatePersonalCheckout} from './order-submit-d1.mjs';
 import {merchantOrders,transitionMerchantOrder,guestOrder,guestOrderAlerts,cancelGuestOrder} from './order-http-d1.mjs';
 import {confirmInstitutionalEnrollment} from './institutional-enrollment-d1.mjs';
@@ -103,6 +103,8 @@ const merchantAuth={
  '/api/v1/auth/verify-email/confirm':['POST',['token'],(db,k,d,ip)=>confirmVerification(db,d.token,ip)],
  '/api/v1/auth/recovery/request':['POST',['email'],(db,k,d,ip,t,m,df)=>requestRecovery(db,d.email,ip,m,df)],
  '/api/v1/auth/recovery/reset':['POST',['token','new_password'],(db,k,d,ip)=>resetPassword(db,d.token,d.new_password,ip)],
+ '/api/v1/auth/session/status':['GET',[],(db,k,d,ip,t)=>sessionStatus(db,t)],
+ '/api/v1/auth/session/reauthenticate':['POST',['password'],(db,k,d,ip,t)=>reauthenticate(db,t,d.password,ip)],
  '/api/v1/auth/sessions/revoke-all':['POST',[],(db,k,d,ip,t)=>revokeAllSessions(db,t)],
  '/api/v1/auth/logout':['POST',[],async(db,k,d,ip,t)=>{await revokeMerchantSession(db,t);return {status:'logged_out'};}]
 };
@@ -318,7 +320,7 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
       // Non-simple header: a cross-site form or image cannot send it, and SameSite=Strict withholds the cookie cross-site.
       if(req.headers.get('x-tcdc-resume')!=='1')return reply(400,{error:'invalid_request'});
       // Anonymous page loads call this on every start: answer 200 with no token instead of an error status (no 401 noise).
-      try{return reply(200,await resumeSession(db,readCookie(req,url)));}catch(e){if(e?.message==='authentication_required')return reply(200,{resumed:false});throw e;}
+      try{const ck=readCookie(req,url);await touchSession(db,ck);return reply(200,await resumeSession(db,ck));}catch(e){if(e?.message==='authentication_required')return reply(200,{resumed:false});throw e;}
     }
 
     const storefrontQR=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/storefront\/qr$/.exec(url.pathname);
@@ -384,10 +386,12 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(!route)return reply(404,{error:'not_found'});
     if(req.method!==route[0])return reply(405,{error:'method_not_allowed'},{Allow:route[0]});
     if(route[5]){const h=await hashToken(token);if(!await db.prepare(AUTH).bind(route[5],h).first())return reply(404,{error:'not_found'});}
+    if(token){try{await touchSession(db,token);}catch{/* activity bookkeeping must never fail the request */}}
+    if(url.pathname==='/api/v1/auth/sessions/revoke-all'||/^\/api\/v1\/businesses\/[a-f0-9]{32}\/pcom\/locations\/[a-f0-9]{32}\/retire$/.test(url.pathname))await requireRecentAuth(db,token);
     const d=route[1].length?await body(req,route[1],route[4]):{};
     const result=await route[2](db,custody,d,ip,token,mailer,defer,mfaRing??custody);
     const extra={};
-    if(url.pathname==='/api/v1/auth/login'&&result?.access_token&&!result.scope)extra['Set-Cookie']=sessionCookie(url,result.access_token,result.expires_at-Math.floor(Date.now()/1000));
+    if(url.pathname==='/api/v1/auth/login'&&result?.access_token&&!result.scope)extra['Set-Cookie']=sessionCookie(url,result.access_token,28800);
     else if(['/api/v1/auth/logout','/api/v1/auth/sessions/revoke-all','/api/v1/auth/password'].includes(url.pathname))extra['Set-Cookie']=sessionCookie(url,'',0);
     return reply(route[3]==='created'?(result.created?201:200):route[3]??200,result,extra);
   }catch(e){
@@ -446,6 +450,8 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
 
     if(code==='not_found')return reply(404,{error:code});
     if(code==='authentication_required')return reply(401,{error:code});
+    if(code==='reauthentication_required')return reply(403,{error:code});
+    if(code==='reauthentication_unavailable')return reply(409,{error:code});
     if(code==='invalid_recovery_token')return reply(400,{error:code});
     if(['invalid_email','invalid_password','invalid_reference','invalid_basket','invalid_transition','invalid_order','unsupported_order_line','duplicate_line','invalid_variant','unsupported_variant_options'].includes(code))return reply(400,{error:code});
     if(['account_unavailable','order_unavailable_or_stale','order_allocation_unavailable_or_stale','order_unavailable_or_terms_changed','publication_changed','idempotency_conflict','prices_not_displayed','mixed_currency_order','invalid_price','order_amount_limit'].includes(code))return reply(409,{error:code});

@@ -4,7 +4,12 @@ const thumbCache=new Map();
 const $=id=>document.getElementById(id), status=t=>{$('status').textContent=LC(t);};let token=null,mode='register',selected=null,busy=false,key=null;
 const node=(tag,t)=>{const n=document.createElement(tag);if(t!==undefined)n.textContent=LC(t);if(tag==='button'&&busy)lockButton(n);return n;};
 const newKey=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),n=>n.toString(16).padStart(2,'0')).join('');
-async function api(path,method='GET',body){const headers={};if(token)headers.Authorization='Bearer '+token;if(body!==undefined)headers['Content-Type']='application/json';let r;try{r=await fetch('/api/v1'+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});}catch{throw Error('network_unreachable');}let j;try{j=await r.json();}catch{throw Error('network_unreachable');}if(!r.ok){if(r.status===401&&token&&j.error==='authentication_required')reset();throw Error(j.error||L('Request failed'));}return j;}
+async function api(path,method='GET',body,retried=false){const headers={};if(token)headers.Authorization='Bearer '+token;if(body!==undefined)headers['Content-Type']='application/json';let r;try{r=await fetch('/api/v1'+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});}catch{throw Error('network_unreachable');}let j;try{j=await r.json();}catch{throw Error('network_unreachable');}if(!r.ok){
+  // Sensitive actions ask for the password again (policy: confirmed within the last 10 minutes). The password is used once and never stored.
+  if(r.status===403&&j.error==='reauthentication_required'&&token&&!retried){const pw=await askPassword();if(pw===null)throw Error('reauthentication_cancelled');await api('/auth/session/reauthenticate','POST',{password:pw});return api(path,method,body,true);}
+  if(r.status===401&&token&&j.error==='authentication_required'){reset();status(L('Your session ended. Sign in again to continue.'));}
+  throw Error(j.error||L('Request failed'));}return j;}
+function askPassword(){return new Promise(res=>{const d=node('dialog');d.className='reauth';d.setAttribute('aria-labelledby','reauth-title');const f=node('form');const h=node('h3',L('Confirm it is you'));h.id='reauth-title';const pw=node('input');pw.type='password';pw.autocomplete='current-password';pw.required=true;pw.maxLength=256;pw.setAttribute('aria-label',L('Password'));const ok=node('button',L('Confirm'));ok.type='submit';ok.className='primary';const no=node('button',L('Cancel'));no.type='button';f.append(h,node('p',L('For your security, enter your password again to continue.')),pw,ok,no);d.append(f);document.body.append(d);const done=v=>{try{d.close();}catch{}d.remove();res(v);};f.onsubmit=e=>{e.preventDefault();done(pw.value);};no.onclick=()=>done(null);d.addEventListener('cancel',e=>{e.preventDefault();done(null);});d.showModal();pw.focus();});}
 // Only the selected signed-in task panel is visible; authentication and authorization remain server-owned.
 function signedInScreen(screen,moveFocus=true){
  $('open-account').hidden=false;const ls=$('lang-slot');if(screen==='account')$('account-language').append(ls);
@@ -13,9 +18,9 @@ function signedInScreen(screen,moveFocus=true){
  for(const id of ['profiles','simple-workspace','locations','setup','account'])$(id).hidden=id!==screen;
  if(moveFocus){const heading=$({profiles:'profiles-title','simple-workspace':'simple-title',locations:'locations-title',setup:'setup-title',account:'account-title'}[screen]);heading.focus({preventScroll:true});window.scrollTo(0,0);}
 }
-function reset(){$('access').querySelector('.auth-alt').after($('lang-slot'));thumbCache.clear();document.body.classList.remove('pcom-signed-in');$('pcom-page-title').textContent=TCDC_I18N.t('shell.pageStart');$('session-actions').hidden=true;$('back-profiles').hidden=true;token=null;selected=null;key=null;mode='register';$('password').value='';$('reg-password').value='';$('phone').value='';wizReset();$('account-name').value='';$('account-name').readOnly=false;$('phone').readOnly=false;$('setup').hidden=true;$('profiles').hidden=true;$('locations').hidden=true;$('simple-workspace').hidden=true;$('account').hidden=true;$('simple-view').replaceChildren();active=null;$('access').hidden=false;$('profile-list').replaceChildren();$('location-list').replaceChildren();$('account-list').replaceChildren();}
+function reset(){try{stopOrderRefresh();}catch{}photosFor='';$('access').querySelector('.auth-alt').after($('lang-slot'));thumbCache.clear();document.body.classList.remove('pcom-signed-in');$('pcom-page-title').textContent=TCDC_I18N.t('shell.pageStart');$('session-actions').hidden=true;$('back-profiles').hidden=true;token=null;selected=null;key=null;mode='register';$('password').value='';$('reg-password').value='';$('phone').value='';wizReset();$('account-name').value='';$('account-name').readOnly=false;$('phone').readOnly=false;$('setup').hidden=true;$('profiles').hidden=true;$('locations').hidden=true;$('simple-workspace').hidden=true;$('account').hidden=true;$('simple-view').replaceChildren();active=null;$('access').hidden=false;$('profile-list').replaceChildren();$('location-list').replaceChildren();$('account-list').replaceChildren();}
 function lockButton(b){if(!b.disabled){b.disabled=true;b.dataset.busyLock='1';}}
-async function run(f){if(busy)return;busy=true;document.querySelectorAll('button').forEach(lockButton);status('');try{await f();}catch(e){status(TCDC_I18N.errorText(e)+(['invalid_recovery_token','rate_limited','mfa_required','invalid_credentials','network_unreachable'].includes(e.message)?'':' — '+L('Refresh the workspace before retrying a stale change.')));}finally{busy=false;document.querySelectorAll('[data-busy-lock]').forEach(b=>{delete b.dataset.busyLock;b.disabled=false;});}}
+async function run(f){if(busy)return;busy=true;document.querySelectorAll('button').forEach(lockButton);status('');try{await f();}catch(e){status(TCDC_I18N.errorText(e)+(['invalid_recovery_token','rate_limited','mfa_required','invalid_credentials','network_unreachable','reauthentication_cancelled','reauthentication_required','reauthentication_unavailable'].includes(e.message)?'':' — '+L('Refresh the workspace before retrying a stale change.')));}finally{busy=false;document.querySelectorAll('[data-busy-lock]').forEach(b=>{delete b.dataset.busyLock;b.disabled=false;});}}
 function showForm(m){mode=m;key=newKey();wizStart();if(m==='profile')signedInScreen('setup');else{$('access').hidden=true;$('setup').hidden=false;}$('setup-title').focus({preventScroll:true});window.scrollTo(0,0);}
 function accountSecurity(){
  const a=node('article');a.className='record tcdc-profile-card';a.id='account-security';a.append(node('h3',L('Account security')));
@@ -66,7 +71,7 @@ async function locations(p,moveFocus=true){selected=p;const d=await api('/busine
   action(a,L('Save name'),async()=>{if(!nm.value.trim()||nm.value.trim()===l.private_label)return;await api('/businesses/'+p.id+'/pcom/locations/'+l.id+'/rename','POST',{private_label:nm.value});await locations(p,false);status(L('Location name saved.'));});
   if(!l.is_default){let armed=false;const rb=node('button',L('Retire location'));rb.type='button';rb.className='danger';rb.onclick=()=>run(async()=>{if(!armed){armed=true;rb.textContent=L('Confirm: retire this location (cannot be undone)');status(L('A location with stock, QR codes, bookings, orders, requests or staff cannot be retired.'));return;}await api('/businesses/'+p.id+'/pcom/locations/'+l.id+'/retire','POST',{});await locations(p,false);status(L('Location retired.'));});a.append(rb);}else a.append(node('p',L('The default location cannot be retired.')));}
  root.append(a);}if(d.legacy_branches_require_review)root.append(node('p',L('Existing legacy locations require a separate privacy review.')));$('location-form').hidden=p.role!=='owner'||d.legacy_branches_require_review;signedInScreen('locations',moveFocus);}
-let active=null,tab='home',catId='',locId='',productionOnly=false,entryQuery='',entryLimit=25,editing='',catFilter='all',advOpen=false,lastCurrency='',previewing=null;
+let photosFor='',stockQuery='',active=null,tab='home',catId='',locId='',productionOnly=false,entryQuery='',entryLimit=25,editing='',catFilter='all',advOpen=false,lastCurrency='',previewing=null;
 const view=()=>$('simple-view');
 const base=()=>'/businesses/'+active.id;
 function action(parent,label,fn){const b=node('button',label);b.type='button';b.onclick=()=>run(fn);parent.append(b);return b;}
@@ -138,13 +143,16 @@ async function freshEntry(path,id){const c=await api(path);return {revision:c.re
 const putDetails=(path,id,revision,old,changes)=>api(path+'/entries/'+id+'/details','PUT',{expected_revision:revision,details:details(old,changes)});
 // Thumbnails are authenticated fetches drawn to a canvas (the page CSP blocks blob: and data: images). One at a time, cached per session.
 let thumbChain=Promise.resolve();
-function productThumb(entry,size=56){
- const box=node('span');box.className='p-thumb';box.setAttribute('aria-hidden','true');
+function productThumb(entry,size=56,biz=null){
  const m=(entry.details?.media||[]).find(x=>x.kind==='image'&&/^\/media\/[a-f0-9]{32}$/.test(x.url));
+ return mediaThumb(m,size,biz);
+}
+function mediaThumb(m,size=56,bizPath=null){
+ const box=node('span');box.className='p-thumb';box.setAttribute('aria-hidden','true');
  if(!m){box.classList.add('empty');box.textContent='\u{1F4F7}';return box;}
  const c=node('canvas');c.width=c.height=size*2;box.append(c);
  const cached=thumbCache.get(m.url);if(cached){c.getContext('2d').putImageData(cached,0,0);return box;}
- const biz=base();
+ const biz=bizPath||base();
  thumbChain=thumbChain.then(async()=>{
   if(!c.isConnected)return;
   try{
@@ -161,11 +169,67 @@ function previewFile(file,target){if(!file||file.size===0||file.size>25*1024*102
 async function publishDraft(path){const c=await api(path);await api(path+'/publish','POST',{expected_revision:c.revision});}
 const ACTIVITY_LABEL={products:'Products',services:'Services',mixed:'Products and services',quotations:'Quotations'};
 const STATUS_LABEL={published:'Published',under_review:'Under review',draft:'Draft',corrections:'Corrections requested',rejected:'Rejected',suspended:'Suspended'};
+// UAT-04Q: a product can carry several photos (server limit PRODUCT_PHOTO_LIMIT, proposed 5). The first photo is the cover.
+const PHOTO_LIMIT=5;
+// Replaces the COVER only; other photos stay. A full set must be trimmed in Manage photos first, so nothing is lost on failure.
 async function replacePicture(path,id,name,b64){
  let cur=await freshEntry(path,id);if(!cur.entry)throw Error('not_found');
+ const before=(cur.entry.details?.media||[]).length;
+ if(before>=PHOTO_LIMIT)throw Error('entry_media_limit');
  await api(path+'/entries/'+id+'/images','POST',{expected_revision:cur.revision,alt:name,base64:b64});
  cur=await freshEntry(path,id);const media=cur.entry.details?.media||[];
- if(media.length>1)await putDetails(path,id,cur.revision,cur.entry.details,{media:media.slice(-1)});
+ const added=media[media.length-1],rest=media.slice(0,-1),next=[added,...rest.slice(before?1:0)];
+ if(next.length!==media.length||next[0]!==media[0])await putDetails(path,id,cur.revision,cur.entry.details,{media:next});
+}
+// Appends one more photo (never replaces).
+async function addPhoto(path,id,name,b64){
+ const cur=await freshEntry(path,id);if(!cur.entry)throw Error('not_found');
+ if((cur.entry.details?.media||[]).length>=PHOTO_LIMIT)throw Error('entry_media_limit');
+ await api(path+'/entries/'+id+'/images','POST',{expected_revision:cur.revision,alt:name,base64:b64});
+}
+// Product photos screen: cover first, reorder, replace description, remove, add from gallery or camera with per-file progress.
+// Reordering, alt text and removal are one validated PUT of references that already exist; removal detaches the photo from the draft only
+// (stored image objects are immutable so published versions keep working).
+async function photoManager(root,x,entry){
+ const {path,url}=x;
+ const back=node('button',L('Back to products'));back.type='button';back.className='link-back';back.onclick=()=>run(async()=>{photosFor='';await renderSimple();});
+ const cur=await freshEntry(path,entry.id);if(!cur.entry){photosFor='';await renderSimple();return;}
+ const media=(cur.entry.details?.media||[]).filter(m=>m.kind==='image');
+ const sec=node('section');sec.className='photo-manager';sec.setAttribute('aria-label',L('Product photos'));
+ const prog=node('p');prog.setAttribute('role','status');prog.className='photo-progress';
+ sec.append(back,node('h3',L('Product photos')),node('p',cur.entry.name),node('p',L('The first photo is the cover customers see first. Proposed maximum: ')+PHOTO_LIMIT+' '+L('photos per product.')));
+ const grid=node('ul');grid.className='photo-grid';
+ const clean=list=>list.map(({kind,url,alt})=>({kind,url,alt}));
+ const save=changes=>run(async()=>{const c=await freshEntry(path,entry.id);await putDetails(path,entry.id,c.revision,c.entry.details,{media:clean(changes.media)});await renderSimple();});
+ media.forEach((m,i)=>{
+  const li=node('li');li.className='photo-card';li.append(mediaThumb(m,88,url));
+  const t=node('p',i===0?L('Cover photo'):L('Photo')+' '+(i+1));t.className='photo-label';li.append(t);
+  const alt=node('input');alt.type='text';alt.maxLength=200;alt.value=m.alt||'';alt.setAttribute('aria-label',L('Photo description')+' '+(i+1));alt.autocomplete='off';
+  const bar=node('div');bar.className='photo-actions';
+  const mv=(label,to)=>{const b=node('button',label);b.type='button';b.onclick=()=>{const next=[...media];const [it]=next.splice(i,1);next.splice(to,0,it);save({media:next});};bar.append(b);};
+  if(i>0)mv(L('Make cover'),0);if(i>0)mv(L('Move earlier'),i-1);if(i<media.length-1)mv(L('Move later'),i+1);
+  const rm=node('button',L('Remove'));rm.type='button';rm.className='danger';rm.onclick=()=>{if(!confirm(L('Remove this photo from the product?')))return;save({media:media.filter((_,k)=>k!==i)});};bar.append(rm);
+  li.append(alt,bar);grid.append(li);m.__alt=alt;
+ });
+ sec.append(grid);
+ if(!media.length)sec.append(node('p',L('No photos yet. Add the first one below.')));
+ const room=PHOTO_LIMIT-media.length;
+ if(room>0){
+  const addBox=node('div');addBox.className='photo-add';
+  const mk=(label,capture)=>{const inp=document.createElement('input');inp.type='file';inp.accept='image/png,image/jpeg,image/webp';inp.hidden=true;if(capture)inp.setAttribute('capture','environment');else inp.multiple=true;inp.setAttribute('aria-label',label);
+   inp.onchange=()=>run(async()=>{const files=[...inp.files].slice(0,room);inp.value='';let ok=0;
+    for(let k=0;k<files.length;k++){prog.textContent=L('Uploading')+' '+(k+1)+' / '+files.length+'…';try{await addPhoto(path,entry.id,cur.entry.name,await browserPhoto(files[k]));ok++;prog.textContent=L('Photo saved.')+' '+ok+' / '+files.length;}catch(e){prog.textContent=TCDC_I18N.errorText(e);break;}}
+    await renderSimple();status(ok?(ok===1?L('Photo added.'):ok+' '+L('photos added.')):prog.textContent);});
+   const b=node('button',label);b.type='button';b.onclick=()=>inp.click();addBox.append(inp,b);};
+  mk(L('Choose from gallery'),false);mk(L('Take a photo'),true);sec.append(addBox);
+ }else sec.append(node('p',L('You have reached the photo limit. Remove a photo to add another.')));
+ sec.append(prog);
+ const done=node('button',L('Save photos'));done.type='button';done.className='primary';
+ done.onclick=()=>run(async()=>{const next=media.map(m=>({...m,alt:(m.__alt.value||'').trim().slice(0,200)||cur.entry.name}));
+  const changed=next.some((m,i)=>m.alt!==media[i].alt);
+  if(changed){const c=await freshEntry(path,entry.id);await putDetails(path,entry.id,c.revision,c.entry.details,{media:next.map(({kind,url,alt})=>({kind,url,alt}))});}
+  photosFor='';await renderSimple();status(L('Photos saved to your draft. Update your menu to show them to customers.'));});
+ sec.append(done);root.append(sec);
 }
 async function shareProduct(e,x){
  const item=x.sf?.items?.find(i=>i.id===e.id),href=item?item.path:(x.d.status==='published'?'/store/'+x.catId:null);
@@ -178,9 +242,12 @@ async function shareProduct(e,x){
 function productMenu(row,e,x){
  const {path}=x,btn=node('button','\u22EE');btn.type='button';btn.className='kebab';btn.setAttribute('aria-label',L('Actions for ')+e.name);btn.setAttribute('aria-haspopup','true');btn.setAttribute('aria-expanded','false');
  const menu=node('div');menu.className='p-menu';menu.hidden=true;menu.setAttribute('role','group');menu.setAttribute('aria-label',L('Actions for ')+e.name);
+ {const ttl=node('p',L('Product actions')+' · '+e.name);ttl.className='sheet-title';menu.append(ttl);}
  const item=(label,fn)=>{const b=node('button',label);b.type='button';b.onclick=()=>run(async()=>{await fn();});menu.append(b);return b;};
  const done=async note=>{await renderSimple();status(note);};
  item(L('Edit product'),async()=>{editing=e.id;await renderSimple();});
+ item(L('Manage photos'),async()=>{photosFor=e.id;await renderSimple();});
+ item(L('Update stock'),async()=>{stockQuery=e.name;tab='stock';await renderSimple();});
  const pick=document.createElement('input');pick.type='file';pick.accept='image/png,image/jpeg,image/webp';pick.hidden=true;pick.setAttribute('aria-label',L('Change picture')+': '+e.name);
  pick.onchange=()=>run(async()=>{const f=pick.files[0];if(!f)return;await replacePicture(path,e.id,e.name,await browserPhoto(f));await done(L('Picture saved to your draft. Update your menu to show it to customers.'));});
  menu.append(pick);item(L('Change picture'),async()=>{pick.click();});
@@ -306,6 +373,14 @@ function productEditor(root,x,entry){
 // UAT-02: merchant-visible review status. Only the first business publication, the first complete menu and a category change are reviewed.
 async function loadPublication(url){try{return await api(url+'/pcom/publication');}catch{return null;}}
 const REVIEW_TEXT={approved:'Approved',pending:'Waiting for review',corrections:'Corrections requested',rejected:'Not approved',not_submitted:'Not submitted',locked:'Opens after business approval',not_required:'Not required',suspended:'Suspended',effective:'Unchanged'};
+// UAT-04J: the owner can send the required review straight from the preview or the menu bar (same authoritative endpoint and request keys).
+function reviewButtons(parent,x){
+ const {url,pub,catId}=x;if(!pub||active.role!=='owner')return 0;let n=0;
+ const send=(label,body,note)=>{n++;action(parent,label,async()=>{await api(url+'/pcom/publication/reviews','POST',{...body,request_key:newKey()});previewing=null;await renderSimple();status(note);});};
+ if(pub.can_submit?.first_business)send(pub.business==='corrections'||pub.business==='rejected'?L('Resubmit business for review'):L('Submit business for review'),{kind:'first_business'},L('Submitted. You can keep preparing products privately while Tentaship reviews your business.'));
+ if(pub.can_submit?.first_menu&&catId)send(pub.menu==='corrections'||pub.menu==='rejected'?L('Resubmit menu for review'):L('Submit menu for review'),{kind:'first_menu',catalogue_id:catId},L('Submitted. Tentaship will review your first menu; later menu updates need no review.'));
+ return n;
+}
 function publicationPanel(root,x){
  const {url,pub,catId}=x,box=node('section');box.className='record review-panel';box.setAttribute('aria-label',L('Review status'));
  box.append(node('h4',L('Review status')));
@@ -332,14 +407,21 @@ function publicationPanel(root,x){
 // Draft preview rendered by the real customer renderer on the server (escaped, no scripts). Draft pictures are drawn from authenticated fetches.
 async function drawPictures(frame,url){
  const doc=frame.contentDocument;if(!doc)return;
- for(const img of [...doc.querySelectorAll('img')]){
-  const m=/^\/media\/([a-f0-9]{32})$/.exec(img.getAttribute('src')||'');if(!m)continue;
+ const seen=new WeakSet();
+ // Draft pictures need the merchant's session, so each <img> is swapped for an authenticated canvas. Dialogs and the photo gallery are
+ // built later by the page script, so new images are handled as they appear.
+ const one=async img=>{
+  if(seen.has(img))return;seen.add(img);
+  const m=/^\/media\/([a-f0-9]{32})$/.exec(img.getAttribute('src')||'');if(!m)return;
   try{
-   const res=await fetch('/api/v1'+url+'/images/'+m[1],{headers:{Authorization:'Bearer '+token},cache:'no-store'});if(!res.ok)continue;
+   const res=await fetch('/api/v1'+url+'/images/'+m[1],{headers:{Authorization:'Bearer '+token},cache:'no-store'});if(!res.ok)return;
    const bmp=await decodePhoto(await res.blob());
-   try{const c=doc.createElement('canvas');c.width=320;c.height=240;const sc=Math.max(320/bmp.width,240/bmp.height),w=bmp.width*sc,h=bmp.height*sc;c.getContext('2d').drawImage(bmp.source||bmp,(320-w)/2,(240-h)/2,w,h);c.className=img.className;c.setAttribute('role','img');c.setAttribute('aria-label',img.alt||'');c.style.width='100%';c.style.height='auto';img.replaceWith(c);}finally{bmp.close();}
+   try{const c=doc.createElement('canvas');c.width=320;c.height=240;const sc=Math.max(320/bmp.width,240/bmp.height),w=bmp.width*sc,h=bmp.height*sc;c.getContext('2d').drawImage(bmp.source||bmp,(320-w)/2,(240-h)/2,w,h);c.className=img.className;c.setAttribute('role','img');c.setAttribute('aria-label',img.alt||'');c.style.width='100%';c.style.height=img.closest('.g-thumbs')?'100%':'auto';c.style.objectFit='cover';if(img.isConnected)img.replaceWith(c);}finally{bmp.close();}
   }catch{/* a missing picture never blocks the preview */}
- }
+ };
+ const sweep=()=>{for(const img of [...doc.querySelectorAll('img')])one(img);};
+ sweep();
+ try{new MutationObserver(sweep).observe(doc.body,{childList:true,subtree:true});}catch{/* the first sweep is still done */}
 }
 async function previewView(root,x,id){
  const {url,path}=x,whole=id==='menu';
@@ -350,11 +432,18 @@ async function previewView(root,x,id){
  frame.srcdoc=r.html.replace('<head>','<head><base target="_blank">');frame.onload=()=>{drawPictures(frame,url);};
  const shell=node('div');shell.className='preview-shell';shell.setAttribute('role','region');shell.setAttribute('aria-label',L('Customer preview'));shell.append(back,node('h3',whole?L('Menu preview'):L('Product preview')),note);root.append(shell);
  const bar=node('div');bar.className='quick-actions';
- const modes=node('div');modes.className='segmented';modes.setAttribute('role','group');modes.setAttribute('aria-label',L('Preview size'));for(const [m,t] of [['desktop',L('Desktop')],['mobile',L('Mobile')]]){const mb=action(modes,t,async()=>{frame.dataset.mode=m;for(const k of modes.querySelectorAll('button'))k.setAttribute('aria-pressed',String(k===mb));});mb.setAttribute('aria-pressed',String(m==='desktop'));}frame.dataset.mode='desktop';
+ const modes=node('div');modes.className='segmented';modes.setAttribute('role','group');modes.setAttribute('aria-label',L('Preview size'));for(const [m,t] of [['desktop',L('Desktop')],['mobile',L('Mobile')]]){const mb=action(modes,t,async()=>{frame.dataset.mode=m;for(const k of modes.querySelectorAll('button'))k.setAttribute('aria-pressed',String(k===mb));fitPreview(stage,frame);});mb.setAttribute('aria-pressed',String(m==='desktop'));}frame.dataset.mode='desktop';
  if(x.canPublish)action(bar,x.d?.status==='published'?L('Update menu with latest changes'):L('Publish menu'),async()=>{await publishDraft(path);previewing=null;await renderSimple();status(L('Menu published. Customers now see the latest items.'));});
- else if(x.pub)bar.append(node('p',L('Publishing needs approval. Submit your business and first menu for review under My products.')));
+ else if(x.pub){bar.append(node('p',L('Publishing needs a one-time approval from Tentaship. Your products stay private until then.')));if(!reviewButtons(bar,x)&&active.role!=='owner')bar.append(node('p',L('Ask the business owner to submit the review.')));}
  action(bar,L('Keep editing'),async()=>{previewing=null;await renderSimple();});
- shell.append(bar,modes,frame);
+ const stage=node('div');stage.className='preview-stage';stage.append(frame);shell.append(bar,modes,stage);
+ fitPreview(stage,frame);addEventListener('resize',()=>{if(stage.isConnected)fitPreview(stage,frame);});
+}
+// UAT-04M: Desktop renders the real page at a 1100px-wide layout scaled to fit (so it differs visibly from Mobile on a phone); Mobile is a 390px layout.
+function fitPreview(stage,frame){
+ const w=Math.max(280,stage.clientWidth||320),desktop=frame.dataset.mode==='desktop',h=Math.max(360,innerHeight-(desktop?300:340));
+ if(desktop&&w<1100){const k=w/1100;frame.style.width='1100px';frame.style.height=Math.round(h/k)+'px';frame.style.transform='scale('+k+')';frame.style.transformOrigin='top left';stage.style.height=h+'px';}
+ else{frame.style.width='';frame.style.height=h+'px';frame.style.transform='';frame.style.transformOrigin='';stage.style.height='';}
 }
 async function catalogueHome(root,x){
  const {url,path,d,catId}=x,entries=d.draft.entries;
@@ -363,6 +452,7 @@ async function catalogueHome(root,x){
  const pub=await loadPublication(url),canPublish=typeof pub?.can_publish==='boolean'?pub.can_publish:Boolean(active.participation.local_capabilities?.publication);
  x={...x,entries,sf,live,bound,pub,canPublish};
  if(previewing!==null)return previewView(root,x,previewing);
+ if(photosFor){const target=entries.find(e=>e.id===photosFor);if(target)return photoManager(root,x,target);photosFor='';}
  if(editing){const target=editing==='new'?null:entries.find(e=>e.id===editing);if(editing==='new'||target)return productEditor(root,x,target||null);editing='';}
  const head=node('div');head.className='p-head';head.append(node('h3',L(x.classification.activity==='services'?'My services':'My products')));
  const add=node('button',L(x.classification.activity==='services'?'Add service':'Add product'));add.type='button';add.className='primary';add.onclick=()=>run(async()=>{editing='new';await renderSimple();});head.append(add);root.append(head);
@@ -372,7 +462,7 @@ async function catalogueHome(root,x){
   const live1=d.status==='published';
   const bar=node('div');bar.className='p-menu-status';bar.append(node('span',live1?L('Your menu is live.'):L('Your menu is not published yet.')));
   if(canPublish)action(bar,live1?L('Update menu with latest changes'):L('Publish menu'),async()=>{await publishDraft(path);await renderSimple();status(L('Menu published. Customers now see the latest items.'));});
-  else if(pub)bar.append(node('span',L('Publishing needs approval first.')));
+  else if(pub){bar.append(node('span',L('Publishing needs approval first.')));reviewButtons(bar,x);}
   if(path)action(bar,L('Preview menu'),async()=>{previewing='menu';await renderSimple();});
   root.append(bar);
   if(pub)publicationPanel(root,x);
@@ -450,16 +540,29 @@ async function menuView(root,x){
 const COORD=(v,max)=>{const t=String(v).trim();if(!t)return null;if(!/^-?\d{1,3}(\.\d{1,6})?$/.test(t))throw Error(L('Enter coordinates as decimal degrees, for example 29.3375.'));const n=Math.round(Number(t)*1e6);if(Math.abs(n)>max*1e6)throw Error(L('Coordinates are out of range.'));return n;};
 async function renderContact(root,url){
  const c=await api(url+'/pcom/contact');
- root.append(node('h3',L('Contact and location')),node('p',L('Optional. Customers see WhatsApp and directions only if you switch them on. Chats happen in WhatsApp, not in Tentaship, and no paid service is used. Home-based? Leave the location off.')));
+ root.append(node('h3',L('Contact and directions')),node('p',L('Optional. Customers see your WhatsApp number and directions only if you switch them on. Chats happen in WhatsApp, not in Tentaship, and no paid service is used. These details are separate from your private stock locations. Home-based? Leave directions off.')));
  customForm(root,L('Business contact and location'),f=>{
-  const wa=field(f,L('WhatsApp business number (with country code, e.g. +965 5000 0000)'),c.whatsapp||''),swa=field(f,L('Show WhatsApp to customers'),'',null,'checkbox');
+  const DIAL=[['UG','Uganda','256'],['KE','Kenya','254'],['TZ','Tanzania','255'],['RW','Rwanda','250'],['BI','Burundi','257'],['SS','South Sudan','211'],['CD','DR Congo','243'],['ET','Ethiopia','251'],['NG','Nigeria','234'],['GH','Ghana','233'],['ZA','South Africa','27'],['EG','Egypt','20'],['AE','United Arab Emirates','971'],['SA','Saudi Arabia','966'],['KW','Kuwait','965'],['QA','Qatar','974'],['IN','India','91'],['BD','Bangladesh','880'],['GB','United Kingdom','44'],['FR','France','33'],['DE','Germany','49'],['US','United States / Canada','1']];
+  const known=(c.whatsapp||'').replace(/^\+/,''),hit=[...DIAL].sort((x,y)=>y[2].length-x[2].length).find(x=>known.startsWith(x[2]));
+  const home=active.participation.classification.country,dflt=hit?hit[2]:(DIAL.find(x=>x[0]===home)||DIAL[0])[2];
+  const cc=field(f,L('Country code for WhatsApp'),dflt,DIAL.map(x=>[x[2],x[1]+' (+'+x[2]+')']));
+  const wa=field(f,L('WhatsApp number (without the country code)'),hit?known.slice(hit[2].length):'');wa.type='tel';wa.inputMode='numeric';wa.autocomplete='off';wa.maxLength=16;wa.placeholder=L('For example: 700 123 456');
+  const swa=field(f,L('Show WhatsApp to customers'),'',null,'checkbox');
+  const waValue=()=>{const raw=wa.value.replace(/[\s\-().]/g,'');if(!raw)return null;if(!/^\d{5,13}$/.test(raw))throw Error(L('Enter the WhatsApp number using digits only, without the country code.'));const national=raw.replace(/^0+/,'');const full='+'+cc.value+national;if(!/^\+[1-9]\d{7,14}$/.test(full))throw Error(L('That WhatsApp number does not look complete. Check the country code and the digits.'));return full;};
   swa.checked=!!c.show_whatsapp;swa.setAttribute('role','switch');
   const ad=field(f,L('Business address (optional)'),c.address||''),lat=field(f,L('Latitude (optional)'),c.latitude_e6==null?'':String(c.latitude_e6/1e6)),lon=field(f,L('Longitude (optional)'),c.longitude_e6==null?'':String(c.longitude_e6/1e6));
   lat.parentElement.hidden=true;lon.parentElement.hidden=true;
-  const here=node('button',L('Use current location'));here.type='button';here.onclick=()=>{if(!navigator.geolocation){status(L('Location is not available on this device. Type the address instead.'));return;}navigator.geolocation.getCurrentPosition(p=>{lat.value=p.coords.latitude.toFixed(6);lon.value=p.coords.longitude.toFixed(6);},()=>status(L('Location permission was not given. Type the address instead.')),{timeout:15000,maximumAge:0});};f.append(here);
+  const pin=node('p');const paintPin=()=>{pin.textContent=lat.value&&lon.value?L('A map pin is saved for this business.'):L('No map pin yet. You can type the address or add a pin.');};paintPin();
+  const consent=node('div');consent.hidden=true;const agree=field(consent,L('I agree to save this device\'s current position as my business map pin.'),'',null,'checkbox');
+  const grab=node('button',L('Capture current position'));grab.type='button';grab.setAttribute('aria-disabled','true');agree.onchange=()=>{grab.setAttribute('aria-disabled',String(!agree.checked));};
+  grab.onclick=()=>{if(!agree.checked||grab.getAttribute('aria-disabled')==='true')return;if(!navigator.geolocation){status(L('Location is not available on this device. Type the address instead.'));return;}navigator.geolocation.getCurrentPosition(p=>{lat.value=p.coords.latitude.toFixed(6);lon.value=p.coords.longitude.toFixed(6);paintPin();consent.hidden=true;status(L('Pin captured. Save to keep it.'));},()=>status(L('Location permission was not given. Type the address instead.')),{timeout:15000,maximumAge:0});};
+  consent.append(grab);
+  const here=node('button',L('Add or update map pin'));here.type='button';here.setAttribute('aria-expanded','false');here.onclick=()=>{consent.hidden=!consent.hidden;here.setAttribute('aria-expanded',String(!consent.hidden));};
+  const clr=node('button',L('Remove map pin'));clr.type='button';clr.onclick=()=>{lat.value='';lon.value='';paintPin();};
+  f.append(pin,here,clr,consent);
   const sl=field(f,L('Show location and directions to customers'),'',null,'checkbox');
   sl.checked=!!c.show_location;sl.setAttribute('role','switch');
-  return ()=>({expected_revision:c.revision,whatsapp:wa.value.trim()||null,show_whatsapp:swa.checked,address:ad.value.trim()||null,latitude_e6:COORD(lat.value,90),longitude_e6:COORD(lon.value,180),show_location:sl.checked});
+  return ()=>({expected_revision:c.revision,whatsapp:waValue(),show_whatsapp:swa.checked,address:ad.value.trim()||null,latitude_e6:COORD(lat.value,90),longitude_e6:COORD(lon.value,180),show_location:sl.checked});
  },d=>api(url+'/pcom/contact','PUT',d));
 }
 // Opens an external service only after an explicit second step that names the destination.
@@ -467,7 +570,20 @@ function externalLink(parent,label,destination,fetchUrl){
  const b=node('button',label);b.type='button';const out=node('span');parent.append(b,out);
  b.onclick=()=>run(async()=>{const u=await fetchUrl();out.replaceChildren();const a=node('a',L('Continue to ')+destination);a.href=u;a.target='_blank';a.rel='noopener noreferrer';out.append(node('span',' '+L('This opens ')+destination+L(' in a new tab and shares the details in the link with it. '))),out.append(a);});
 }
-async function renderOrders(root,url){const ls=await api(url+'/pcom/locations');const locations=(ls.items||[]).filter(l=>!l.retired);const d=await api(url+'/orders');root.append(node('h3',L('Orders')),node('p',L('Latest 100 orders. Refresh to see new requests. No payment is taken.')));action(root,L('Refresh orders'),renderSimple);action(root,productionOnly?L('Show all orders'):L('Show production orders'),async()=>{productionOnly=!productionOnly;await renderSimple();});const items=d.items.filter(o=>!productionOnly||o.production);if(!items.length)root.append(node('p',productionOnly?L('No made-to-order requests in the latest 100 orders.'):L('No orders yet.')));for(const o of items){const a=node('article');a.className='record';a.append(node('h4',L('Order ')+o.id.slice(0,8)+' · '+o.state.replaceAll('_',' ')));if(o.production)a.append(node('p',L('Made to order · ')+(o.production.estimated_ready_at?L('Estimated ready: ')+new Date(o.production.estimated_ready_at*1000).toLocaleString():L('Estimated lead time: ')+o.production.estimated_lead_time_days+' days after acceptance')+' (not guaranteed)'));for(const l of o.estimate.lines)a.append(node('p',l.name+' × '+l.quantity+(l.production?' · Made to order':'')));for(const t of o.estimate.totals)a.append(node('p',t.currency+' '+major(t.amount_minor,t.currency)+' estimated subtotal'));let checkout=null;try{checkout=await api(url+'/orders/'+o.id+'/pcom-checkout');}catch(e){if(e.message!=='not_found')throw e;}if(checkout){{const links=()=>api(url+'/orders/'+o.id+'/contact-links','POST',{});externalLink(a,L('Message customer on WhatsApp'),'WhatsApp',async()=>{const r=await links();if(!r.customer)throw Error(L('This customer phone number cannot be used for WhatsApp.'));return r.customer.whatsapp[checkout.mode];});if(checkout.mode==='delivery')externalLink(a,L('Open delivery location in Google Maps'),'Google Maps',async()=>(await links()).navigation.url);}a.append(node('p',checkout.customer_name+' · '+checkout.customer_phone),node('p',checkout.delivery_destination||L('Collection — agree handover privately')),node('p',L('Payment: ')+checkout.payment_status+' · Fulfilment: '+checkout.fulfilment.state),node('p',L('Delivery fee ')+checkout.currency+' '+major(checkout.delivery_fee_minor,checkout.currency)+' · Total '+checkout.currency+' '+major(checkout.amount_minor,checkout.currency)),node('p',L('Failed delivery attempts: ')+checkout.delivery_attempt_failures.length),node('p',checkout.delivery_zone?L('Selected zone: ')+checkout.delivery_zone.label+' (verify destination before dispatch)':''));if(o.state==='ready'){const f=checkout.fulfilment,next=({pending:'ready',ready:checkout.mode==='delivery'?'dispatched':'completed',dispatched:'completed'})[f.state];if(f.state==='dispatched')form(a,L('Record failed delivery attempt'),[[L('Reason'),'recipient_unavailable',[['recipient_unavailable',L('Recipient unavailable')],['address_unreachable',L('Address unreachable')],['transport_issue',L('Transport issue')],['other',L('Other')]]]],([reason_code])=>api(url+'/orders/'+o.id+'/pcom-checkout','POST',{state:'delivery_failed',reason_code,expected_revision:f.revision}));if(next)action(a,L('Fulfilment: ')+next,async()=>{const zoned=next==='dispatched'&&checkout.delivery_zone;if(zoned&&!confirm(L('I have verified the destination is in ')+checkout.delivery_zone.label+' and the agreed delivery price is correct.'))return;await api(url+'/orders/'+o.id+'/pcom-checkout','POST',{state:next,expected_revision:f.revision,...(zoned?{zone_destination_verified:true}:{})});await renderSimple();});}}if(['accepted','in_progress','ready','fulfilled'].includes(o.state)){const finance=await api(url+'/orders/'+o.id+'/finance');a.append(node('p',L('Recorded received: ')+finance.currency+' '+major(finance.declared_received_minor,finance.currency)+' · Remaining: '+major(finance.collectible_amount_minor,finance.currency)));if(finance.collectible_amount_minor>0){let pendingReceipt=null;form(a,L('Record payment already received'),[[L('Amount in ')+finance.currency,major(finance.collectible_amount_minor,finance.currency)]],([raw])=>{const n=minor(raw,finance.currency);if(n<=0||n>finance.collectible_amount_minor)throw Error(L('Enter an amount within the remaining balance.'));if(!confirm(L('Confirm this payment was already received outside Tentaship. No money will be transferred.')))throw Error(L('Receipt not recorded.'));if(!pendingReceipt||pendingReceipt.amount!==n)pendingReceipt={amount:n,key:Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('')};return api(url+'/orders/'+o.id+'/finance','POST',{action:'offline_receipt',amount_minor:n,currency:finance.currency,request_key:pendingReceipt.key});});}}for(const state of orderTransitions[o.state]||[]){if(checkout&&state==='fulfilled'&&checkout.fulfilment.state!=='completed')continue;if(state==='accepted'&&!o.branch_id&&locations.length){form(a,L('Accept order'),[[L('Stock location'),locations.find(l=>l.is_default)?.id||locations[0].id,locations.map(l=>[l.id,l.private_label])]],([branch_id])=>api(url+'/orders/'+o.id+'/transition','POST',{state,expected_revision:o.revision,branch_id}));}else action(a,state.replaceAll('_',' '),async()=>{await api(url+'/orders/'+o.id+'/transition','POST',{state,expected_revision:o.revision});await renderSimple();status(L('Order updated.'));});}root.append(a);}}
+// UAT-04G: plain order groups over the existing lifecycle states (no new states); bounded 30 s refresh only while the Orders tab is visible and idle.
+const ORDER_FILTERS=[['all','All'],['new','New'],['confirmed','Confirmed'],['processing','Processing'],['completed','Completed'],['cancelled','Cancelled']];
+const ORDER_GROUP={submitted:'new',accepted:'confirmed',in_progress:'processing',ready:'processing',fulfilled:'completed',rejected:'cancelled',cancelled:'cancelled'};
+const ORDER_LABEL={submitted:'New',accepted:'Confirmed',in_progress:'Being prepared',ready:'Ready',fulfilled:'Completed',rejected:'Declined',cancelled:'Cancelled'};
+let orderFilter='all',orderTimer=null;
+function stopOrderRefresh(){if(orderTimer){clearInterval(orderTimer);orderTimer=null;}}
+function startOrderRefresh(){stopOrderRefresh();orderTimer=setInterval(()=>{if(tab!=='orders'||!token||busy||document.visibilityState!=='visible'||!active){if(tab!=='orders')stopOrderRefresh();return;}const ae=document.activeElement;if(ae&&view().contains(ae)&&['INPUT','TEXTAREA','SELECT'].includes(ae.tagName))return;run(renderSimple);},30000);}
+async function renderOrders(root,url){const ls=await api(url+'/pcom/locations');const locations=(ls.items||[]).filter(l=>!l.retired);const d=await api(url+'/orders');root.append(node('h3',L('Orders')),node('p',L('Latest 100 orders. This list refreshes by itself every 30 seconds. No payment is taken.')));
+const bar=node('div');bar.className='segmented order-filters';bar.setAttribute('role','group');bar.setAttribute('aria-label',L('Filter orders'));
+for(const [k,t] of ORDER_FILTERS){const n=k==='all'?d.items.length:d.items.filter(o=>ORDER_GROUP[o.state]===k).length;const b=node('button',L(t)+' ('+n+')');b.type='button';b.dataset.filter=k;b.setAttribute('aria-pressed',String(orderFilter===k));b.onclick=()=>run(async()=>{orderFilter=k;await renderSimple();});bar.append(b);}
+root.append(bar);action(root,L('Refresh now'),renderSimple);
+if(d.items.some(o=>o.production))action(root,productionOnly?L('Show all orders'):L('Show made-to-order only'),async()=>{productionOnly=!productionOnly;await renderSimple();});else productionOnly=false;
+startOrderRefresh();
+const items=d.items.filter(o=>(orderFilter==='all'||ORDER_GROUP[o.state]===orderFilter)&&(!productionOnly||o.production));if(!items.length)root.append(node('p',productionOnly?L('No made-to-order requests in the latest 100 orders.'):orderFilter==='all'?L('No orders yet.'):L('No orders in this group.')));for(const o of items){const a=node('article');a.className='record';a.append(node('h4',L('Order ')+o.id.slice(0,8)+' · '+L(ORDER_LABEL[o.state]||o.state.replaceAll('_',' '))));if(o.production)a.append(node('p',L('Made to order · ')+(o.production.estimated_ready_at?L('Estimated ready: ')+new Date(o.production.estimated_ready_at*1000).toLocaleString():L('Estimated lead time: ')+o.production.estimated_lead_time_days+' days after acceptance')+' (not guaranteed)'));for(const l of o.estimate.lines)a.append(node('p',l.name+' × '+l.quantity+(l.production?' · Made to order':'')));for(const t of o.estimate.totals)a.append(node('p',t.currency+' '+major(t.amount_minor,t.currency)+' estimated subtotal'));let checkout=null;try{checkout=await api(url+'/orders/'+o.id+'/pcom-checkout');}catch(e){if(e.message!=='not_found')throw e;}if(checkout){{const links=()=>api(url+'/orders/'+o.id+'/contact-links','POST',{});externalLink(a,L('Message customer on WhatsApp'),'WhatsApp',async()=>{const r=await links();if(!r.customer)throw Error(L('This customer phone number cannot be used for WhatsApp.'));return r.customer.whatsapp[checkout.mode];});if(checkout.mode==='delivery')externalLink(a,L('Open delivery location in Google Maps'),'Google Maps',async()=>(await links()).navigation.url);}a.append(node('p',checkout.customer_name+' · '+checkout.customer_phone),node('p',checkout.delivery_destination||L('Collection — agree handover privately')),node('p',L('Payment: ')+checkout.payment_status+' · Fulfilment: '+checkout.fulfilment.state),node('p',L('Delivery fee ')+checkout.currency+' '+major(checkout.delivery_fee_minor,checkout.currency)+' · Total '+checkout.currency+' '+major(checkout.amount_minor,checkout.currency)),node('p',L('Failed delivery attempts: ')+checkout.delivery_attempt_failures.length),node('p',checkout.delivery_zone?L('Selected zone: ')+checkout.delivery_zone.label+' (verify destination before dispatch)':''));if(o.state==='ready'){const f=checkout.fulfilment,next=({pending:'ready',ready:checkout.mode==='delivery'?'dispatched':'completed',dispatched:'completed'})[f.state];if(f.state==='dispatched')form(a,L('Record failed delivery attempt'),[[L('Reason'),'recipient_unavailable',[['recipient_unavailable',L('Recipient unavailable')],['address_unreachable',L('Address unreachable')],['transport_issue',L('Transport issue')],['other',L('Other')]]]],([reason_code])=>api(url+'/orders/'+o.id+'/pcom-checkout','POST',{state:'delivery_failed',reason_code,expected_revision:f.revision}));if(next)action(a,L('Fulfilment: ')+next,async()=>{const zoned=next==='dispatched'&&checkout.delivery_zone;if(zoned&&!confirm(L('I have verified the destination is in ')+checkout.delivery_zone.label+' and the agreed delivery price is correct.'))return;await api(url+'/orders/'+o.id+'/pcom-checkout','POST',{state:next,expected_revision:f.revision,...(zoned?{zone_destination_verified:true}:{})});await renderSimple();});}}if(['accepted','in_progress','ready','fulfilled'].includes(o.state)){const finance=await api(url+'/orders/'+o.id+'/finance');a.append(node('p',L('Recorded received: ')+finance.currency+' '+major(finance.declared_received_minor,finance.currency)+' · Remaining: '+major(finance.collectible_amount_minor,finance.currency)));if(finance.collectible_amount_minor>0){let pendingReceipt=null;form(a,L('Record payment already received'),[[L('Amount in ')+finance.currency,major(finance.collectible_amount_minor,finance.currency)]],([raw])=>{const n=minor(raw,finance.currency);if(n<=0||n>finance.collectible_amount_minor)throw Error(L('Enter an amount within the remaining balance.'));if(!confirm(L('Confirm this payment was already received outside Tentaship. No money will be transferred.')))throw Error(L('Receipt not recorded.'));if(!pendingReceipt||pendingReceipt.amount!==n)pendingReceipt={amount:n,key:Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('')};return api(url+'/orders/'+o.id+'/finance','POST',{action:'offline_receipt',amount_minor:n,currency:finance.currency,request_key:pendingReceipt.key});});}}for(const state of orderTransitions[o.state]||[]){if(checkout&&state==='fulfilled'&&checkout.fulfilment.state!=='completed')continue;if(state==='accepted'&&!o.branch_id&&locations.length){form(a,L('Accept order'),[[L('Stock location'),locations.find(l=>l.is_default)?.id||locations[0].id,locations.map(l=>[l.id,l.private_label])]],([branch_id])=>api(url+'/orders/'+o.id+'/transition','POST',{state,expected_revision:o.revision,branch_id}));}else action(a,state.replaceAll('_',' '),async()=>{await api(url+'/orders/'+o.id+'/transition','POST',{state,expected_revision:o.revision});await renderSimple();status(L('Order updated.'));});}root.append(a);}}
 // Request conversation (migration 0038): bounded, immutable, private to the customer and the business. Messages never change the request.
 function conversation(a,url,r){
  const box=node('div'),open=['submitted','offered','accepted'].includes(r.state),b=node('button',L('Conversation with the customer'));b.type='button';box.className='conversation';
@@ -509,25 +625,30 @@ async function renderQuotations(root,url){
 }
 
 // TCDC-FINAL-R01C: one merchant inbox over the existing authoritative records (commercial requests and their message threads, plus orders needing action). No messaging store of its own; no external delivery.
-const INBOX_FILTERS=[['all','All'],['quote','Quotations'],['booking','Bookings'],['question','Questions'],['order','New orders']];
+const INBOX_FILTERS=[['all','All'],['new','Needs reply'],['quote','Quotations'],['booking','Bookings'],['question','Questions'],['order','New orders'],['history','History']];
 let inboxFilter='all';
 const REQUEST_LABEL={quote:'Quotation',appointment:'Appointment',table:'Table booking',room:'Room booking',product:'Product question'};
 async function renderInbox(root,url,prod){
  root.append(node('h3',L('Messages')),node('p',L('Customer quotations, bookings, questions and new orders in one list. Replies stay in the same conversation as the request. No email or text messages are sent.')));
  const bar=node('div');bar.className='segmented';bar.setAttribute('role','group');bar.setAttribute('aria-label',L('Filter messages'));
- for(const [v,t] of INBOX_FILTERS){const b=action(bar,L(t),async()=>{inboxFilter=v;await renderSimple();});b.setAttribute('aria-pressed',String(inboxFilter===v));b.dataset.filter=v;}
+ // Buttons exist immediately; counts are filled in once the records have loaded.
+ const btns=INBOX_FILTERS.map(([v,t])=>{const b=action(bar,L(t),async()=>{inboxFilter=v;await renderSimple();});b.setAttribute('aria-pressed',String(inboxFilter===v));b.dataset.filter=v;return [v,t,b];});
  root.append(bar);action(root,L('Refresh messages'),renderSimple);
  const reqs=(await api(url+'/commercial-requests')).items,orders=prod?(await api(url+'/orders')).items.filter(o=>o.state==='submitted'):[];
  const group=r=>r.kind==='quote'?'quote':['appointment','table','room'].includes(r.kind)?'booking':'question';
- const rows=[...reqs.map(r=>({t:r.created_at||0,g:group(r),r})),...orders.map(o=>({t:o.created_at||0,g:'order',o}))].filter(x=>inboxFilter==='all'||x.g===inboxFilter).sort((a,b)=>b.t-a.t);
+ // "Needs reply" = still waiting for the merchant; "History" = already answered or closed. Derived from authoritative request state, not a read receipt.
+ const all=[...reqs.map(r=>({t:r.created_at||0,g:group(r),open:r.state==='submitted',r})),...orders.map(o=>({t:o.created_at||0,g:'order',open:true,o}))];
+ const inGroup=(x,v)=>v==='all'||(v==='new'?x.open:v==='history'?!x.open:x.g===v);
+ for(const [v,t,b] of btns)b.textContent=L(t)+' ('+all.filter(x=>inGroup(x,v)).length+')';
+ const rows=all.filter(x=>inGroup(x,inboxFilter)).sort((a,b)=>(b.open-a.open)||(b.t-a.t));
  const needs=reqs.filter(r=>r.state==='submitted').length+orders.length;
  root.append(node('p',needs?needs+' '+L('waiting for your reply or decision'):L('Nothing is waiting for you.')));
  if(!rows.length)root.append(node('p',L('No messages in this view.')));
  for(const x of rows){
-  if(x.o){const a=node('article');a.className='record';a.dataset.kind='order';a.append(node('h4',L('New order')+' '+x.o.id.slice(0,8)),node('p',L('Waiting for you to accept or reject.')));action(a,L('Open orders'),async()=>{tab='orders';await renderSimple();});root.append(a);continue;}
+  if(x.o){const a=node('article');a.className='record';a.dataset.kind='order';a.dataset.open='1';a.append(node('h4',L('New order')+' '+x.o.id.slice(0,8)),node('p',L('Waiting for you to accept or reject.')));action(a,L('Open orders'),async()=>{tab='orders';await renderSimple();});root.append(a);continue;}
   const r=x.r;
   if(r.kind==='quote'){quoteCard(root,url,r);continue;}
-  const a=node('article');a.className='record';a.dataset.kind=x.g;a.append(node('h4',L(REQUEST_LABEL[r.kind]||r.kind)+' '+r.id.slice(0,8)+' · '+r.state.replaceAll('_',' ')));
+  const a=node('article');a.className='record';a.dataset.kind=x.g;if(x.open){a.dataset.open='1';const nb=node('span',L('Needs reply'));nb.className='chip chip-new';a.append(nb);}a.append(node('h4',L(REQUEST_LABEL[r.kind]||r.kind)+' '+r.id.slice(0,8)+' · '+r.state.replaceAll('_',' ')));
   const lines=r.payload?.lines||[r.payload||{}];for(const l of lines)if(l.name||l.label)a.append(node('p',(l.name||l.label)+(l.quantity?' × '+l.quantity:'')));
   if(r.payload?.requirements||r.payload?.note)a.append(node('p',r.payload.requirements||r.payload.note));
   conversation(a,url,r);
@@ -716,7 +837,7 @@ async function renderSettings(root,url,classification,prod,svc){
   return;
  }
 }
-async function renderTab(){const root=view();root.replaceChildren();root.dataset.module=tab;const nav=$('simple-nav');nav.replaceChildren();if(SUBTABS[tab]==='more'&&tab!=='more'){const bk=node('button',L('Back to settings'));bk.type='button';bk.className='link-back';bk.onclick=()=>run(async()=>{tab='more';await renderSimple();});root.append(bk);}const url=base();const classification=active.participation.classification;const N=k=>TCDC_I18N.t('shell.'+k);const prod=['products','mixed'].includes(classification.activity),svc=['services','mixed'].includes(classification.activity),quote=classification.activity==='quotations';const catLabel=classification.activity==='products'?L('Products'):classification.activity==='services'?L('Services'):N('catalogue');const tabs=[['home',N('home')],['catalogue',catLabel],['menu',L('Menu')],...(prod?[['orders',N('orders')]]:[]),...(svc?[['appointments',N('appointments')]]:[]),['quotations',quote?L('Quotations'):L('Messages')],['more',L('More')]];const shown=SUBTABS[tab]||tab;if(!tabs.some(([v])=>v===shown))tabs.splice(tabs.length-1,0,[tab,tab==='orders'?N('orders'):N('appointments')]);for(const [v,t] of tabs){const b=action(nav,t,async()=>{tab=v;editing='';await renderSimple();});if(shown===v)b.setAttribute('aria-current','page');}
+async function renderTab(){const root=view();if(tab!=='orders')stopOrderRefresh();root.replaceChildren();root.dataset.module=tab;const nav=$('simple-nav');nav.replaceChildren();if(SUBTABS[tab]==='more'&&tab!=='more'){const bk=node('button',L('Back to settings'));bk.type='button';bk.className='link-back';bk.onclick=()=>run(async()=>{tab='more';await renderSimple();});root.append(bk);}const url=base();const classification=active.participation.classification;const N=k=>TCDC_I18N.t('shell.'+k);const prod=['products','mixed'].includes(classification.activity),svc=['services','mixed'].includes(classification.activity),quote=classification.activity==='quotations';const catLabel=classification.activity==='products'?L('Products'):classification.activity==='services'?L('Services'):N('catalogue');const tabs=[['home',N('home')],['catalogue',catLabel],['menu',L('Menu')],...(prod?[['orders',N('orders')]]:[]),...(svc?[['appointments',N('appointments')]]:[]),['quotations',quote?L('Quotations'):L('Messages')],['more',L('More')]];const shown=SUBTABS[tab]||tab;if(!tabs.some(([v])=>v===shown))tabs.splice(tabs.length-1,0,[tab,tab==='orders'?N('orders'):N('appointments')]);for(const [v,t] of tabs){const b=action(nav,t,async()=>{tab=v;editing='';await renderSimple();});if(shown===v)b.setAttribute('aria-current','page');}
 if(tab==='home'){const eligibility=await api(url+'/pcom'),store=await api(url+'/pcom/storefront');const d=await api(url+'/overview');const unreadAlerts=(await api(url+'/pcom/alerts/unread')).unread;const setup=node('section');setup.className='record setup-card';const cl=(await api(url+'/catalogues')).items.filter(c=>c.status!=='archived');const steps=[[L('Add your first product or service'),cl.length>0,()=>{tab='catalogue';editing='new';}],[L('Reserve your storefront address'),Boolean(store.configured),()=>{tab='catalogue';catId=store.catalogue_id||'';}],[L('Business approved for publishing'),Boolean(eligibility.local_capabilities.publication),()=>{tab='catalogue';}],[L('Menu published'),Boolean(store.public),()=>{tab='menu';}]];const done=steps.filter(x=>x[1]).length;setup.append(node('h3',L('Set up your storefront')),node('p',done+' / '+steps.length+' '+L('steps done')));const bar=node('progress');bar.max=steps.length;bar.value=done;bar.setAttribute('aria-label',L('Setup progress'));setup.append(bar);const ol=node('ol');ol.className='setup-steps';for(const [t,ok] of steps){const li=node('li',(ok?'✓ ':'○ ')+t);li.dataset.done=ok?'1':'0';ol.append(li);}setup.append(ol);const nx=steps.find(x=>!x[1]);if(nx)action(setup,nx[0],async()=>{nx[2]();await renderSimple();});else if(store.public){const a=node('a',L('Open customer storefront'));a.href=store.path;setup.append(a);}root.append(setup);const g=node('div');g.className='metrics';root.dataset.dashboard=classification.activity;root.append(node('h3',prod&&!svc?L('Your product dashboard'):svc&&!prod?L('Your service dashboard'):quote?L('Your quotation dashboard'):L('Your business dashboard')));const tiles=prod&&!svc?[[L('Published menus'),d.published_catalogues],[L('New orders'),d.attention.new_orders],[L('Customer questions'),d.attention.new_requests],[L('Low stock'),d.attention.low_stock],[L('Unread alerts'),unreadAlerts]]:svc&&!prod?[[L('Published services'),d.published_catalogues],[L('New booking requests'),d.attention.new_requests],[L('Unread alerts'),unreadAlerts]]:quote?[[L('Published catalogues'),d.published_catalogues],[L('New quotation requests'),d.attention.new_requests],[L('Unread alerts'),unreadAlerts]]:[[L('Published catalogues'),d.published_catalogues],[L('New orders'),d.attention.new_orders],[L('New requests'),d.attention.new_requests],[L('Low stock'),d.attention.low_stock],[L('Unread alerts'),unreadAlerts]];for(const [label,n] of tiles){const m=node('div');m.className='metric';m.append(node('span',label),node('strong',n));g.append(m);}root.append(g,node('p',L('Counts at refresh. Alerts are available in the local inbox.')));action(root,L('Refresh'),renderSimple);if(unreadAlerts>0)action(root,L('Open alerts'),async()=>{tab='alerts';await renderSimple();});action(root,L('Manage catalogue'),async()=>{tab='catalogue';await renderSimple();});return;}
 if(['more','profile','plan','growth','history','help'].includes(tab)){await renderSettings(root,url,classification,prod,svc);return;}
 if(tab==='contact'){await renderContact(root,url);return;}if(tab==='alerts'){const d=await api(url+'/pcom/alerts/unread');root.append(node('h3',L('Alerts (')+d.unread+' unread)'),node('p',L('Local inbox. Refresh for new events; no email, SMS or push delivery. Latest 100 unread events; mark read to reveal older unread events.')));action(root,L('Refresh alerts'),renderSimple);if(d.items.some(x=>!x.is_read))action(root,L('Mark all shown as read'),async()=>{for(const x of d.items.filter(y=>!y.is_read))await api(url+'/pcom/alerts','POST',{id:x.id});await renderSimple();});for(const a of d.items){const row=node('article');row.className='record';row.append(node('h4',a.kind+' · '+a.state.replaceAll('_',' ')),node('p',L('Reference ')+a.subject_id.slice(0,8)+' · '+new Date(a.due_at*1000).toLocaleString()));if(!a.is_read)action(row,L('Mark read'),async()=>{await api(url+'/pcom/alerts','POST',{id:a.id});await renderSimple();});root.append(row);}return;}
@@ -733,7 +854,39 @@ const path=url+'/catalogues/'+catId,d=await api(path);
 if(tab==='menu'){await menuView(root,{url,path,d,catId,classification});return;}
 if(tab==='catalogue'){await catalogueHome(root,{url,path,d,catId,cats,classification});return;}
 
-const locationsData=await api(url+'/pcom/locations');if(locationsData.legacy_branches_require_review){root.append(node('p',L('Legacy locations require privacy review.')));return;}const ls=locationsData.items.filter(l=>!l.retired);if(!ls.length)return;locId=ls.some(l=>l.id===locId)?locId:ls.find(l=>l.is_default)?.id||ls[0].id;const lp=field(root,L('Private operational location'),locId,ls.map(l=>[l.id,l.private_label]));lp.onchange=()=>run(async()=>{locId=lp.value;await renderSimple();});const stockPath=url+'/branches/'+locId+'/inventory',stock=await api(stockPath);for(const i of stock.items.filter(i=>i.catalogue_id===catId)){const a=node('article');a.className='record';a.append(node('h3',d.draft.entries.find(e=>e.id===i.entry_id)?.name||L('Product')),node('p',`${i.variant_key||'Base'} · Available ${i.available} · Reserved ${i.reserved}`));root.append(a);form(a,L('Update stock'),[[L('On hand'),String(i.on_hand)],[L('Reason')]],([n,reason])=>api(stockPath+'/'+i.item_id+'/reconcile','POST',{expected_revision:i.revision,on_hand:amount(n),reason}));customForm(a,L('Stock availability (location local time)'),f=>{const mode=field(f,L('Availability mode'),i.schedule===null?'always':'weekly',[['always',L('Always available')],['weekly',L('Weekly windows (empty = closed)')]]);const windows=windowRows(f,i.schedule||[],'weekday');const reason=field(f,L('Reason'));return ()=>({expected_revision:i.revision,schedule:mode.value==='always'?null:windows(),reason:reason.value});},payload=>api(stockPath+'/'+i.item_id+'/reconcile','POST',payload));}const entries=d.draft.entries.filter(e=>e.kind==='product'&&!e.details?.production).flatMap(e=>e.details?.variants?.length?e.details.variants.map(v=>[JSON.stringify([e.id,v.sku]),e.name+' / '+v.sku]):[[JSON.stringify([e.id,'']),e.name]]);if(entries.length)form(root,L('Initialize stock'),[[L('Product'),entries[0][0],entries],[L('Quantity'),'0'],[L('Low-stock threshold'),'0']],([key,n,threshold])=>{const [entry_id,variant_sku]=JSON.parse(key);return api(stockPath,'POST',{catalogue_id:catId,entry_id,variant_sku,on_hand:amount(n),threshold:amount(threshold)});});if(stock.truncated)root.append(node('p',L('Stock list is incomplete. Contact support for assistance.')));}
+const locationsData=await api(url+'/pcom/locations');if(locationsData.legacy_branches_require_review){root.append(node('p',L('Legacy locations require privacy review.')));return;}const ls=locationsData.items.filter(l=>!l.retired);if(!ls.length)return;locId=ls.some(l=>l.id===locId)?locId:ls.find(l=>l.is_default)?.id||ls[0].id;const lp=field(root,L('Private operational location'),locId,ls.map(l=>[l.id,l.private_label]));lp.onchange=()=>run(async()=>{locId=lp.value;await renderSimple();});const stockPath=url+'/branches/'+locId+'/inventory',stock=await api(stockPath);// UAT-04D: compact, searchable stock list. Adjustment forms open on request; schedules sit under "advanced". Server rules (no negative stock, live holds, revisions) are unchanged.
+const stockQ=field(root,L('Search products'),stockQuery);stockQ.type='search';stockQ.autocomplete='off';stockQ.maxLength=80;
+const listBox=node('div');listBox.className='stock-list';root.append(listBox);
+const mine=stock.items.filter(i=>i.catalogue_id===catId);
+const entryOf=i=>d.draft.entries.find(e=>e.id===i.entry_id);
+const stockState=i=>i.available<=0?['out',L('Out of stock')]:(i.low_stock&&i.threshold>0)?['low',L('Low stock')]:['ok',L('In stock')];
+const paintStock=()=>{
+ listBox.replaceChildren();const q=stockQuery.trim().toLowerCase();
+ const rows=mine.filter(i=>!q||((entryOf(i)?.name||'')+' '+(i.variant_key||'')).toLowerCase().includes(q));
+ if(!mine.length){listBox.append(node('p',L('No products are tracked yet. Use "Start tracking a product" below.')));return;}
+ if(!rows.length){listBox.append(node('p',L('No products match your search.')));return;}
+ for(const i of rows.slice(0,50)){
+  const e=entryOf(i),a=node('article');a.className='record stock-row';
+  const head=node('div');head.className='stock-head';
+  const txt=node('div');txt.className='stock-text';const [st,stLabel]=stockState(i);
+  const chip=node('span',stLabel);chip.className='chip chip-'+st;
+  txt.append(node('h3',e?.name||L('Product')),node('p',(i.variant_key?i.variant_key+' · ':'')+i.available+' '+L('available')),chip);
+  head.append(e?productThumb(e,48):node('span'),txt);a.append(head);
+  const panel=node('div');panel.hidden=true;let built=false;
+  const open=node('button',L('Adjust stock'));open.type='button';open.setAttribute('aria-expanded','false');
+  open.onclick=()=>{panel.hidden=!panel.hidden;open.setAttribute('aria-expanded',String(!panel.hidden));if(panel.hidden||built)return;built=true;
+   form(panel,L('Update stock'),[[L('On hand'),String(i.on_hand)],[L('Reason')]],([n,reason])=>api(stockPath+'/'+i.item_id+'/reconcile','POST',{expected_revision:i.revision,on_hand:amount(n),reason}));
+   panel.append(node('p',i.reserved+' '+L('reserved for open requests')));
+   const adv=node('div');adv.hidden=true;const advBtn=node('button',L('Advanced: availability times'));advBtn.type='button';advBtn.setAttribute('aria-expanded','false');
+   advBtn.onclick=()=>{adv.hidden=!adv.hidden;advBtn.setAttribute('aria-expanded',String(!adv.hidden));if(adv.hidden||adv.dataset.built)return;adv.dataset.built='1';
+    customForm(adv,L('Stock availability (location local time)'),f=>{const mode=field(f,L('Availability mode'),i.schedule===null?'always':'weekly',[['always',L('Always available')],['weekly',L('Weekly windows (empty = closed)')]]);const windows=windowRows(f,i.schedule||[],'weekday');const reason=field(f,L('Reason'));return ()=>({expected_revision:i.revision,schedule:mode.value==='always'?null:windows(),reason:reason.value});},payload=>api(stockPath+'/'+i.item_id+'/reconcile','POST',payload));};
+   panel.append(advBtn,adv);};
+  a.append(open,panel);listBox.append(a);
+ }
+ if(rows.length>50)listBox.append(node('p',L('Showing the first 50. Search to narrow the list.')));
+};
+stockQ.oninput=()=>{stockQuery=stockQ.value;paintStock();};paintStock();
+const entries=d.draft.entries.filter(e=>e.kind==='product'&&!e.details?.production).flatMap(e=>e.details?.variants?.length?e.details.variants.map(v=>[JSON.stringify([e.id,v.sku]),e.name+' / '+v.sku]):[[JSON.stringify([e.id,'']),e.name]]);if(entries.length){const startBtn=node('button',L('Start tracking a product'));startBtn.type='button';startBtn.setAttribute('aria-expanded','false');const startBox=node('div');startBox.hidden=true;startBtn.onclick=()=>{startBox.hidden=!startBox.hidden;startBtn.setAttribute('aria-expanded',String(!startBox.hidden));};root.append(startBtn,startBox);form(startBox,L('Start tracking a product'),[[L('Product'),entries[0][0],entries],[L('Quantity'),'0'],[L('Low-stock alert level (advanced)'),'0']],([key,n,threshold])=>{const [entry_id,variant_sku]=JSON.parse(key);return api(stockPath,'POST',{catalogue_id:catId,entry_id,variant_sku,on_hand:amount(n),threshold:amount(threshold)});});}if(stock.truncated)root.append(node('p',L('Stock list is incomplete. Contact support for assistance.')));}
 
 // ---- Beginner onboarding wizard: presentation over the existing registration/profile APIs (no backend change). ----
 const COUNTRIES=['DZ','AO','BJ','BW','BF','BI','CM','CV','CF','TD','KM','CG','CD','CI','DJ','EG','GQ','ER','SZ','ET','GA','GM','GH','GN','GW','KE','LS','LR','LY','MG','MW','ML','MR','MU','MA','MZ','NA','NE','NG','RW','ST','SN','SC','SL','SO','ZA','SS','SD','TZ','TG','TN','UG','ZM','ZW','AE','SA','IN','GB','US','CA','FR','DE'];

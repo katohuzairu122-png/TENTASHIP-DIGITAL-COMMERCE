@@ -242,3 +242,38 @@ body.pcom-shell:not(.pcom-signed-in) .lang-slot{margin-top:14px;display:flex;jus
  .tcdc-workspace #simple-nav button,.pcom-shell.pcom-signed-in #simple-workspace nav button{flex:1 1 auto;width:auto;min-width:56px;min-height:44px;padding:4px 10px;font-size:.85rem;white-space:nowrap;border-radius:8px;overflow-wrap:normal}
  .tcdc-workspace #simple-nav button[aria-current=page]{font-weight:700}
 }
+
+/* UAT-04 Batch 2: compact stock list, status chips, order filters */
+.stock-row .stock-head{display:flex;gap:.75rem;align-items:center}
+.stock-row .stock-text{min-width:0;flex:1}
+.stock-row .stock-text h3{margin:0;font-size:1rem;overflow-wrap:anywhere}
+.stock-row .stock-text p{margin:.1rem 0 .25rem}
+.chip{display:inline-block;padding:.1rem .5rem;border-radius:999px;font-size:.78rem;border:1px solid currentColor}
+.chip-ok{color:#0b6b3a}.chip-low{color:#8a5a00}.chip-out{color:#a31515}.chip-new{color:#0b4f9c;margin-bottom:.25rem}
+.stock-list [aria-expanded],.order-filters button{min-height:44px}
+.order-filters{display:flex;flex-wrap:wrap;gap:.4rem;margin:.5rem 0}
+.order-filters button[aria-pressed=true]{font-weight:700}
+dialog.reauth{max-width:min(92vw,24rem);border:1px solid #c5cecb;border-radius:12px;padding:1rem}
+dialog.reauth::backdrop{background:rgba(0,0,0,.45)}
+dialog.reauth input{width:100%;box-sizing:border-box;margin:.5rem 0;min-height:44px}
+dialog.reauth button{min-height:44px;margin-right:.5rem}
+/* Message/order filters carry counts: let them wrap instead of overflowing narrow phones */
+.pcom-shell .segmented[aria-label]:not(.preview-shell .segmented){flex-wrap:wrap;gap:6px}
+.pcom-shell .segmented[aria-label]:not(.preview-shell .segmented) button{flex:1 1 auto;border-radius:8px;min-height:44px}
+.pcom-shell [aria-disabled=true]{opacity:.55;cursor:not-allowed}
+/* UAT-04M preview stage: desktop is a scaled 1100px layout, mobile a true 390px layout */
+.pcom-shell .preview-stage{overflow:hidden;width:100%;margin-top:10px}
+.pcom-shell .preview-stage .preview-frame{margin-top:0;max-width:none}
+.pcom-shell .preview-stage .preview-frame[data-mode=mobile]{max-width:390px;width:390px}
+/* UAT-04Q/P: product photos and the product action sheet */
+.pcom-shell .photo-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(min-width:768px){.pcom-shell .photo-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.pcom-shell .photo-card{border:1px solid #d5dedb;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px;min-width:0;background:#fff}
+.pcom-shell .photo-card .p-thumb{width:100%;height:auto;aspect-ratio:1/1}
+.pcom-shell .photo-card .p-thumb canvas{width:100%;height:100%}
+.pcom-shell .photo-card input[type=text]{width:100%;box-sizing:border-box;min-height:40px}
+.pcom-shell .photo-label{margin:0;font-weight:700;font-size:.9rem}
+.pcom-shell .photo-actions{display:flex;flex-wrap:wrap;gap:6px}.pcom-shell .photo-actions button{min-height:40px;margin:0;flex:1 1 auto}
+.pcom-shell .photo-add{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.pcom-shell .photo-add button{min-height:44px}
+.pcom-shell .photo-progress{min-height:1.4em;margin:6px 0}
+.p-menu .sheet-title{margin:0 0 4px;font-weight:700;font-size:.95rem;overflow-wrap:anywhere}
