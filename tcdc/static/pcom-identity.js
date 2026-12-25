@@ -311,6 +311,14 @@ function productEditor(root,x,entry){
 // UAT-02: merchant-visible review status. Only the first business publication, the first complete menu and a category change are reviewed.
 async function loadPublication(url){try{return await api(url+'/pcom/publication');}catch{return null;}}
 const REVIEW_TEXT={approved:'Approved',pending:'Waiting for review',corrections:'Corrections requested',rejected:'Not approved',not_submitted:'Not submitted',locked:'Opens after business approval',not_required:'Not required',suspended:'Suspended',effective:'Unchanged'};
+// UAT-04J: the owner can send the required review straight from the preview or the menu bar (same authoritative endpoint and request keys).
+function reviewButtons(parent,x){
+ const {url,pub,catId}=x;if(!pub||active.role!=='owner')return 0;let n=0;
+ const send=(label,body,note)=>{n++;action(parent,label,async()=>{await api(url+'/pcom/publication/reviews','POST',{...body,request_key:newKey()});previewing=null;await renderSimple();status(note);});};
+ if(pub.can_submit?.first_business)send(pub.business==='corrections'||pub.business==='rejected'?L('Resubmit business for review'):L('Submit business for review'),{kind:'first_business'},L('Submitted. You can keep preparing products privately while Tentaship reviews your business.'));
+ if(pub.can_submit?.first_menu&&catId)send(pub.menu==='corrections'||pub.menu==='rejected'?L('Resubmit menu for review'):L('Submit menu for review'),{kind:'first_menu',catalogue_id:catId},L('Submitted. Tentaship will review your first menu; later menu updates need no review.'));
+ return n;
+}
 function publicationPanel(root,x){
  const {url,pub,catId}=x,box=node('section');box.className='record review-panel';box.setAttribute('aria-label',L('Review status'));
  box.append(node('h4',L('Review status')));
@@ -355,11 +363,18 @@ async function previewView(root,x,id){
  frame.srcdoc=r.html.replace('<head>','<head><base target="_blank">');frame.onload=()=>{drawPictures(frame,url);};
  const shell=node('div');shell.className='preview-shell';shell.setAttribute('role','region');shell.setAttribute('aria-label',L('Customer preview'));shell.append(back,node('h3',whole?L('Menu preview'):L('Product preview')),note);root.append(shell);
  const bar=node('div');bar.className='quick-actions';
- const modes=node('div');modes.className='segmented';modes.setAttribute('role','group');modes.setAttribute('aria-label',L('Preview size'));for(const [m,t] of [['desktop',L('Desktop')],['mobile',L('Mobile')]]){const mb=action(modes,t,async()=>{frame.dataset.mode=m;for(const k of modes.querySelectorAll('button'))k.setAttribute('aria-pressed',String(k===mb));});mb.setAttribute('aria-pressed',String(m==='desktop'));}frame.dataset.mode='desktop';
+ const modes=node('div');modes.className='segmented';modes.setAttribute('role','group');modes.setAttribute('aria-label',L('Preview size'));for(const [m,t] of [['desktop',L('Desktop')],['mobile',L('Mobile')]]){const mb=action(modes,t,async()=>{frame.dataset.mode=m;for(const k of modes.querySelectorAll('button'))k.setAttribute('aria-pressed',String(k===mb));fitPreview(stage,frame);});mb.setAttribute('aria-pressed',String(m==='desktop'));}frame.dataset.mode='desktop';
  if(x.canPublish)action(bar,x.d?.status==='published'?L('Update menu with latest changes'):L('Publish menu'),async()=>{await publishDraft(path);previewing=null;await renderSimple();status(L('Menu published. Customers now see the latest items.'));});
- else if(x.pub)bar.append(node('p',L('Publishing needs approval. Submit your business and first menu for review under My products.')));
+ else if(x.pub){bar.append(node('p',L('Publishing needs a one-time approval from Tentaship. Your products stay private until then.')));if(!reviewButtons(bar,x)&&active.role!=='owner')bar.append(node('p',L('Ask the business owner to submit the review.')));}
  action(bar,L('Keep editing'),async()=>{previewing=null;await renderSimple();});
- shell.append(bar,modes,frame);
+ const stage=node('div');stage.className='preview-stage';stage.append(frame);shell.append(bar,modes,stage);
+ fitPreview(stage,frame);addEventListener('resize',()=>{if(stage.isConnected)fitPreview(stage,frame);});
+}
+// UAT-04M: Desktop renders the real page at a 1100px-wide layout scaled to fit (so it differs visibly from Mobile on a phone); Mobile is a 390px layout.
+function fitPreview(stage,frame){
+ const w=Math.max(280,stage.clientWidth||320),desktop=frame.dataset.mode==='desktop',h=Math.max(360,innerHeight-(desktop?300:340));
+ if(desktop&&w<1100){const k=w/1100;frame.style.width='1100px';frame.style.height=Math.round(h/k)+'px';frame.style.transform='scale('+k+')';frame.style.transformOrigin='top left';stage.style.height=h+'px';}
+ else{frame.style.width='';frame.style.height=h+'px';frame.style.transform='';frame.style.transformOrigin='';stage.style.height='';}
 }
 async function catalogueHome(root,x){
  const {url,path,d,catId}=x,entries=d.draft.entries;
@@ -377,7 +392,7 @@ async function catalogueHome(root,x){
   const live1=d.status==='published';
   const bar=node('div');bar.className='p-menu-status';bar.append(node('span',live1?L('Your menu is live.'):L('Your menu is not published yet.')));
   if(canPublish)action(bar,live1?L('Update menu with latest changes'):L('Publish menu'),async()=>{await publishDraft(path);await renderSimple();status(L('Menu published. Customers now see the latest items.'));});
-  else if(pub)bar.append(node('span',L('Publishing needs approval first.')));
+  else if(pub){bar.append(node('span',L('Publishing needs approval first.')));reviewButtons(bar,x);}
   if(path)action(bar,L('Preview menu'),async()=>{previewing='menu';await renderSimple();});
   root.append(bar);
   if(pub)publicationPanel(root,x);

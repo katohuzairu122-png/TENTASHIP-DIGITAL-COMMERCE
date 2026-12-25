@@ -2186,3 +2186,7 @@ TCDC_I18N.messages([
 ["For your security, enter your password again to continue.","Pour votre sécurité, saisissez de nouveau votre mot de passe pour continuer.","لأمانك، أدخل كلمة المرور مرة أخرى للمتابعة."],
 ["Confirm","Confirmer","تأكيد"]
 ]);
+TCDC_I18N.messages([
+["Ask the business owner to submit the review.", "Demandez au propriétaire de l'entreprise d'envoyer la demande de vérification.", "اطلب من مالك النشاط إرسال طلب المراجعة."],
+["Publishing needs a one-time approval from Tentaship. Your products stay private until then.", "La publication nécessite une approbation unique de Tentaship. Vos produits restent privés d'ici là.", "يتطلب النشر موافقة لمرة واحدة من Tentaship. تبقى منتجاتك خاصة حتى ذلك الحين."]
+]);

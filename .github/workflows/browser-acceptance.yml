@@ -82,3 +82,4 @@ jobs:
           npm install --no-save --package-lock=false --ignore-scripts miniflare@4.20250404.0 qrcode-generator@1.4.4 jsqr@1.4.0
           scripts/uat04_batch1_run.sh "$RUNNER_TEMP/uat04-b1" chromium firefox webkit
           scripts/uat04_batch2_run.sh "$RUNNER_TEMP/uat04-b2" chromium firefox webkit
+          scripts/uat04_batch3_run.sh "$RUNNER_TEMP/uat04-b3" chromium firefox webkit

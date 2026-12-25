@@ -261,3 +261,7 @@ dialog.reauth button{min-height:44px;margin-right:.5rem}
 .pcom-shell .segmented[aria-label]:not(.preview-shell .segmented){flex-wrap:wrap;gap:6px}
 .pcom-shell .segmented[aria-label]:not(.preview-shell .segmented) button{flex:1 1 auto;border-radius:8px;min-height:44px}
 .pcom-shell [aria-disabled=true]{opacity:.55;cursor:not-allowed}
+/* UAT-04M preview stage: desktop is a scaled 1100px layout, mobile a true 390px layout */
+.pcom-shell .preview-stage{overflow:hidden;width:100%;margin-top:10px}
+.pcom-shell .preview-stage .preview-frame{margin-top:0;max-width:none}
+.pcom-shell .preview-stage .preview-frame[data-mode=mobile]{max-width:390px;width:390px}
