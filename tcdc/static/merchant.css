@@ -298,3 +298,8 @@ dialog.reauth button{min-height:44px;margin-right:.5rem}
 #simple-view a.r02-row{display:flex!important;flex-direction:row!important;align-items:center}
 #simple-view a.r02-row .r02-ico{flex:0 0 32px;width:32px;height:32px}
 #simple-view a.r02-row{padding:10px 12px;border:1px solid var(--r-line);background:var(--r-card);border-radius:12px;min-height:56px}
+/* R02: tabs never clip their labels; on very narrow phones the bar scrolls sideways instead. */
+@media(max-width:767px){
+ .pcom-signed-in .tcdc-workspace #simple-nav,.pcom-shell.pcom-signed-in #simple-nav{display:flex;overflow-x:auto;scrollbar-width:none}
+ .pcom-signed-in #simple-nav button,.pcom-shell.pcom-signed-in #simple-workspace nav button{flex:1 0 auto;width:auto;min-width:56px;padding:2px 8px;overflow:visible}
+}
