@@ -1,8 +1,7 @@
 # Release pin for the consolidated TCDC-UAT-04/05 staging release. Plain KEY=VALUE, sourced by the staging scripts. Contains no secret.
-# SOURCE_COMMIT and BUNDLE_SHA256 stay UNSET (every script refuses to run) until a pins-only follow-up fills them in from the MERGED commit's
-# release package (scripts/staging_package.py / the "Staging release package" workflow) after the Owner has reviewed it. Never pin before the merge.
-SOURCE_COMMIT=UNSET
-BUNDLE_SHA256=UNSET
+# Pinned to merge commit eabcf14 (PR #95). Pins only; Owner-run execution still needs explicit authorization.
+SOURCE_COMMIT=eabcf1432e579ebc372b901146863f4d50a9652c
+BUNDLE_SHA256=203ea43c3ad5ecba757f0523cdc55c16def44a295a35dc48df8fb74fdca75f62
 ASSET_COUNT=33
 MIGRATION_0044_SHA256=b3d6b5c7dea699c1e32485a6ebcac27bbce2061c7976ae42dd5e287ad2a33896
 MIGRATION_0045_SHA256=fa0a8b3d7db86eba908f771cacabc4cdeae6b08ab94fbca452c22362f6a59cb1
