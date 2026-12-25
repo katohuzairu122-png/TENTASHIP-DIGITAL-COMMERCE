@@ -69,7 +69,7 @@ test('D1 runtime: 37 verified sequential migrations, manifest, foreign keys and 
     }
     return count;
   }
-  assert.equal(await apply(),45);
+  assert.equal(await apply(),46);
   assert.equal(await apply(),0);
   assert.equal(await db.prepare("SELECT value FROM system_metadata WHERE key='product'").first('value'),'TCDC');
   assert.equal((await db.prepare('PRAGMA foreign_key_check').all()).results.length,0);
