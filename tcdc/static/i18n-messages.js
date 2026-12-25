@@ -1407,6 +1407,12 @@ TCDC_I18N.errorMessages([
 "سجّل الدخول للمتابعة."
 ],
 [
+"network_unreachable",
+"Could not reach Tentaship. Check your connection and reload the page. If this keeps happening, your secure-access sign-in may have expired.",
+"Tentaship est injoignable. Vérifiez votre connexion et rechargez la page. Si cela continue, votre connexion d'accès sécurisé a peut-être expiré.",
+"تعذّر الوصول إلى Tentaship. تحقق من اتصالك وأعد تحميل الصفحة. إذا استمر ذلك فقد انتهت صلاحية تسجيل الدخول الآمن."
+],
+[
 "invalid_credentials",
 "The email or password is not correct.",
 "L'e-mail ou le mot de passe est incorrect.",
@@ -2117,5 +2123,17 @@ TCDC_I18N.messages([
 TCDC_I18N.messages([
 ["Read the note above, make the changes, then send it again. Your products stay private and nothing is lost.", "Lisez la note ci-dessus, apportez les modifications puis renvoyez. Vos produits restent privés et rien n'est perdu.", "اقرأ الملاحظة أعلاه وأجرِ التعديلات ثم أرسل مرة أخرى. تبقى منتجاتك خاصة ولا يضيع شيء."],
 ["Resubmit business for review", "Soumettre à nouveau l'entreprise", "إعادة إرسال النشاط للمراجعة"],
-["Resubmit menu for review", "Soumettre à nouveau le menu", "إعادة إرسال القائمة للمراجعة"]
+["Resubmit menu for review", "Soumettre à nouveau le menu", "إعادة إرسال القائمة للمراجعة"],
+["Main location", "Lieu principal", "الموقع الرئيسي"],
+["Private to your business", "Privé pour votre entreprise", "خاص بنشاطك"],
+["What kind of place is this?", "De quel type de lieu s'agit-il ?", "ما نوع هذا المكان؟"],
+["For example: Main shop, Back store", "Par exemple : Boutique principale, Réserve", "مثال: المتجر الرئيسي، المخزن الخلفي"],
+["Name (only you see this)", "Nom (visible par vous seul)", "الاسم (تراه أنت فقط)"],
+["Other country", "Autre pays", "بلد آخر"],
+["Add location", "Ajouter le lieu", "إضافة الموقع"],
+["Location added.", "Lieu ajouté.", "تمت إضافة الموقع."],
+["Shop or office", "Boutique ou bureau", "متجر أو مكتب"],
+["Storeroom or warehouse", "Réserve ou entrepôt", "مخزن أو مستودع"],
+["Stock kept privately", "Stock conservé en privé", "مخزون محفوظ بشكل خاص"],
+["Service area (we travel to customers)", "Zone de service (nous nous déplaçons chez les clients)", "منطقة الخدمة (نتنقل إلى العملاء)"]
 ]);

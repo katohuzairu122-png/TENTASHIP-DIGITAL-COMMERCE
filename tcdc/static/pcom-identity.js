@@ -4,7 +4,7 @@ const thumbCache=new Map();
 const $=id=>document.getElementById(id), status=t=>{$('status').textContent=LC(t);};let token=null,mode='register',selected=null,busy=false,key=null;
 const node=(tag,t)=>{const n=document.createElement(tag);if(t!==undefined)n.textContent=LC(t);if(tag==='button'&&busy)lockButton(n);return n;};
 const newKey=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),n=>n.toString(16).padStart(2,'0')).join('');
-async function api(path,method='GET',body){const headers={};if(token)headers.Authorization='Bearer '+token;if(body!==undefined)headers['Content-Type']='application/json';const r=await fetch('/api/v1'+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});const j=await r.json();if(!r.ok){if(r.status===401&&token&&j.error==='authentication_required')reset();throw Error(j.error||L('Request failed'));}return j;}
+async function api(path,method='GET',body){const headers={};if(token)headers.Authorization='Bearer '+token;if(body!==undefined)headers['Content-Type']='application/json';let r;try{r=await fetch('/api/v1'+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});}catch{throw Error('network_unreachable');}let j;try{j=await r.json();}catch{throw Error('network_unreachable');}if(!r.ok){if(r.status===401&&token&&j.error==='authentication_required')reset();throw Error(j.error||L('Request failed'));}return j;}
 // Only the selected signed-in task panel is visible; authentication and authorization remain server-owned.
 function signedInScreen(screen,moveFocus=true){
  $('open-account').hidden=false;const ls=$('lang-slot');if(screen==='account')$('account-language').append(ls);
@@ -15,7 +15,7 @@ function signedInScreen(screen,moveFocus=true){
 }
 function reset(){$('access').querySelector('.auth-alt').after($('lang-slot'));thumbCache.clear();document.body.classList.remove('pcom-signed-in');$('pcom-page-title').textContent=TCDC_I18N.t('shell.pageStart');$('session-actions').hidden=true;$('back-profiles').hidden=true;token=null;selected=null;key=null;mode='register';$('password').value='';$('reg-password').value='';$('phone').value='';wizReset();$('account-name').value='';$('account-name').readOnly=false;$('phone').readOnly=false;$('setup').hidden=true;$('profiles').hidden=true;$('locations').hidden=true;$('simple-workspace').hidden=true;$('account').hidden=true;$('simple-view').replaceChildren();active=null;$('access').hidden=false;$('profile-list').replaceChildren();$('location-list').replaceChildren();$('account-list').replaceChildren();}
 function lockButton(b){if(!b.disabled){b.disabled=true;b.dataset.busyLock='1';}}
-async function run(f){if(busy)return;busy=true;document.querySelectorAll('button').forEach(lockButton);status('');try{await f();}catch(e){status(TCDC_I18N.errorText(e)+(['invalid_recovery_token','rate_limited','mfa_required','invalid_credentials'].includes(e.message)?'':' — '+L('Refresh the workspace before retrying a stale change.')));}finally{busy=false;document.querySelectorAll('[data-busy-lock]').forEach(b=>{delete b.dataset.busyLock;b.disabled=false;});}}
+async function run(f){if(busy)return;busy=true;document.querySelectorAll('button').forEach(lockButton);status('');try{await f();}catch(e){status(TCDC_I18N.errorText(e)+(['invalid_recovery_token','rate_limited','mfa_required','invalid_credentials','network_unreachable'].includes(e.message)?'':' — '+L('Refresh the workspace before retrying a stale change.')));}finally{busy=false;document.querySelectorAll('[data-busy-lock]').forEach(b=>{delete b.dataset.busyLock;b.disabled=false;});}}
 function showForm(m){mode=m;key=newKey();wizStart();if(m==='profile')signedInScreen('setup');else{$('access').hidden=true;$('setup').hidden=false;}$('setup-title').focus({preventScroll:true});window.scrollTo(0,0);}
 function accountSecurity(){
  const a=node('article');a.className='record tcdc-profile-card';a.id='account-security';a.append(node('h3',L('Account security')));
@@ -60,8 +60,8 @@ async function list(preferred){const d=await api('/pcom/profiles');const root=$(
   const row=node('div');row.className='biz-actions';
   if(['owner','manager'].includes(p.role)){const open=node('button',L('Open business'));open.type='button';open.className='primary';open.onclick=()=>run(()=>openWorkspace(p));row.append(open);}
   a.append(row);root.append(a);}
- if(!d.items.length)root.append(node('p',L('No PCOM profiles yet. Create one to begin.')));if(preferred){const p=d.items.find(x=>x.id===preferred);if(p){await openWorkspace(p);return;}}active=null;selected=null;view().replaceChildren();$('location-list').replaceChildren();signedInScreen('profiles');}
-async function locations(p,moveFocus=true){selected=p;const d=await api('/businesses/'+p.id+'/pcom/locations');$('location-profile').textContent=p.name;const root=$('location-list');root.replaceChildren();for(const l of d.items){const a=node('article');a.className='record';if(l.retired)a.dataset.retired='1';a.append(node('h3',l.private_label),node('p',l.kind.replaceAll('_',' ')+' · '+l.timezone+(l.is_default?' · '+L('Default'):'')+(l.retired?' · '+L('Retired'):'')),node('p',l.operational_label+' · '+L('No public address or pickup enabled')));
+ if(!d.items.length)root.append(node('p',L('No PCOM profiles yet. Create one to begin.')));if(preferred){const p=d.items.find(x=>x.id===preferred);if(p){await openWorkspace(p,loadWs()?.p===p.id?loadWs().t:undefined);return;}}active=null;selected=null;view().replaceChildren();$('location-list').replaceChildren();signedInScreen('profiles');}
+async function locations(p,moveFocus=true){selected=p;const d=await api('/businesses/'+p.id+'/pcom/locations');$('location-profile').textContent=p.name;const root=$('location-list');root.replaceChildren();for(const l of d.items){const a=node('article');a.className='record';if(l.retired)a.dataset.retired='1';a.append(node('h3',l.private_label==='Default operational location'?L('Main location'):l.private_label),node('p',L((LOCATION_KINDS.find(k=>k[0]===l.kind)||[0,l.kind.replaceAll('_',' ')])[1])+' · '+l.timezone.replaceAll('_',' ')+(l.is_default?' · '+L('Default'):'')+(l.retired?' · '+L('Retired'):'')),node('p',L('Private to your business')));
  if(p.role==='owner'&&!l.retired){const nm=field(a,L('Location name (private)'),l.private_label);nm.maxLength=120;nm.setAttribute('aria-label',L('Location name (private)')+': '+l.private_label);
   action(a,L('Save name'),async()=>{if(!nm.value.trim()||nm.value.trim()===l.private_label)return;await api('/businesses/'+p.id+'/pcom/locations/'+l.id+'/rename','POST',{private_label:nm.value});await locations(p,false);status(L('Location name saved.'));});
   if(!l.is_default){let armed=false;const rb=node('button',L('Retire location'));rb.type='button';rb.className='danger';rb.onclick=()=>run(async()=>{if(!armed){armed=true;rb.textContent=L('Confirm: retire this location (cannot be undone)');status(L('A location with stock, QR codes, bookings, orders, requests or staff cannot be retired.'));return;}await api('/businesses/'+p.id+'/pcom/locations/'+l.id+'/retire','POST',{});await locations(p,false);status(L('Location retired.'));});a.append(rb);}else a.append(node('p',L('The default location cannot be retired.')));}
@@ -644,9 +644,13 @@ async function renderAppointments(root,url){
 }
 
 const amount=v=>{if(!/^\d{1,13}$/.test(v)||Number(v)>1e12)throw Error(L('Enter a valid whole minor-unit amount'));return Number(v);};
-async function openWorkspace(p){view().replaceChildren();active=p;tab='home';catId='';locId='';editing='';previewing=null;catFilter='all';entryQuery='';entryLimit=25;thumbCache.clear();$('simple-title').textContent=p.name;signedInScreen('simple-workspace');await renderSimple();}
+async function openWorkspace(p,restoreTab){view().replaceChildren();active=p;tab=restoreTab||'home';catId='';locId='';editing='';previewing=null;catFilter='all';entryQuery='';entryLimit=25;thumbCache.clear();$('simple-title').textContent=p.name;signedInScreen('simple-workspace');await renderSimple();}
 const SUBTABS={stock:'more',alerts:'more',growth:'more',plan:'more',profile:'more',history:'more',help:'more',contact:'more',attendance:'appointments'};
-async function renderSimple(){
+const WS_KEY='tcdc.workspace.v1';
+const saveWs=()=>{try{if(active)localStorage.setItem(WS_KEY,JSON.stringify({p:active.id,t:tab}));}catch{}};
+const loadWs=()=>{try{const v=JSON.parse(localStorage.getItem(WS_KEY)||'null');return v&&/^[a-f0-9]{32}$/.test(v.p)&&/^[a-z_]{1,24}$/.test(v.t)?v:null;}catch{return null;}};
+const clearWs=()=>{try{localStorage.removeItem(WS_KEY);}catch{}};
+async function renderSimple(){saveWs();
  const root=view();root.setAttribute('aria-busy','true');
  const loading=node('p',L('Loading…'));loading.className='loading';loading.setAttribute('role','status');
  const work=renderTab();root.append(loading);
@@ -777,12 +781,29 @@ translateStatic();TCDC_I18N.onChange(()=>{translateStatic();if(!$('setup').hidde
 wizReset();buildCountries();paintTzHint();
 $('cancel-setup').onclick=()=>{if(busy)return;key=null;if(mode==='profile'&&token){run(()=>list());return;}$('setup').hidden=true;$('access').hidden=false;$('new-account').focus();};
 $('new-account').onclick=()=>{if(!busy)showForm('register');};
-$('login').onsubmit=e=>{e.preventDefault();run(async()=>{const lb={email:$('email').value,password:$('password').value};if(!$('login-code-row').hidden)lb.code=$('login-code').value;let r;try{r=await api('/auth/login','POST',lb);}catch(e){if(e.message==='mfa_required'){$('login-code-row').hidden=false;$('login-code').focus();}throw e;}token=r.access_token;$('password').value='';$('login-code').value='';$('login-code-row').hidden=true;$('access').hidden=true;$('setup').hidden=true;if(r.mfa_enrolment_required){enrolmentOnly();status(L('Two-step verification is required for owner and manager accounts.'));return;}const a=await api('/pcom/account');$('account-name').value=a.account_name||'';$('phone').value=a.phone||'';$('account-name').readOnly=a.enrolled;$('phone').readOnly=a.enrolled;await list();});};
+$('login').onsubmit=e=>{e.preventDefault();run(async()=>{const lb={email:$('email').value,password:$('password').value};if(!$('login-code-row').hidden)lb.code=$('login-code').value;let r;try{r=await api('/auth/login','POST',lb);}catch(e){if(e.message==='mfa_required'){$('login-code-row').hidden=false;$('login-code').focus();}throw e;}token=r.access_token;$('password').value='';$('login-code').value='';$('login-code-row').hidden=true;$('access').hidden=true;$('setup').hidden=true;if(r.mfa_enrolment_required){enrolmentOnly();status(L('Two-step verification is required for owner and manager accounts.'));return;}const a=await api('/pcom/account');$('account-name').value=a.account_name||'';$('phone').value=a.phone||'';$('account-name').readOnly=a.enrolled;$('phone').readOnly=a.enrolled;await list(loadWs()?.p);});};
 $('add-profile').onclick=()=>showForm('profile');
 $('back-profiles').onclick=()=>run(()=>list());
 $('profile-form').onsubmit=e=>{e.preventDefault();if(!wizAdvance())return;run(async()=>{const body={account_name:$('account-name').value.trim(),phone:$('phone').value.trim(),business_name:$('business-name').value.trim(),legal_identity:$('legal').value,workspace:$('workspace').value,operating_model:$('operating').value,activity:$('activity').value,country:$('country').value.toUpperCase(),timezone:$('timezone').value.trim(),request_key:key};if(mode==='register'){await api('/pcom/register','POST',{...body,email:$('reg-email').value.trim(),password:$('reg-password').value});$('email').value=$('reg-email').value.trim();reset();status(L('Private account and commercial profile created. Sign in to continue.'));$('password').focus();}else{const r=await api('/pcom/profiles','POST',body);$('setup').hidden=true;$('account-name').readOnly=true;$('phone').readOnly=true;await list(r.id);status(L('Private commercial profile saved.'));}});};
-$('location-form').onsubmit=e=>{e.preventDefault();run(async()=>{if(!selected)return;await api('/businesses/'+selected.id+'/pcom/locations','POST',{kind:$('location-kind').value,private_label:$('private-label').value,timezone:$('location-timezone').value});$('private-label').value='';await locations(selected,false);status(L('Private operational location added.'));});};
-$('sign-out').onclick=()=>run(async()=>{try{await api('/auth/logout','POST',{});}finally{reset();status(TCDC_I18N.t('shell.signedOut'));}});
+// UAT-04E: plain-language location form with country and timezone pickers (no manual IANA entry, no browser email autofill).
+const COUNTRY_TZ=[['UG','Uganda',['Africa/Kampala']],['KE','Kenya',['Africa/Nairobi']],['TZ','Tanzania',['Africa/Dar_es_Salaam']],['RW','Rwanda',['Africa/Kigali']],['BI','Burundi',['Africa/Bujumbura']],['SS','South Sudan',['Africa/Juba']],['CD','DR Congo',['Africa/Kinshasa','Africa/Lubumbashi']],['ET','Ethiopia',['Africa/Addis_Ababa']],['NG','Nigeria',['Africa/Lagos']],['GH','Ghana',['Africa/Accra']],['ZA','South Africa',['Africa/Johannesburg']],['EG','Egypt',['Africa/Cairo']],['AE','United Arab Emirates',['Asia/Dubai']],['SA','Saudi Arabia',['Asia/Riyadh']],['KW','Kuwait',['Asia/Kuwait']],['QA','Qatar',['Asia/Qatar']],['IN','India',['Asia/Kolkata']],['BD','Bangladesh',['Asia/Dhaka']],['GB','United Kingdom',['Europe/London']],['FR','France',['Europe/Paris']],['DE','Germany',['Europe/Berlin']],['US','United States',['America/New_York','America/Chicago','America/Denver','America/Los_Angeles']],['CA','Canada',['America/Toronto','America/Vancouver']],['JP','Japan',['Asia/Tokyo']]];
+const LOCATION_KINDS=[['physical_shop','Shop or office'],['warehouse','Storeroom or warehouse'],['private_inventory','Stock kept privately'],['mobile_service_area','Service area (we travel to customers)'],['virtual','Online only']];
+function allTimezones(){try{return Intl.supportedValuesOf('timeZone');}catch{return COUNTRY_TZ.flatMap(c=>c[2]);}}
+function buildLocationForm(){
+ const f=$('location-form');f.replaceChildren();
+ const row=(label,el,id)=>{const l=node('label',label);l.htmlFor=id;f.append(l,el);return el;};
+ const kind=node('select');kind.id='location-kind';for(const [v,t] of LOCATION_KINDS){const o=node('option',L(t));o.value=v;kind.append(o);}row(L('What kind of place is this?'),kind,'location-kind');
+ const name=node('input');name.id='private-label';name.name='place-name';name.type='text';name.maxLength=120;name.required=true;name.autocomplete='off';name.setAttribute('autocapitalize','words');name.setAttribute('autocorrect','off');name.spellcheck=false;name.setAttribute('data-lpignore','true');name.setAttribute('data-1p-ignore','true');
+ name.placeholder=L('For example: Main shop, Back store');row(L('Name (only you see this)'),name,'private-label');
+ const country=node('select');country.id='location-country';for(const [c,n] of COUNTRY_TZ){const o=node('option',n);o.value=c;country.append(o);}const other=node('option',L('Other country'));other.value='';country.append(other);row(L('Country'),country,'location-country');
+ const tz=node('select');tz.id='location-timezone';row(L('Time zone'),tz,'location-timezone');
+ const fill=()=>{const c=COUNTRY_TZ.find(x=>x[0]===country.value);const zones=c?c[2]:allTimezones();tz.replaceChildren();for(const z of zones){const o=node('option',z.replaceAll('_',' ').replace('/',' · '));o.value=z;tz.append(o);}};
+ country.onchange=fill;fill();
+ const b=node('button',L('Add location'));b.className='primary';f.append(b);
+}
+buildLocationForm();
+$('location-form').onsubmit=e=>{e.preventDefault();run(async()=>{if(!selected)return;await api('/businesses/'+selected.id+'/pcom/locations','POST',{kind:$('location-kind').value,private_label:$('private-label').value,timezone:$('location-timezone').value});$('private-label').value='';await locations(selected,false);status(L('Location added.'));});};
+$('sign-out').onclick=()=>run(async()=>{try{await api('/auth/logout','POST',{});}finally{clearWs();reset();status(TCDC_I18N.t('shell.signedOut'));}});
 // Account recovery and email confirmation. The secret arrives in the URL fragment, is moved into memory and removed from the address bar immediately.
 function linkSecret(name){const m=new RegExp('^#'+name+'=([A-Za-z0-9_-]{43})$').exec(location.hash);if(m)history.replaceState(null,'',location.pathname+location.search);return m?m[1]:null;}
 function recoveryPanel(kind,secret){
@@ -807,6 +828,18 @@ const forgot=document.createElement('button');forgot.type='button';forgot.id='fo
 function openEmailLink(){const r=linkSecret('recover'),v=r?null:linkSecret('verify');if(token||busy)return;if(r)recoveryPanel('reset',r);else if(v)recoveryPanel('verify',v);}
 openEmailLink();if(typeof addEventListener==='function')addEventListener('hashchange',openEmailLink);
 TCDC_I18N.mountSwitcher(document.getElementById('lang-slot'));
+// UAT-04A: after a reload, ask the server whether the HttpOnly session cookie still maps to a live, unrevoked session. Nothing secret is stored by script.
+async function resumeAfterReload(){
+ if(token||location.hash)return;
+ let mine=false;try{
+  const r=await fetch('/api/v1/auth/session/resume',{method:'POST',headers:{'X-TCDC-Resume':'1'},cache:'no-store',credentials:'same-origin'});
+  if(!r.ok)return;const j=await r.json();if(!j.access_token||token||busy)return;
+  token=j.access_token;mine=true;$('access').hidden=true;$('setup').hidden=true;
+  const a=await api('/pcom/account');$('account-name').value=a.account_name||'';$('phone').value=a.phone||'';$('account-name').readOnly=a.enrolled;$('phone').readOnly=a.enrolled;
+  await list(loadWs()?.p);
+ }catch{if(mine)reset();}
+}
+resumeAfterReload();
 status(TCDC_I18N.t('shell.localOnly'));
 $('open-account').onclick=()=>run(async()=>{accountScreen();});
 TCDC_I18N.onChange(()=>{$('pcom-page-title').textContent=TCDC_I18N.t(document.body.classList.contains('pcom-signed-in')?'shell.pageWorkspace':'shell.pageStart');if(token&&active&&document.body.classList.contains('pcom-signed-in')&&!$('simple-workspace').hidden)run(renderSimple);});
