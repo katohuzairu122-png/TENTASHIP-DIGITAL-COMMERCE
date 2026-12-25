@@ -53,7 +53,7 @@ with sync_playwright() as p:
             m.get_by_role('button', name='More', exact=True).click(); m.get_by_role('button', name='Locations', exact=True).click()
             expect(m.locator('#location-list .record').first).to_be_visible()
             check('default location offers rename but not retire', m.locator('#location-list .record').first.get_by_role('button', name='Retire location').count() == 0 and m.locator('#location-list .record').first.get_by_role('button', name='Save name').count() == 1)
-            m.locator('#location-kind').select_option('collection_point') if m.locator('#location-kind').count() else None
+            m.locator('#location-kind').select_option('warehouse') if m.locator('#location-kind').count() else None
             m.locator('#private-label').fill('Weekend stall'); m.get_by_role('button', name=re.compile('Add location|Create location|Add private location', re.I)).first.click()
             card = m.locator('#location-list .record').filter(has_text='Weekend stall'); expect(card).to_have_count(1, timeout=20000)
             card.get_by_label(re.compile('Location name')).fill('Market stall'); card.get_by_role('button', name='Save name').click()

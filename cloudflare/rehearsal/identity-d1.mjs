@@ -85,6 +85,14 @@ async function sessionUser(db,token){
   if(!row)throw Error('authentication_required');
   return {...row,hash};
 }
+// UAT-04A: a browser reload loses the in-memory bearer. The HttpOnly cookie carries the SAME server-side session (never a new one,
+// never a renewal), so resume only re-reads an unexpired, unrevoked session and cannot bypass MFA or extend its lifetime.
+export async function resumeSession(db,token){
+  const u=await sessionUser(db,token);
+  const row=await db.prepare('SELECT expires_at FROM sessions WHERE token_hash=? AND expires_at>unixepoch() AND '+GUARD).bind(u.hash).first();
+  if(!row)throw Error('authentication_required');
+  return {access_token:token,token_type:'Bearer',expires_at:row.expires_at};
+}
 export async function changePassword(db,token,current,next,ip){
   const u=await sessionUser(db,token);
   await limit(db,'pwchange-ip:'+origin(ip),30);await limit(db,'pwchange-account:'+sha(u.id),8);

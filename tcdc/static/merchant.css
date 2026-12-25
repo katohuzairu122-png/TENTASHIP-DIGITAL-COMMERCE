@@ -236,3 +236,9 @@ body.pcom-shell:not(.pcom-signed-in) .lang-slot{margin-top:14px;display:flex;jus
 /* TCDC-FINAL-R01B: the hidden file input must not widen the page on desktop (it extended the document to 1400px at a 1280px viewport). */
 .pic-drop{position:relative}
 .pic-drop>.visually-hidden{left:0;top:0}
+/* TCDC-UAT-04C: compact, non-sticky merchant navigation. Wraps onto at most two short rows on phones; never overlays content. */
+@media(max-width:767px){
+ .tcdc-workspace #simple-nav,.pcom-shell #simple-nav{display:flex;flex-wrap:wrap;overflow:visible;position:static;top:auto;z-index:auto;gap:4px;padding:0 0 6px;margin:0 0 8px;background:transparent}
+ .tcdc-workspace #simple-nav button,.pcom-shell.pcom-signed-in #simple-workspace nav button{flex:1 1 auto;width:auto;min-width:56px;min-height:44px;padding:4px 10px;font-size:.85rem;white-space:nowrap;border-radius:8px;overflow-wrap:normal}
+ .tcdc-workspace #simple-nav button[aria-current=page]{font-weight:700}
+}

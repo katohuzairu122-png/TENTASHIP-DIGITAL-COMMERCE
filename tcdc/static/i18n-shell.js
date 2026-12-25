@@ -75,7 +75,10 @@ TCDC_I18N.register('shell',{
   "pageWorkspace": "Your commerce workspace",
   "signedIn": "Signed in. Session held in memory.",
   "signedOut": "Signed out.",
-  "localOnly": "Local development only. Use fictional account and contact information."
+  "localOnly": "Local development only. Use fictional account and contact information.",
+  "locationsTitle": "Business locations",
+  "locationsIntro": "Locations help you track stock and bookings. They are private: customers never see these names or any address from here.",
+  "appFooter": "Tentaship Commerce · Test environment. No online payments are taken."
  },
  "fr": {
   "skipToContent": "Aller au contenu",
@@ -152,7 +155,10 @@ TCDC_I18N.register('shell',{
   "pageWorkspace": "Votre espace Commerce",
   "signedIn": "Connecté. Session conservée en mémoire.",
   "signedOut": "Déconnecté.",
-  "localOnly": "Développement local uniquement. Utilisez des informations de compte et de contact fictives."
+  "localOnly": "Développement local uniquement. Utilisez des informations de compte et de contact fictives.",
+  "locationsTitle": "Lieux de l'entreprise",
+  "locationsIntro": "Les lieux vous aident à suivre le stock et les réservations. Ils sont privés : les clients ne voient jamais ces noms ni aucune adresse depuis cet écran.",
+  "appFooter": "Tentaship Commerce · Environnement de test. Aucun paiement en ligne n'est pris."
  },
  "ar": {
   "skipToContent": "تخطَّ إلى المحتوى",
@@ -229,7 +235,10 @@ TCDC_I18N.register('shell',{
   "pageWorkspace": "مساحة عملك التجارية",
   "signedIn": "تم تسجيل الدخول. الجلسة محفوظة في الذاكرة.",
   "signedOut": "تم تسجيل الخروج.",
-  "localOnly": "للتطوير المحلي فقط. استخدم معلومات حساب واتصال وهمية."
+  "localOnly": "للتطوير المحلي فقط. استخدم معلومات حساب واتصال وهمية.",
+  "locationsTitle": "مواقع النشاط",
+  "locationsIntro": "تساعدك المواقع على تتبع المخزون والحجوزات. وهي خاصة: لا يرى العملاء هذه الأسماء ولا أي عنوان من هنا.",
+  "appFooter": "Tentaship Commerce · بيئة اختبار. لا تُؤخذ مدفوعات عبر الإنترنت."
  }
 });
 TCDC_I18N.register('track',{

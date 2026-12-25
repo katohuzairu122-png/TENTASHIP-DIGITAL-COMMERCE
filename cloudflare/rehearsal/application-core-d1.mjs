@@ -5,7 +5,7 @@ import {GUARD,AUTH,hashToken,revokeMerchantSession} from './commercial-d1.mjs';
 import {accountStatus,requestVerification,confirmVerification,requestRecovery,resetPassword} from './account-recovery-d1.mjs';
 import {disabledMailer} from './email-d1.mjs';
 import {mfaStart,mfaConfirm,mfaDisable} from './merchant-mfa-d1.mjs';
-import {registerMerchant,loginMerchant,changePassword,revokeAllSessions} from './identity-d1.mjs';
+import {registerMerchant,loginMerchant,changePassword,revokeAllSessions,resumeSession} from './identity-d1.mjs';
 import {estimateStoreOrder,submitStoreOrder,estimatePersonalCheckout} from './order-submit-d1.mjs';
 import {merchantOrders,transitionMerchantOrder,guestOrder,guestOrderAlerts,cancelGuestOrder} from './order-http-d1.mjs';
 import {confirmInstitutionalEnrollment} from './institutional-enrollment-d1.mjs';
@@ -48,6 +48,10 @@ import {downloadStorefrontQR}
 from './storefront-qr-d1.mjs';
 
 const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
+// UAT-04A session cookie: HttpOnly, SameSite=Strict, Path=/api, lifetime = remaining server session. __Host- prefix only over https.
+const cookieName=url=>url.protocol==='https:'?'__Host-tcdc_session':'tcdc_session';
+const sessionCookie=(url,value,maxAge)=>`${cookieName(url)}=${value}; Path=${url.protocol==='https:'?'/':'/api'}; HttpOnly; SameSite=Strict; Max-Age=${Math.max(0,maxAge)}${url.protocol==='https:'?'; Secure':''}`;
+const readCookie=(req,url)=>{const n=cookieName(url);for(const part of (req.headers.get('cookie')||'').split(';')){const i=part.indexOf('=');if(i>0&&part.slice(0,i).trim()===n)return part.slice(i+1).trim();}return '';};
 const reply=(status,data,extra={})=>new Response(JSON.stringify(data),{status,headers:{...headers,...extra}});
 class HttpFault extends Error{constructor(status,code){super(code);this.status=status;}}
 function bad(code='invalid_json'){throw new HttpFault(400,code);}
@@ -309,6 +313,14 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
 
     if(url.search)return reply(400,{error:'invalid_request'});
 
+    if(url.pathname==='/api/v1/auth/session/resume'){
+      if(req.method!=='POST')return reply(405,{error:'method_not_allowed'},{Allow:'POST'});
+      // Non-simple header: a cross-site form or image cannot send it, and SameSite=Strict withholds the cookie cross-site.
+      if(req.headers.get('x-tcdc-resume')!=='1')return reply(400,{error:'invalid_request'});
+      // Anonymous page loads call this on every start: answer 200 with no token instead of an error status (no 401 noise).
+      try{return reply(200,await resumeSession(db,readCookie(req,url)));}catch(e){if(e?.message==='authentication_required')return reply(200,{resumed:false});throw e;}
+    }
+
     const storefrontQR=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/storefront\/qr$/.exec(url.pathname);
 
     if(storefrontQR){
@@ -374,7 +386,10 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(route[5]){const h=await hashToken(token);if(!await db.prepare(AUTH).bind(route[5],h).first())return reply(404,{error:'not_found'});}
     const d=route[1].length?await body(req,route[1],route[4]):{};
     const result=await route[2](db,custody,d,ip,token,mailer,defer,mfaRing??custody);
-    return reply(route[3]==='created'?(result.created?201:200):route[3]??200,result);
+    const extra={};
+    if(url.pathname==='/api/v1/auth/login'&&result?.access_token&&!result.scope)extra['Set-Cookie']=sessionCookie(url,result.access_token,result.expires_at-Math.floor(Date.now()/1000));
+    else if(['/api/v1/auth/logout','/api/v1/auth/sessions/revoke-all','/api/v1/auth/password'].includes(url.pathname))extra['Set-Cookie']=sessionCookie(url,'',0);
+    return reply(route[3]==='created'?(result.created?201:200):route[3]??200,result,extra);
   }catch(e){
     if(e instanceof HttpFault)return reply(e.status,{error:e.message});
     const code=e?.message;
