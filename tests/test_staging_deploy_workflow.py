@@ -338,6 +338,8 @@ class OfflinePipeline(unittest.TestCase):
         self.assertFalse(list((self.t / 'run').glob('**/wrangler.jsonc')), 'config with live values must not remain')
         for f in (self.t / 'run').glob('*.redacted.log'): self.assertNotIn('Zq9.synthetic-aud-value', f.read_text()); self.assertNotIn('c' * 32, f.read_text())
         self.assertIn('<redacted-aud>', (self.t / 'run/dry-run.redacted.log').read_text())
+        # hosted run #8 regression: wrangler prints a TRUNCATED value, which exact matching missed
+        log = (self.t / 'run/dry-run.redacted.log').read_text(); self.assertNotIn('Zq9.synthetic-aud', log); self.assertNotIn('c' * 12, log)
         c = sqlite3.connect(self.db); self.assertEqual(c.execute('SELECT count(*) FROM free_onboarding_policy').fetchone()[0], 1)
     def test_rerun_after_success_is_idempotent(self):
         self.assertEqual(self.run_pipe('deploy').returncode, 0)
