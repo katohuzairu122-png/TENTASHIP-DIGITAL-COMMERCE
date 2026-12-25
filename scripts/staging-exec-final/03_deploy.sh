@@ -3,7 +3,7 @@
 # domain (config has no routes) and keeps workers.dev/preview URLs disabled. Namespace and Access AUD are prompted, never stored in Git.
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"; need_run
 [ -f "$RUN/backup.done" ] || die "backup not completed in this run (01_backup.sh)"
-[ -f "$RUN/migrations.done" ] || die "migration 0042 not completed in this run (02_migrate.sh)"
+[ -f "$RUN/migrations.done" ] || die "migrations 0044/0045 not completed in this run (02_migrate.sh)"
 D="$RUN/deploy"; trap 'rm -f "$D/wrangler.jsonc"' EXIT
 say "Live baseline must still be $BASELINE_VERSION"
 lv=$(live_version); [ "$lv" = "$BASELINE_VERSION" ] || die "live version is '$lv' (expected $BASELINE_VERSION). Stop; do not deploy."

@@ -23,7 +23,20 @@ async function boundedJson(response){
  const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
  return object(bytes);
 }
+export const PRODUCTION_HOST='tentaship.uk';
+// UAT-05E/F: restricted PRODUCTION mode. Same Access gate and deny-by-default boundary as staging, on the official Commerce host only,
+// with its own Access audience, issuer and allowlist. It never serves anonymous traffic; opening public onboarding is a separate,
+// Owner-authorised change that is NOT part of this mode.
 export function stagingConfig(env){
+ const production=env.TCDC_ENVIRONMENT==='production';
+ if(production){
+  need(env.TCDC_RUNTIME==='restricted-production-v1'&&env.TCDC_EXPIRY_ENABLED==='0');
+  need(env.TCDC_PUBLIC_HOST===PRODUCTION_HOST&&/^https:\/\/[a-z0-9-]{1,63}\.cloudflareaccess\.com$/.test(env.TCDC_ACCESS_ISSUER??'')&&/^[a-f0-9]{64}$/.test(env.TCDC_ACCESS_AUD??''));
+  need(typeof env.TCDC_PRODUCTION_ACCESS_EMAILS==='string'&&env.TCDC_PRODUCTION_ACCESS_EMAILS.length<=8192);
+  const list=JSON.parse(env.TCDC_PRODUCTION_ACCESS_EMAILS);
+  need(Array.isArray(list)&&list.length>=1&&list.length<=20&&list.every(x=>typeof x==='string'&&x.length<=254&&EMAIL.test(x))&&new Set(list).size===list.length);
+  return {host:PRODUCTION_HOST,issuer:env.TCDC_ACCESS_ISSUER,audience:env.TCDC_ACCESS_AUD,emails:new Set(list)};
+ }
  need(env.TCDC_ENVIRONMENT==='staging'&&env.TCDC_RUNTIME==='restricted-staging-v1'&&env.TCDC_EXPIRY_ENABLED==='0');
  need(env.TCDC_STAGING_HOST===HOST&&env.TCDC_ACCESS_ISSUER===ISSUER&&/^[a-f0-9]{64}$/.test(env.TCDC_ACCESS_AUD??''));
  need(typeof env.TCDC_STAGING_ACCESS_EMAILS==='string'&&env.TCDC_STAGING_ACCESS_EMAILS.length<=8192);

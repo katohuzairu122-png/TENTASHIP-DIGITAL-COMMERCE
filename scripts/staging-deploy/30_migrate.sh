@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Applies migrations 0042 then 0043 to STAGING D1 only. Each file is imported with its receipt as the LAST statement (a receipt exists only if every
+# Applies migrations 0044 then 0045 to STAGING D1 only. Each file is imported with its receipt as the LAST statement (a receipt exists only if every
 # statement ran). Stops at the first discrepancy; never retries; never deploys on failure. Safe to re-run after success (no change).
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 [ "$(cat "$RUN_DIR/LEDGER_STATE" 2>/dev/null)" ] || die "run the preflight first"
@@ -16,6 +16,6 @@ for f in "${MIGRATIONS[@]}"; do
 done
 rcpt=$(qrows "SELECT version,sha256 FROM schema_migrations ORDER BY version"); printf '%s\n' "$rcpt" >"$RUN_DIR/receipts-after.json"
 receipts_match_source "$RUN_DIR/receipts-after.json" "$EXPECTED_AFTER" || die "receipts after apply do not equal the pinned source"
-objs=$(qfield "SELECT count(*) AS n FROM sqlite_master WHERE name IN ('pcom_location_retirements','free_onboarding_policy','free_onboarding_grants','pcom_profiles_free_grant')" n); [ "$objs" = 4 ] || die "expected 0042/0043 objects are not all present"
+objs=$(qfield "SELECT count(*) AS n FROM sqlite_master WHERE name IN ('session_lifetimes','sessions_lifetime_on_insert','sessions_lifetime_on_delete','product_media_guarded_delete')" n); [ "$objs" = 4 ] || die "expected 0044/0045 objects are not all present"
 un=$(qfield "SELECT count(*) AS n FROM pcom_profiles p WHERE NOT EXISTS(SELECT 1 FROM free_onboarding_grants g WHERE g.business_id=p.business_id)" n); [ "$un" = 0 ] || die "$un enrolled profiles have no free-onboarding grant"
-ok "$EXPECTED_AFTER receipts equal source bytes; 0042/0043 objects present; every enrolled profile has its grant"; touch "$RUN_DIR/migrations.done"
+ok "$EXPECTED_AFTER receipts equal source bytes; 0044/0045 objects present; every enrolled profile has its grant"; touch "$RUN_DIR/migrations.done"

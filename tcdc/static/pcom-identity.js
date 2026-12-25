@@ -224,6 +224,12 @@ async function photoManager(root,x,entry){
   mk(L('Choose from gallery'),false);mk(L('Take a photo'),true);sec.append(addBox);
  }else sec.append(node('p',L('You have reached the photo limit. Remove a photo to add another.')));
  sec.append(prog);
+ if(active.role==='owner'){
+  const cl=node('button',L('Free up unused photo storage'));cl.type='button';cl.className='link-button';cl.setAttribute('aria-describedby','photo-clean-note');
+  const note=node('p',L('Removes photos that no product, menu version or review uses and that are older than one hour. Photos on live or earlier menus are never removed.'));note.id='photo-clean-note';note.className='hint';
+  cl.onclick=()=>run(async()=>{const r=await api(url+'/media/cleanup','POST',{});prog.textContent=r.removed?(r.removed+' '+L('unused photos removed.')+(r.more?' '+L('Run it again to remove more.'):'')):L('Nothing to remove.');});
+  sec.append(cl,note);
+ }
  const done=node('button',L('Save photos'));done.type='button';done.className='primary';
  done.onclick=()=>run(async()=>{const next=media.map(m=>({...m,alt:(m.__alt.value||'').trim().slice(0,200)||cur.entry.name}));
   const changed=next.some((m,i)=>m.alt!==media[i].alt);
@@ -436,6 +442,9 @@ async function previewView(root,x,id){
  if(x.canPublish)action(bar,x.d?.status==='published'?L('Update menu with latest changes'):L('Publish menu'),async()=>{await publishDraft(path);previewing=null;await renderSimple();status(L('Menu published. Customers now see the latest items.'));});
  else if(x.pub){bar.append(node('p',L('Publishing needs a one-time approval from Tentaship. Your products stay private until then.')));if(!reviewButtons(bar,x)&&active.role!=='owner')bar.append(node('p',L('Ask the business owner to submit the review.')));}
  action(bar,L('Keep editing'),async()=>{previewing=null;await renderSimple();});
+ // UAT-05C: when a menu is already live, offer its real public link (a new tab; the preview itself stays side-effect free).
+ {const bound=x.sf?.configured&&x.sf.catalogue_id===x.catId,target=bound?(x.sf.public?x.sf.path:null):(x.d?.status==='published'?'/store/'+x.catId:null);
+  if(target){const a=node('a',L('Open published menu'));a.href=target;a.target='_blank';a.rel='noopener';a.className='link-button';bar.append(a);}}
  const stage=node('div');stage.className='preview-stage';stage.append(frame);shell.append(bar,modes,stage);
  fitPreview(stage,frame);addEventListener('resize',()=>{if(stage.isConnected)fitPreview(stage,frame);});
 }

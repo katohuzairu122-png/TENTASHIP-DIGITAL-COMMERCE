@@ -21,7 +21,7 @@ from pcom_b07_smoke import run
 
 def config(root):
     cfg=PgTestConfig('test',root)
-    with pg_connect() as raw:assert initialize(raw,cfg.schema)==44
+    with pg_connect() as raw:assert initialize(raw,cfg.schema)==45
     assert schema_ready(cfg.database)
     return cfg
 

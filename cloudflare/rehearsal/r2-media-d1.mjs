@@ -48,3 +48,12 @@ export function createMediaReader(db,bucket,namespace){
   return copy;
  };
 }
+
+// Best-effort removal of the verified R2 replica of an image whose canonical database row was just deleted. A missing object is fine;
+// a failed delete only leaves an unreferenced private replica that can never be served (every read re-checks the database row).
+export function createMediaPurger(bucket,namespace){
+ requireId(namespace);
+ return async(business,ids)=>{let purged=0;if(typeof bucket?.delete!=='function')return 0;
+  for(const id of ids){try{await bucket.delete(await replicaKey(namespace,business,id));purged++;}catch{/* kept private; never served */}}
+  return purged;};
+}
