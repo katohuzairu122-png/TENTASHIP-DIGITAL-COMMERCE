@@ -77,6 +77,29 @@ jobs:
             echo "== $engine"
             TCDC_BROWSER=$engine TCDC_EVIDENCE_DIR="$RUNNER_TEMP/attendance-$engine" node --test cloudflare/rehearsal/attendance-browser.test.mjs && TCDC_BROWSER=$engine TCDC_EVIDENCE_DIR="$RUNNER_TEMP/recovery-$engine" node --test cloudflare/rehearsal/account-recovery-browser.test.mjs && TCDC_BROWSER=$engine TCDC_EVIDENCE_DIR="$RUNNER_TEMP/mfa-$engine" node --test cloudflare/rehearsal/merchant-mfa-browser.test.mjs || exit 1
           done
+
+  browser-uat04:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      TCDC_ENV: test
+      TCDC_HOST: 127.0.0.1
+      PYTHONPATH: '.'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install test dependencies
+        run: |
+          python -m pip install -r requirements.txt playwright==1.51.0
+          python -m playwright install --with-deps chromium firefox webkit
+      - name: Resolve installed browser
+        id: browser_setup
+        run: python -c "from playwright.sync_api import sync_playwright; import os; p=sync_playwright().start(); open(os.environ['GITHUB_ENV'],'a').write('CHROMIUM_PATH='+p.chromium.executable_path+'\n'); p.stop()"
       - name: TCDC-UAT-04 operational stabilization (synthetic, all engines)
         run: |
           npm install --no-save --package-lock=false --ignore-scripts miniflare@4.20250404.0 qrcode-generator@1.4.4 jsqr@1.4.0
