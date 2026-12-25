@@ -70,6 +70,9 @@ def convert(statement):
         # Only column declarations use uppercase TEXT in these pinned migrations.
         statement = re.sub(r'\bTEXT\b', 'TEXT COLLATE "C"', statement)
         return '\n'.join([statement, *indexes])
+    # Reviewed for migration 0045: the single guarded replacement of an earlier unconditional delete refusal.
+    if statement == 'DROP TRIGGER product_media_no_delete;':
+        return 'DROP TRIGGER product_media_no_delete ON product_media_objects;\nDROP FUNCTION trg_product_media_no_delete();'
     if statement.startswith(('CREATE INDEX ', 'CREATE UNIQUE INDEX ', 'INSERT INTO ')):
         return statement
     raise ValueError('Unsupported statement')

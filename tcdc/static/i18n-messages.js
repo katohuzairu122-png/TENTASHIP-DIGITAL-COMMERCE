@@ -2214,3 +2214,11 @@ TCDC_I18N.messages([
 ["photos added.", "photos ajoutées.", "تمت إضافة الصور."],
 ["photos per product.", "photos par produit.", "صور لكل منتج."]
 ]);
+TCDC_I18N.messages([
+["Free up unused photo storage", "Libérer l'espace des photos inutilisées", "تفريغ مساحة الصور غير المستخدمة"],
+["Nothing to remove.", "Rien à supprimer.", "لا شيء لإزالته."],
+["Open published menu", "Ouvrir le menu publié", "فتح القائمة المنشورة"],
+["Removes photos that no product, menu version or review uses and that are older than one hour. Photos on live or earlier menus are never removed.", "Supprime les photos qu'aucun produit, version de menu ou examen n'utilise et qui ont plus d'une heure. Les photos des menus en ligne ou antérieurs ne sont jamais supprimées.", "يزيل الصور التي لا يستخدمها أي منتج أو نسخة قائمة أو مراجعة والتي مضى عليها أكثر من ساعة. لا تُزال أبداً صور القوائم المنشورة أو السابقة."],
+["Run it again to remove more.", "Relancez pour en supprimer davantage.", "أعد التشغيل لإزالة المزيد."],
+["unused photos removed.", "photos inutilisées supprimées.", "صور غير مستخدمة تمت إزالتها."]
+]);

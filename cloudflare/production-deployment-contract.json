@@ -1,0 +1,32 @@
+{
+ "version": "UAT-05E-1",
+ "status": "PREPARED - NOT AUTHORIZED - NOTHING PROVISIONED",
+ "environment": "production-restricted",
+ "officialDomain": "tentaship.uk",
+ "preservedUntouched": ["tentaship.com", "Tentaship Loyalty", "Tentaship Studio", "INFINICUS shared resources", "commerce-staging.tentaship.com"],
+ "worker": {
+  "name": "tentaship-commerce-production",
+  "entrypoint": "cloudflare/worker.mjs",
+  "compatibilityDate": "2025-04-01",
+  "compatibilityFlags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "customDomains": ["tentaship.uk"],
+  "cron": []
+ },
+ "bindings": {
+  "DB": {"name": "tentaship-commerce-db-production", "id": "SUPPLIED_AT_RUN_TIME_AFTER_OWNER_CREATES_IT"},
+  "MEDIA": {"name": "tentaship-commerce-media-production"}
+ },
+ "variables": {
+  "TCDC_ENVIRONMENT": "production",
+  "TCDC_RUNTIME": "restricted-production-v1",
+  "TCDC_EXPIRY_ENABLED": "0",
+  "TCDC_PUBLIC_HOST": "tentaship.uk"
+ },
+ "runtimeSuppliedVariables": ["TCDC_NAMESPACE (32 hex, new for production)", "TCDC_ACCESS_AUD (64 hex, production Access application)", "TCDC_ACCESS_ISSUER (https://<team>.cloudflareaccess.com)"],
+ "requiredSecretNames": ["TCDC_MFA_CUSTODY", "TCDC_PRODUCTION_ACCESS_EMAILS"],
+ "forbidden": ["copying staging data, credentials, sessions, MFA seeds or secrets", "sharing the staging D1, R2, namespace, custody key or Access audience", "workers_dev or preview URLs", "public registration before final release acceptance", "paid subscriptions or online payments"],
+ "cookies": "Session cookie is host-only (__Host- prefix, Secure, HttpOnly, SameSite=Strict, no Domain attribute) so it is never shared with tentaship.com or any other subdomain.",
+ "accessProtection": "All routes stay behind Cloudflare Access with an owner allowlist in restricted mode. Removing it for public onboarding is a separate Owner-authorized change."
+}

@@ -11,7 +11,7 @@ on:
         required: true
         type: string
       mode:
-        description: 'verify-only makes no remote change (preflight + verified backup). deploy migrates 0042-0043, deploys and accepts.'
+        description: 'verify-only makes no remote change (preflight + verified backup). deploy migrates 0044-0045, deploys and accepts.'
         required: true
         type: choice
         options: [verify-only, deploy]
@@ -21,7 +21,7 @@ on:
         required: false
         type: string
       expected_profiles:
-        description: 'FORWARD RECOVERY only (migrations already applied, 43 receipts): the protected profile count recorded before the migration (3 on staging). Leave empty otherwise.'
+        description: 'FORWARD RECOVERY only (migrations already applied, 45 receipts): the protected profile count recorded before the migration (3 on staging). Leave empty otherwise.'
         required: false
         type: string
       expected_mfa:
@@ -129,7 +129,7 @@ jobs:
       - name: Unpack the exact source from the verified archive
         run: |
           mkdir -p "$RUNNER_TEMP/src" && unzip -q "$RUNNER_TEMP"/pkg-a/TCDC-*-cumulative-source.zip -d "$RUNNER_TEMP/src"
-          test -f "$RUNNER_TEMP/src/migrations/0043_free_onboarding.sql"
+          test -f "$RUNNER_TEMP/src/migrations/0045_media_cleanup.sql"
       - name: Staging pipeline (${{ inputs.mode }})
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

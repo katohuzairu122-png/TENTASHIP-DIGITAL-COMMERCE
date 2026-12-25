@@ -4,7 +4,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 : "${EXPECTED_BASELINE_PREFIX:?expected live Worker version prefix is required}"; BUNDLE="${BUNDLE_FILE:?BUNDLE_FILE required}"
 say "Pinned bundle"; got=$(sha256sum "$BUNDLE" | cut -d' ' -f1); [ "$got" = "$BUNDLE_SHA256" ] || die "bundle sha256 $got differs from the pin ${BUNDLE_SHA256:0:16}…: the Worker bundle built on this runner is not the pinned one. Re-pin from a hosted build of the same source commit (see docs/TCDC-STAGING-DEPLOY-WORKFLOW.md); never edit the bundle"; ok "bundle sha256 equals RELEASE.pin"
 say "Source migrations equal the pins"
-for f in "${MIGRATIONS[@]}"; do h=$(sha256sum "$SRC_DIR/migrations/$f" | cut -d' ' -f1); [ "$h" = "$(PIN_OF "$f")" ] || die "$f differs from RELEASE.pin"; done; ok "0042 and 0043 bytes equal the pins"
+for f in "${MIGRATIONS[@]}"; do h=$(sha256sum "$SRC_DIR/migrations/$f" | cut -d' ' -f1); [ "$h" = "$(PIN_OF "$f")" ] || die "$f differs from RELEASE.pin"; done; ok "0044 and 0045 bytes equal the pins"
 say "Cloudflare identity"; wrc=0; WR whoami >"$RUN_DIR/whoami.txt" 2>>"$RUN_DIR/wrangler.err" || wrc=$?; [ "$wrc" = 0 ] || die "wrangler whoami failed (exit $wrc): the Cloudflare credential could not authenticate"; grep -q "$CLOUDFLARE_ACCOUNT_ID" "$RUN_DIR/whoami.txt" || die "credential does not belong to the staging account"; ok "authenticated for the INFINICUS staging account"
 say "Database identity"; pm=$(qfield "SELECT count(*) AS n FROM system_metadata WHERE key='product' AND value='TCDC'" n); [ "$pm" = 1 ] || die "database is not the Tentaship Commerce database"; ok "$DB_NAME is a Tentaship Commerce database"
 say "Live ledger"
@@ -19,12 +19,12 @@ case "$lv" in $EXPECTED_BASELINE_PREFIX*) ;; *) die "live version $lv is not the
 echo "$lv" >"$RUN_DIR/BASELINE_VERSION"; ok "live Worker version $lv recorded as the forward-fix reference"
 pb=$(qfield "SELECT count(*) AS n FROM pcom_profiles" n); mb=$(qfield "SELECT (SELECT count(*) FROM merchant_mfa_factors)+(SELECT count(*) FROM institutional_mfa_factors) AS n" n)
 [[ "$pb" =~ ^[0-9]+$ && "$mb" =~ ^[0-9]+$ ]] || die "protected counts are not integers"
-# Forward recovery: when the ledger is already at 43 the pre-migration values cannot be re-read, so the Owner states them (from the earlier verified evidence)
-# and they must equal the live counts. Optional when the ledger is at 41 (then they are recorded from the live database).
+# Forward recovery: when the ledger is already at 45 the pre-migration values cannot be re-read, so the Owner states them (from the earlier verified evidence)
+# and they must equal the live counts. Optional when the ledger is at 43 (then they are recorded from the live database).
 for e in EXPECT_PROFILES EXPECT_MFA; do v="${!e:-}"; [ -z "$v" ] || [[ "$v" =~ ^[0-9]{1,6}$ ]] || die "$e must be a whole number"; done
 if [ "$state" = after ]; then
   [ -n "${EXPECT_PROFILES:-}" ] && [ -n "${EXPECT_MFA:-}" ] || die "the ledger is already at $EXPECTED_AFTER receipts (forward recovery): state the protected profile and MFA-factor counts recorded before the migration (workflow inputs expected_profiles and expected_mfa) so their preservation can be verified"
-  say "Forward recovery from the migrated database"; ok "ledger already at $EXPECTED_AFTER receipts: migrations 0042 and 0043 will NOT be applied again"
+  say "Forward recovery from the migrated database"; ok "ledger already at $EXPECTED_AFTER receipts: migrations 0044 and 0045 will NOT be applied again"
 fi
 [ -z "${EXPECT_PROFILES:-}" ] || [ "$pb" = "$EXPECT_PROFILES" ] || die "protected profiles are $pb, expected $EXPECT_PROFILES: stop and investigate before any deployment"
 [ -z "${EXPECT_MFA:-}" ] || [ "$mb" = "$EXPECT_MFA" ] || die "MFA factors are $mb, expected $EXPECT_MFA: stop and investigate before any deployment"

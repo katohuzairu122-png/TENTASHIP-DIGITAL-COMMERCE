@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-command orchestrator: preflight -> backup -> migrate (0042) -> deploy -> verify, each with its own typed confirmation and stop-on-failure.
+# One-command orchestrator: preflight -> backup -> migrate (0044, 0045) -> deploy -> verify, each with its own typed confirmation and stop-on-failure.
 # Owner-run only, from a clean checkout of the pinned commit, in Git Bash. It never skips a confirmation and never retries a failed step.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

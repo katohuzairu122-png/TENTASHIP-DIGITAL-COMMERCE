@@ -168,3 +168,23 @@ export async function uploadCatalogueImage(db,token,b,k,e,d){
   db.prepare("SELECT revision FROM catalogues WHERE business_id=? AND id=? AND "+witness).bind(b,k,a,b)
  ]);need(r[4].results.length===1,'catalogue_unavailable');return {id,url,width,height,revision:r[4].results[0].revision};
 }
+
+// UAT-05C: owner-only, bounded cleanup of image objects that no draft product, catalogue version or review snapshot references and that
+// are older than one hour. Migration 0045 enforces the same rule in a trigger, so this query is a convenience, not the only guard.
+export const MEDIA_CLEANUP_BATCH=25;
+export async function cleanupUnreferencedImages(db,token,b){
+ requireId(b);const h=await hashToken(token),audit=randomId();
+ const owner=AUTH.replace("m.role IN ('owner','manager')","m.role='owner'");
+ const unref="o.business_id=? AND o.created_at<=unixepoch()-3600 AND NOT EXISTS(SELECT 1 FROM product_details d WHERE d.business_id=o.business_id AND d.details LIKE '%/media/'||o.id||'%') AND NOT EXISTS(SELECT 1 FROM catalogue_versions v WHERE v.business_id=o.business_id AND v.snapshot LIKE '%/media/'||o.id||'%') AND NOT EXISTS(SELECT 1 FROM publication_reviews r WHERE r.business_id=o.business_id AND r.snapshot LIKE '%/media/'||o.id||'%')";
+ need(await db.prepare(owner).bind(b,h).first(),'not_found');
+ const found=await db.prepare("SELECT o.id FROM product_media_objects o WHERE "+unref+" ORDER BY o.created_at LIMIT ?").bind(b,MEDIA_CLEANUP_BATCH).all();
+ const ids=(found.results||[]).map(r=>r.id);
+ if(!ids.length)return {removed:0,more:false,purge:[]};
+ const total=await db.prepare("SELECT COUNT(*) n FROM product_media_objects o WHERE "+unref).bind(b).first();
+ const r=await atomic(db,[
+  db.prepare("INSERT INTO identity_audit SELECT ?,?,a.user_id,'product.image.cleanup',?,unixepoch() FROM ("+owner+") a").bind(audit,b,String(ids.length),b,h),
+  ...ids.map(id=>db.prepare("DELETE FROM product_media_objects WHERE id=? AND business_id=? AND EXISTS(SELECT 1 FROM identity_audit WHERE id=?)").bind(id,b,audit))
+ ]);
+ const removed=r.slice(1).reduce((n,x)=>n+(x.meta?.changes||0),0);
+ return {removed,more:(total?.n||0)>ids.length,purge:ids};
+}

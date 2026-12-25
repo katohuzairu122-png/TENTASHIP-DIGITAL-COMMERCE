@@ -24,7 +24,7 @@ import {withdrawCatalogue} from './commercial-d1.mjs';
 import {freeOnboardingPolicy,setFreeOnboardingPolicy} from './free-onboarding-d1.mjs';
 import {catalogueSettings,configureCheckout} from './commerce-settings-d1.mjs';
 import {requestView,submitRequestHttp,merchantRequestAction,guestRequestAction,authorizeRequestHttp,convertRequestHttp} from './request-http-d1.mjs';
-import {createGroup,linkCollection,renameEntry,uploadCatalogueImage} from './catalogue-authoring-d1.mjs';
+import {createGroup,linkCollection,renameEntry,uploadCatalogueImage,cleanupUnreferencedImages} from './catalogue-authoring-d1.mjs';
 import {qrView,createQR,changeQR,resolveQR} from './qr-d1.mjs';
 import {renderMenuPage} from './menu-page-d1.mjs';
 import {annotateProfiles,publicationStatus,submitReview,setEntryState,duplicateEntry,previewMenu,listReviews,readReview,decideReview} from './publication-governance-d1.mjs';
@@ -119,6 +119,8 @@ function authoringRoute(path,method){
      : ['GET',[],
         (db,k,d,ip,t)=>discoveryConsent(db,t,business)];
  }
+ const cleanup=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/media\/cleanup$/.exec(path);
+ if(cleanup&&method==='POST')return ['POST',[],(db,k,d,ip,t)=>cleanupUnreferencedImages(db,t,cleanup[1]),200,1024,cleanup[1]];
  const upload=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/catalogues\/([a-f0-9]{32})\/entries\/([a-f0-9]{32})\/images$/.exec(path);
  if(upload)return ['POST',['expected_revision','alt','base64'],(db,key,d,ip,t)=>uploadCatalogueImage(db,t,upload[1],upload[2],upload[3],d),201,710000,upload[1]];
  const group=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/catalogues\/([a-f0-9]{32})\/(groups|collection-entries|unlink)$/.exec(path);
@@ -284,13 +286,14 @@ const institutional={
  '/api/v1/institutional/authority/activate':['POST',[],(db,k,d,ip,t)=>activateNamedAuthority(db,k,t)]
 };
 // Explicitly inject trusted origin at transport boundary. Never trust request headers for IP.
-export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=null,authorizeStaging=null,mailer=disabledMailer,defer=null,mfaRing=null}){
- if(!['test','restricted-staging'].includes(environment)||(environment==='test'&&authorizeStaging!==null)||(environment==='restricted-staging'&&typeof authorizeStaging!=='function')||typeof db?.prepare!=='function'||typeof db?.batch!=='function'||!(custody instanceof Uint8Array)||custody.length!==32||typeof origin!=='function'||typeof loadAsset!=='function'||(loadMedia!==null&&typeof loadMedia!=='function'))throw Error('isolated_test_composition_required');
+export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=null,purgeReplicas=null,authorizeStaging=null,mailer=disabledMailer,defer=null,mfaRing=null}){
+ const restricted=environment==='restricted-staging'||environment==='restricted-production';
+ if(!['test','restricted-staging','restricted-production'].includes(environment)||(environment==='test'&&authorizeStaging!==null)||(restricted&&typeof authorizeStaging!=='function')||typeof db?.prepare!=='function'||typeof db?.batch!=='function'||!(custody instanceof Uint8Array)||custody.length!==32||typeof origin!=='function'||typeof loadAsset!=='function'||(loadMedia!==null&&typeof loadMedia!=='function'))throw Error('isolated_test_composition_required');
  return async req=>{
   try{
     const url=new URL(req.url);
     let stagingOrigin=null;
-    if(environment==='restricted-staging'){
+    if(restricted){
       stagingOrigin=await authorizeStaging(req);
       if(typeof stagingOrigin!=='string'||!/^access:[a-f0-9]{64}$/.test(stagingOrigin))return reply(403,{error:'staging_access_denied'});
     }else if(!['127.0.0.1','localhost','[::1]'].includes(url.hostname))return reply(403,{error:'institutional_unavailable'});
@@ -300,7 +303,7 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     // Normalize authenticated staging browser navigation only. Never forward
     // query values or interpret them as credentials, and keep API/mutation
     // query rejection and the local rehearsal contract unchanged.
-    if(environment==='restricted-staging'&&['GET','HEAD'].includes(req.method)){
+    if(restricted&&['GET','HEAD'].includes(req.method)){
       if(url.pathname==='/')return new Response(null,{status:303,headers:{...headers,Location:'/merchant/personal'}});
       if(url.search&&Object.hasOwn(assets,url.pathname)&&assets[url.pathname][1]==='text/html; charset=utf-8')
         return new Response(null,{status:303,headers:{...headers,Location:url.pathname}});
@@ -390,6 +393,7 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(url.pathname==='/api/v1/auth/sessions/revoke-all'||/^\/api\/v1\/businesses\/[a-f0-9]{32}\/pcom\/locations\/[a-f0-9]{32}\/retire$/.test(url.pathname))await requireRecentAuth(db,token);
     const d=route[1].length?await body(req,route[1],route[4]):{};
     const result=await route[2](db,custody,d,ip,token,mailer,defer,mfaRing??custody);
+    if(result&&Array.isArray(result.purge)){const m=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/media\/cleanup$/.exec(url.pathname);result.replicas_purged=m&&purgeReplicas?await purgeReplicas(m[1],result.purge):0;delete result.purge;}
     const extra={};
     if(url.pathname==='/api/v1/auth/login'&&result?.access_token&&!result.scope)extra['Set-Cookie']=sessionCookie(url,result.access_token,28800);
     else if(['/api/v1/auth/logout','/api/v1/auth/sessions/revoke-all','/api/v1/auth/password'].includes(url.pathname))extra['Set-Cookie']=sessionCookie(url,'',0);

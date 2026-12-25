@@ -7,13 +7,13 @@ PIN_FILE="${RELEASE_PIN_FILE:-$HERE/../staging-exec-final/RELEASE.pin}"
 # shellcheck disable=SC1090
 source "$PIN_FILE"
 case "${SOURCE_COMMIT:-UNSET}" in UNSET*|"") echo "STOP: RELEASE.pin is not filled in; nothing may be deployed" >&2; exit 1;; esac
-[[ "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ && "$BUNDLE_SHA256" =~ ^[0-9a-f]{64}$ && "$ASSET_COUNT" =~ ^[0-9]+$ && "$MIGRATION_0042_SHA256" =~ ^[0-9a-f]{64}$ && "$MIGRATION_0043_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "STOP: RELEASE.pin has malformed values" >&2; exit 1; }
-export SOURCE_COMMIT BUNDLE_SHA256 ASSET_COUNT MIGRATION_0042_SHA256 MIGRATION_0043_SHA256
+[[ "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ && "$BUNDLE_SHA256" =~ ^[0-9a-f]{64}$ && "$ASSET_COUNT" =~ ^[0-9]+$ && "$MIGRATION_0044_SHA256" =~ ^[0-9a-f]{64}$ && "$MIGRATION_0045_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "STOP: RELEASE.pin has malformed values" >&2; exit 1; }
+export SOURCE_COMMIT BUNDLE_SHA256 ASSET_COUNT MIGRATION_0044_SHA256 MIGRATION_0045_SHA256
 : "${RUN_DIR:?RUN_DIR (private work and evidence folder) is required}"; : "${SRC_DIR:?SRC_DIR (checkout of the pinned source commit) is required}"
 export CLOUDFLARE_ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID:-b0ca727d821092e2e14720223ac07edb}"
 export DB_NAME=tentaship-commerce-db-staging WORKER=tentaship-commerce-staging HOST=commerce-staging.tentaship.com WRANGLER_SEND_METRICS=false CI=1
-EXPECTED_BEFORE=41; EXPECTED_AFTER=43; LAST_BEFORE=0041_publication_enforcement.sql; LAST_AFTER=0043_free_onboarding.sql
-MIGRATIONS=(0042_location_management.sql 0043_free_onboarding.sql); PIN_OF(){ case "$1" in 0042_*) echo "$MIGRATION_0042_SHA256";; 0043_*) echo "$MIGRATION_0043_SHA256";; esac; }
+EXPECTED_BEFORE=43; EXPECTED_AFTER=45; LAST_BEFORE=0043_free_onboarding.sql; LAST_AFTER=0045_media_cleanup.sql
+MIGRATIONS=(0044_session_policy.sql 0045_media_cleanup.sql); PIN_OF(){ case "$1" in 0044_*) echo "$MIGRATION_0044_SHA256";; 0045_*) echo "$MIGRATION_0045_SHA256";; esac; }
 # A saved secret often carries a pasted trailing newline or space; leading/trailing whitespace is removed (check_inputs.mjs reports it and enforces the strict format).
 TRIM_NOTES=""; for _v in TCDC_NAMESPACE TCDC_ACCESS_AUD CLOUDFLARE_API_TOKEN; do if [ -n "${!_v:-}" ]; then _o="${!_v}"; _t="${_o#"${_o%%[![:space:]]*}"}"; _t="${_t%"${_t##*[![:space:]]}"}"; [ "$_o" = "$_t" ] || TRIM_NOTES="$TRIM_NOTES $_v:$(( ${#_o} - ${#_t} ))"; export "$_v=$_t"; fi; done
 mkdir -p "$RUN_DIR"; touch "$RUN_DIR/wrangler.err"; EVIDENCE="$RUN_DIR/EVIDENCE.txt"; touch "$EVIDENCE"
