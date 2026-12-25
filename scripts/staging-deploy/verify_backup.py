@@ -1,6 +1,6 @@
 """Verify a D1 SQL export is a complete, loadable copy. It must load into an empty SQLite database, pass integrity_check, cover EXACTLY the tables that were
 counted live right after the export, match those per-table row counts, and agree with the protected values recorded by the preflight: migration receipts
-(43 before / 45 after), protected profiles and MFA factors. Contacts nothing. Usage: verify_backup.py <export.sql> <counts.json> [COUNTS-file ledger-state]"""
+(43 before / 46 after), protected profiles and MFA factors. Contacts nothing. Usage: verify_backup.py <export.sql> <counts.json> [COUNTS-file ledger-state]"""
 import json, re, sqlite3, sys
 export, counts = sys.argv[1], json.load(open(sys.argv[2]))
 db = sqlite3.connect(':memory:'); db.executescript(open(export, encoding='utf-8').read())
@@ -15,7 +15,7 @@ assert not bad, 'row count mismatch (remote, export): %s' % dict(list(bad.items(
 note = ''
 if len(sys.argv) > 4:
     prot = dict(re.findall(r'^(\w+)=(\d+)$', open(sys.argv[3]).read(), re.M)); state = sys.argv[4]
-    want = {'before': 43, 'after': 45}[state]
+    want = {'before': 43, 'after': 46}[state]
     assert got.get('schema_migrations') == want, 'export holds %s migration receipts, expected %d' % (got.get('schema_migrations'), want)
     assert got.get('pcom_profiles') == int(prot['PROFILES_BEFORE']), 'export profiles %s differ from the preflight count %s' % (got.get('pcom_profiles'), prot['PROFILES_BEFORE'])
     mfa = got.get('merchant_mfa_factors', 0) + got.get('institutional_mfa_factors', 0)

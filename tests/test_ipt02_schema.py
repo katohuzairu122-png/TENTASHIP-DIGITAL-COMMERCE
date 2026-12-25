@@ -7,7 +7,7 @@ from tcdc.pg_rehearsal import PG_MIGRATIONS,migration_manifest,source_tables,fin
 
 class PgFoundationTests(unittest.TestCase):
     def test_compiled_history(self):
-        result=compile_schema();self.assertEqual(len(result),45)
+        result=compile_schema();self.assertEqual(len(result),46)
         for name,sql in result.items():self.assertEqual((PG_MIGRATIONS/name).read_bytes(),sql.encode())
         self.assertEqual(len(migration_manifest()),46)
         self.assertIn('IS DISTINCT FROM',result['0007_qr.sql'])

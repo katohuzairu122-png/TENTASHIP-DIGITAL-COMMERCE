@@ -7,10 +7,11 @@ d = Path(sys.argv[1]); man = json.loads((d / 'manifest.json').read_text())
 sha = lambda b: hashlib.sha256(b).hexdigest()
 for line in (d / 'SHA256SUMS').read_text().splitlines():
     h, name = line.split('  ', 1); assert sha((d / name).read_bytes()) == h, 'checksum mismatch ' + name
-mig = man['migrations']['sqlite']; assert len(mig) == 45 and mig[-1]['file'] == '0045_media_cleanup.sql', 'migration list'
+mig = man['migrations']['sqlite']; assert len(mig) == 46 and mig[-1]['file'] == '0046_trust_support.sql', 'migration list'
 pin = dict(l.split('=', 1) for l in Path('scripts/staging-exec-final/RELEASE.pin').read_text().splitlines() if '=' in l and not l.startswith('#'))
-assert pin['MIGRATION_0044_SHA256'] == mig[-2]['sha256'], '0044 pin differs from the migration bytes'
-assert pin['MIGRATION_0045_SHA256'] == mig[-1]['sha256'], '0045 pin differs from the migration bytes'
+assert pin['MIGRATION_0044_SHA256'] == mig[-3]['sha256'], '0044 pin differs from the migration bytes'
+assert pin['MIGRATION_0045_SHA256'] == mig[-2]['sha256'], '0045 pin differs from the migration bytes'
+assert pin['MIGRATION_0046_SHA256'] == mig[-1]['sha256'], '0046 pin differs from the migration bytes'
 src = Path('cloudflare/worker.mjs').read_text(); allowed = re.findall(r"'([^']+)'", re.search(r"const allowed=new Set\(\[(.*?)\]\)", src).group(1))
 assert len(allowed) == int(pin['ASSET_COUNT']) == len(set(allowed)), 'asset count differs from RELEASE.pin'
 assert not man['static_assets']['missing_from_repo'], 'mapped assets missing'

@@ -246,8 +246,8 @@ export async function trustOverview(db,key,token){
     db.prepare("SELECT (SELECT COUNT(*) FROM system_metadata WHERE key='restore_quarantine') quarantine,(SELECT orders_paused FROM platform_controls WHERE id=1) orders_paused,(SELECT requests_paused FROM platform_controls WHERE id=1) requests_paused WHERE "+s.sql).bind(...s.args)]);
   const ms=Date.now()-t0;need(r[0].results.length===1,'platform_forbidden');
   const c=r[1].results[0],m=r[2].results[0],g=r[3].results[0];
-  // Cloudflare records applied migrations in d1_migrations; absent in rehearsal databases, so this is measured, never assumed.
-  const ledger=await db.prepare("SELECT COUNT(*) n,MAX(name) latest FROM d1_migrations").first().catch(()=>null);
+  // Applied migrations are recorded in schema_migrations (staging) or d1_migrations (wrangler); absent in rehearsal databases, so this is measured, never assumed.
+  const ledger=await db.prepare("SELECT COUNT(*) n,MAX(version) latest FROM schema_migrations").first().catch(()=>db.prepare("SELECT COUNT(*) n,MAX(name) latest FROM d1_migrations").first().catch(()=>null));
   const health=[
     {key:'runtime',label:'Application runtime',status:'responding',evidence:'This request was served by the Worker.'},
     {key:'database',label:'D1 database',status:'responding',evidence:'Read round trip of '+ms+' ms.',latency_ms:ms},

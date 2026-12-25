@@ -3,6 +3,7 @@
 # release package (scripts/staging_package.py / the "Staging release package" workflow) after the Owner has reviewed it. Never pin before the merge.
 SOURCE_COMMIT=UNSET
 BUNDLE_SHA256=UNSET
-ASSET_COUNT=31
+ASSET_COUNT=33
 MIGRATION_0044_SHA256=b3d6b5c7dea699c1e32485a6ebcac27bbce2061c7976ae42dd5e287ad2a33896
 MIGRATION_0045_SHA256=fa0a8b3d7db86eba908f771cacabc4cdeae6b08ab94fbca452c22362f6a59cb1
+MIGRATION_0046_SHA256=faba023893c6ca21c8691492e02e8b861bf8a8b3341d50b8b497bed891f7490f
