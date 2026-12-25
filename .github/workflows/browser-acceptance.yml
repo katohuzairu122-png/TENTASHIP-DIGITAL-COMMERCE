@@ -40,6 +40,9 @@ jobs:
       - name: Booking alerts
         if: always() && !cancelled() && steps.browser_setup.outcome == 'success'
         run: python scripts/pcom_b07_browser.py
+      - name: R02 visual compliance capture (synthetic, chromium)
+        if: always() && !cancelled() && steps.browser_setup.outcome == 'success'
+        run: scripts/r02_visual_run.sh "$RUNNER_TEMP/r02-visual"
       - name: Public discovery and administration
         if: always() && !cancelled() && steps.browser_setup.outcome == 'success'
         run: python scripts/com_mvp_release_browser.py

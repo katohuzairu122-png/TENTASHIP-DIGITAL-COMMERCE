@@ -58,6 +58,9 @@ with sync_playwright() as pw:
         p.reload(); expect(p.locator('#oc-chip')).to_have_text('Confirmed', timeout=10000)
         check(label + ': timeline advances and cancellation is no longer offered', p.locator('#oc-timeline li.done').count() == 2 and not p.locator('#cancel').is_visible())
         p.screenshot(path=f'{out}/c3-{label}-3-order-confirmed.png', full_page=True)
+        p.get_by_role('button', name='View receipt').click(); expect(p.locator('#rc-kv')).to_contain_text('Reference', timeout=10000)
+        check(label + ': receipt card shows reference, total and merchant-reported (never verified) payment', 'not verified by Tentaship' in p.locator('#rc-kv').inner_text() and p.locator('#rc-kv dt').count() >= 5)
+        p.screenshot(path=f'{out}/c3-{label}-3b-receipt.png', full_page=True)
         # -- Customer payment summary
         p.get_by_role('link', name='View payment summary').click(); pay = p.locator('#pay-card'); expect(pay.locator('#pay-rows')).to_be_visible(timeout=10000)
         pt = pay.inner_text()

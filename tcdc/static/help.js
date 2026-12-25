@@ -30,7 +30,9 @@ function render(d,id,key){
     const f=el('form'),t=el('textarea');t.maxLength=1000;t.rows=3;t.required=true;t.setAttribute('aria-label','Add a message');const s=el('button','Add message');s.type='submit';f.append(t,s);f.onsubmit=e=>{e.preventDefault();act(id,key,{action:'message',body:t.value,expected_revision:d.revision})};a.append(f);
     const c=el('button','Close this case');c.type='button';c.onclick=()=>{if(confirm('Close this case? You will not be able to add messages.'))act(id,key,{action:'close',expected_revision:d.revision})};a.append(c)}
 }
-async function open(id,key){try{const d=await call('/api/v1/public/disputes/'+id,'GET',null,key);keep(CASE,{id,key});render(d,id,key);say('')}catch(e){$('case-view').hidden=true;say(e.message)}}
+async function open(id,key){try{const d=await call('/api/v1/public/disputes/'+id,'GET',null,key);keep(CASE,{id,key});render(d,id,key);paintCard(d);say('')}catch(e){$('case-view').hidden=true;say(e.message)}}
+function paintCard(d){const c=$('case-card');c.hidden=false;$('cc-ref').textContent='Case '+d.reference;$('cc-status').textContent=STATUS[d.status]||d.status;$('cc-next').textContent='Next: '+d.next}
+const STATUS={open:'Waiting for the business',merchant_responded:'Merchant response received',escalated:'With a Tentaship administrator',resolved:'Outcome recorded',closed:'Closed'};
 async function act(id,key,body){try{const d=await call('/api/v1/public/disputes/'+id,'POST',body,key);render(d,id,key);say('Updated.')}catch(e){say(e.message)}}
 async function submitCase(kind,prefix){
   try{const d=await call('/api/v1/public/disputes','POST',{kind,subject_id:$(prefix+'-id').value.trim(),tracking_key:$(prefix+'-key').value.trim(),reason:$(prefix+'-reason').value,detail:$(prefix+'-detail').value},null);
@@ -44,5 +46,6 @@ addEventListener('hashchange',show);
 // Prefill from a "Report this business" link: /help?business=<id>&item=<id>#report-business (identifiers only).
 const q=new URLSearchParams(location.search);if(/^[a-f0-9]{32}$/.test(q.get('business')||''))$('rb-id').value=q.get('business');if(/^[a-f0-9]{32}$/.test(q.get('item')||''))$('rb-item').value=q.get('item');
 show();
+{const c=read(CASE);if(c)call('/api/v1/public/disputes/'+c.id,'GET',null,c.key).then(paintCard).catch(()=>{});}
 fetch('/api/v1/public/announcements',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{const box=$('announcements');for(const a of(d&&d.items)||[]){const p=el('div',null,'panel');p.setAttribute('role','note');p.append(el('strong',a.title),el('p',a.body));box.append(p)}}).catch(()=>{});
 })();
