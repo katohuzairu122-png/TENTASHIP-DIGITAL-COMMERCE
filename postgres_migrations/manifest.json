@@ -43,5 +43,6 @@
   "0042_location_management.sql": "58c70b7491b3799f71e5eb45c88e0a34a997ab4b052bffc8353c7ce35f23ec84",
   "0043_free_onboarding.sql": "bbd2aa075096ca7d7c710cf951ff9fd13b3d50868dfd2dc502f250ae86c9b2f0",
   "0044_session_policy.sql": "35fc7a5a13f8da54384d71e60a88e2629bb43df31e6bf53bbca4a1f71fb57d09",
-  "0045_media_cleanup.sql": "11cea3375fe34862cf1fa8320fccc2f09c6eec957a3ccf4f0a8b9041046a03ea"
+  "0045_media_cleanup.sql": "11cea3375fe34862cf1fa8320fccc2f09c6eec957a3ccf4f0a8b9041046a03ea",
+  "0046_trust_support.sql": "00580fec61116d8b2000fe4d9cbed6ef382e9bd0febf522da6c3b7ec6529be87"
 }

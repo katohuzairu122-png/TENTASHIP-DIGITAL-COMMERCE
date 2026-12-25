@@ -53,7 +53,7 @@ test('D1 runtime: atomic contention, replay, tenant isolation, rollback and rest
 test('D1 runtime: 37 verified sequential migrations, manifest, foreign keys and restart',async t=>{
   const f=await fixture(t); let db=await f.db();
   const migrations=JSON.parse(execFileSync('python',['cloudflare/rehearsal/split-migrations.py'],{encoding:'utf8'}));
-  assert.equal(migrations.length,45);
+  assert.equal(migrations.length,46);
   await db.prepare('CREATE TABLE schema_migrations(version TEXT PRIMARY KEY, sha256 TEXT NOT NULL, applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)').run();
   async function apply(){
     const applied=await db.prepare('SELECT version,sha256 FROM schema_migrations').all();
@@ -75,6 +75,6 @@ test('D1 runtime: 37 verified sequential migrations, manifest, foreign keys and 
   assert.equal((await db.prepare('PRAGMA foreign_key_check').all()).results.length,0);
   await assert.rejects(db.prepare("INSERT INTO delivery_zone_revisions VALUES ('missing',1,'[]','missing',0)").run());
   db=await f.restart();
-  assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM schema_migrations').first('n'),45);
+  assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM schema_migrations').first('n'),46);
   assert.equal(await apply(),0);
 });
