@@ -28,9 +28,10 @@ test('resume refuses missing header, missing or forged cookie, and wrong method'
   const {req}=await world(t,'resume-refuse');
   const login=await req('/api/v1/auth/login',{method:'POST',data:cred}),ck=cookiePair(login);
   assert.equal((await req('/api/v1/auth/session/resume',{method:'POST',cookie:ck})).status,400,'cross-site style request without custom header');
-  assert.equal((await req('/api/v1/auth/session/resume',{method:'POST',resume:true})).status,401);
-  assert.equal((await req('/api/v1/auth/session/resume',{method:'POST',resume:true,cookie:'tcdc_session='+'A'.repeat(43)})).status,401);
-  assert.equal((await req('/api/v1/auth/session/resume',{method:'POST',resume:true,cookie:'tcdc_session=not-a-token'})).status,401);
+  for(const cookie of [undefined,'tcdc_session='+'A'.repeat(43),'tcdc_session=not-a-token']){
+    const r=await req('/api/v1/auth/session/resume',{method:'POST',resume:true,cookie});
+    assert.equal(r.status,200);assert.deepEqual(await r.json(),{resumed:false},'no token is ever returned without a live session');
+  }
   assert.equal((await req('/api/v1/auth/session/resume',{method:'GET',resume:true,cookie:ck})).status,405);
 });
 test('logout and revoke-all clear the cookie and end resumption',async t=>{
@@ -39,14 +40,14 @@ test('logout and revoke-all clear the cookie and end resumption',async t=>{
     const login=await req('/api/v1/auth/login',{method:'POST',data:cred}),ck=cookiePair(login),tk=(await login.json()).access_token;
     const out=await req(path,{method:'POST',data:{},token:tk});assert.equal(out.status,200);
     assert.match(out.headers.get('set-cookie'),/Max-Age=0/);
-    assert.equal((await req('/api/v1/auth/session/resume',{method:'POST',resume:true,cookie:ck})).status,401,path);
+    assert.deepEqual(await (await req('/api/v1/auth/session/resume',{method:'POST',resume:true,cookie:ck})).json(),{resumed:false},path);
   }
 });
 test('expired server sessions cannot be resumed from a surviving cookie',async t=>{
   const {f,req}=await world(t,'resume-expired');
   const login=await req('/api/v1/auth/login',{method:'POST',data:cred}),ck=cookiePair(login);
   await f.db.prepare('UPDATE sessions SET expires_at=unixepoch()-1').run();
-  assert.equal((await req('/api/v1/auth/session/resume',{method:'POST',resume:true,cookie:ck})).status,401);
+  assert.deepEqual(await (await req('/api/v1/auth/session/resume',{method:'POST',resume:true,cookie:ck})).json(),{resumed:false});
 });
 test('over https the cookie is __Host- prefixed, Secure and path-scoped to the whole origin',async t=>{
   const {req}=await world(t,'resume-https');

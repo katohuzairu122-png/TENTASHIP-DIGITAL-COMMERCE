@@ -317,8 +317,8 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
       if(req.method!=='POST')return reply(405,{error:'method_not_allowed'},{Allow:'POST'});
       // Non-simple header: a cross-site form or image cannot send it, and SameSite=Strict withholds the cookie cross-site.
       if(req.headers.get('x-tcdc-resume')!=='1')return reply(400,{error:'invalid_request'});
-      const r=await resumeSession(db,readCookie(req,url));
-      return reply(200,r);
+      // Anonymous page loads call this on every start: answer 200 with no token instead of an error status (no 401 noise).
+      try{return reply(200,await resumeSession(db,readCookie(req,url)));}catch(e){if(e?.message==='authentication_required')return reply(200,{resumed:false});throw e;}
     }
 
     const storefrontQR=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/storefront\/qr$/.exec(url.pathname);
