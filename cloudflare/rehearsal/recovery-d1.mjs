@@ -10,7 +10,7 @@ const sha=x=>createHash('sha256').update(x).digest('hex');
 function need(x){if(!x)throw Error('offline_restore_rejected');}
 export async function quarantineRestoredDatabase(db,{environment,sourceNamespace,destinationNamespace,migrations}){
  need(environment==='test'&&id(sourceNamespace)&&id(destinationNamespace)&&sourceNamespace!==destinationNamespace&&Array.isArray(migrations)&&
- [33,34,35,36,37,38,39,40,41,42,43].includes(migrations.length)&&
+ [33,34,35,36,37,38,39,40,41,42,43,44].includes(migrations.length)&&
  migrations.every((m,i)=>
    m&&typeof m.name==='string'&&
    new RegExp('^'+String(i+1).padStart(4,'0')+'_[a-z0-9_]+\\.sql$').test(m.name)&&

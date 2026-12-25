@@ -253,3 +253,7 @@ body.pcom-shell:not(.pcom-signed-in) .lang-slot{margin-top:14px;display:flex;jus
 .stock-list [aria-expanded],.order-filters button{min-height:44px}
 .order-filters{display:flex;flex-wrap:wrap;gap:.4rem;margin:.5rem 0}
 .order-filters button[aria-pressed=true]{font-weight:700}
+dialog.reauth{max-width:min(92vw,24rem);border:1px solid #c5cecb;border-radius:12px;padding:1rem}
+dialog.reauth::backdrop{background:rgba(0,0,0,.45)}
+dialog.reauth input{width:100%;box-sizing:border-box;margin:.5rem 0;min-height:44px}
+dialog.reauth button{min-height:44px;margin-right:.5rem}

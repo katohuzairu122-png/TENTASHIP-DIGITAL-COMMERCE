@@ -2175,3 +2175,14 @@ TCDC_I18N.messages([
 ["Stock kept privately", "Stock conservé en privé", "مخزون محفوظ بشكل خاص"],
 ["Service area (we travel to customers)", "Zone de service (nous nous déplaçons chez les clients)", "منطقة الخدمة (نتنقل إلى العملاء)"]
 ]);
+TCDC_I18N.errorMessages([
+["reauthentication_required","Confirm your password to continue.","Confirmez votre mot de passe pour continuer.","أكّد كلمة المرور للمتابعة."],
+["reauthentication_cancelled","Nothing was changed. Your password was not confirmed.","Rien n'a été modifié. Votre mot de passe n'a pas été confirmé.","لم يتم تغيير أي شيء. لم تُؤكَّد كلمة المرور."],
+["reauthentication_unavailable","Your password could not be confirmed. Sign in again.","Impossible de confirmer votre mot de passe. Reconnectez-vous.","تعذّر تأكيد كلمة المرور. سجّل الدخول من جديد."]
+]);
+TCDC_I18N.messages([
+["Your session ended. Sign in again to continue.","Votre session est terminée. Reconnectez-vous pour continuer.","انتهت جلستك. سجّل الدخول من جديد للمتابعة."],
+["Confirm it is you","Confirmez que c'est bien vous","أكّد أنك أنت"],
+["For your security, enter your password again to continue.","Pour votre sécurité, saisissez de nouveau votre mot de passe pour continuer.","لأمانك، أدخل كلمة المرور مرة أخرى للمتابعة."],
+["Confirm","Confirmer","تأكيد"]
+]);

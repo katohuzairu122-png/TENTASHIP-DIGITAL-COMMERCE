@@ -7,9 +7,9 @@ from tcdc.pg_rehearsal import PG_MIGRATIONS,migration_manifest,source_tables,fin
 
 class PgFoundationTests(unittest.TestCase):
     def test_compiled_history(self):
-        result=compile_schema();self.assertEqual(len(result),43)
+        result=compile_schema();self.assertEqual(len(result),44)
         for name,sql in result.items():self.assertEqual((PG_MIGRATIONS/name).read_bytes(),sql.encode())
-        self.assertEqual(len(migration_manifest()),43)
+        self.assertEqual(len(migration_manifest()),44)
         self.assertIn('IS DISTINCT FROM',result['0007_qr.sql'])
         self.assertIn('GREATEST',result['0027_pcom_operations.sql'])
         self.assertIn('tcdc_nocase(name)',result['0003_catalogue.sql'])
