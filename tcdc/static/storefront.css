@@ -206,7 +206,7 @@ body button.primary,body .button-link.primary{background:var(--r-accent);color:#
 .r02-row .r02-ico{flex:0 0 32px;height:32px;border-radius:9px;background:#1f5a66;display:grid;place-items:center}
 .r02-row .r02-ico::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--r-accent)}
 .r02-row .r02-txt{flex:1;min-width:0}.r02-row .r02-txt b{display:block;font-size:.95rem}.r02-row .r02-txt small{display:block;color:var(--r-muted);font-size:.78rem}
-.r02-row::after{content:"›";content:"›" / "";color:var(--r-muted);font-size:1.3rem;line-height:1}
+.r02-row::after{content:"";width:8px;height:8px;border-right:2px solid var(--r-muted);border-top:2px solid var(--r-muted);transform:rotate(45deg);flex:none;margin-right:4px}
 .r02-row.no-chev::after{content:""}
 .r02-row .r02-state{color:var(--r-accent);font-weight:700;font-size:.85rem}
 .r02-card-ok{background:#174d44;border:1px solid #1f6b5e;border-radius:12px;padding:14px;margin:12px 0}
@@ -235,8 +235,8 @@ body button.primary,body .button-link.primary{background:var(--r-accent);color:#
 .timeline li::before{border-radius:9px;width:28px;height:28px;background:#1f5a66}
 .timeline li .tick{border-radius:9px;width:28px;height:28px;background:#1f5a66;color:var(--r-accent)}
 .timeline li.done{color:var(--r-text);font-weight:600}
-.timeline li.done::after{content:"\2713";content:"\2713" / "";margin-left:auto;color:var(--r-accent)}
-.timeline li.next::after{content:"\25CB";content:"\25CB" / "";margin-left:auto;color:var(--r-accent)}
+.timeline li.done::after{content:"";margin-left:auto;width:6px;height:11px;border-right:2px solid var(--r-accent);border-bottom:2px solid var(--r-accent);transform:rotate(45deg)}
+.timeline li.next::after{content:"";margin-left:auto;width:10px;height:10px;border:2px solid var(--r-accent);border-radius:50%}
 /* R02 page 08/12: administrator tiles and health rows */
 .tc-tiles{grid-template-columns:1fr 1fr}
 .tc-tile{border-radius:12px;padding:12px 14px}.tc-tile strong{display:block;font-size:1.9rem;line-height:1.1;color:var(--r-accent)}
