@@ -26,7 +26,8 @@ die(){ local tail=""; printf '\nSTOP: %s\n' "$*" >&2; printf 'STOP %s\n' "$*" >>
 lit(){ printf '%s' "$1" | sed 's/[][\.*^$/|]/\\&/g'; }
 # Exact-value redaction first (Actions masks only the live log, not uploaded files), then any 32/64-hex identifier.
 redact(){ # exact-value redaction (multi-line values are handled token by token), then any 32/64-hex identifier
-  local e="" t; for t in ${TCDC_ACCESS_AUD:-}; do [ "${#t}" -ge 8 ] && e="${e}s/$(lit "$t")/<redacted-aud>/g;"; done; for t in ${TCDC_NAMESPACE:-}; do [ "${#t}" -ge 8 ] && e="${e}s/$(lit "$t")/<redacted-ns>/g;"; done
+  # Wrangler prints long variable values TRUNCATED ("first 40 characters..."), which an exact-value match misses: also remove any run that starts with the first 12 characters.
+  local e="" t; for t in ${TCDC_ACCESS_AUD:-}; do [ "${#t}" -ge 8 ] && e="${e}s/$(lit "$t")/<redacted-aud>/g;"; [ "${#t}" -ge 12 ] && e="${e}s/$(lit "${t:0:12}")[A-Za-z0-9._-]*/<redacted-aud>/g;"; done; for t in ${TCDC_NAMESPACE:-}; do [ "${#t}" -ge 8 ] && e="${e}s/$(lit "$t")/<redacted-ns>/g;"; [ "${#t}" -ge 12 ] && e="${e}s/$(lit "${t:0:12}")[A-Za-z0-9._-]*/<redacted-ns>/g;"; done
   sed -E "${e}"'s/\b[a-f0-9]{64}\b/<redacted64>/g; s/\b[a-f0-9]{32}\b/<redacted32>/g'; }
 # Actionable, redacted diagnostics for any unexpected command failure (set -e): names the script, line and command and shows the last Wrangler messages.
 # Exact secret values and 32/64-hex identifiers are redacted first. Also written to failure.redacted.log, which the workflow uploads as evidence.

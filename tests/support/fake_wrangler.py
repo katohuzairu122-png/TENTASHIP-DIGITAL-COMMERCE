@@ -53,7 +53,7 @@ if a[0] == 'deploy':
         o = opt('--outdir'); os.makedirs(o, exist_ok=True); shutil.copy(os.path.join(d, cfg['main']), os.path.join(o, 'index.mjs'))
         n = len(os.listdir(os.path.join(d, 'assets')))
         print('Read %d files from the assets directory\nYour Worker has access to the following bindings:\nenv.DB (tentaship-commerce-db-staging) D1 Database\nenv.MEDIA (tentaship-commerce-media-staging) R2 Bucket\nenv.ASSETS Assets' % n)
-        for k, v in cfg['vars'].items(): print('env.%s ("%s") Environment Variable' % (k, v))
+        for k, v in cfg['vars'].items(): print('env.%s ("%s") Environment Variable' % (k, v if len(v) <= 20 else v[:20] + '...'))   # real wrangler truncates long values
         sys.exit(0)
     if fail == 'deploy': sys.exit(1)
     nv = '11111111-2222-3333-4444-555555555555'; open(os.environ['FAKE_LIVE'], 'w').write(nv)
