@@ -242,3 +242,14 @@ body.pcom-shell:not(.pcom-signed-in) .lang-slot{margin-top:14px;display:flex;jus
  .tcdc-workspace #simple-nav button,.pcom-shell.pcom-signed-in #simple-workspace nav button{flex:1 1 auto;width:auto;min-width:56px;min-height:44px;padding:4px 10px;font-size:.85rem;white-space:nowrap;border-radius:8px;overflow-wrap:normal}
  .tcdc-workspace #simple-nav button[aria-current=page]{font-weight:700}
 }
+
+/* UAT-04 Batch 2: compact stock list, status chips, order filters */
+.stock-row .stock-head{display:flex;gap:.75rem;align-items:center}
+.stock-row .stock-text{min-width:0;flex:1}
+.stock-row .stock-text h3{margin:0;font-size:1rem;overflow-wrap:anywhere}
+.stock-row .stock-text p{margin:.1rem 0 .25rem}
+.chip{display:inline-block;padding:.1rem .5rem;border-radius:999px;font-size:.78rem;border:1px solid currentColor}
+.chip-ok{color:#0b6b3a}.chip-low{color:#8a5a00}.chip-out{color:#a31515}.chip-new{color:#0b4f9c;margin-bottom:.25rem}
+.stock-list [aria-expanded],.order-filters button{min-height:44px}
+.order-filters{display:flex;flex-wrap:wrap;gap:.4rem;margin:.5rem 0}
+.order-filters button[aria-pressed=true]{font-weight:700}

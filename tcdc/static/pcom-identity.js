@@ -535,25 +535,28 @@ async function renderQuotations(root,url){
 }
 
 // TCDC-FINAL-R01C: one merchant inbox over the existing authoritative records (commercial requests and their message threads, plus orders needing action). No messaging store of its own; no external delivery.
-const INBOX_FILTERS=[['all','All'],['quote','Quotations'],['booking','Bookings'],['question','Questions'],['order','New orders']];
+const INBOX_FILTERS=[['all','All'],['new','Needs reply'],['quote','Quotations'],['booking','Bookings'],['question','Questions'],['order','New orders'],['history','History']];
 let inboxFilter='all';
 const REQUEST_LABEL={quote:'Quotation',appointment:'Appointment',table:'Table booking',room:'Room booking',product:'Product question'};
 async function renderInbox(root,url,prod){
  root.append(node('h3',L('Messages')),node('p',L('Customer quotations, bookings, questions and new orders in one list. Replies stay in the same conversation as the request. No email or text messages are sent.')));
  const bar=node('div');bar.className='segmented';bar.setAttribute('role','group');bar.setAttribute('aria-label',L('Filter messages'));
- for(const [v,t] of INBOX_FILTERS){const b=action(bar,L(t),async()=>{inboxFilter=v;await renderSimple();});b.setAttribute('aria-pressed',String(inboxFilter===v));b.dataset.filter=v;}
- root.append(bar);action(root,L('Refresh messages'),renderSimple);
  const reqs=(await api(url+'/commercial-requests')).items,orders=prod?(await api(url+'/orders')).items.filter(o=>o.state==='submitted'):[];
  const group=r=>r.kind==='quote'?'quote':['appointment','table','room'].includes(r.kind)?'booking':'question';
- const rows=[...reqs.map(r=>({t:r.created_at||0,g:group(r),r})),...orders.map(o=>({t:o.created_at||0,g:'order',o}))].filter(x=>inboxFilter==='all'||x.g===inboxFilter).sort((a,b)=>b.t-a.t);
+ // "Needs reply" = still waiting for the merchant; "History" = already answered or closed. Derived from authoritative request state, not a read receipt.
+ const all=[...reqs.map(r=>({t:r.created_at||0,g:group(r),open:r.state==='submitted',r})),...orders.map(o=>({t:o.created_at||0,g:'order',open:true,o}))];
+ const inGroup=(x,v)=>v==='all'||(v==='new'?x.open:v==='history'?!x.open:x.g===v);
+ for(const [v,t] of INBOX_FILTERS){const n=all.filter(x=>inGroup(x,v)).length;const b=action(bar,L(t)+' ('+n+')',async()=>{inboxFilter=v;await renderSimple();});b.setAttribute('aria-pressed',String(inboxFilter===v));b.dataset.filter=v;}
+ root.append(bar);action(root,L('Refresh messages'),renderSimple);
+ const rows=all.filter(x=>inGroup(x,inboxFilter)).sort((a,b)=>(b.open-a.open)||(b.t-a.t));
  const needs=reqs.filter(r=>r.state==='submitted').length+orders.length;
  root.append(node('p',needs?needs+' '+L('waiting for your reply or decision'):L('Nothing is waiting for you.')));
  if(!rows.length)root.append(node('p',L('No messages in this view.')));
  for(const x of rows){
-  if(x.o){const a=node('article');a.className='record';a.dataset.kind='order';a.append(node('h4',L('New order')+' '+x.o.id.slice(0,8)),node('p',L('Waiting for you to accept or reject.')));action(a,L('Open orders'),async()=>{tab='orders';await renderSimple();});root.append(a);continue;}
+  if(x.o){const a=node('article');a.className='record';a.dataset.kind='order';a.dataset.open='1';a.append(node('h4',L('New order')+' '+x.o.id.slice(0,8)),node('p',L('Waiting for you to accept or reject.')));action(a,L('Open orders'),async()=>{tab='orders';await renderSimple();});root.append(a);continue;}
   const r=x.r;
   if(r.kind==='quote'){quoteCard(root,url,r);continue;}
-  const a=node('article');a.className='record';a.dataset.kind=x.g;a.append(node('h4',L(REQUEST_LABEL[r.kind]||r.kind)+' '+r.id.slice(0,8)+' · '+r.state.replaceAll('_',' ')));
+  const a=node('article');a.className='record';a.dataset.kind=x.g;if(x.open){a.dataset.open='1';const nb=node('span',L('Needs reply'));nb.className='chip chip-new';a.append(nb);}a.append(node('h4',L(REQUEST_LABEL[r.kind]||r.kind)+' '+r.id.slice(0,8)+' · '+r.state.replaceAll('_',' ')));
   const lines=r.payload?.lines||[r.payload||{}];for(const l of lines)if(l.name||l.label)a.append(node('p',(l.name||l.label)+(l.quantity?' × '+l.quantity:'')));
   if(r.payload?.requirements||r.payload?.note)a.append(node('p',r.payload.requirements||r.payload.note));
   conversation(a,url,r);
