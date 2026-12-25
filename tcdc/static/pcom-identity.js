@@ -407,14 +407,21 @@ function publicationPanel(root,x){
 // Draft preview rendered by the real customer renderer on the server (escaped, no scripts). Draft pictures are drawn from authenticated fetches.
 async function drawPictures(frame,url){
  const doc=frame.contentDocument;if(!doc)return;
- for(const img of [...doc.querySelectorAll('img')]){
-  const m=/^\/media\/([a-f0-9]{32})$/.exec(img.getAttribute('src')||'');if(!m)continue;
+ const seen=new WeakSet();
+ // Draft pictures need the merchant's session, so each <img> is swapped for an authenticated canvas. Dialogs and the photo gallery are
+ // built later by the page script, so new images are handled as they appear.
+ const one=async img=>{
+  if(seen.has(img))return;seen.add(img);
+  const m=/^\/media\/([a-f0-9]{32})$/.exec(img.getAttribute('src')||'');if(!m)return;
   try{
-   const res=await fetch('/api/v1'+url+'/images/'+m[1],{headers:{Authorization:'Bearer '+token},cache:'no-store'});if(!res.ok)continue;
+   const res=await fetch('/api/v1'+url+'/images/'+m[1],{headers:{Authorization:'Bearer '+token},cache:'no-store'});if(!res.ok)return;
    const bmp=await decodePhoto(await res.blob());
-   try{const c=doc.createElement('canvas');c.width=320;c.height=240;const sc=Math.max(320/bmp.width,240/bmp.height),w=bmp.width*sc,h=bmp.height*sc;c.getContext('2d').drawImage(bmp.source||bmp,(320-w)/2,(240-h)/2,w,h);c.className=img.className;c.setAttribute('role','img');c.setAttribute('aria-label',img.alt||'');c.style.width='100%';c.style.height='auto';img.replaceWith(c);}finally{bmp.close();}
+   try{const c=doc.createElement('canvas');c.width=320;c.height=240;const sc=Math.max(320/bmp.width,240/bmp.height),w=bmp.width*sc,h=bmp.height*sc;c.getContext('2d').drawImage(bmp.source||bmp,(320-w)/2,(240-h)/2,w,h);c.className=img.className;c.setAttribute('role','img');c.setAttribute('aria-label',img.alt||'');c.style.width='100%';c.style.height=img.closest('.g-thumbs')?'100%':'auto';c.style.objectFit='cover';if(img.isConnected)img.replaceWith(c);}finally{bmp.close();}
   }catch{/* a missing picture never blocks the preview */}
- }
+ };
+ const sweep=()=>{for(const img of [...doc.querySelectorAll('img')])one(img);};
+ sweep();
+ try{new MutationObserver(sweep).observe(doc.body,{childList:true,subtree:true});}catch{/* the first sweep is still done */}
 }
 async function previewView(root,x,id){
  const {url,path}=x,whole=id==='menu';
