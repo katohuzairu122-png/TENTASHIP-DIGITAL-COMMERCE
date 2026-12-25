@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Records the Time Travel bookmark, exports staging D1 and PROVES the export is a loadable, complete copy before any migration is allowed.
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
-WR d1 time-travel info "$DB_NAME" --json >"$RUN_DIR/time-travel.json" 2>>"$RUN_DIR/wrangler.err" || { rc=$?; D1_OUT="$RUN_DIR/time-travel.json" q_fail "wrangler time-travel info exited with status $rc" "time-travel info"; die "time-travel info failed"; }
-BM=$(node "$HERE/d1json.mjs" "$RUN_DIR/time-travel.json" bookmark 2>"$D1_ERR") || { D1_OUT="$RUN_DIR/time-travel.json" q_fail "$(cat "$D1_ERR")" "time-travel info"; die "no usable Time Travel bookmark"; }
+WR d1 time-travel info "$DB_NAME" --json >"$RUN_DIR/time-travel.json" 2>>"$RUN_DIR/wrangler.err" || { rc=$?; D1_OUT="$RUN_DIR/time-travel.json" q_fail "wrangler time-travel info exited with status $rc" "time-travel info" || true; die "time-travel info failed"; }
+BM=$(node "$HERE/d1json.mjs" "$RUN_DIR/time-travel.json" bookmark 2>"$D1_ERR") || { D1_OUT="$RUN_DIR/time-travel.json" q_fail "$(cat "$D1_ERR")" "time-travel info" || true; die "no usable Time Travel bookmark"; }
 echo "$BM" >"$RUN_DIR/BOOKMARK"; ok "Time Travel bookmark recorded"
 f="$RUN_DIR/staging-pre-release.sql"; rm -f "$f"
 WR d1 export "$DB_NAME" --remote --output "$f" -y >"$RUN_DIR/export.log" 2>&1 || { tail -5 "$RUN_DIR/export.log" | redact; die "export failed"; }

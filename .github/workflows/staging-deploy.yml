@@ -20,6 +20,14 @@ on:
         description: 'Type exactly: DEPLOY TO STAGING   (verify-only needs no confirmation)'
         required: false
         type: string
+      expected_profiles:
+        description: 'FORWARD RECOVERY only (migrations already applied, 43 receipts): the protected profile count recorded before the migration (3 on staging). Leave empty otherwise.'
+        required: false
+        type: string
+      expected_mfa:
+        description: 'FORWARD RECOVERY only: the MFA factor count recorded before the migration (2 on staging). Leave empty otherwise.'
+        required: false
+        type: string
 permissions:
   contents: read
   checks: read
@@ -45,10 +53,13 @@ jobs:
           SRC: ${{ inputs.source_commit }}
           MODE: ${{ inputs.mode }}
           CONFIRM: ${{ inputs.confirmation }}
+          EP: ${{ inputs.expected_profiles }}
+          EM: ${{ inputs.expected_mfa }}
         run: |
           set -euo pipefail
           [ "${{ github.ref }}" = "refs/heads/${{ github.event.repository.default_branch }}" ] || { echo "::error::run this workflow from the default branch only"; exit 1; }
           [[ "$SRC" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::source_commit must be a full 40-character lowercase SHA"; exit 1; }
+          for kv in "expected_profiles=$EP" "expected_mfa=$EM"; do v="${kv#*=}"; [ -z "$v" ] || [[ "$v" =~ ^[0-9]{1,6}$ ]] || { echo "::error title=Invalid input::${kv%%=*} must be empty or a whole number"; exit 1; }; done
           if [ "$MODE" = deploy ] && [ "$CONFIRM" != "DEPLOY TO STAGING" ]; then echo "::error::deploy requires the exact confirmation text"; exit 1; fi
           # Every GitHub API call goes through one wrapper so a failure names the endpoint, the HTTP problem and the likely cause (never empty, never a secret).
           ghj() { local out; if ! out=$(gh api "$1" 2>"$RUNNER_TEMP/gh.err"); then echo "::error title=GitHub API request failed::GET $1 -> $(head -c 300 "$RUNNER_TEMP/gh.err" | tr '\n' ' ') (a 403 here means the workflow token lacks read access to this endpoint; a 404 means the commit or run does not exist)"; return 1; fi; printf '%s' "$out"; }
@@ -99,6 +110,8 @@ jobs:
         run: |
           for v in CLOUDFLARE_API_TOKEN TCDC_NAMESPACE TCDC_ACCESS_AUD; do [ -n "${!v}" ] || { echo "::error::Environment secret $v is not configured"; exit 1; }; done
           echo "::add-mask::$TCDC_NAMESPACE"; echo "::add-mask::$TCDC_ACCESS_AUD"
+          # Format check BEFORE anything is built or contacted: prints lengths and character classes only, never a value.
+          node scripts/staging-deploy/check_inputs.mjs
       - name: The pins on this branch must name the requested release commit
         run: |
           source scripts/staging-exec-final/RELEASE.pin
@@ -122,7 +135,10 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           TCDC_NAMESPACE: ${{ secrets.TCDC_NAMESPACE }}
           TCDC_ACCESS_AUD: ${{ secrets.TCDC_ACCESS_AUD }}
+          EP: ${{ inputs.expected_profiles }}
+          EM: ${{ inputs.expected_mfa }}
         run: |
+          export EXPECT_PROFILES="$EP" EXPECT_MFA="$EM"
           export RUN_DIR="$RUNNER_TEMP/run" SRC_DIR="$RUNNER_TEMP/src" BUNDLE_FILE="$(ls $RUNNER_TEMP/pkg-a/tentaship-commerce-worker-*.mjs)" EXPECTED_BASELINE_PREFIX="${{ vars.STAGING_BASELINE_VERSION_PREFIX }}"
           export WRANGLER_CMD="$GITHUB_WORKSPACE/node_modules/.bin/wrangler"
           export RELEASE_PIN_FILE="$GITHUB_WORKSPACE/scripts/staging-exec-final/RELEASE.pin"
@@ -131,7 +147,7 @@ jobs:
       - name: Redacted audit evidence (no secrets, no database export)
         if: always()
         run: |
-          mkdir -p "$RUNNER_TEMP/evidence"; for f in EVIDENCE.txt BACKUP.SHA256 backup-verify.txt BASELINE_VERSION NEW_VERSION COUNTS receipts-baseline.json receipts-after.json counts-at-export.json COUNTS dry-run.redacted.log deploy.redacted.log failure.redacted.log; do [ -f "$RUNNER_TEMP/run/$f" ] && cp "$RUNNER_TEMP/run/$f" "$RUNNER_TEMP/evidence/" || true; done
+          mkdir -p "$RUNNER_TEMP/evidence"; for f in EVIDENCE.txt BACKUP.SHA256 backup-verify.txt BASELINE_VERSION NEW_VERSION COUNTS receipts-baseline.json receipts-after.json counts-at-export.json COUNTS SECRET_NAMES inputs.txt dry-run.redacted.log deploy.redacted.log failure.redacted.log; do [ -f "$RUNNER_TEMP/run/$f" ] && cp "$RUNNER_TEMP/run/$f" "$RUNNER_TEMP/evidence/" || true; done
           { echo "workflow_run=$GITHUB_RUN_ID mode=$MODE commit=${{ needs.authorize.outputs.commit }} actor=$GITHUB_ACTOR"; } >"$RUNNER_TEMP/evidence/RUN.txt"
       - uses: actions/upload-artifact@v4
         if: always()

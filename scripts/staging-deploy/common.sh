@@ -14,6 +14,8 @@ export CLOUDFLARE_ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID:-b0ca727d821092e2e14720223
 export DB_NAME=tentaship-commerce-db-staging WORKER=tentaship-commerce-staging HOST=commerce-staging.tentaship.com WRANGLER_SEND_METRICS=false CI=1
 EXPECTED_BEFORE=41; EXPECTED_AFTER=43; LAST_BEFORE=0041_publication_enforcement.sql; LAST_AFTER=0043_free_onboarding.sql
 MIGRATIONS=(0042_location_management.sql 0043_free_onboarding.sql); PIN_OF(){ case "$1" in 0042_*) echo "$MIGRATION_0042_SHA256";; 0043_*) echo "$MIGRATION_0043_SHA256";; esac; }
+# A saved secret often carries a pasted trailing newline or space; leading/trailing whitespace is removed (check_inputs.mjs reports it and enforces the strict format).
+TRIM_NOTES=""; for _v in TCDC_NAMESPACE TCDC_ACCESS_AUD CLOUDFLARE_API_TOKEN; do if [ -n "${!_v:-}" ]; then _o="${!_v}"; _t="${_o#"${_o%%[![:space:]]*}"}"; _t="${_t%"${_t##*[![:space:]]}"}"; [ "$_o" = "$_t" ] || TRIM_NOTES="$TRIM_NOTES $_v:$(( ${#_o} - ${#_t} ))"; export "$_v=$_t"; fi; done
 mkdir -p "$RUN_DIR"; touch "$RUN_DIR/wrangler.err"; EVIDENCE="$RUN_DIR/EVIDENCE.txt"; touch "$EVIDENCE"
 WR(){ ${WRANGLER_CMD:-npx --yes wrangler@4.176.0} "$@"; }
 say(){ printf '\n== %s\n' "$*"; }
@@ -23,7 +25,9 @@ die(){ local tail=""; printf '\nSTOP: %s\n' "$*" >&2; printf 'STOP %s\n' "$*" >>
   if [ -s "$RUN_DIR/wrangler.err" ]; then tail="$(tail -n 8 "$RUN_DIR/wrangler.err" | redact)"; echo "--- last Wrangler messages (redacted):" >&2; echo "$tail" >&2; { echo "--- last Wrangler messages (redacted):"; echo "$tail"; } >>"$RUN_DIR/failure.redacted.log"; fi; exit 1; }
 lit(){ printf '%s' "$1" | sed 's/[][\.*^$/|]/\\&/g'; }
 # Exact-value redaction first (Actions masks only the live log, not uploaded files), then any 32/64-hex identifier.
-redact(){ local a n; a="$(lit "${TCDC_ACCESS_AUD:-@@none@@}")"; n="$(lit "${TCDC_NAMESPACE:-@@none@@}")"; sed -E "s/$a/<redacted-aud>/g; s/$n/<redacted-ns>/g" | sed -E 's/\b[a-f0-9]{64}\b/<redacted64>/g; s/\b[a-f0-9]{32}\b/<redacted32>/g'; }
+redact(){ # exact-value redaction (multi-line values are handled token by token), then any 32/64-hex identifier
+  local e="" t; for t in ${TCDC_ACCESS_AUD:-}; do [ "${#t}" -ge 8 ] && e="${e}s/$(lit "$t")/<redacted-aud>/g;"; done; for t in ${TCDC_NAMESPACE:-}; do [ "${#t}" -ge 8 ] && e="${e}s/$(lit "$t")/<redacted-ns>/g;"; done
+  sed -E "${e}"'s/\b[a-f0-9]{64}\b/<redacted64>/g; s/\b[a-f0-9]{32}\b/<redacted32>/g'; }
 # Actionable, redacted diagnostics for any unexpected command failure (set -e): names the script, line and command and shows the last Wrangler messages.
 # Exact secret values and 32/64-hex identifiers are redacted first. Also written to failure.redacted.log, which the workflow uploads as evidence.
 on_err(){ local rc=$? line="${BASH_LINENO[0]}" cmd="$BASH_COMMAND" msg tail; trap - ERR
