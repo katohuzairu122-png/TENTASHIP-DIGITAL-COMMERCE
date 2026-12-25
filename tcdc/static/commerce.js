@@ -61,9 +61,32 @@
  function head(d,idv,title){d.replaceChildren();const h=el('h2',title);h.id=idv;h.tabIndex=-1;d.append(h);return h;}
  function closeBtn(parent,d){const b=el('button','Close');b.type='button';b.addEventListener('click',()=>close(d));parent.append(b);}
  // Item dialog: detail, quantity, and the request actions.
+
+ // UAT-04R: swipeable gallery (native scroll-snap), thumbnails, tap-to-zoom, lazy loading and per-photo alt text. Same-origin images only.
+ function gallery(info){
+  const imgs=info.imgs,box=el('div','','gallery');box.setAttribute('role','group');box.setAttribute('aria-roledescription','carousel');box.setAttribute('aria-label',info.name+' photos');
+  const track=el('div','','g-track');track.tabIndex=0;
+  imgs.forEach((m,i)=>{const s=el('div','','g-slide');s.setAttribute('role','group');s.setAttribute('aria-label','Photo '+(i+1)+' of '+imgs.length);const im=el('img');im.src=m.url;im.alt=m.alt;im.decoding='async';im.loading=i?'lazy':'eager';im.draggable=false;const zb=el('button','');zb.type='button';zb.className='g-zoom';zb.setAttribute('aria-label','Zoom photo '+(i+1));zb.append(im);zb.addEventListener('click',()=>zoom(i));s.append(zb);track.append(s);});
+  box.append(track);if(imgs.length<2)return box;
+  const go=i=>{const k=Math.max(0,Math.min(imgs.length-1,i));track.children[k].scrollIntoView({behavior:'smooth',block:'nearest',inline:'center'});};
+  let cur=0;const thumbs=el('div','','g-thumbs'),count=el('p','','g-count');count.setAttribute('aria-live','polite');
+  const mark=i=>{cur=i;count.textContent=(i+1)+' / '+imgs.length;[...thumbs.children].forEach((b,k)=>b.setAttribute('aria-current',String(k===i)));};
+  imgs.forEach((m,i)=>{const b=el('button','');b.type='button';b.setAttribute('aria-label','Show photo '+(i+1));const im=el('img');im.src=m.url;im.alt='';im.loading='lazy';im.decoding='async';b.append(im);b.addEventListener('click',()=>go(i));thumbs.append(b);});
+  const prev=el('button','‹','g-nav g-prev'),next=el('button','›','g-nav g-next');prev.type=next.type='button';prev.setAttribute('aria-label','Previous photo');next.setAttribute('aria-label','Next photo');prev.addEventListener('click',()=>go(cur-1));next.addEventListener('click',()=>go(cur+1));
+  track.addEventListener('scroll',()=>{const w=track.clientWidth||1;const i=Math.round(track.scrollLeft/w);if(i!==cur)mark(i);},{passive:true});
+  track.addEventListener('keydown',ev=>{if(ev.key==='ArrowRight'){ev.preventDefault();go(cur+1);}else if(ev.key==='ArrowLeft'){ev.preventDefault();go(cur-1);}});
+  box.append(prev,next,count,thumbs);mark(0);return box;
+ }
+ function zoom(i){
+  const z=$('zoom-dialog')||(()=>{const x=document.createElement('dialog');x.id='zoom-dialog';x.setAttribute('aria-label','Photo');document.body.append(x);return x;})();
+  const imgs=JSON.parse(document.getElementById('item-dialog').dataset.imgs||'[]');
+  z.replaceChildren();const im=el('img');im.className='zoom-img';im.src=imgs[i].url;im.alt=imgs[i].alt;const c=el('button','Close');c.type='button';c.className='btn-view';c.addEventListener('click',()=>z.close());
+  im.addEventListener('click',()=>im.classList.toggle('x2'));z.append(c,im);z.addEventListener('click',ev=>{if(ev.target===z)z.close();});if(!z.open)z.showModal();c.focus();
+ }
  function itemDialog(info,opener,preset){
-  const d=$('item-dialog');const h=head(d,'item-title',info.name);let qty=1;
-  if(info.img){const i=el('img');i.className='big';i.src=info.img;i.alt=info.alt;d.append(i);}
+  const d=$('item-dialog');d.dataset.imgs=JSON.stringify(info.imgs||[]);const h=head(d,'item-title',info.name);let qty=1;
+  if(info.imgs&&info.imgs.length)d.append(gallery(info));
+  else if(info.img){const i=el('img');i.className='big';i.src=info.img;i.alt=info.alt;d.append(i);}
   d.append(el('p',info.price||'Request price','price'));const b=el('span',info.avl,'badge '+info.av);d.append(el('p'));d.lastChild.append(b);
   if(info.desc)d.append(el('p',info.desc));
   const out=el('p','');out.setAttribute('role','status');out.setAttribute('aria-live','polite');

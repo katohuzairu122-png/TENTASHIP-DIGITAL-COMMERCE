@@ -18,7 +18,7 @@ function signedInScreen(screen,moveFocus=true){
  for(const id of ['profiles','simple-workspace','locations','setup','account'])$(id).hidden=id!==screen;
  if(moveFocus){const heading=$({profiles:'profiles-title','simple-workspace':'simple-title',locations:'locations-title',setup:'setup-title',account:'account-title'}[screen]);heading.focus({preventScroll:true});window.scrollTo(0,0);}
 }
-function reset(){try{stopOrderRefresh();}catch{}$('access').querySelector('.auth-alt').after($('lang-slot'));thumbCache.clear();document.body.classList.remove('pcom-signed-in');$('pcom-page-title').textContent=TCDC_I18N.t('shell.pageStart');$('session-actions').hidden=true;$('back-profiles').hidden=true;token=null;selected=null;key=null;mode='register';$('password').value='';$('reg-password').value='';$('phone').value='';wizReset();$('account-name').value='';$('account-name').readOnly=false;$('phone').readOnly=false;$('setup').hidden=true;$('profiles').hidden=true;$('locations').hidden=true;$('simple-workspace').hidden=true;$('account').hidden=true;$('simple-view').replaceChildren();active=null;$('access').hidden=false;$('profile-list').replaceChildren();$('location-list').replaceChildren();$('account-list').replaceChildren();}
+function reset(){try{stopOrderRefresh();}catch{}photosFor='';$('access').querySelector('.auth-alt').after($('lang-slot'));thumbCache.clear();document.body.classList.remove('pcom-signed-in');$('pcom-page-title').textContent=TCDC_I18N.t('shell.pageStart');$('session-actions').hidden=true;$('back-profiles').hidden=true;token=null;selected=null;key=null;mode='register';$('password').value='';$('reg-password').value='';$('phone').value='';wizReset();$('account-name').value='';$('account-name').readOnly=false;$('phone').readOnly=false;$('setup').hidden=true;$('profiles').hidden=true;$('locations').hidden=true;$('simple-workspace').hidden=true;$('account').hidden=true;$('simple-view').replaceChildren();active=null;$('access').hidden=false;$('profile-list').replaceChildren();$('location-list').replaceChildren();$('account-list').replaceChildren();}
 function lockButton(b){if(!b.disabled){b.disabled=true;b.dataset.busyLock='1';}}
 async function run(f){if(busy)return;busy=true;document.querySelectorAll('button').forEach(lockButton);status('');try{await f();}catch(e){status(TCDC_I18N.errorText(e)+(['invalid_recovery_token','rate_limited','mfa_required','invalid_credentials','network_unreachable','reauthentication_cancelled','reauthentication_required','reauthentication_unavailable'].includes(e.message)?'':' — '+L('Refresh the workspace before retrying a stale change.')));}finally{busy=false;document.querySelectorAll('[data-busy-lock]').forEach(b=>{delete b.dataset.busyLock;b.disabled=false;});}}
 function showForm(m){mode=m;key=newKey();wizStart();if(m==='profile')signedInScreen('setup');else{$('access').hidden=true;$('setup').hidden=false;}$('setup-title').focus({preventScroll:true});window.scrollTo(0,0);}
@@ -71,7 +71,7 @@ async function locations(p,moveFocus=true){selected=p;const d=await api('/busine
   action(a,L('Save name'),async()=>{if(!nm.value.trim()||nm.value.trim()===l.private_label)return;await api('/businesses/'+p.id+'/pcom/locations/'+l.id+'/rename','POST',{private_label:nm.value});await locations(p,false);status(L('Location name saved.'));});
   if(!l.is_default){let armed=false;const rb=node('button',L('Retire location'));rb.type='button';rb.className='danger';rb.onclick=()=>run(async()=>{if(!armed){armed=true;rb.textContent=L('Confirm: retire this location (cannot be undone)');status(L('A location with stock, QR codes, bookings, orders, requests or staff cannot be retired.'));return;}await api('/businesses/'+p.id+'/pcom/locations/'+l.id+'/retire','POST',{});await locations(p,false);status(L('Location retired.'));});a.append(rb);}else a.append(node('p',L('The default location cannot be retired.')));}
  root.append(a);}if(d.legacy_branches_require_review)root.append(node('p',L('Existing legacy locations require a separate privacy review.')));$('location-form').hidden=p.role!=='owner'||d.legacy_branches_require_review;signedInScreen('locations',moveFocus);}
-let stockQuery='',active=null,tab='home',catId='',locId='',productionOnly=false,entryQuery='',entryLimit=25,editing='',catFilter='all',advOpen=false,lastCurrency='',previewing=null;
+let photosFor='',stockQuery='',active=null,tab='home',catId='',locId='',productionOnly=false,entryQuery='',entryLimit=25,editing='',catFilter='all',advOpen=false,lastCurrency='',previewing=null;
 const view=()=>$('simple-view');
 const base=()=>'/businesses/'+active.id;
 function action(parent,label,fn){const b=node('button',label);b.type='button';b.onclick=()=>run(fn);parent.append(b);return b;}
@@ -143,13 +143,16 @@ async function freshEntry(path,id){const c=await api(path);return {revision:c.re
 const putDetails=(path,id,revision,old,changes)=>api(path+'/entries/'+id+'/details','PUT',{expected_revision:revision,details:details(old,changes)});
 // Thumbnails are authenticated fetches drawn to a canvas (the page CSP blocks blob: and data: images). One at a time, cached per session.
 let thumbChain=Promise.resolve();
-function productThumb(entry,size=56){
- const box=node('span');box.className='p-thumb';box.setAttribute('aria-hidden','true');
+function productThumb(entry,size=56,biz=null){
  const m=(entry.details?.media||[]).find(x=>x.kind==='image'&&/^\/media\/[a-f0-9]{32}$/.test(x.url));
+ return mediaThumb(m,size,biz);
+}
+function mediaThumb(m,size=56,bizPath=null){
+ const box=node('span');box.className='p-thumb';box.setAttribute('aria-hidden','true');
  if(!m){box.classList.add('empty');box.textContent='\u{1F4F7}';return box;}
  const c=node('canvas');c.width=c.height=size*2;box.append(c);
  const cached=thumbCache.get(m.url);if(cached){c.getContext('2d').putImageData(cached,0,0);return box;}
- const biz=base();
+ const biz=bizPath||base();
  thumbChain=thumbChain.then(async()=>{
   if(!c.isConnected)return;
   try{
@@ -166,11 +169,67 @@ function previewFile(file,target){if(!file||file.size===0||file.size>25*1024*102
 async function publishDraft(path){const c=await api(path);await api(path+'/publish','POST',{expected_revision:c.revision});}
 const ACTIVITY_LABEL={products:'Products',services:'Services',mixed:'Products and services',quotations:'Quotations'};
 const STATUS_LABEL={published:'Published',under_review:'Under review',draft:'Draft',corrections:'Corrections requested',rejected:'Rejected',suspended:'Suspended'};
+// UAT-04Q: a product can carry several photos (server limit PRODUCT_PHOTO_LIMIT, proposed 5). The first photo is the cover.
+const PHOTO_LIMIT=5;
+// Replaces the COVER only; other photos stay. A full set must be trimmed in Manage photos first, so nothing is lost on failure.
 async function replacePicture(path,id,name,b64){
  let cur=await freshEntry(path,id);if(!cur.entry)throw Error('not_found');
+ const before=(cur.entry.details?.media||[]).length;
+ if(before>=PHOTO_LIMIT)throw Error('entry_media_limit');
  await api(path+'/entries/'+id+'/images','POST',{expected_revision:cur.revision,alt:name,base64:b64});
  cur=await freshEntry(path,id);const media=cur.entry.details?.media||[];
- if(media.length>1)await putDetails(path,id,cur.revision,cur.entry.details,{media:media.slice(-1)});
+ const added=media[media.length-1],rest=media.slice(0,-1),next=[added,...rest.slice(before?1:0)];
+ if(next.length!==media.length||next[0]!==media[0])await putDetails(path,id,cur.revision,cur.entry.details,{media:next});
+}
+// Appends one more photo (never replaces).
+async function addPhoto(path,id,name,b64){
+ const cur=await freshEntry(path,id);if(!cur.entry)throw Error('not_found');
+ if((cur.entry.details?.media||[]).length>=PHOTO_LIMIT)throw Error('entry_media_limit');
+ await api(path+'/entries/'+id+'/images','POST',{expected_revision:cur.revision,alt:name,base64:b64});
+}
+// Product photos screen: cover first, reorder, replace description, remove, add from gallery or camera with per-file progress.
+// Reordering, alt text and removal are one validated PUT of references that already exist; removal detaches the photo from the draft only
+// (stored image objects are immutable so published versions keep working).
+async function photoManager(root,x,entry){
+ const {path,url}=x;
+ const back=node('button',L('Back to products'));back.type='button';back.className='link-back';back.onclick=()=>run(async()=>{photosFor='';await renderSimple();});
+ const cur=await freshEntry(path,entry.id);if(!cur.entry){photosFor='';await renderSimple();return;}
+ const media=(cur.entry.details?.media||[]).filter(m=>m.kind==='image');
+ const sec=node('section');sec.className='photo-manager';sec.setAttribute('aria-label',L('Product photos'));
+ const prog=node('p');prog.setAttribute('role','status');prog.className='photo-progress';
+ sec.append(back,node('h3',L('Product photos')),node('p',cur.entry.name),node('p',L('The first photo is the cover customers see first. Proposed maximum: ')+PHOTO_LIMIT+' '+L('photos per product.')));
+ const grid=node('ul');grid.className='photo-grid';
+ const clean=list=>list.map(({kind,url,alt})=>({kind,url,alt}));
+ const save=changes=>run(async()=>{const c=await freshEntry(path,entry.id);await putDetails(path,entry.id,c.revision,c.entry.details,{media:clean(changes.media)});await renderSimple();});
+ media.forEach((m,i)=>{
+  const li=node('li');li.className='photo-card';li.append(mediaThumb(m,88,url));
+  const t=node('p',i===0?L('Cover photo'):L('Photo')+' '+(i+1));t.className='photo-label';li.append(t);
+  const alt=node('input');alt.type='text';alt.maxLength=200;alt.value=m.alt||'';alt.setAttribute('aria-label',L('Photo description')+' '+(i+1));alt.autocomplete='off';
+  const bar=node('div');bar.className='photo-actions';
+  const mv=(label,to)=>{const b=node('button',label);b.type='button';b.onclick=()=>{const next=[...media];const [it]=next.splice(i,1);next.splice(to,0,it);save({media:next});};bar.append(b);};
+  if(i>0)mv(L('Make cover'),0);if(i>0)mv(L('Move earlier'),i-1);if(i<media.length-1)mv(L('Move later'),i+1);
+  const rm=node('button',L('Remove'));rm.type='button';rm.className='danger';rm.onclick=()=>{if(!confirm(L('Remove this photo from the product?')))return;save({media:media.filter((_,k)=>k!==i)});};bar.append(rm);
+  li.append(alt,bar);grid.append(li);m.__alt=alt;
+ });
+ sec.append(grid);
+ if(!media.length)sec.append(node('p',L('No photos yet. Add the first one below.')));
+ const room=PHOTO_LIMIT-media.length;
+ if(room>0){
+  const addBox=node('div');addBox.className='photo-add';
+  const mk=(label,capture)=>{const inp=document.createElement('input');inp.type='file';inp.accept='image/png,image/jpeg,image/webp';inp.hidden=true;if(capture)inp.setAttribute('capture','environment');else inp.multiple=true;inp.setAttribute('aria-label',label);
+   inp.onchange=()=>run(async()=>{const files=[...inp.files].slice(0,room);inp.value='';let ok=0;
+    for(let k=0;k<files.length;k++){prog.textContent=L('Uploading')+' '+(k+1)+' / '+files.length+'…';try{await addPhoto(path,entry.id,cur.entry.name,await browserPhoto(files[k]));ok++;prog.textContent=L('Photo saved.')+' '+ok+' / '+files.length;}catch(e){prog.textContent=TCDC_I18N.errorText(e);break;}}
+    await renderSimple();status(ok?(ok===1?L('Photo added.'):ok+' '+L('photos added.')):prog.textContent);});
+   const b=node('button',label);b.type='button';b.onclick=()=>inp.click();addBox.append(inp,b);};
+  mk(L('Choose from gallery'),false);mk(L('Take a photo'),true);sec.append(addBox);
+ }else sec.append(node('p',L('You have reached the photo limit. Remove a photo to add another.')));
+ sec.append(prog);
+ const done=node('button',L('Save photos'));done.type='button';done.className='primary';
+ done.onclick=()=>run(async()=>{const next=media.map(m=>({...m,alt:(m.__alt.value||'').trim().slice(0,200)||cur.entry.name}));
+  const changed=next.some((m,i)=>m.alt!==media[i].alt);
+  if(changed){const c=await freshEntry(path,entry.id);await putDetails(path,entry.id,c.revision,c.entry.details,{media:next.map(({kind,url,alt})=>({kind,url,alt}))});}
+  photosFor='';await renderSimple();status(L('Photos saved to your draft. Update your menu to show them to customers.'));});
+ sec.append(done);root.append(sec);
 }
 async function shareProduct(e,x){
  const item=x.sf?.items?.find(i=>i.id===e.id),href=item?item.path:(x.d.status==='published'?'/store/'+x.catId:null);
@@ -183,9 +242,12 @@ async function shareProduct(e,x){
 function productMenu(row,e,x){
  const {path}=x,btn=node('button','\u22EE');btn.type='button';btn.className='kebab';btn.setAttribute('aria-label',L('Actions for ')+e.name);btn.setAttribute('aria-haspopup','true');btn.setAttribute('aria-expanded','false');
  const menu=node('div');menu.className='p-menu';menu.hidden=true;menu.setAttribute('role','group');menu.setAttribute('aria-label',L('Actions for ')+e.name);
+ {const ttl=node('p',L('Product actions')+' · '+e.name);ttl.className='sheet-title';menu.append(ttl);}
  const item=(label,fn)=>{const b=node('button',label);b.type='button';b.onclick=()=>run(async()=>{await fn();});menu.append(b);return b;};
  const done=async note=>{await renderSimple();status(note);};
  item(L('Edit product'),async()=>{editing=e.id;await renderSimple();});
+ item(L('Manage photos'),async()=>{photosFor=e.id;await renderSimple();});
+ item(L('Update stock'),async()=>{stockQuery=e.name;tab='stock';await renderSimple();});
  const pick=document.createElement('input');pick.type='file';pick.accept='image/png,image/jpeg,image/webp';pick.hidden=true;pick.setAttribute('aria-label',L('Change picture')+': '+e.name);
  pick.onchange=()=>run(async()=>{const f=pick.files[0];if(!f)return;await replacePicture(path,e.id,e.name,await browserPhoto(f));await done(L('Picture saved to your draft. Update your menu to show it to customers.'));});
  menu.append(pick);item(L('Change picture'),async()=>{pick.click();});
@@ -383,6 +445,7 @@ async function catalogueHome(root,x){
  const pub=await loadPublication(url),canPublish=typeof pub?.can_publish==='boolean'?pub.can_publish:Boolean(active.participation.local_capabilities?.publication);
  x={...x,entries,sf,live,bound,pub,canPublish};
  if(previewing!==null)return previewView(root,x,previewing);
+ if(photosFor){const target=entries.find(e=>e.id===photosFor);if(target)return photoManager(root,x,target);photosFor='';}
  if(editing){const target=editing==='new'?null:entries.find(e=>e.id===editing);if(editing==='new'||target)return productEditor(root,x,target||null);editing='';}
  const head=node('div');head.className='p-head';head.append(node('h3',L(x.classification.activity==='services'?'My services':'My products')));
  const add=node('button',L(x.classification.activity==='services'?'Add service':'Add product'));add.type='button';add.className='primary';add.onclick=()=>run(async()=>{editing='new';await renderSimple();});head.append(add);root.append(head);

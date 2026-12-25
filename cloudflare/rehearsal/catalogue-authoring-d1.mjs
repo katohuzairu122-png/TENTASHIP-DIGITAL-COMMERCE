@@ -1,5 +1,7 @@
 // Bounded authoring port. Existing original schema and revision/audit witnesses.
 import {AUTH,GUARD,atomic,hashToken,randomId,requireId} from './commercial-d1.mjs';
+// UAT-04Q: proposed per-product photo limit (Owner decision pending; configurable here, never above the 8-reference storage ceiling).
+export const PRODUCT_PHOTO_LIMIT=5;
 import {need,label} from './onboarding-d1.mjs';
 import {canonicalUploadPng} from './png-integrity.mjs';
 const catalogueFields='c.id,c.name,c.industry,c.revision,c.status,c.public_version';
@@ -153,7 +155,7 @@ export async function uploadCatalogueImage(db,token,b,k,e,d){
  const row=await db.prepare("SELECT c.revision,d.details FROM catalogues c JOIN catalogue_entries e ON e.business_id=c.business_id AND e.catalogue_id=c.id LEFT JOIN product_details d ON d.business_id=e.business_id AND d.catalogue_id=e.catalogue_id AND d.entry_id=e.id WHERE c.business_id=? AND c.id=? AND e.id=? AND "+editable+" AND EXISTS("+AUTH+")").bind(b,k,e,b,h).first();
  need(row&&row.revision===d.expected_revision,'catalogue_unavailable');
  const details=row.details?JSON.parse(row.details):normalizeBase({}),id=randomId(),url='/media/'+id,a=randomId();
- need(Array.isArray(details.media)&&details.media.length<8,'entry_media_limit');
+ need(Array.isArray(details.media)&&details.media.length<PRODUCT_PHOTO_LIMIT,'entry_media_limit');
  let raw;try{const decoded=atob(encoded);raw=Uint8Array.from(decoded,c=>c.charCodeAt(0));}catch{throw Error('invalid_upload');}
  const {png,width,height}=await canonicalUploadPng(raw);
  const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',png)),n=>n.toString(16).padStart(2,'0')).join('');

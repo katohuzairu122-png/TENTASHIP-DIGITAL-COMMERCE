@@ -2190,3 +2190,27 @@ TCDC_I18N.messages([
 ["Ask the business owner to submit the review.", "Demandez au propriétaire de l'entreprise d'envoyer la demande de vérification.", "اطلب من مالك النشاط إرسال طلب المراجعة."],
 ["Publishing needs a one-time approval from Tentaship. Your products stay private until then.", "La publication nécessite une approbation unique de Tentaship. Vos produits restent privés d'ici là.", "يتطلب النشر موافقة لمرة واحدة من Tentaship. تبقى منتجاتك خاصة حتى ذلك الحين."]
 ]);
+TCDC_I18N.messages([
+["Choose from gallery", "Choisir dans la galerie", "اختيار من المعرض"],
+["Cover photo", "Photo de couverture", "صورة الغلاف"],
+["Make cover", "Définir comme couverture", "جعلها الغلاف"],
+["Manage photos", "Gérer les photos", "إدارة الصور"],
+["Move earlier", "Déplacer avant", "نقل للأمام"],
+["Move later", "Déplacer après", "نقل للخلف"],
+["No photos yet. Add the first one below.", "Aucune photo. Ajoutez la première ci-dessous.", "لا توجد صور بعد. أضف الأولى أدناه."],
+["Photo", "Photo", "صورة"],
+["Photo added.", "Photo ajoutée.", "تمت إضافة الصورة."],
+["Photo saved.", "Photo enregistrée.", "تم حفظ الصورة."],
+["Photos saved to your draft. Update your menu to show them to customers.", "Photos enregistrées dans votre brouillon. Mettez à jour votre menu pour les montrer aux clients.", "تم حفظ الصور في مسودتك. حدّث قائمتك لإظهارها للعملاء."],
+["Product actions", "Actions sur le produit", "إجراءات المنتج"],
+["Product photos", "Photos du produit", "صور المنتج"],
+["Remove", "Retirer", "إزالة"],
+["Remove this photo from the product?", "Retirer cette photo du produit ?", "إزالة هذه الصورة من المنتج؟"],
+["Save photos", "Enregistrer les photos", "حفظ الصور"],
+["Take a photo", "Prendre une photo", "التقاط صورة"],
+["The first photo is the cover customers see first. Proposed maximum: ", "La première photo est la couverture que voient d'abord les clients. Maximum proposé : ", "الصورة الأولى هي الغلاف الذي يراه العملاء أولاً. الحد الأقصى المقترح: "],
+["Uploading", "Envoi en cours", "جارٍ الرفع"],
+["You have reached the photo limit. Remove a photo to add another.", "Limite de photos atteinte. Retirez une photo pour en ajouter une autre.", "بلغت حد الصور. أزل صورة لإضافة أخرى."],
+["photos added.", "photos ajoutées.", "تمت إضافة الصور."],
+["photos per product.", "photos par produit.", "صور لكل منتج."]
+]);
