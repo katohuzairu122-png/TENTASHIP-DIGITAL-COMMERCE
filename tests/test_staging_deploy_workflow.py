@@ -317,7 +317,7 @@ class OfflinePipeline(unittest.TestCase):
         self.pin.write_text('SOURCE_COMMIT=%s\nBUNDLE_SHA256=%s\nASSET_COUNT=33\nMIGRATION_0044_SHA256=%s\nMIGRATION_0045_SHA256=%s\nMIGRATION_0046_SHA256=%s\n' % ('a' * 40, SH(self.bundle), SH(ROOT / 'migrations/0044_session_policy.sql'), SH(ROOT / 'migrations/0045_media_cleanup.sql'), SH(ROOT / 'migrations/0046_trust_support.sql')))
         (t / 'live').write_text('82cf3c08-aaaa-bbbb-cccc-000000000000')
         self.env = {**os.environ, 'FAKE_D1': str(self.db), 'FAKE_LOG': str(t / 'calls.log'), 'FAKE_LIVE': str(t / 'live'), 'WRANGLER_CMD': str(ROOT / 'tests/support/fake_wrangler.py'),
-                    'RELEASE_PIN_FILE': str(self.pin), 'RUN_DIR': str(t / 'run'), 'SRC_DIR': str(ROOT), 'BUNDLE_FILE': str(self.bundle), 'EXPECTED_BASELINE_PREFIX': '82cf3c08',
+                    'RELEASE_PIN_FILE': str(self.pin), 'RUN_DIR': str(t / 'run'), 'SRC_DIR': str(ROOT), 'BUNDLE_FILE': str(self.bundle),
                     'TCDC_NAMESPACE': 'c' * 32, 'TCDC_ACCESS_AUD': 'Zq9.synthetic-aud-value.0123456789', 'PROBE_BASE': 'http://127.0.0.1:9', 'CLOUDFLARE_API_TOKEN': 'synthetic-not-a-token'}
     def tearDown(self): shutil.rmtree(self.t, ignore_errors=True)
     def run_pipe(self, mode, **extra):
@@ -351,8 +351,44 @@ class OfflinePipeline(unittest.TestCase):
         self.bundle.write_text('tampered'); r = self.run_pipe('deploy'); self.assertNotEqual(r.returncode, 0); self.assertIn('differs from the pin', r.stderr); self.assertEqual(self.calls(), '')
     def test_unset_pin_refuses(self):
         self.pin.write_text(self.pin.read_text().replace('a' * 40, 'UNSET')); r = self.run_pipe('verify-only'); self.assertNotEqual(r.returncode, 0); self.assertEqual(self.calls(), '')
-    def test_wrong_baseline_stops(self):
-        (self.t / 'live').write_text('deadbeef-0000'); r = self.run_pipe('deploy'); self.assertNotEqual(r.returncode, 0); self.assertEqual(self.receipts(), 43)
+    def test_automatic_baseline_needs_no_environment_variable(self):
+        self.assertNotIn('EXPECTED_BASELINE_PREFIX', self.env)
+        r = self.run_pipe('verify-only')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual((self.t / 'run/BASELINE_VERSION').read_text().strip(), '82cf3c08-aaaa-bbbb-cccc-000000000000')
+        self.assertEqual(self.real_deploys(), [])
+
+    def test_new_valid_live_worker_version_is_accepted_without_rotating_a_variable(self):
+        (self.t / 'live').write_text('c58c41a9-619b-49b1-85f4-29c6c9a78d85')
+        r = self.run_pipe('verify-only')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual((self.t / 'run/BASELINE_VERSION').read_text().strip(), 'c58c41a9-619b-49b1-85f4-29c6c9a78d85')
+        self.assertEqual(self.real_deploys(), [])
+
+    def test_invalid_live_version_stops(self):
+        (self.t / 'live').write_text('deadbeef-0000')
+        r = self.run_pipe('deploy')
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn('invalid version ID', r.stderr)
+        self.assertEqual(self.receipts(), 43)
+        self.assertEqual(self.real_deploys(), [])
+
+    def test_out_of_band_worker_change_after_preflight_blocks_migration(self):
+        shim = self.t / 'drift-wrangler.sh'
+        shim.write_text('#!/usr/bin/env bash\\n'
+                        'if [ "$1" = deployments ] && [ "$2" = list ]; then\\n'
+                        '  countfile="$FAKE_LIVE.calls"\\n'
+                        '  n=$(cat "$countfile" 2>/dev/null || echo 0)\\n'
+                        '  n=$((n+1)); echo "$n" > "$countfile"\\n'
+                        '  if [ "$n" -eq 2 ]; then echo "c58c41a9-619b-49b1-85f4-29c6c9a78d85" > "$FAKE_LIVE"; fi\\n'
+                        'fi\\n'
+                        'exec "%s" "$@"\\n' % (ROOT / 'tests/support/fake_wrangler.py'))
+        shim.chmod(0o755)
+        r = self.run_pipe('deploy', WRANGLER_CMD=str(shim))
+        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('changed since preflight', r.stderr)
+        self.assertEqual(self.receipts(), 43)
+        self.assertEqual(self.real_deploys(), [])
     def test_wrong_account_stops(self):
         shim = self.t / 'wr.sh'; shim.write_text('#!/bin/bash\nif [ "$1" = whoami ]; then echo "Account ID | 0000"; exit 0; fi\nexec %s "$@"\n' % (ROOT / 'tests/support/fake_wrangler.py')); shim.chmod(0o755)
         r = self.run_pipe('verify-only', WRANGLER_CMD=str(shim)); self.assertNotEqual(r.returncode, 0); self.assertIn('staging account', r.stderr)
