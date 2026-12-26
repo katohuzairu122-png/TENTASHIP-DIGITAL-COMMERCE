@@ -303,3 +303,39 @@ dialog.reauth button{min-height:44px;margin-right:.5rem}
  .pcom-signed-in .tcdc-workspace #simple-nav,.pcom-shell.pcom-signed-in #simple-nav{display:flex;overflow-x:auto;scrollbar-width:none}
  .pcom-signed-in #simple-nav button,.pcom-shell.pcom-signed-in #simple-workspace nav button{flex:1 0 auto;width:auto;min-width:56px;padding:2px 8px;overflow:visible}
 }
+/* TCDC-MVP-ACCEPTANCE-01 Stage A */
+.settings-groups{display:grid;gap:18px}
+.settings-group h4{margin:0 0 6px;font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;color:var(--r-muted)}
+.settings-group .r02-rows{margin:0}
+button.r02-row{border:1px solid var(--r-line);background:var(--r-card);color:var(--r-text);justify-content:flex-start;margin:0}
+button.r02-row .r02-txt{font-weight:600;font-size:.95rem}
+/* product three-dot control: borderless, 44x44 target */
+.p-row .kebab{border:0;background:transparent;box-shadow:none;color:var(--r-text);width:44px;min-width:44px;height:44px;min-height:44px;font-size:1.6rem;border-radius:50%}
+.p-row .kebab:hover,.p-row .kebab[aria-expanded=true]{background:var(--r-card2)}
+/* action sheet sits above the tab bar and dims the page */
+@media(max-width:767px){.p-row .p-menu{z-index:80;box-shadow:0 0 0 100vmax rgba(0,0,0,.6);max-height:80vh;overflow:auto}}
+/* navigation without sideways scrolling: six columns, or three columns on very narrow phones */
+@media(max-width:767px){
+ .pcom-signed-in .tcdc-workspace #simple-nav,.pcom-shell.pcom-signed-in #simple-nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));overflow:visible}
+ .pcom-signed-in #simple-nav button,.pcom-shell.pcom-signed-in #simple-workspace nav button{flex:none;width:100%;min-width:0;min-height:48px;padding:2px 0;font-size:.64rem;overflow-wrap:anywhere;white-space:normal}
+ .pcom-signed-in #simple-workspace{padding-bottom:84px}
+}
+@media(max-width:359px){
+ .pcom-signed-in .tcdc-workspace #simple-nav,.pcom-shell.pcom-signed-in #simple-nav{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .pcom-signed-in #simple-nav button,.pcom-shell.pcom-signed-in #simple-workspace nav button{font-size:.7rem}
+ .pcom-signed-in #simple-workspace{padding-bottom:112px}
+}
+}
+/* fewer nested boxes: inner records keep their spacing but not a second border */
+#simple-view .record .record,#simple-view .record .panel,#simple-view .panel .record{border:0;background:transparent;padding-left:0;padding-right:0;box-shadow:none}
+#simple-view .review-list{border:0}
+button.r02-row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;font-weight:600;font-size:.95rem}
+button.r02-row .r02-ico{order:-1}
+/* nav icons are inline SVG (CSP-safe); the earlier CSS-mask icons are retired */
+.pcom-signed-in #simple-nav button::before{content:none;display:none}
+.nav-ico{display:none;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;order:-1;flex:none}
+@media(max-width:767px){.pcom-signed-in .nav-ico{display:block}}
+.settings-groups.more-list{display:grid;gap:18px;align-items:stretch}
+/* settings rows draw their icon tile with ::before so the button text stays a single clean label */
+button.r02-row::before{content:"";flex:0 0 32px;height:32px;border-radius:9px;background:#1f5a66 radial-gradient(circle,var(--r-accent) 0 4px,transparent 4.5px);order:-1}
+button.r02-row::after{margin-left:auto;flex:none}[dir=rtl] button.r02-row::after{margin-left:0;margin-right:auto;transform:scaleX(-1)}

@@ -2047,6 +2047,8 @@ TCDC_I18N.messages([
 ["Back to services", "Retour aux services", "العودة إلى الخدمات"],
 ["Add service", "Ajouter un service", "إضافة خدمة"],
 ["View storefront", "Voir la boutique", "عرض المتجر"],
+["Communication", "Communication", "التواصل"],
+["Management", "Gestion", "الإدارة"],
 ["Preview your published menu", "Aperçu de votre menu publié", "معاينة قائمتك المنشورة"],
 ["Requests and replies", "Demandes et réponses", "الطلبات والردود"],
 ["Location, contact and opening hours", "Lieu, contact et horaires", "الموقع والتواصل وساعات العمل"],

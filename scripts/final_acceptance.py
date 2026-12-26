@@ -34,6 +34,7 @@ with sync_playwright() as p:
         check('%d: unified inbox offers All, Quotations, Bookings, Questions and Orders' % width, all(m.locator('.segmented button[data-filter=%s]' % f).count() == 1 for f in ('all', 'quote', 'booking', 'question', 'order')) and no_overflow(m)); shot(m, 'f2b-messages-%d.png' % width)
         m.get_by_role('button', name='More', exact=True).click(); expect(m.get_by_role('heading', name='Business settings')).to_be_visible()
         hub = [b.inner_text() for b in m.locator('#simple-view .more-list button').all()]
+        print('DETAIL settings hub', width, hub, 'overflow' if not no_overflow(m) else 'fits', flush=True)
         check('%d: settings hub is organised around profile, locations, contact, notifications, plan, history and help' % width, all(x in hub for x in ('Business profile', 'Locations', 'Contact and directions', 'Notifications', 'Plan', 'History', 'Help')) and no_overflow(m)); shot(m, 'f2c-settings-%d.png' % width)
         m.get_by_role('button', name='Plan', exact=True).click(); expect(m.locator('.plan-card')).to_be_visible()
         txt = m.locator('.plan-card').inner_text()
