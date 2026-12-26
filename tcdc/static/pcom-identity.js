@@ -822,7 +822,7 @@ async function renderSettings(root,url,classification,prod,svc){
   root.append(node('h3',L('Business settings')));
   const groups=node('div');groups.className='settings-groups more-list';
   const grp=title=>{const sec=node('section');sec.className='settings-group';sec.setAttribute('role','group');const h=node('h4',title);h.id='sg-'+title.toLowerCase();sec.setAttribute('aria-labelledby',h.id);const ul=node('div');ul.className='r02-rows';sec.append(h,ul);groups.append(sec);return ul;};
-  const row=(ul,label,fn)=>{const b=node('button',label);b.type='button';b.className='r02-row';const ic=node('span');ic.className='r02-ico';ic.setAttribute('aria-hidden','true');b.append(ic);b.onclick=()=>run(fn);ul.append(b);return b;};
+  const row=(ul,label,fn)=>{const b=node('button',label);b.type='button';b.className='r02-row';b.onclick=()=>run(fn);ul.append(b);return b;};
   const go=(ul,label,t)=>row(ul,label,async()=>{tab=t;await renderSimple();});
   const biz=grp(L('Business'));go(biz,L('Business profile'),'profile');row(biz,L('Locations'),()=>locations(active));go(biz,L('Contact and directions'),'contact');go(biz,L('Opening hours'),'hours');if(prod)go(biz,L('Stock and availability'),'stock');
   const com=grp(L('Communication'));go(com,L('Customer cases'),'cases');go(com,L('Notices from Tentaship'),'notices');go(com,L('Notifications'),'alerts');

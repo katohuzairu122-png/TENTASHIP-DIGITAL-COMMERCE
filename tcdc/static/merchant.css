@@ -336,3 +336,6 @@ button.r02-row .r02-ico{order:-1}
 .nav-ico{display:none;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;order:-1;flex:none}
 @media(max-width:767px){.pcom-signed-in .nav-ico{display:block}}
 .settings-groups.more-list{display:grid;gap:18px;align-items:stretch}
+/* settings rows draw their icon tile with ::before so the button text stays a single clean label */
+button.r02-row::before{content:"";flex:0 0 32px;height:32px;border-radius:9px;background:#1f5a66 radial-gradient(circle,var(--r-accent) 0 4px,transparent 4.5px);order:-1}
+button.r02-row::after{margin-left:auto;flex:none}[dir=rtl] button.r02-row::after{margin-left:0;margin-right:auto;transform:scaleX(-1)}
