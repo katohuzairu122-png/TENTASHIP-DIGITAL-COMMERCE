@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Read-only. Verifies identity, pinned bundle, live baseline and the migration ledger BEFORE anything can change.
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
-: "${EXPECTED_BASELINE_PREFIX:?expected live Worker version prefix is required}"; BUNDLE="${BUNDLE_FILE:?BUNDLE_FILE required}"
+# Full live baseline is discovered from the fixed staging Worker after account/ledger verification.
+# Never adopt a browser/user-supplied version. Recheck the exact snapshot before every write.
+BUNDLE="${BUNDLE_FILE:?BUNDLE_FILE required}"
 say "Pinned bundle"; got=$(sha256sum "$BUNDLE" | cut -d' ' -f1); [ "$got" = "$BUNDLE_SHA256" ] || die "bundle sha256 $got differs from the pin ${BUNDLE_SHA256:0:16}…: the Worker bundle built on this runner is not the pinned one. Re-pin from a hosted build of the same source commit (see docs/TCDC-STAGING-DEPLOY-WORKFLOW.md); never edit the bundle"; ok "bundle sha256 equals RELEASE.pin"
 say "Source migrations equal the pins"
 for f in "${MIGRATIONS[@]}"; do h=$(sha256sum "$SRC_DIR/migrations/$f" | cut -d' ' -f1); [ "$h" = "$(PIN_OF "$f")" ] || die "$f differs from RELEASE.pin"; done; ok "0044, 0045 and 0046 bytes equal the pins"
@@ -14,9 +16,10 @@ state=$(cat "$RUN_DIR/LEDGER_STATE"); rcpt=$(qrows "SELECT version,sha256 FROM s
 receipts_match_source "$RUN_DIR/receipts-baseline.json" "$n" || die "an applied receipt differs from the pinned source bytes"
 fk=$(qrows "PRAGMA foreign_key_check"); [ "$fk" = "[]" ] || die "foreign key violations present"
 ok "ledger state '$state' ($n receipts equal source bytes), 0 foreign key violations"
-say "Live Worker baseline"; lv=$(live_version); [ -n "$lv" ] || die "could not read the live Worker version"
-case "$lv" in $EXPECTED_BASELINE_PREFIX*) ;; *) die "live version $lv is not the expected baseline $EXPECTED_BASELINE_PREFIX…";; esac
-echo "$lv" >"$RUN_DIR/BASELINE_VERSION"; ok "live Worker version $lv recorded as the forward-fix reference"
+say "Live Worker baseline (automatic, read-only)"; lv=$(live_version) || die "could not read the live staging Worker version"
+[[ "$lv" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || die "the live staging Worker returned an invalid version ID; refusing to infer a baseline"
+printf '%s\n' "$lv" >"$RUN_DIR/BASELINE_VERSION"
+ok "authenticated live staging Worker version recorded as full immutable baseline ($lv); no environment variable required"
 pb=$(qfield "SELECT count(*) AS n FROM pcom_profiles" n); mb=$(qfield "SELECT (SELECT count(*) FROM merchant_mfa_factors)+(SELECT count(*) FROM institutional_mfa_factors) AS n" n)
 [[ "$pb" =~ ^[0-9]+$ && "$mb" =~ ^[0-9]+$ ]] || die "protected counts are not integers"
 # Forward recovery: when the ledger is already at 46 the pre-migration values cannot be re-read, so the Owner states them (from the earlier verified evidence)
