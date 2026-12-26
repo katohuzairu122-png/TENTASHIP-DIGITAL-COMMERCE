@@ -39,6 +39,14 @@ jobs:
         run: python -m pip install -r requirements.txt
       - name: Regression tests
         run: python -m unittest discover -s tests -v
+      - name: Staging deploy pipeline offline tests (no skips allowed)
+        if: matrix.python == '3.13'
+        run: |
+          # The pipeline tests (baseline discovery, drift, forward recovery, reproducible bundle) need Node dependencies; without them the
+          # suite above SKIPS them silently. Install the same pinned packages as the browser job and fail if anything is skipped.
+          npm install --no-save --package-lock=false --ignore-scripts miniflare@4.20250404.0 qrcode-generator@1.4.4 jsqr@1.4.0
+          python -m unittest tests.test_staging_deploy_workflow -v 2>&1 | tee "$RUNNER_TEMP/staging-pipeline-tests.log"
+          ! grep -q " skipped " "$RUNNER_TEMP/staging-pipeline-tests.log" || { echo "::error::staging pipeline tests were skipped"; exit 1; }
       - name: Consolidated IPT-03G portable infrastructure acceptance
         run: python scripts/ipt03g_local_acceptance.py
       - name: Synthetic pilot and offline recovery

@@ -35,8 +35,13 @@ export function fieldOf(text, name) { const r = rowsOf(text); if (r.length !== 1
 export function liveVersion(text) {
   const p = parseJson(text); if (p.error) throw Error(p.error); const d = p.value;
   const l = Array.isArray(d) ? d : (d && d.deployments) || []; if (!l.length) throw Error('Wrangler lists no deployments for the Worker');
-  const x = l[l.length - 1], vs = (x && x.versions) || []; if (!vs.length) throw Error('the latest deployment has no versions');
-  const v = [...vs].sort((a, b) => b.percentage - a.percentage)[0].version_id;
+  // Wrangler lists oldest first. When every entry carries a timestamp the newest is chosen by time, never by position alone.
+  const ts = x => Date.parse(x && x.created_on);
+  const x = l.every(e => Number.isFinite(ts(e))) ? [...l].sort((a, b) => ts(a) - ts(b))[l.length - 1] : l[l.length - 1];
+  const vs = (x && x.versions) || []; if (!vs.length) throw Error('the latest deployment has no versions');
+  // Fail closed: a split or gradual rollout has no single authoritative baseline, so none is guessed.
+  if (vs.length !== 1 || Number(vs[0].percentage) !== 100) throw Error('the live deployment does not send all traffic to one version; refusing to infer a baseline');
+  const v = vs[0].version_id;
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(String(v))) throw Error('the live version id is not a UUID'); return v; }
 export function bookmark(text) {
   const p = parseJson(text); if (p.error) throw Error(p.error); const b = p.value && p.value.bookmark;

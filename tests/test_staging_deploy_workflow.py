@@ -207,6 +207,16 @@ class D1ResponseParser(unittest.TestCase):
         self.assertEqual(d1(json.dumps(dep, indent=2), 'liveversion')[1], v); self.assertEqual(d1('', 'liveversion')[0], 3); self.assertEqual(d1('[]', 'liveversion')[0], 3)
         self.assertEqual(d1(json.dumps([{'versions': [{'version_id': 'nope', 'percentage': 100}]}]), 'liveversion')[0], 3)
         self.assertEqual(d1(json.dumps({'bookmark': '00000085-0000024c-00004c6d-8e61117bf38d7adb71b934ebbf891683'}), 'bookmark')[0], 0); self.assertEqual(d1('{}', 'bookmark')[0], 3)
+    def test_liveversion_fails_closed_on_split_traffic_and_orders_by_time(self):
+        a, b = '082d31a5-3fb8-4180-b5a2-69227256518b', 'c58c41a9-619b-49b1-85f4-29c6c9a78d85'
+        split = [{'created_on': '2026-12-26T14:34:43Z', 'versions': [{'version_id': a, 'percentage': 50}, {'version_id': b, 'percentage': 50}]}]
+        self.assertEqual(d1(json.dumps(split), 'liveversion')[0], 3)           # no authoritative single baseline: refuse, never guess
+        partial = [{'versions': [{'version_id': a, 'percentage': 90}]}]
+        self.assertEqual(d1(json.dumps(partial), 'liveversion')[0], 3)
+        old = {'created_on': '2026-12-25T04:49:25Z', 'versions': [{'version_id': a, 'percentage': 100}]}
+        new = {'created_on': '2026-12-26T14:34:43Z', 'versions': [{'version_id': b, 'percentage': 100}]}
+        self.assertEqual(d1(json.dumps([old, new]), 'liveversion')[1], b)       # oldest first
+        self.assertEqual(d1(json.dumps([new, old]), 'liveversion')[1], b)       # a reordered listing still resolves to the newest deployment
     def test_mergecounts_requires_exact_coverage(self):
         d = pathlib.Path(tempfile.mkdtemp()); (d / 'n').write_text('a b c'); ok = '[{"t":"a","c":1},{"t":"b","c":0}]\n[{"t":"c","c":5}]\n'
         def run(chunks): (d / 'c').write_text(chunks); r = subprocess.run(['node', str(GATE_D1), 'mergecounts', str(d / 'n'), str(d / 'c')], capture_output=True, text=True); return r.returncode, r.stdout.strip(), r.stderr
@@ -369,8 +379,48 @@ class OfflinePipeline(unittest.TestCase):
         (self.t / 'live').write_text('deadbeef-0000')
         r = self.run_pipe('deploy')
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn('invalid version ID', r.stderr)
+        self.assertRegex(r.stderr, 'not a UUID|invalid version ID')   # rejected by the parser (and again by the preflight shape check): never adopted as a baseline
         self.assertEqual(self.receipts(), 43)
+        self.assertEqual(self.real_deploys(), [])
+
+    def test_stale_baseline_variable_cannot_block_or_set_the_baseline(self):
+        # The old manually rotated variable still reads the previous version; the authenticated live version is the only baseline.
+        (self.t / 'live').write_text('c58c41a9-619b-49b1-85f4-29c6c9a78d85')
+        r = self.run_pipe('verify-only', STAGING_BASELINE_VERSION_PREFIX='082d31a5', EXPECTED_BASELINE_PREFIX='082d31a5')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual((self.t / 'run/BASELINE_VERSION').read_text().strip(), 'c58c41a9-619b-49b1-85f4-29c6c9a78d85')
+        self.assertEqual(self.real_deploys(), [])
+
+    def test_split_traffic_live_deployment_is_refused_before_any_write(self):
+        shim = self.t / 'split-wrangler.sh'
+        shim.write_text('#!/usr/bin/env bash\n'
+                        'if [ "$1" = deployments ] && [ "$2" = list ]; then\n'
+                        '  echo \'[{"versions":[{"version_id":"082d31a5-3fb8-4180-b5a2-69227256518b","percentage":50},{"version_id":"c58c41a9-619b-49b1-85f4-29c6c9a78d85","percentage":50}]}]\'; exit 0\n'
+                        'fi\n'
+                        'exec "%s" "$@"\n' % (ROOT / 'tests/support/fake_wrangler.py'))
+        shim.chmod(0o755)
+        r = self.run_pipe('deploy', WRANGLER_CMD=str(shim))
+        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('does not send all traffic to one version', r.stderr)
+        self.assertEqual(self.receipts(), 43)
+        self.assertEqual(self.real_deploys(), [])
+
+    def test_concurrent_deployment_after_migration_blocks_this_deploy(self):
+        # Another deployment lands after the migrations were applied but before this run deploys: this run must not overwrite it.
+        shim = self.t / 'late-drift-wrangler.sh'
+        shim.write_text('#!/usr/bin/env bash\n'
+                        'if [ "$1" = deployments ] && [ "$2" = list ]; then\n'
+                        '  countfile="$FAKE_LIVE.calls"\n'
+                        '  n=$(cat "$countfile" 2>/dev/null || echo 0)\n'
+                        '  n=$((n+1)); echo "$n" > "$countfile"\n'
+                        '  if [ "$n" -eq ${DRIFT_AT:-3} ]; then echo "c58c41a9-619b-49b1-85f4-29c6c9a78d85" > "$FAKE_LIVE"; fi\n'
+                        'fi\n'
+                        'exec "%s" "$@"\n' % (ROOT / 'tests/support/fake_wrangler.py'))
+        shim.chmod(0o755)
+        r = self.run_pipe('deploy', WRANGLER_CMD=str(shim), DRIFT_AT='3')
+        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('live version changed during the run', r.stderr)
+        self.assertEqual(self.receipts(), 46)   # the migrations were already applied; the data stays at 46 and is never replayed or rolled back
         self.assertEqual(self.real_deploys(), [])
 
     def test_out_of_band_worker_change_after_preflight_blocks_migration(self):
