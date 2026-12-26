@@ -140,10 +140,12 @@ jobs:
           EM: ${{ inputs.expected_mfa }}
         run: |
           export EXPECT_PROFILES="$EP" EXPECT_MFA="$EM"
-          export RUN_DIR="$RUNNER_TEMP/run" SRC_DIR="$RUNNER_TEMP/src" BUNDLE_FILE="$(ls $RUNNER_TEMP/pkg-a/tentaship-commerce-worker-*.mjs)" EXPECTED_BASELINE_PREFIX="${{ vars.STAGING_BASELINE_VERSION_PREFIX }}"
+          # The protected preflight discovers the current version from the authenticated,
+          # fixed-name staging Worker and records its FULL version ID. The migration and
+          # deploy stages refuse any concurrent version drift. No manually rotated variable.
+          export RUN_DIR="$RUNNER_TEMP/run" SRC_DIR="$RUNNER_TEMP/src" BUNDLE_FILE="$(ls $RUNNER_TEMP/pkg-a/tentaship-commerce-worker-*.mjs)"
           export WRANGLER_CMD="$GITHUB_WORKSPACE/node_modules/.bin/wrangler"
           export RELEASE_PIN_FILE="$GITHUB_WORKSPACE/scripts/staging-exec-final/RELEASE.pin"
-          [ -n "$EXPECTED_BASELINE_PREFIX" ] || { echo "::error::Environment variable STAGING_BASELINE_VERSION_PREFIX is not configured"; exit 1; }
           bash scripts/staging-deploy/run.sh
       - name: Redacted audit evidence (no secrets, no database export)
         if: always()
