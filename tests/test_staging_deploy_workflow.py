@@ -375,14 +375,14 @@ class OfflinePipeline(unittest.TestCase):
 
     def test_out_of_band_worker_change_after_preflight_blocks_migration(self):
         shim = self.t / 'drift-wrangler.sh'
-        shim.write_text('#!/usr/bin/env bash\\n'
-                        'if [ "$1" = deployments ] && [ "$2" = list ]; then\\n'
-                        '  countfile="$FAKE_LIVE.calls"\\n'
-                        '  n=$(cat "$countfile" 2>/dev/null || echo 0)\\n'
-                        '  n=$((n+1)); echo "$n" > "$countfile"\\n'
-                        '  if [ "$n" -eq 2 ]; then echo "c58c41a9-619b-49b1-85f4-29c6c9a78d85" > "$FAKE_LIVE"; fi\\n'
-                        'fi\\n'
-                        'exec "%s" "$@"\\n' % (ROOT / 'tests/support/fake_wrangler.py'))
+        shim.write_text('#!/usr/bin/env bash\n'
+                        'if [ "$1" = deployments ] && [ "$2" = list ]; then\n'
+                        '  countfile="$FAKE_LIVE.calls"\n'
+                        '  n=$(cat "$countfile" 2>/dev/null || echo 0)\n'
+                        '  n=$((n+1)); echo "$n" > "$countfile"\n'
+                        '  if [ "$n" -eq 2 ]; then echo "c58c41a9-619b-49b1-85f4-29c6c9a78d85" > "$FAKE_LIVE"; fi\n'
+                        'fi\n'
+                        'exec "%s" "$@"\n' % (ROOT / 'tests/support/fake_wrangler.py'))
         shim.chmod(0o755)
         r = self.run_pipe('deploy', WRANGLER_CMD=str(shim))
         self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
