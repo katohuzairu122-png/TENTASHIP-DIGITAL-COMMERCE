@@ -3,6 +3,11 @@
 # statement ran). Stops at the first discrepancy; never retries; never deploys on failure. Safe to re-run after success (no change).
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 [ "$(cat "$RUN_DIR/LEDGER_STATE" 2>/dev/null)" ] || die "run the preflight first"
+# Capture-then-compare: any out-of-band change to the Worker after preflight
+# invalidates the approved deployment, even though the baseline is discovered.
+[ -s "$RUN_DIR/BASELINE_VERSION" ] || die "no approved preflight baseline snapshot"
+before_write=$(live_version) || die "cannot verify staging Worker immediately before migration"
+[ "$before_write" = "$(cat "$RUN_DIR/BASELINE_VERSION")" ] || die "staging Worker changed since preflight; refuse migration and deployment"
 if [ "$(cat "$RUN_DIR/LEDGER_STATE")" = after ]; then ok "ledger already at $EXPECTED_AFTER receipts; no migration applied"; touch "$RUN_DIR/migrations.done"; exit 0; fi
 [ -f "$RUN_DIR/backup.done" ] || die "a verified backup is required before any migration"
 for f in "${MIGRATIONS[@]}"; do

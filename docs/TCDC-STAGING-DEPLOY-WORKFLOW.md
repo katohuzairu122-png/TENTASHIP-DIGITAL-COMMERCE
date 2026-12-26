@@ -71,3 +71,25 @@ Compatibility (offline, `tests/test_staging_migration_compat.py`): 0042 and 0043
 ## Verify-only run #8 and the truncated-value redaction gap (TCDC-STAGING-PIPELINE-R07)
 Run #7 stopped at the early input check (namespace had 31 characters, one dropped when saved); after the Owner re-saved it, run #8 (`verify-only`, source `e8a5487`) passed: pins equal, ledger at 43 receipts equal to source, 3 profiles and 2 MFA factors preserved, every profile granted, configuration generated and validated before any remote step, offline dry run uploads the verified bundle unchanged with 31 assets and the expected bindings, existing Worker secrets recorded by name (2), Time Travel bookmark recorded, backup verified (123 tables, 192 rows). Nothing remote was changed.
 Finding: wrangler prints long variable values truncated (first characters plus `...`). The exact-value redaction did not match the truncated text, so the dry-run log in the evidence artifact contained roughly the first 40 characters of the Access audience tag. The GitHub console log did not contain it. The tag is not a credential (it is carried in every Access token) but it must not be in artifacts. `redact` now also removes any run that starts with the first 12 characters of a secret value; regression test added with a fake wrangler that truncates values. Delete the evidence artifact of run #8 if you want it gone.
+
+## TCDC-STAGING-BASELINE-AUTO-01 — Automatic staging Worker baseline (2026-12-26)
+
+**Development status: IMPLEMENTED — VALIDATION PENDING. This change does not deploy or migrate.** This section supersedes the historical one-time owner configuration step requiring `STAGING_BASELINE_VERSION_PREFIX`; other historical run records above are retained for audit.
+
+### What changed
+- The protected manual workflow no longer reads or requires `vars.STAGING_BASELINE_VERSION_PREFIX`. Owners do not need to rotate an environment variable when the staging Worker version changes.
+- **After the existing fixed-account, pinned bundle, migration receipt and foreign-key checks**, the preflight reads the current, authenticated `tentaship-commerce-staging` live deployment through Wrangler. It validates the full UUID and writes it to the private `RUN_DIR/BASELINE_VERSION` snapshot.
+- Immediately **before migration**, the pipeline re-reads the current version and refuses any drift from that snapshot. The existing `40_deploy.sh` check also compares the complete live Worker version with the snapshot immediately before publishing.
+- The GitHub workflow's existing `concurrency: tcdc-staging-deploy` and Owner-approved protected `staging` Environment remain unchanged. A deployment still requires an exact pinned source commit, passed CI, explicit typed confirmation, verified backup, protected counts, migration ledger integrity, and post-deploy acceptance.
+
+### Important distinction: discovery is not authorization
+A live Worker version read from Cloudflare is *observed state*, not a claim that any arbitrary Worker is approved. An out-of-band Worker change **before** the snapshot can only be detected by comparing it to an independent deployment provenance record; automatic discovery alone does not do that. As a result, the existing environment approval, Cloudflare account and fixed Worker identity, approved source pins, database/backup checks, and audit review are mandatory. An out-of-band drift **after** the snapshot blocks migration or deployment. No unattended or automatic deployments are enabled.
+
+### Owner operating procedure
+1. Preserve the `staging` required-reviewer and branch restrictions.
+2. Merge this change only after the offline tests and hosted CI pass; do not merge it as part of a staging deployment.
+3. The old environment variable may remain configured but is ignored. It can be removed later as a separate settings cleanup.
+4. Before any *new release*, update release pins and migration plans through their own approved workflow. This block does not extend the currently pinned 0044–0046 release to future migrations.
+5. Start the manual `verify-only` workflow first, inspect version and evidence, then separately approve `deploy` when appropriate.
+
+**No production changes authorized.** Existing database/Worker recovery policy remains forward-fix only when MFA factors exist.
