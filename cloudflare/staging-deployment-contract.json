@@ -242,6 +242,7 @@
   ],
   "access": {
     "status": "created_and_policy_verified",
+    "ownerApprovedSessionTarget": {"applicationDuration": "24h", "policyDuration": "24h", "workerMaxLifetimeSeconds": 86400, "status": "approved_target_pending_reviewed_release_and_live_alignment"},
     "hostname": "commerce-staging.tentaship.com",
     "existingOrganizationVerified": true,
     "sessionDuration": "1h",
