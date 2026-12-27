@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
 import {createPublicBoundary,publicConfig} from '../public-access.mjs';
 import {createD1Core} from './application-core-d1.mjs';
+import {makeFixture,ids,tok} from './attendance-fixture.mjs';
 
 const env={TCDC_ENVIRONMENT:'production',TCDC_RUNTIME:'public-production-v1',TCDC_EXPIRY_ENABLED:'0',TCDC_PUBLIC_HOST:'tentaship.uk',TCDC_NAMESPACE:'a'.repeat(32)};
 function request(path='/',{method='GET',host='tentaship.uk',ip='203.0.113.5',headers={},body}={}){
@@ -46,4 +47,21 @@ test('core serves discovery anonymously but refuses requests rejected by the pub
   assert.equal((await app(request('/api/v1/auth/register',{method:'POST',body:'{}'}))).status,403);
   assert.equal(dbCalls,before);
   assert.throws(()=>createD1Core({db,custody:randomBytes(32),environment:'public-production',origin:()=> 'test',loadAsset:async()=>''}));
+});
+
+test('public production does not grant merchant or institutional privileges',async t=>{
+  const fixture=await makeFixture(t,'public-access-01-tenant',{enforceMfa:false});
+  const app=createD1Core({db:fixture.db,custody:randomBytes(32),environment:'public-production',
+    origin:()=> 'ignored',authorizeStaging:createPublicBoundary(env),loadAsset:async()=>'<html>fixture</html>'});
+  const api=(path,token)=>app(request(path,{headers:token?{Authorization:'Bearer '+token}:{}}));
+  const overview='/api/v1/businesses/'+ids.bizA+'/overview';
+  const anonymous=await api(overview);
+  assert.notEqual(anonymous.status,200,'anonymous merchant overview must not succeed');
+  assert.ok([401,403,404].includes(anonymous.status),'merchant overview rejects anonymous requests');
+  const other=await api(overview,tok.ownerB);
+  assert.notEqual(other.status,200,'cross-tenant merchant overview must not succeed');
+  const owner=await api(overview,tok.ownerA);
+  assert.equal(owner.status,200,'authorized same-tenant merchant continues functioning');
+  const admin=await api('/api/v1/platform/free-onboarding');
+  assert.notEqual(admin.status,200,'anonymous platform operation must not succeed');
 });
