@@ -54,6 +54,7 @@ jobs:
       - name: Synthetic pilot and offline recovery
         run: python scripts/pcom_b08_pilot.py
       - name: Public production boundary and route regression tests
+        if: matrix.python == '3.13' # pinned Node dependencies installed by the preceding pipeline step
         run: node --test cloudflare/rehearsal/public-access.test.mjs cloudflare/rehearsal/production-access.test.mjs cloudflare/rehearsal/staging-access.test.mjs
       - name: Static and JavaScript contract checks
         run: |
