@@ -18,8 +18,9 @@ class UatFinalR01(unittest.TestCase):
             h = (S / f'{p}.html').read_text()
             for i in ['reference', 'secret']:
                 tag = re.search(rf'<input id="{i}"[^>]*>', h).group(0)
-                for need in ['autocomplete="off"', 'spellcheck="false"', 'autocapitalize="off"', 'data-private-field', 'readonly', 'pattern="']:
+                for need in ['autocomplete="off"', 'spellcheck="false"', 'autocapitalize="off"', 'data-private-field', 'data-lpignore', 'pattern="']:
                     self.assertIn(need, tag, f'{p}:{i}:{need}')
+                self.assertNotIn('readonly', tag, 'readonly breaks assistive input and automation')
                 self.assertNotRegex(tag, r'name="(user|username|email|password)"')
             self.assertIn('type="password"', re.search(r'<input id="secret"[^>]*>', h).group(0))
 
