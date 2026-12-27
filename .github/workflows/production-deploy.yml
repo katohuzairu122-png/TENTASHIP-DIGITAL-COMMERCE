@@ -1,0 +1,171 @@
+name: TCDC production deploy (Owner-authorized, manual, DISABLED until every release gate passes)
+# TCDC-PRODUCTION-FINAL-R02. Deploys ONLY the existing restricted production Worker (tentaship-commerce-production, D1 tentaship-commerce-db-production, R2 media bucket)
+# on tentaship.uk, ONLY from an exact pinned commit on the default branch, ONLY after a person with access to the protected GitHub Environment "production" approves.
+# It never runs on push, pull_request or schedule. verify-only changes nothing remote. deploy mode ALSO requires: repository variable PRODUCTION_DEPLOY_ENABLED=true,
+# every gate in scripts/production-deploy/GATES.json passed with evidence, the exact typed confirmation and a filled RELEASE.pin. All are absent by default.
+# Cloudflare credentials, TCDC_NAMESPACE and TCDC_ACCESS_AUD exist only as secrets of the "production" Environment. See docs/TCDC-PRODUCTION-DEPLOY-WORKFLOW.md.
+on:
+  workflow_dispatch:
+    inputs:
+      source_commit:
+        description: 'Full 40-character SOURCE commit to deploy (the reviewed release commit). Must equal SOURCE_COMMIT in RELEASE.pin on the branch this workflow runs from.'
+        required: true
+        type: string
+      mode:
+        description: 'verify-only makes no remote change (preflight + verified backup). deploy migrates 0047, deploys and accepts (disabled until every gate passes).'
+        required: true
+        type: choice
+        options: [verify-only, deploy]
+        default: verify-only
+      confirmation:
+        description: 'Type exactly: DEPLOY TO PRODUCTION   (verify-only needs no confirmation)'
+        required: false
+        type: string
+      expected_profiles:
+        description: 'FORWARD RECOVERY only (migration 0047 already applied, 47 receipts): the protected profile count recorded before the migration. Leave empty otherwise.'
+        required: false
+        type: string
+      expected_mfa:
+        description: 'FORWARD RECOVERY only: the MFA factor count recorded before the migration. Leave empty otherwise.'
+        required: false
+        type: string
+permissions:
+  contents: read
+  checks: read
+concurrency:
+  group: tcdc-production-deploy
+  cancel-in-progress: false
+jobs:
+  authorize:
+    name: authorize-and-verify-source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35   # includes the bounded CI wait below; this job holds no secrets
+    outputs:
+      commit: ${{ steps.gate.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4   # the CI gate script comes from the default branch this run executes from (never from the release commit)
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/staging-deploy
+            scripts/production-deploy
+      - name: Refuse anything but a typed, well-formed request on the default branch
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SRC: ${{ inputs.source_commit }}
+          MODE: ${{ inputs.mode }}
+          CONFIRM: ${{ inputs.confirmation }}
+          EP: ${{ inputs.expected_profiles }}
+          EM: ${{ inputs.expected_mfa }}
+        run: |
+          set -euo pipefail
+          [ "${{ github.ref }}" = "refs/heads/${{ github.event.repository.default_branch }}" ] || { echo "::error::run this workflow from the default branch only"; exit 1; }
+          [[ "$SRC" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::source_commit must be a full 40-character lowercase SHA"; exit 1; }
+          for kv in "expected_profiles=$EP" "expected_mfa=$EM"; do v="${kv#*=}"; [ -z "$v" ] || [[ "$v" =~ ^[0-9]{1,6}$ ]] || { echo "::error title=Invalid input::${kv%%=*} must be empty or a whole number"; exit 1; }; done
+          if [ "$MODE" = deploy ] && [ "$CONFIRM" != "DEPLOY TO PRODUCTION" ]; then echo "::error::deploy requires the exact confirmation text"; exit 1; fi
+          # Production deploy mode is DISABLED by default: it needs an explicit repository variable AND every release gate recorded as passed with evidence.
+          if [ "$MODE" = deploy ]; then
+            [ "${{ vars.PRODUCTION_DEPLOY_ENABLED }}" = "true" ] || { echo "::error title=Production deploy disabled::set the repository variable PRODUCTION_DEPLOY_ENABLED=true only after the Owner authorises the release"; exit 1; }
+            node scripts/production-deploy/check_gates.mjs || { echo "::error title=Release gates open::every gate in scripts/production-deploy/GATES.json must be passed with evidence"; exit 1; }
+          fi
+          # Every GitHub API call goes through one wrapper so a failure names the endpoint, the HTTP problem and the likely cause (never empty, never a secret).
+          ghj() { local out; if ! out=$(gh api "$1" 2>"$RUNNER_TEMP/gh.err"); then echo "::error title=GitHub API request failed::GET $1 -> $(head -c 300 "$RUNNER_TEMP/gh.err" | tr '\n' ' ') (a 403 here means the workflow token lacks read access to this endpoint; a 404 means the commit or run does not exist)"; return 1; fi; printf '%s' "$out"; }
+          # The pinned commit must be reachable from the default branch (i.e. reviewed and merged by the Owner).
+          code=$(ghj "repos/${{ github.repository }}/compare/${{ github.event.repository.default_branch }}...$SRC" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).status||"unknown")}catch{console.log("unknown")}})') || exit 1
+          case "$code" in identical|behind) ;; *) echo "::error title=Release commit not on main::commit $SRC is not an ancestor of the default branch (compare status: $code); merge it first or check the commit id"; exit 1;; esac
+          # Hosted CI must be green on BOTH the release commit and the commit this run executes from. Only PENDING checks are waited for (bounded);
+          # any failed, missing, cancelled or unreadable evidence fails immediately. The gate never counts this workflow's own jobs.
+          gate_commit() { # $1 sha  $2 role
+            local sha="$1" role="$2" attempt=0 rc
+            while :; do
+              ghj "repos/${{ github.repository }}/commits/$sha/check-runs?per_page=100" >"$RUNNER_TEMP/checks-$sha.json" || return 1
+              ghj "repos/${{ github.repository }}/actions/runs?head_sha=$sha&per_page=100" >"$RUNNER_TEMP/runs-$sha.json" || return 1
+              rc=0; node scripts/staging-deploy/ci_gate.mjs "$RUNNER_TEMP/checks-$sha.json" "$RUNNER_TEMP/runs-$sha.json" "$sha" "$role" || rc=$?
+              [ "$rc" = 0 ] && return 0
+              [ "$rc" = 2 ] || return 1
+              attempt=$((attempt+1)); [ "$attempt" -lt 50 ] || { echo "::error title=CI still running::checks on $role ${sha:0:7} did not finish within 25 minutes; re-run this workflow when they complete"; return 1; }
+              echo "waiting 30s for CI on $role ${sha:0:7} (attempt $attempt/50)"; sleep 30
+            done
+          }
+          gate_commit "$SRC" "release commit" || exit 1
+          gate_commit "${{ github.sha }}" "run commit" || exit 1
+          echo "commit=$SRC" >>"$GITHUB_OUTPUT"
+  deploy:
+    name: production-${{ inputs.mode }}
+    needs: authorize
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: production   # Required reviewers + branch restriction are configured on this Environment by the Owner.
+    env:
+      MODE: ${{ inputs.mode }}   # Secrets are NOT job-level: only the two steps that need them receive them (not npm, git, build or package steps).
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Require the Environment secrets and the issuer variable (values are never printed)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          TCDC_NAMESPACE: ${{ secrets.TCDC_NAMESPACE }}
+          TCDC_ACCESS_AUD: ${{ secrets.TCDC_ACCESS_AUD }}
+          TCDC_ACCESS_ISSUER: ${{ vars.TCDC_ACCESS_ISSUER }}
+        run: |
+          for v in CLOUDFLARE_API_TOKEN TCDC_NAMESPACE TCDC_ACCESS_AUD; do [ -n "${!v}" ] || { echo "::error::Environment secret $v is not configured"; exit 1; }; done
+          [[ "$TCDC_ACCESS_ISSUER" =~ ^https://[a-z0-9-]{1,63}\.cloudflareaccess\.com$ ]] || { echo "::error::Environment variable TCDC_ACCESS_ISSUER must be https://<team>.cloudflareaccess.com (not a secret)"; exit 1; }
+          echo "::add-mask::$TCDC_NAMESPACE"; echo "::add-mask::$TCDC_ACCESS_AUD"
+          # Format check BEFORE anything is built or contacted: prints lengths and character classes only, never a value.
+          node scripts/staging-deploy/check_inputs.mjs   # shared, resource-agnostic format check
+      - name: The pins on this branch must name the requested release commit
+        run: |
+          source scripts/production-deploy/RELEASE.pin
+          case "${SOURCE_COMMIT:-UNSET}" in UNSET*|"") echo "::error::scripts/production-deploy/RELEASE.pin is not filled in; nothing may be deployed"; exit 1;; esac
+          [ "$SOURCE_COMMIT" = "${{ needs.authorize.outputs.commit }}" ] || { echo "::error::RELEASE.pin SOURCE_COMMIT is $SOURCE_COMMIT, not the requested commit"; exit 1; }
+      - name: Install pinned bundle tools (no scripts)
+        run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund esbuild@0.25.2 qrcode-generator@1.4.4 wrangler@4.176.0
+      - name: Build the release package twice and require identical bytes
+        run: |
+          python scripts/staging_package.py "${{ needs.authorize.outputs.commit }}" "$RUNNER_TEMP/pkg-a"
+          python scripts/staging_package.py "${{ needs.authorize.outputs.commit }}" "$RUNNER_TEMP/pkg-b"
+          a=$(sha256sum "$RUNNER_TEMP"/pkg-a/tentaship-commerce-worker-*.mjs | cut -d' ' -f1); b=$(sha256sum "$RUNNER_TEMP"/pkg-b/tentaship-commerce-worker-*.mjs | cut -d' ' -f1)
+          test "$a" = "$b" || { echo "::error::bundle is not reproducible"; exit 1; }
+          python scripts/production-deploy/verify_package.py "$RUNNER_TEMP/pkg-a"
+          ( cd "$RUNNER_TEMP/pkg-a" && sha256sum -c SHA256SUMS )
+      - name: Unpack the exact source from the verified archive
+        run: |
+          mkdir -p "$RUNNER_TEMP/src" && unzip -q "$RUNNER_TEMP"/pkg-a/TCDC-*-cumulative-source.zip -d "$RUNNER_TEMP/src"
+          test -f "$RUNNER_TEMP/src/migrations/0047_capacity.sql"
+      - name: Production pipeline (${{ inputs.mode }})
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          TCDC_NAMESPACE: ${{ secrets.TCDC_NAMESPACE }}
+          TCDC_ACCESS_AUD: ${{ secrets.TCDC_ACCESS_AUD }}
+          TCDC_ACCESS_ISSUER: ${{ vars.TCDC_ACCESS_ISSUER }}
+          EP: ${{ inputs.expected_profiles }}
+          EM: ${{ inputs.expected_mfa }}
+        run: |
+          export EXPECT_PROFILES="$EP" EXPECT_MFA="$EM"
+          # The protected preflight discovers the current version from the authenticated,
+          # fixed-name production Worker and records its FULL version ID. The migration and
+          # deploy stages refuse any concurrent version drift. No manually rotated variable.
+          export RUN_DIR="$RUNNER_TEMP/run" SRC_DIR="$RUNNER_TEMP/src" BUNDLE_FILE="$(ls $RUNNER_TEMP/pkg-a/tentaship-commerce-worker-*.mjs)"
+          export WRANGLER_CMD="$GITHUB_WORKSPACE/node_modules/.bin/wrangler"
+          export RELEASE_PIN_FILE="$GITHUB_WORKSPACE/scripts/production-deploy/RELEASE.pin"
+          bash scripts/production-deploy/run.sh
+      - name: Redacted audit evidence (no secrets, no database export)
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/evidence"; for f in EVIDENCE.txt BACKUP.SHA256 backup-verify.txt BASELINE_VERSION NEW_VERSION COUNTS receipts-baseline.json receipts-after.json counts-at-export.json COUNTS SECRET_NAMES inputs.txt dry-run.redacted.log deploy.redacted.log failure.redacted.log; do [ -f "$RUNNER_TEMP/run/$f" ] && cp "$RUNNER_TEMP/run/$f" "$RUNNER_TEMP/evidence/" || true; done
+          { echo "workflow_run=$GITHUB_RUN_ID mode=$MODE commit=${{ needs.authorize.outputs.commit }} actor=$GITHUB_ACTOR"; } >"$RUNNER_TEMP/evidence/RUN.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: production-deploy-evidence-${{ github.run_id }}
+          path: ${{ runner.temp }}/evidence
+          retention-days: 90

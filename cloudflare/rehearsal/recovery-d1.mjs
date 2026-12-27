@@ -10,7 +10,7 @@ const sha=x=>createHash('sha256').update(x).digest('hex');
 function need(x){if(!x)throw Error('offline_restore_rejected');}
 export async function quarantineRestoredDatabase(db,{environment,sourceNamespace,destinationNamespace,migrations}){
  need(environment==='test'&&id(sourceNamespace)&&id(destinationNamespace)&&sourceNamespace!==destinationNamespace&&Array.isArray(migrations)&&
- [33,34,35,36,37,38,39,40,41,42,43,44,45,46].includes(migrations.length)&&
+ [33,34,35,36,37,38,39,40,41,42,43,44,45,46,47].includes(migrations.length)&&
  migrations.every((m,i)=>
    m&&typeof m.name==='string'&&
    new RegExp('^'+String(i+1).padStart(4,'0')+'_[a-z0-9_]+\\.sql$').test(m.name)&&
@@ -24,7 +24,7 @@ export async function quarantineRestoredDatabase(db,{environment,sourceNamespace
  const actual=await db.prepare("SELECT version,sha256 FROM schema_migrations ORDER BY version").all();
  need(actual.results.length===migrations.length&&actual.results.every((r,i)=>r.version===migrations[i].name&&r.sha256===migrations[i].digest));
  const fk=await db.prepare('PRAGMA foreign_key_check').all();need(fk.results.length===0);
- const media=await db.prepare("SELECT id,png,sha256 FROM product_media_objects ORDER BY id LIMIT 101").all();
+ const media=await db.prepare("SELECT id,png,sha256 FROM product_media_objects WHERE length(png)>1 ORDER BY id LIMIT 101").all();
  need(media.results.length<=100);
  for(const row of media.results){need(Array.isArray(row.png)&&row.png.length<=524288&&row.png.every(n=>Number.isInteger(n)&&n>=0&&n<=255));const b=Buffer.from(row.png);need(inspectPng(b)&&sha(b)===row.sha256);}
  const hashes=await db.prepare("SELECT request_hash FROM commerce_orders UNION SELECT request_hash FROM commercial_requests LIMIT 101").all();need(hashes.results.length<=100);
@@ -76,7 +76,7 @@ export async function reconstructQuarantinedMedia(db,bucket,{environment,namespa
   need(marker&&marker.size===32&&await marker.text()===namespace);
  };
  await check();
- const rows=(await db.prepare("SELECT id,business_id,png,sha256 FROM product_media_objects ORDER BY id LIMIT 101").all()).results;
+ const rows=(await db.prepare("SELECT id,business_id,png,sha256 FROM product_media_objects WHERE length(png)>1 ORDER BY id LIMIT 101").all()).results;
  need(rows.length<=100);
  const verified=[];
  for(const row of rows){

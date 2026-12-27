@@ -845,10 +845,10 @@ async function renderSettings(root,url,classification,prod,svc){
   if(e.plan==='free_onboarding'){
    box.append(node('p',L('Free to start')),node('p',L('Your business is on the free plan. No card or payment details are collected and there is no paid subscription.')));
    const dl=node('dl');dl.className='review-list';
-   dl.append(node('dt',L('Listings')),node('dd',e.listings_used+' / '+e.listing_limit),node('dt',L('Orders')),node('dd',e.orders_permitted_by_overlay?L('Allowed'):L('Not allowed')),node('dt',L('Requests and quotations')),node('dd',e.requests_permitted_by_overlay?L('Allowed'):L('Not allowed')));
+   dl.append(node('dt',L('Listings')),node('dd',e.listing_limit==null?String(e.listings_used):e.listings_used+' / '+e.listing_limit),node('dt',L('Orders')),node('dd',e.orders_permitted_by_overlay?L('Allowed'):L('Not allowed')),node('dt',L('Requests and quotations')),node('dd',e.requests_permitted_by_overlay?L('Allowed'):L('Not allowed')));
    box.append(dl,node('p',L('Paid plans are not available. Free limits can change; your orders and history are always kept.')));
   }else if(e.plan==='operator_tier'){
-   box.append(node('p',L('Plan set by Tentaship')),node('p',e.listings_used+' / '+e.listing_limit+' '+L('listings')));
+   box.append(node('p',L('Plan set by Tentaship')),node('p',(e.listing_limit==null?String(e.listings_used):e.listings_used+' / '+e.listing_limit)+' '+L('listings')));
   }else{
    box.append(node('p',L('No active plan')),node('p',L('You can keep preparing items privately. New listings, orders and requests are paused until Tentaship turns the free plan on for your business.')));
   }

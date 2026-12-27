@@ -15,6 +15,7 @@ import {quoteCheckout,checkoutOptions} from './quote-checkout-d1.mjs';
 import {getContact,putContact,publicContact,publicLinks,guestOrderLinks,shareDeliveryLocation,guestDeliveryLocationStatus,merchantOrderLinks} from './contact-links-d1.mjs';
 import {guestMessages,merchantMessages,guestPostMessage,merchantPostMessage} from './request-messages-d1.mjs';
 import {financeView,changeFinance,checkoutView,changeCheckoutProgress,submitPersonalCheckout,recoverPersonalCheckout,merchantCheckoutSettings} from './checkout-finance-http-d1.mjs';
+import {bindCapacity,parseCapacity,capacitySnapshot,reconcileCapacity} from './capacity-d1.mjs';
 import {accountView,profileList,createProfile,profileView,profileLocations,addLocation,renameLocation,retireLocation,merchantInbox,merchantEntitlement,changeWorkspace} from './onboarding-d1.mjs';
 import {readCatalogue,createCatalogue,updateCatalogue,createEntry,replaceBaseDetails,publicCatalogue,publicPersonalCatalogue,storefrontView,configureStorefront,resolveAlias} from './catalogue-authoring-d1.mjs';
 import {stockView,initializeStock,reconcileStock} from './inventory-authoring-d1.mjs';
@@ -206,6 +207,8 @@ function commerceRoute(path,method){
  if(update)return method==='POST'?['POST',['kind','expected_revision','reason'],(db,k,d,ip,t)=>incidentUpdates(db,k,t,update[1],d)]:['GET',[],(db,k,d,ip,t)=>incidentUpdates(db,k,t,update[1])];
  const page=/^\/api\/v1\/platform\/audit-page\/([0-9]{1,19})$/.exec(path);
  if(page)return ['GET',[],(db,k,d,ip,t)=>auditPage(db,k,t,Number(page[1]))];
+ if(path==='/api/v1/platform/capacity')return method==='GET'?['GET',[],(db,k,d,ip,t)=>capacitySnapshot(db,k,t)]:null;
+ if(path==='/api/v1/platform/capacity/reconcile')return method==='POST'?['POST',[],(db,k,d,ip,t)=>reconcileCapacity(db,k,t)]:null;
  if(path==='/api/v1/platform/free-onboarding')return method==='PUT'?['PUT',['enabled','listing_limit','orders','requests','expected_revision','reason'],(db,k,d,ip,t)=>setFreeOnboardingPolicy(db,k,t,d)]:['GET',[],(db,k,d,ip,t)=>freeOnboardingPolicy(db,k,t)];
  const prv=/^\/api\/v1\/platform\/publication-reviews(?:\/([a-f0-9]{32}))?$/.exec(path);
  if(prv){const [,id]=prv;if(!id)return method==='GET'?['GET',[],(db,k,d,ip,t)=>listReviews(db,k,t)]:null;return method==='POST'?['POST',['decision','expected_revision','reason'],(db,k,d,ip,t)=>decideReview(db,k,t,id,d)]:['GET',[],(db,k,d,ip,t)=>readReview(db,k,t,id)];}
@@ -311,7 +314,8 @@ const institutional={
  '/api/v1/institutional/authority/activate':['POST',[],(db,k,d,ip,t)=>activateNamedAuthority(db,k,t)]
 };
 // Explicitly inject trusted origin at transport boundary. Never trust request headers for IP.
-export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=null,purgeReplicas=null,authorizeStaging=null,mailer=disabledMailer,defer=null,mfaRing=null}){
+export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=null,purgeReplicas=null,authorizeStaging=null,mailer=disabledMailer,defer=null,mfaRing=null,capacity=null}){
+ bindCapacity(db,capacity??parseCapacity({}));
  const restricted=environment==='restricted-staging'||environment==='restricted-production';
  const publicProduction=environment==='public-production';
  if(!['test','restricted-staging','restricted-production','public-production'].includes(environment)||(environment==='test'&&authorizeStaging!==null)||((restricted||publicProduction)&&typeof authorizeStaging!=='function')||typeof db?.prepare!=='function'||typeof db?.batch!=='function'||!(custody instanceof Uint8Array)||custody.length!==32||typeof origin!=='function'||typeof loadAsset!=='function'||(loadMedia!==null&&typeof loadMedia!=='function'))throw Error('isolated_test_composition_required');
@@ -422,7 +426,7 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(url.pathname==='/api/v1/auth/sessions/revoke-all'||/^\/api\/v1\/businesses\/[a-f0-9]{32}\/pcom\/locations\/[a-f0-9]{32}\/retire$/.test(url.pathname))await requireRecentAuth(db,token);
     const d=route[1].length?await body(req,route[1],route[4]):{};
     const result=await route[2](db,custody,d,ip,token,mailer,defer,mfaRing??custody);
-    if(result&&Array.isArray(result.purge)){const m=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/media\/cleanup$/.exec(url.pathname);result.replicas_purged=m&&purgeReplicas?await purgeReplicas(m[1],result.purge):0;delete result.purge;}
+    if(result&&Array.isArray(result.purge)){const m=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/media\/cleanup$/.exec(url.pathname);result.replicas_purged=m&&purgeReplicas?await purgeReplicas(m[1],result.purge,result.purge_keys||[]):0;delete result.purge;delete result.purge_keys;}
     const extra={};
     if(url.pathname==='/api/v1/auth/login'&&result?.access_token&&!result.scope)extra['Set-Cookie']=sessionCookie(url,result.access_token,28800);
     else if(['/api/v1/auth/logout','/api/v1/auth/sessions/revoke-all','/api/v1/auth/password'].includes(url.pathname))extra['Set-Cookie']=sessionCookie(url,'',0);
@@ -437,6 +441,8 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(['invalid_credentials','platform_authentication_required'].includes(code))return reply(401,{error:'invalid_credentials'});
     if(code==='mfa_required')return reply(401,{error:code});
     if(['mfa_already_enrolled','mfa_not_pending','mfa_not_enrolled'].includes(code))return reply(409,{error:code});
+    if(code==='capacity_restricted')return reply(503,{error:code,message:'Tentaship has reached its safe capacity for new accounts, products or pictures. Your existing business, customers and orders are not affected. Please try again later.',retry:true});
+    if(code==='capacity_configuration_invalid')return reply(503,{error:'storage_unavailable'});
     if(code==='mfa_unavailable')return reply(503,{error:code});
     if(code==='institutional_unavailable')return reply(403,{error:code});
     if(code==='transition_not_allowed')return reply(409,{error:code});

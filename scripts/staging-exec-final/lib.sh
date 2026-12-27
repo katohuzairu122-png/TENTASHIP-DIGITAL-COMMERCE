@@ -8,7 +8,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$HERE/RELEASE.pin"
 case "${SOURCE_COMMIT:-UNSET}" in UNSET*|"") echo "STOP: RELEASE.pin is not filled in. The Owner-reviewed release package must be pinned first." >&2; exit 1;; esac
 [[ "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ && "$BUNDLE_SHA256" =~ ^[0-9a-f]{64}$ && "$ASSET_COUNT" =~ ^[0-9]+$ ]] || { echo "STOP: RELEASE.pin has malformed values" >&2; exit 1; }
-export SOURCE_COMMIT BUNDLE_SHA256 ASSET_COUNT MIGRATION_0044_SHA256 MIGRATION_0045_SHA256 MIGRATION_0046_SHA256
+export SOURCE_COMMIT BUNDLE_SHA256 ASSET_COUNT MIGRATION_0044_SHA256 MIGRATION_0045_SHA256 MIGRATION_0046_SHA256 MIGRATION_0047_SHA256
 export CLOUDFLARE_ACCOUNT_ID=b0ca727d821092e2e14720223ac07edb      # INFINICUS LLC
 export DB_NAME=tentaship-commerce-db-staging
 export WORKER=tentaship-commerce-staging
@@ -16,9 +16,9 @@ export HOST=commerce-staging.tentaship.com
 export WRANGLER_SEND_METRICS=false
 export CI=1
 ROOT="${TCDC_EXEC_ROOT:-/d/TCDC-staging-exec-final}"                      # private backup/run area on D: (Git Bash path style)
-EXPECTED_RECEIPTS_BEFORE=43; EXPECTED_LAST_BEFORE=0043_free_onboarding.sql; EXPECTED_RECEIPTS_AFTER=46; EXPECTED_LAST_AFTER=0046_trust_support.sql
+EXPECTED_RECEIPTS_BEFORE=43; EXPECTED_LAST_BEFORE=0043_free_onboarding.sql; EXPECTED_RECEIPTS_AFTER=47; EXPECTED_LAST_AFTER=0047_capacity.sql   # fallback scripts support 43 -> 47 only; a ledger already at 46 uses the protected workflow (applies 0047 alone)
 EXPECTED_BASELINE_PREFIX=82cf3c08   # Worker version deployed by the RFINAL staging run (read from live by preflight; must match)
-MIGRATIONS=(0044_session_policy.sql 0045_media_cleanup.sql 0046_trust_support.sql); PIN_OF(){ case "$1" in 0044_*) echo "$MIGRATION_0044_SHA256";; 0045_*) echo "$MIGRATION_0045_SHA256";; 0046_*) echo "$MIGRATION_0046_SHA256";; esac; }
+MIGRATIONS=(0044_session_policy.sql 0045_media_cleanup.sql 0046_trust_support.sql 0047_capacity.sql); PIN_OF(){ case "$1" in 0044_*) echo "$MIGRATION_0044_SHA256";; 0045_*) echo "$MIGRATION_0045_SHA256";; 0046_*) echo "$MIGRATION_0046_SHA256";; 0047_*) echo "$MIGRATION_0047_SHA256";; esac; }
 WR(){ npx --yes wrangler@4.176.0 "$@"; }
 say(){ printf '\n== %s\n' "$*"; }
 ok(){ printf '   OK   %s\n' "$*"; }

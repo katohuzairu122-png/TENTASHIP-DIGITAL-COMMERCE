@@ -1,0 +1,6 @@
+# Release pin for the PRODUCTION deployment (migration 0047 capacity counters + the capacity-protected Worker). Plain KEY=VALUE, sourced by common.sh.
+# UNSET until the Owner-reviewed release commit exists: a pins-only change made AFTER the merge, from that merge commit. Nothing runs while SOURCE_COMMIT is UNSET.
+SOURCE_COMMIT=UNSET
+BUNDLE_SHA256=UNSET
+ASSET_COUNT=UNSET
+MIGRATION_0047_SHA256=75e9b55775eb156b5d9ff890be8e5105650143fa712926cf96c155a82b923e5d

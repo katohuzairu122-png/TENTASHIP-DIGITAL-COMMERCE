@@ -1,11 +1,12 @@
 // Native Workers entrypoint. Local rehearsal or explicit Access-gated synthetic staging only.
 import {Buffer} from 'node:buffer';
 import {createD1Core} from './rehearsal/application-core-d1.mjs';
-import {createMediaReader,createMediaPurger} from './rehearsal/r2-media-d1.mjs';
+import {createMediaReader,createMediaPurger,bindMediaStore} from './rehearsal/r2-media-d1.mjs';
 import {runExpiryTick} from './rehearsal/expiry-jobs-d1.mjs';
 import {assertEnvironment} from './rehearsal/environment-isolation-d1.mjs';
 import {cloudflareMailer} from './rehearsal/email-d1.mjs';
 import {ringFromEnv} from './rehearsal/mfa-core-d1.mjs';
+import {parseCapacity} from './rehearsal/capacity-d1.mjs';
 import {createStagingBoundary,stagingConfig} from './staging-access.mjs';
 import {createPublicBoundary,publicConfig} from './public-access.mjs';
 const unavailable=()=>new Response(JSON.stringify({error:'runtime_unavailable'}),{status:503,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
@@ -46,7 +47,9 @@ export default {
    const custody=Buffer.from(env.TCDC_MFA_CUSTODY,'hex');
    // Email delivery stays disabled unless the Owner configures all of: mode, binding, sender and public https origin.
    const mailer=env.TCDC_EMAIL_MODE==='cloudflare'?cloudflareMailer(env.EMAIL,{from:env.TCDC_EMAIL_FROM,baseUrl:env.TCDC_PUBLIC_ORIGIN}):undefined;
-   const app=createD1Core({db:env.DB,custody,mfaRing:ringFromEnv(env,custody),mailer,defer:ctx&&typeof ctx.waitUntil==='function'?p=>ctx.waitUntil(p):null,environment:publicProduction?'public-production':env.TCDC_ENVIRONMENT==='production'?'restricted-production':staging?'restricted-staging':'test',authorizeStaging,origin:()=> 'isolated-worker',loadMedia:createMediaReader(env.DB,env.MEDIA,env.TCDC_NAMESPACE),purgeReplicas:createMediaPurger(env.MEDIA,env.TCDC_NAMESPACE),loadAsset:async file=>{
+   // R03B: new media is R2-canonical unless the Owner explicitly sets TCDC_MEDIA_STORE=d1 (rollback switch; existing R2 objects stay readable either way).
+   bindMediaStore(env.DB,{bucket:env.MEDIA,namespace:env.TCDC_NAMESPACE,mode:env.TCDC_MEDIA_STORE==='d1'?'d1':'r2'});
+   const app=createD1Core({db:env.DB,custody,capacity:parseCapacity(env),mfaRing:ringFromEnv(env,custody),mailer,defer:ctx&&typeof ctx.waitUntil==='function'?p=>ctx.waitUntil(p):null,environment:publicProduction?'public-production':env.TCDC_ENVIRONMENT==='production'?'restricted-production':staging?'restricted-staging':'test',authorizeStaging,origin:()=> 'isolated-worker',loadMedia:createMediaReader(env.DB,env.MEDIA,env.TCDC_NAMESPACE),purgeReplicas:createMediaPurger(env.MEDIA,env.TCDC_NAMESPACE,env.DB),loadAsset:async file=>{
     if(!allowed.has(file))throw Error('asset_unavailable');
     const asset=await env.ASSETS.fetch(new Request('https://assets.internal/'+file,{method:'GET'}));
     if(asset.status!==200)throw Error('asset_unavailable');

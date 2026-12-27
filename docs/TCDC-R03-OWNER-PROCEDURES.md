@@ -1,0 +1,27 @@
+# TCDC-PRODUCTION-FINAL-R03 — Owner execution procedures (nothing here has been executed)
+
+The agent has no Cloudflare write credential and cannot approve a GitHub Environment. Every step below is Owner-operated through the protected workflows. No secret value is ever written to Git, chat or logs.
+
+## 1. Staging: apply migrations to staging (R03E) — protected workflow `staging-deploy.yml`
+Ledger states handled: **43** (apply 0044–0047), **46** (apply 0047 only), **47** (nothing to migrate; forward recovery).
+1. Merge the R03 pull request. Note the merge commit `M` (full 40-hex id).
+2. Pins-only change: build the package from `M` with the workflow's package step (or `python scripts/staging_package.py M out`), then set in `scripts/staging-exec-final/RELEASE.pin`: `SOURCE_COMMIT=M`, `BUNDLE_SHA256=<bundle hash from the hosted build>`, `ASSET_COUNT=33`. Migration hashes are already pinned (0044–0047). Merge that pins-only PR; use ITS merge commit as `source_commit` input only if the pin names that same source (the pin must equal the requested commit).
+3. GitHub → Environments → `staging`: secrets `CLOUDFLARE_API_TOKEN`, `TCDC_NAMESPACE`, `TCDC_ACCESS_AUD`; variable `TCDC_ACCESS_ISSUER`.
+4. Run **staging-deploy** with `mode=verify-only` first. It verifies identity, pins, ledger (43/46/47 equal source bytes), a Time Travel bookmark and a verified SQL export, and changes nothing. Keep the evidence artifact.
+5. Run `mode=deploy`, confirmation `DEPLOY TO STAGING`. If the ledger is already at 46 or 47 also supply `expected_profiles` and `expected_mfa` from the earlier evidence.
+6. Staging acceptance (`docs/TCDC-STAGING-FINAL-02-ACCEPTANCE.md`): receipts = 47, `capacity_usage` = 4 rows, new pictures land in the staging R2 bucket, Access still blocks unauthenticated requests, MFA factors unchanged. Record the evidence in the PR.
+Rollback is forward-fix only (never re-promote a pre-0037 Worker). If a bad Worker is live, redeploy the previous pinned Worker only while 0047 remains additive (it is: the older Worker ignores `capacity_usage`, but pictures it uploads are D1-canonical and are not counted by the counters until `POST /api/v1/platform/capacity/reconcile` is run).
+
+## 2. Production prerequisites (R03G) — protected workflow `production-deploy.yml`, DISABLED
+1. **GitHub → Settings → Environments → New environment `production`**: required reviewers = the Owner; deployment branches = `main` only; no self-approval bypass.
+2. **Environment secrets (production values only):** `CLOUDFLARE_API_TOKEN` (new token; permissions: Workers Scripts Edit, D1 Edit, Workers R2 Storage Edit, Account Settings Read; no zone or DNS permission), `TCDC_NAMESPACE` (the production 32-hex namespace already in the Worker), `TCDC_ACCESS_AUD` (production Access application AUD). **Variable:** `TCDC_ACCESS_ISSUER` = `https://<team>.cloudflareaccess.com`.
+3. **Cloudflare Access (Zero Trust → Access → Applications):** one self-hosted application for `tentaship.uk` and `www.tentaship.uk` with an Allow policy limited to the named pilot identities (and the Owner). Do not add a Bypass/Everyone rule. Session duration ≤ 24 h. Copy the application's AUD into the Environment secret. Public registration stays off until the Owner ends the controlled pilot.
+4. **Support email:** choose the address (for example `support@tentaship.uk`), create it in Cloudflare Email Routing (destination = a mailbox you control, verified by Cloudflare), then set the Worker variables `TCDC_EMAIL_MODE=cloudflare`, `TCDC_EMAIL_FROM`, `TCDC_PUBLIC_ORIGIN=https://tentaship.uk` and the `EMAIL` binding in a reviewed config change. Email stays disabled until all are set. Provide the address so the in-app support text can be updated in a code change.
+5. **Credential rotation:** (a) create the new Cloudflare token, replace the Environment secret, run `verify-only`, delete the old token; (b) the exposed staging merchant/institutional password: `scripts/staging-exec-admin/admin.sh recover <account>` then the holder sets a new one; (c) `TCDC_MFA_CUSTODY` is not rotated by any workflow.
+6. **Cloudflare billing safety (USD 0):** Billing → Notifications: enable usage and spend alerts; confirm the account is on the Workers Free plan, R2 and D1 free allowances (see capacity doc); do not add a payment method for these products.
+7. **Production gates:** record evidence in `scripts/production-deploy/GATES.json`; fill `scripts/production-deploy/RELEASE.pin` from the merge commit (pins-only PR); set repository variable `PRODUCTION_DEPLOY_ENABLED=true` only for the release run.
+8. **Run order:** `verify-only` (backup bookmark + verified export, read-only) → review evidence → `deploy` with confirmation `DEPLOY TO PRODUCTION` → post-deployment acceptance (script `50_accept.sh` runs inside: receipts 47, 4 capacity rows, no unauthenticated 200, TLS verifies) → unset `PRODUCTION_DEPLOY_ENABLED`.
+9. **Post-deployment manual acceptance:** sign in as a pilot merchant through Access, create a profile, upload a picture (confirm it appears in the production R2 bucket), publish for review, confirm `/api/v1/platform/capacity` shows all levels `ok`, test the pause switch, test merchant MFA enrolment.
+
+## 3. Not authorized and not done by the agent
+Applying 0047 to staging or production, deploying any Worker, changing Access/DNS, rotating any credential, activating email, enabling public registration, and any payment or provider change.
