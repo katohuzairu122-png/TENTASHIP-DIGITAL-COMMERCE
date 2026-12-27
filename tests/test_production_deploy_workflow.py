@@ -42,16 +42,40 @@ class WorkflowProtection(unittest.TestCase):
             self.assertNotIn('infinicus_db', text, f.name)
 
 class DisabledByDefault(unittest.TestCase):
-    def test_release_pin_is_unset_so_common_refuses(self):
-        r = run('bash', '-c', 'RUN_DIR=$(mktemp -d) SRC_DIR=/nonexistent source scripts/production-deploy/common.sh')
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn('RELEASE.pin is not filled in', r.stderr)
-    def test_all_gates_open_in_the_repository(self):
+    def test_release_pin_unset_fixture_refuses(self):
+        # The checked-in pin must eventually be filled by the Owner in a pins-only PR.
+        # Separately prove that the runtime refuses both an unset and a partial pin.
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / 'RELEASE.pin'
+            for source, bundle, message in (
+                ('UNSET', 'UNSET', 'RELEASE.pin is not filled in'),
+                ('a' * 40, 'UNSET', 'RELEASE.pin has malformed values'),
+            ):
+                f.write_text(f'SOURCE_COMMIT={source}\nBUNDLE_SHA256={bundle}\nASSET_COUNT=33\nMIGRATION_0047_SHA256={"b" * 64}\n')
+                r = run('bash', '-c', 'RUN_DIR=$(mktemp -d) SRC_DIR=/nonexistent source scripts/production-deploy/common.sh',
+                        env={'RELEASE_PIN_FILE': str(f)})
+                self.assertNotEqual(r.returncode, 0)
+                self.assertIn(message, r.stderr)
+
+    def test_actual_gate_register_is_valid_and_open_fixture_refuses(self):
+        # Recording owner-approved evidence later must not require disabling this test.
         g = json.loads((PD / 'GATES.json').read_text())['gates']
-        self.assertGreaterEqual(len(g), 10)
-        self.assertTrue(all(v['status'] == 'open' and v['evidence'] == '' for v in g.values()))
+        self.assertEqual(len(g), 10)
+        for k, v in g.items():
+            self.assertIn(v['status'], ('open', 'passed'), k)
+            self.assertIsInstance(v['evidence'], str, k)
+            if v['status'] == 'open':
+                self.assertEqual(v['evidence'], '', k)
+            else:
+                self.assertGreaterEqual(len(v['evidence'].strip()), 8, k)
         r = run('node', 'scripts/production-deploy/check_gates.mjs')
-        self.assertEqual(r.returncode, 1); self.assertIn('production deployment is disabled', r.stderr)
+        self.assertEqual(r.returncode, 0 if all(v['status'] == 'passed' for v in g.values()) else 1)
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / 'g.json'
+            f.write_text(json.dumps({'gates': {k: {'status': 'open', 'evidence': ''} for k in g}}))
+            r = run('node', 'scripts/production-deploy/check_gates.mjs', str(f))
+            self.assertEqual(r.returncode, 1)
+            self.assertIn('production deployment is disabled', r.stderr)
     def test_gate_check_needs_every_gate_passed_with_evidence(self):
         g = json.loads((PD / 'GATES.json').read_text())
         with tempfile.TemporaryDirectory() as d:
@@ -63,6 +87,43 @@ class DisabledByDefault(unittest.TestCase):
             g['gates'][first] = {'status': 'open', 'evidence': 'recorded in run 123'}; f.write_text(json.dumps(g))
             self.assertEqual(run('node', 'scripts/production-deploy/check_gates.mjs', str(f)).returncode, 1)
             f.write_text(json.dumps({'gates': {}})); self.assertEqual(run('node', 'scripts/production-deploy/check_gates.mjs', str(f)).returncode, 1, 'empty gate list is refused')
+
+
+    def test_gate_checker_requires_every_named_mandatory_gate(self):
+        g = json.loads((PD / 'GATES.json').read_text())['gates']
+        passed = {k: {'status': 'passed', 'evidence': 'recorded in run 123'} for k in g}
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / 'g.json'
+            f.write_text(json.dumps({'gates': passed}))
+            self.assertEqual(run('node', 'scripts/production-deploy/check_gates.mjs', str(f)).returncode, 0)
+            for key in passed:
+                with self.subTest(missing=key):
+                    incomplete = {k: v for k, v in passed.items() if k != key}
+                    f.write_text(json.dumps({'gates': incomplete}))
+                    r = run('node', 'scripts/production-deploy/check_gates.mjs', str(f))
+                    self.assertEqual(r.returncode, 1)
+                    self.assertIn(key, r.stderr)
+                    # A replacement with positive evidence must not satisfy the missing named gate.
+                    incomplete['replacement_gate'] = {'status': 'passed', 'evidence': 'recorded in run 456'}
+                    f.write_text(json.dumps({'gates': incomplete}))
+                    self.assertEqual(run('node', 'scripts/production-deploy/check_gates.mjs', str(f)).returncode, 1)
+            f.write_text(json.dumps({'gates': {**passed, 'unexpected_gate': {'status': 'passed', 'evidence': 'recorded in run 123'}}}))
+            self.assertEqual(run('node', 'scripts/production-deploy/check_gates.mjs', str(f)).returncode, 1)
+
+    def test_gate_checker_refuses_malformed_gate_register(self):
+        g = json.loads((PD / 'GATES.json').read_text())['gates']
+        passed = {k: {'status': 'passed', 'evidence': 'recorded in run 123'} for k in g}
+        key = next(iter(passed))
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / 'g.json'
+            for payload in ('invalid json', '{}', '{"gates":null}', '{"gates":[]}',
+                            json.dumps({'gates': {**passed, key: None}}),
+                            json.dumps({'gates': {**passed, key: {'status': 'passed', 'evidence': 12345678}}})):
+                with self.subTest(payload=payload):
+                    f.write_text(payload)
+                    r = run('node', 'scripts/production-deploy/check_gates.mjs', str(f))
+                    self.assertEqual(r.returncode, 1)
+                    self.assertIn('production deployment is disabled', r.stderr)
 
 class IsolationAndConfig(unittest.TestCase):
     NS, AUD, ISS = 'a' * 32, 'b' * 40, 'https://example-team.cloudflareaccess.com'
@@ -113,7 +174,15 @@ class VerifyOnlyIsReadOnly(unittest.TestCase):
         c = (PD / 'common.sh').read_text()
         self.assertIn('EXPECTED_BEFORE=46; EXPECTED_AFTER=47', c); self.assertIn('0047_capacity.sql', c)
         pin = (PD / 'RELEASE.pin').read_text(); sha = __import__('hashlib').sha256((ROOT / 'migrations/0047_capacity.sql').read_bytes()).hexdigest()
-        self.assertIn('MIGRATION_0047_SHA256=' + sha, pin); self.assertIn('SOURCE_COMMIT=UNSET', pin)
+        values = dict(line.split('=', 1) for line in pin.splitlines() if line and not line.startswith('#'))
+        self.assertEqual(values['MIGRATION_0047_SHA256'], sha)
+        pins = [values[k] for k in ('SOURCE_COMMIT', 'BUNDLE_SHA256', 'ASSET_COUNT')]
+        if 'UNSET' in pins:
+            self.assertEqual(pins, ['UNSET'] * 3, 'a partial pin is not a valid release state')
+        else:
+            self.assertRegex(pins[0], r'^[0-9a-f]{40}$')
+            self.assertRegex(pins[1], r'^[0-9a-f]{64}$')
+            self.assertRegex(pins[2], r'^[1-9][0-9]*$')
     def test_all_scripts_parse(self):
         for f in PD.glob('*.sh'): self.assertEqual(run('bash', '-n', str(f)).returncode, 0, f.name)
 
