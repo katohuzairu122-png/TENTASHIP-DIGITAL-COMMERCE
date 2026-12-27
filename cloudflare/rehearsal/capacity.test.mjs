@@ -11,8 +11,8 @@ const png=readFileSync(new URL('../../scripts/r02/images/cappuccino.png',import.
 const J=async r=>({status:r.status,body:await r.json().catch(()=>null)});
 const hex=n=>n.toString(16).padStart(32,'0');
 function totp(seed,n){const b=Buffer.alloc(8);b.writeBigUInt64BE(BigInt(n));const m=createHmac('sha1',seed).update(b).digest();return String((m.readUInt32BE(m[19]&15)&0x7fffffff)%1000000).padStart(6,'0');}
-async function world(t,name){
-  const key=randomBytes(32),f=await makeFixture(t,name,{custody:key}),call=f.call;
+async function world(t,name,extra={}){
+  const key=randomBytes(32),f=await makeFixture(t,name,{custody:key,...extra}),call=f.call;
   const ok=async(p,m,d,tk,s=200)=>{const r=await J(await call(p,m,d,tk));assert.equal(r.status,s,m+' '+p+' '+JSON.stringify(r.body));return r.body;};
   const bad=async(p,m,d,tk,s,code)=>{const r=await J(await call(p,m,d,tk));assert.equal(r.status,s,m+' '+p+' '+JSON.stringify(r.body));if(code)assert.equal(r.body.error,code);return r.body;};
   // Named operator with a confirmed TOTP factor, then one-way authority activation (same path as the institutional console).
@@ -35,7 +35,8 @@ const used=async(w,r)=>w.f.db.prepare('SELECT used FROM capacity_usage WHERE res
 const actual={
   profiles:"SELECT COUNT(*) n FROM pcom_profiles",
   entries:"SELECT COUNT(*) n FROM catalogue_entries e WHERE NOT EXISTS(SELECT 1 FROM entry_lifecycle x WHERE x.business_id=e.business_id AND x.catalogue_id=e.catalogue_id AND x.entry_id=e.id AND x.state='archived')",
-  media_bytes:"SELECT COALESCE(SUM(length(png)),0) n FROM product_media_objects"};
+  media_bytes:"SELECT COALESCE((SELECT SUM(CASE WHEN length(png)=1 THEN 0 ELSE length(png) END) FROM product_media_objects),0)+COALESCE((SELECT SUM(size_bytes) FROM product_media_r2),0) n",
+  d1_media_bytes:"SELECT COALESCE(SUM(CASE WHEN length(png)=1 THEN 0 ELSE length(png) END),0) n FROM product_media_objects"};
 const consistent=async w=>{for(const [r,q] of Object.entries(actual))assert.equal(await used(w,r),await w.f.db.prepare(q).first('n'),'counter '+r);};
 async function menu(w,b){const biz='/api/v1/businesses/'+b,cat=(await w.ok(biz+'/catalogues','POST',{name:'Our menu'},w.tk,201)).id;return {biz,cat,cp:biz+'/catalogues/'+cat,rev:async()=>(await w.ok(biz+'/catalogues/'+cat,'GET',undefined,w.tk)).revision};}
 
@@ -49,10 +50,11 @@ test('configuration: Owner defaults, validated overrides, invalid values fail cl
     assert.throws(()=>parseCapacity(bad),/capacity_configuration_invalid/,JSON.stringify(bad));
 });
 
-test('media ceiling is capped by the database size limit it lives in (D1 Free: 500 MB per database)',()=>{
-  const cfg=parseCapacity({});assert.equal(cfg.database_bytes,524288000);assert.equal(ceilingOf(cfg,'media_bytes'),Math.floor(524288000*0.7));
-  assert.equal(ceilingOf(parseCapacity({TCDC_CAPACITY_DATABASE_BYTES:'10737418240'}),'media_bytes'),2147483648,'a larger verified database limit restores the configured 2 GB');
-  assert.equal(ceilingOf(parseCapacity({TCDC_CAPACITY_MEDIA_BYTES:'1000000'}),'media_bytes'),1000000);
+test('R03B ceilings: 2 GB aggregate media, 350 MB D1 operational ceiling, D1-resident media limited to a share of it',()=>{
+  const cfg=parseCapacity({});assert.equal(cfg.media_bytes,2147483648);assert.equal(cfg.database_bytes,367001600);
+  assert.equal(ceilingOf(cfg,'media_bytes'),2147483648,'media is R2-canonical: independent of the D1 size');
+  assert.equal(ceilingOf(cfg,'d1_media_bytes'),256901120);
+  assert.equal(ceilingOf(parseCapacity({TCDC_CAPACITY_DATABASE_BYTES:'10737418240'}),'d1_media_bytes'),Math.floor(10737418240*0.7));
   for(const bad of [{TCDC_CAPACITY_DATABASE_BYTES:'1000'},{TCDC_CAPACITY_MEDIA_DB_SHARE_PERCENT:'0'},{TCDC_CAPACITY_MEDIA_DB_SHARE_PERCENT:'101'}])assert.throws(()=>parseCapacity(bad),/capacity_configuration_invalid/);
 });
 
@@ -137,4 +139,95 @@ test('institutional monitoring: levels, hourly-deduplicated audit events, reconc
   // Authorization: merchant sessions, anonymous callers and unknown tokens are refused identically and learn nothing.
   const outcomes=[];for(const tk of [w.tk,undefined,'f'.repeat(43)])for(const [p,m] of [['/api/v1/platform/capacity','GET'],['/api/v1/platform/capacity/reconcile','POST']]){const r=await J(await w.call(p,m,m==='POST'?{}:undefined,tk));outcomes.push([r.status,r.body?.error]);assert.ok([401,403,404].includes(r.status),p+' '+r.status);assert.equal(r.body?.usage,undefined);}
   assert.equal(new Set(outcomes.map(String)).size,1,'one uniform refusal: '+JSON.stringify(outcomes));
+});
+
+import {Miniflare} from 'miniflare';
+import {createMediaReader,createMediaPurger,bindMediaStore} from './r2-media-d1.mjs';
+test('R03B media custody: new pictures are R2-canonical, verified, private, counted, duplicated by reference and purged only when unreferenced',async t=>{
+  const ns='7'.repeat(32),r2=new Miniflare({modules:true,script:'export default {fetch(){return new Response("x")}}',compatibilityDate:'2025-04-01',r2Buckets:{M:'cap-r2c'}});t.after(()=>r2.dispose());
+  const bucket=await r2.getR2Bucket('M');let reader=null;
+  const w=await world(t,'cap_r2',{loadMedia:(...a)=>reader(...a)});reader=createMediaReader(w.f.db,bucket,ns);bindMediaStore(w.f.db,{bucket,namespace:ns,mode:'r2'});
+  const m=await menu(w,w.A),e=(await w.ok(m.cp+'/entries','POST',{name:'R2 item',kind:'product'},w.tk,201)).id;
+  const up=await J(await w.call(m.cp+'/entries/'+e+'/images','POST',{expected_revision:await m.rev(),alt:'Synthetic',base64:png},w.tk));assert.equal(up.status,201,JSON.stringify(up.body));
+  const id=up.body.id,row=await w.f.db.prepare('SELECT length(o.png) n,r.r2_key,r.size_bytes FROM product_media_objects o JOIN product_media_r2 r ON r.id=o.id WHERE o.id=?').bind(id).first();
+  assert.equal(row.n,1,'D1 holds a placeholder only');assert.ok(row.size_bytes>1000);assert.equal((await bucket.get(row.r2_key)).size,row.size_bytes);
+  assert.equal(await used(w,'d1_media_bytes'),0);assert.equal(await used(w,'media_bytes'),row.size_bytes);await consistent(w);
+  // Private read goes through the D1 ACL and returns the verified R2 bytes; a corrupted object fails closed.
+  const get=await w.call('/api/v1/businesses/'+w.A+'/images/'+id,'GET',undefined,w.tk);assert.equal(get.status,200);assert.equal((await get.arrayBuffer()).byteLength,row.size_bytes);
+  assert.equal((await w.call('/api/v1/businesses/'+w.B+'/images/'+id,'GET',undefined,w.tk)).status,404,'other tenant cannot read');
+  assert.equal((await w.call('/media/'+id,'GET')).status,404,'unpublished picture is not public');
+  await bucket.put(row.r2_key,new Uint8Array(row.size_bytes));assert.equal((await w.call('/api/v1/businesses/'+w.A+'/images/'+id,'GET',undefined,w.tk)).status,503,'tampered object fails closed');
+  await bucket.delete(row.r2_key);assert.equal((await w.call('/api/v1/businesses/'+w.A+'/images/'+id,'GET',undefined,w.tk)).status,503,'missing object fails closed');
+  // Upload is idempotent for identical bytes (same content-addressed key) and re-establishes a verified object.
+  const e2=(await w.ok(m.cp+'/entries','POST',{name:'R2 item 2',kind:'product'},w.tk,201)).id;
+  const up2=await J(await w.call(m.cp+'/entries/'+e2+'/images','POST',{expected_revision:await m.rev(),alt:'Synthetic',base64:png},w.tk));assert.equal(up2.status,201);
+  assert.ok(await bucket.get(row.r2_key),'object restored by verified idempotent write');assert.equal(await used(w,'media_bytes'),row.size_bytes*2);await consistent(w);
+  // Duplicate copies by reference: same key, no second object, counters consistent.
+  const dup=await J(await w.call(m.cp+'/entries/'+e+'/duplicate','POST',{expected_revision:await m.rev()},w.tk));
+  assert.ok([200,201].includes(dup.status),JSON.stringify(dup.body));await consistent(w);
+  assert.equal(await w.f.db.prepare('SELECT COUNT(*) n FROM product_media_r2 WHERE r2_key=?').bind(row.r2_key).first('n'),3);
+  // Purge is reference-aware: shared object survives while another row references it.
+  const purge=createMediaPurger(bucket,ns,w.f.db);assert.equal(await purge(w.A,[],[row.r2_key]),0);assert.ok(await bucket.get(row.r2_key));
+  await w.f.db.prepare("DELETE FROM product_media_r2").run();assert.equal(await purge(w.A,[],[row.r2_key]),1);assert.equal(await bucket.get(row.r2_key),null);
+  // Without a binding the legacy D1-canonical path (and its D1 operational ceiling) still applies.
+  bindMediaStore(w.f.db,null);
+  const e3=(await w.ok(m.cp+'/entries','POST',{name:'D1 item',kind:'product'},w.tk,201)).id;
+  const up3=await J(await w.call(m.cp+'/entries/'+e3+'/images','POST',{expected_revision:await m.rev(),alt:'Synthetic',base64:png},w.tk));assert.equal(up3.status,201);
+  assert.ok(await used(w,'d1_media_bytes')>1000);
+  bindCapacity(w.f.db,Object.freeze({...CAPACITY_DEFAULTS,database_bytes:1048576,media_db_share_percent:1}));
+  const e4=(await w.ok(m.cp+'/entries','POST',{name:'D1 item 2',kind:'product'},w.tk,201)).id;
+  const up4=await J(await w.call(m.cp+'/entries/'+e4+'/images','POST',{expected_revision:await m.rev(),alt:'Synthetic',base64:png},w.tk));assert.equal(up4.status,503,'D1-resident media is bounded by the D1 operational ceiling');
+});
+
+import {execFileSync} from 'node:child_process';
+test('R03C migration 0047 applied to representative pre-existing data backfills exact counters and is idempotent-safe to reconcile',async t=>{
+  const w=await world(t,'cap_mig'),m=await menu(w,w.A),db=w.f.db;
+  const ids=[];for(const n of ['One','Two','Three','Four'])ids.push((await w.ok(m.cp+'/entries','POST',{name:n,kind:'product'},w.tk,201)).id);
+  for(const id of ids.slice(0,2)){const r=await J(await w.call(m.cp+'/entries/'+id+'/images','POST',{expected_revision:await m.rev(),alt:'Synthetic',base64:png},w.tk));assert.equal(r.status,201);}
+  await w.ok(m.cp+'/entries/'+ids[3]+'/state','PUT',{state:'archived',expected_revision:await m.rev()},w.tk);   // archived entries must not be counted
+  const before={};for(const r of ['profiles','entries','media_bytes','d1_media_bytes'])before[r]=await used(w,r);
+  assert.equal(before.profiles,3);assert.equal(before.entries,3);assert.ok(before.d1_media_bytes>2000);assert.equal(before.media_bytes,before.d1_media_bytes);
+  // Return the database to its pre-0047 shape (inherited data untouched), then run the real 0047 file against it.
+  const mig=JSON.parse(execFileSync('python',['cloudflare/rehearsal/split-migrations.py'],{encoding:'utf8'})).find(x=>/0047/.test(x.name||x.file||JSON.stringify(x).slice(0,80)));
+  assert.ok(mig,'0047 statements found');
+  const objs=await db.prepare("SELECT type,name FROM sqlite_master WHERE name LIKE 'capacity_%' OR name LIKE 'product_media_r2%'").all();
+  for(const o of objs.results.filter(x=>x.type==='trigger'))await db.prepare('DROP TRIGGER '+o.name).run();
+  for(const o of objs.results.filter(x=>x.type==='index'))await db.prepare('DROP INDEX '+o.name).run();
+  for(const o of objs.results.filter(x=>x.type==='table'))await db.prepare('DROP TABLE '+o.name).run();
+  await db.batch(mig.statements.map(x=>db.prepare(x)));
+  for(const [r,v] of Object.entries(before))assert.equal(await used(w,r),v,'backfill '+r);await consistent(w);
+  // The counters keep following new writes after the migration.
+  await w.ok(m.cp+'/entries','POST',{name:'Five',kind:'product'},w.tk,201);assert.equal(await used(w,'entries'),before.entries+1);await consistent(w);
+});
+
+import {assertDatabaseRoom,assertNotRestricted} from './capacity-d1.mjs';
+test('R03D safe exhaustion: at the restriction point existing records stay readable and resource-reducing actions work; thresholds 70/85/95 are exact',async t=>{
+  const w=await world(t,'cap_exhaust'),m=await menu(w,w.A);
+  bindCapacity(w.f.db,Object.freeze({...CAPACITY_DEFAULTS,profiles:100,entries:20,media_bytes:1e9,database_bytes:1e12}));   // restrict at floor(20*0.95)=19
+  const made=[];for(let i=0;i<19;i++)made.push((await w.ok(m.cp+'/entries','POST',{name:'Item '+i,kind:'product'},w.tk,201)).id);
+  const snap=async()=>(await w.ok('/api/v1/platform/capacity','GET',undefined,w.opTok)).usage.entries;
+  assert.equal((await snap()).level,'restricted');
+  const refused=await J(await w.call(m.cp+'/entries','POST',{name:'Over',kind:'product'},w.tk));assert.equal(refused.status,503);assert.match(refused.body.message,/existing business, customers and orders are not affected/);
+  // Existing merchant records remain readable and editable; a rename is not resource-consuming.
+  assert.equal((await w.call(m.cp,'GET',undefined,w.tk)).status,200);assert.equal((await w.call('/api/v1/pcom/profiles','GET',undefined,w.tk)).status,200);
+  assert.equal((await w.call('/api/v1/pcom/account','GET',undefined,w.tk)).status,200);
+  assert.equal((await w.call(m.cp+'/entries/'+made[0],'PATCH',{name:'Renamed',expected_revision:await m.rev()},w.tk)).status,200);
+  // Archiving reduces usage and re-opens capacity.
+  await w.ok(m.cp+'/entries/'+made[1]+'/state','PUT',{state:'archived',expected_revision:await m.rev()},w.tk);
+  assert.equal((await snap()).used,18);await w.ok(m.cp+'/entries','POST',{name:'Fits again',kind:'product'},w.tk,201);
+  // Exact thresholds on a ceiling of 100: 70 -> warning, 85 -> critical, 95 -> restricted (and 69/84/94 stay below).
+  for(const [used,lvl] of [[69,'ok'],[70,'warning'],[84,'warning'],[85,'critical'],[94,'critical'],[95,'restricted']]){
+    await w.f.db.prepare("UPDATE capacity_usage SET used=? WHERE resource='profiles'").bind(used).run();
+    bindCapacity(w.f.db,Object.freeze({...CAPACITY_DEFAULTS,profiles:100,entries:20,media_bytes:1e9,database_bytes:1e12}));
+    assert.equal((await w.ok('/api/v1/platform/capacity','GET',undefined,w.opTok)).usage.profiles.level,lvl,'profiles at '+used);
+  }
+});
+
+test('R03D shared-account safeguard: D1 operational ceiling restricts NEW creation from the observed database size; unknown size fails open; reads never call it',async()=>{
+  const mk=size=>({prepare(){const q={bind:()=>q,run:async()=>({meta:size==null?{}:{size_after:size}}),first:async()=>null};return q;}});
+  const cfg=Object.freeze({...CAPACITY_DEFAULTS,database_bytes:1000000});
+  for(const [size,restricted] of [[null,false],[949999,false],[950000,true],[1000000,true]]){
+    const db=mk(size);bindCapacity(db,cfg);
+    if(restricted)await assert.rejects(assertDatabaseRoom(db),/capacity_restricted/,'size '+size);else await assertDatabaseRoom(db);
+  }
 });

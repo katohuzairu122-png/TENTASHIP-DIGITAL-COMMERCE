@@ -13,7 +13,7 @@ sc=0; WR secret list --name "$WORKER" --format json >"$RUN_DIR/secrets-after.out
 sa=$(node "$HELP/d1json.mjs" "$RUN_DIR/secrets-after.out" secretnames 2>"$D1_ERR") || die "the Worker secret list after deployment is unusable: $(cat "$D1_ERR")"
 [ "$sa" = "$(cat "$RUN_DIR/SECRET_NAMES")" ] || die "the Worker's secret names changed during deployment (before: $(cat "$RUN_DIR/SECRET_NAMES"); after: $sa); investigate before any further step"
 ok "existing Worker secrets unchanged by name ($(wc -w <"$RUN_DIR/SECRET_NAMES" | tr -d ' '))"
-cu=$(qfield "SELECT count(*) AS n FROM capacity_usage" n); [ "$cu" = 3 ] || die "capacity_usage has $cu rows, expected 3"
+cu=$(qfield "SELECT count(*) AS n FROM capacity_usage" n); [ "$cu" = 4 ] || die "capacity_usage has $cu rows, expected 4"
 ok "receipts $EXPECTED_AFTER, FK clean, capacity counters present, profiles ($PROFILES_BEFORE) and MFA factors ($MFA_FACTORS_BEFORE) unchanged, every profile granted"
 bad=0; for p in /api/v1/health /merchant/personal /discover /app.webmanifest /app-sw.js /assets/app-install.js; do
  out=$(curl -sS -o /dev/null -m 20 -w '%{http_code}' "${PROBE_BASE:-https://$HOST}$p" 2>&1 || true); echo "probe $p -> $out" >>"$EVIDENCE"

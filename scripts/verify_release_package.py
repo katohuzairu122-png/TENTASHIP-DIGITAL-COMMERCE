@@ -12,6 +12,7 @@ pin = dict(l.split('=', 1) for l in Path('scripts/staging-exec-final/RELEASE.pin
 assert pin['MIGRATION_0044_SHA256'] == mig[-4]['sha256'], '0044 pin differs from the migration bytes'
 assert pin['MIGRATION_0045_SHA256'] == mig[-3]['sha256'], '0045 pin differs from the migration bytes'
 assert pin['MIGRATION_0046_SHA256'] == mig[-2]['sha256'], '0046 pin differs from the migration bytes'
+assert pin['MIGRATION_0047_SHA256'] == mig[-1]['sha256'], '0047 pin differs from the migration bytes'
 src = Path('cloudflare/worker.mjs').read_text(); allowed = re.findall(r"'([^']+)'", re.search(r"const allowed=new Set\(\[(.*?)\]\)", src).group(1))
 assert len(allowed) == int(pin['ASSET_COUNT']) == len(set(allowed)), 'asset count differs from RELEASE.pin'
 assert not man['static_assets']['missing_from_repo'], 'mapped assets missing'

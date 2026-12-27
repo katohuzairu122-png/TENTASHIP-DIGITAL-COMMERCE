@@ -7,7 +7,8 @@ import {canonicalUploadPng} from './png-integrity.mjs';
 const catalogueFields='c.id,c.name,c.industry,c.revision,c.status,c.public_version';
 const industries=['general','restaurant','fashion','jewellery','retail','wholesale','services','hospitality'];
 import {LISTING_LIMIT} from './free-gates-d1.mjs';
-import {entryRoom,mediaRoom,businessMediaRoom,assertNotRestricted,refuse} from './capacity-d1.mjs';
+import {entryRoom,mediaRoom,businessMediaRoom,assertNotRestricted,refuse,assertDatabaseRoom,BIZ_MEDIA_USED} from './capacity-d1.mjs';
+import {mediaStoreOf,r2ObjectKey,putCanonical} from './r2-media-d1.mjs';
 const licence="EXISTS(SELECT 1 FROM licence_policy p WHERE p.id=1 AND (EXISTS(SELECT 1 FROM commercial_licences l WHERE l.business_id=c.business_id AND l.status='active' AND l.starts_at<=unixepoch() AND l.expires_at>unixepoch()) OR (p.strict=0 AND NOT EXISTS(SELECT 1 FROM commercial_licences l WHERE l.business_id=c.business_id))))";
 const editable="c.status<>'archived' AND "+licence;
 const witness="EXISTS(SELECT 1 FROM identity_audit WHERE id=? AND business_id=?)";
@@ -163,14 +164,21 @@ export async function uploadCatalogueImage(db,token,b,k,e,d){
  const {png,width,height}=await canonicalUploadPng(raw);
  const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',png)),n=>n.toString(16).padStart(2,'0')).join('');
  details.media.push({kind:'image',url,alt});const doc=JSON.stringify(details);need(doc.length<=16000,'invalid_product_details');
- const room=mediaRoom(db,String(png.byteLength)),bizRoom=businessMediaRoom(db,'c.business_id',String(png.byteLength));
+ // R03B custody: with an R2 binding, bytes are written to R2 FIRST (idempotent, content-addressed, read back and verified) and D1 then records only metadata
+ // plus the object reference; without a binding (legacy/local) the bytes stay in D1 and are also bounded by the D1 operational ceiling.
+ const store=mediaStoreOf(db),toR2=!!(store&&store.mode==='r2'&&store.bucket);
+ await assertDatabaseRoom(db);
+ let r2key=null;if(toR2){r2key=await r2ObjectKey(store.namespace,b,digest);}
+ const room=mediaRoom(db,String(png.byteLength),!toR2),bizRoom=businessMediaRoom(db,'c.business_id',String(png.byteLength));
+ if(toR2){await refuseIfRestricted(db,'media_bytes',png.byteLength);await putCanonical(store.bucket,r2key,png,digest);}
  const r=await atomic(db,[
   db.prepare("INSERT INTO identity_audit SELECT ?,c.business_id,a.user_id,'product.image.upload',?,unixepoch() FROM catalogues c JOIN catalogue_entries e ON e.business_id=c.business_id AND e.catalogue_id=c.id LEFT JOIN product_details d ON d.business_id=e.business_id AND d.catalogue_id=e.catalogue_id AND d.entry_id=e.id JOIN ("+AUTH+") a WHERE c.business_id=? AND c.id=? AND e.id=? AND c.revision=? AND "+editable+" AND COALESCE(json_array_length(d.details,'$.media'),0)<8 AND "+room.sql+" AND "+bizRoom.sql).bind(a,id,b,h,b,k,e,d.expected_revision,...room.args,...bizRoom.args),
-  db.prepare("INSERT INTO product_media_objects SELECT ?,?,?,?,?,?,?,?,unixepoch() WHERE "+witness).bind(id,b,k,e,png.buffer,width,height,digest,a,b),
+  db.prepare("INSERT INTO product_media_objects SELECT ?,?,?,?,?,?,?,?,unixepoch() WHERE "+witness).bind(id,b,k,e,toR2?new Uint8Array([0]).buffer:png.buffer,width,height,digest,a,b),
+  ...(toR2?[db.prepare("INSERT INTO product_media_r2 SELECT ?,?,?,?,unixepoch() WHERE "+witness).bind(id,b,r2key,png.byteLength,a,b)]:[]),
   db.prepare("INSERT INTO product_details SELECT ?,?,?,? WHERE "+witness+" ON CONFLICT(business_id,catalogue_id,entry_id) DO UPDATE SET details=excluded.details").bind(b,k,e,doc,a,b),
   db.prepare("UPDATE catalogues SET revision=revision+1 WHERE business_id=? AND id=? AND "+witness).bind(b,k,a,b),
   db.prepare("SELECT revision FROM catalogues WHERE business_id=? AND id=? AND "+witness).bind(b,k,a,b)
- ]);if(r[4].results.length!==1){await refuseIfRestricted(db,'media_bytes',png.byteLength);const used=await db.prepare("SELECT COALESCE(SUM(length(png)),0) n FROM product_media_objects WHERE business_id=?").bind(b).first('n');need(used+png.byteLength<=bizRoom.args[0],'entry_media_limit');}need(r[4].results.length===1,'catalogue_unavailable');return {id,url,width,height,revision:r[4].results[0].revision};
+ ]);const fin=r.at(-1);if(fin.results.length!==1){await refuseIfRestricted(db,'media_bytes',png.byteLength);if(!toR2)await refuseIfRestricted(db,'d1_media_bytes',png.byteLength);const used=await db.prepare("SELECT "+BIZ_MEDIA_USED('?')+" n").bind(b,b).first('n');need(used+png.byteLength<=bizRoom.args[0],'entry_media_limit');}need(fin.results.length===1,'catalogue_unavailable');return {id,url,width,height,revision:fin.results[0].revision};
 }
 
 // UAT-05C: owner-only, bounded cleanup of image objects that no draft product, catalogue version or review snapshot references and that
@@ -181,9 +189,9 @@ export async function cleanupUnreferencedImages(db,token,b){
  const owner=AUTH.replace("m.role IN ('owner','manager')","m.role='owner'");
  const unref="o.business_id=? AND o.created_at<=unixepoch()-3600 AND NOT EXISTS(SELECT 1 FROM product_details d WHERE d.business_id=o.business_id AND d.details LIKE '%/media/'||o.id||'%') AND NOT EXISTS(SELECT 1 FROM catalogue_versions v WHERE v.business_id=o.business_id AND v.snapshot LIKE '%/media/'||o.id||'%') AND NOT EXISTS(SELECT 1 FROM publication_reviews r WHERE r.business_id=o.business_id AND r.snapshot LIKE '%/media/'||o.id||'%')";
  need(await db.prepare(owner).bind(b,h).first(),'not_found');
- const found=await db.prepare("SELECT o.id FROM product_media_objects o WHERE "+unref+" ORDER BY o.created_at LIMIT ?").bind(b,MEDIA_CLEANUP_BATCH).all();
- const ids=(found.results||[]).map(r=>r.id);
- if(!ids.length)return {removed:0,more:false,purge:[]};
+ const found=await db.prepare("SELECT o.id,r.r2_key FROM product_media_objects o LEFT JOIN product_media_r2 r ON r.id=o.id WHERE "+unref+" ORDER BY o.created_at LIMIT ?").bind(b,MEDIA_CLEANUP_BATCH).all();
+ const ids=(found.results||[]).map(r=>r.id),keys=[...new Set((found.results||[]).map(r=>r.r2_key).filter(Boolean))];
+ if(!ids.length)return {removed:0,more:false,purge:[],purge_keys:[]};
  const total=await db.prepare("SELECT COUNT(*) n FROM product_media_objects o WHERE "+unref).bind(b).first();
  const r=await atomic(db,[
   db.prepare("INSERT INTO identity_audit SELECT ?,?,a.user_id,'product.image.cleanup',?,unixepoch() FROM ("+owner+") a").bind(audit,b,String(ids.length),b,h),
@@ -192,5 +200,5 @@ export async function cleanupUnreferencedImages(db,token,b){
  // Trigger-maintained capacity counters also report changes, so count survivors instead of summing change counts.
  const left=await db.prepare("SELECT COUNT(*) n FROM product_media_objects WHERE business_id=? AND id IN ("+ids.map(()=>'?').join(',')+")").bind(b,...ids).first();
  const removed=ids.length-(left?.n||0);
- return {removed,more:(total?.n||0)>ids.length,purge:ids};
+ return {removed,more:(total?.n||0)>ids.length,purge:ids,purge_keys:keys};
 }
