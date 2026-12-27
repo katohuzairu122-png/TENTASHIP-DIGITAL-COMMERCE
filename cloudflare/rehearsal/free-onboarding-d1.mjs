@@ -13,9 +13,11 @@ export async function freeOnboardingPolicy(db,key,token){
 }
 // Changing the policy affects only profiles created afterwards plus the live enable switch; recorded grants and history stay immutable.
 export async function setFreeOnboardingPolicy(db,key,token,d){
+ // Authorize first: a caller without named platform authority learns nothing about the expected body shape (TCDC-FINAL-CLOSURE-01).
+ const s=await namedGovernanceScope(db,key,token,'pcom.write');
  need(d&&typeof d==='object'&&FIELDS.every(k=>Object.hasOwn(d,k))&&Number.isSafeInteger(d.expected_revision)&&d.expected_revision>=1,'invalid_free_policy');
  need(typeof d.enabled==='boolean'&&typeof d.orders==='boolean'&&typeof d.requests==='boolean'&&Number.isSafeInteger(d.listing_limit)&&d.listing_limit>=1&&d.listing_limit<=200,'invalid_free_policy');
- const s=await namedGovernanceScope(db,key,token,'pcom.write'),reason=clean(d.reason),snap=JSON.stringify({enabled:+d.enabled,listing_limit:d.listing_limit,orders:+d.orders,requests:+d.requests}),next=d.expected_revision+1;
+ const reason=clean(d.reason),snap=JSON.stringify({enabled:+d.enabled,listing_limit:d.listing_limit,orders:+d.orders,requests:+d.requests}),next=d.expected_revision+1;
  const r=await atomic(db,[
   db.prepare("UPDATE free_onboarding_policy SET enabled=?,listing_limit=?,orders=?,requests=?,revision=revision+1,updated_at=unixepoch() WHERE id=1 AND revision=? AND "+s.sql+" RETURNING revision").bind(+d.enabled,d.listing_limit,+d.orders,+d.requests,d.expected_revision,...s.args),
   db.prepare("INSERT INTO free_onboarding_policy_events SELECT revision,?,?,?,unixepoch() FROM free_onboarding_policy WHERE id=1 AND revision=? AND NOT EXISTS(SELECT 1 FROM free_onboarding_policy_events e WHERE e.revision=free_onboarding_policy.revision) AND "+s.sql).bind(s.actor,reason,snap,next,...s.args),

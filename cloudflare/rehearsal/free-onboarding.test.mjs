@@ -79,3 +79,19 @@ test('a profile without any entitlement cannot take orders or requests; an opera
   assert.equal(await gate(FREE_ORDERS(q(A))),0);assert.equal(await gate(FREE_REQUESTS(q(B))),0,'no grant policy, no entitlement: denied');
   await f.db.prepare("DELETE FROM free_onboarding_policy_events WHERE 0").run();
 });
+
+test('policy change authorizes before it validates: merchant and anonymous callers never learn the body shape and change nothing',async t=>{
+  const w=await world(t,'free-authz-first');
+  const before=(await w.ok('/api/v1/platform/free-onboarding','GET',undefined,w.opTok)).revision;
+  for(const [tk,label] of [[w.tk,'merchant session'],[undefined,'anonymous'],['z'.repeat(43),'unknown token']]){
+    // Full-shape bodies pass the shared request decoder (which checks key names for every route) and reach the handler: only values differ.
+    const full=v=>({enabled:true,listing_limit:50,orders:true,requests:true,expected_revision:before,reason:'probe',...v});
+    const bodies=[full({listing_limit:9999}),full({enabled:'x'}),full({expected_revision:0}),full({})];
+    const codes=[];for(const b of bodies){const r=await J(await w.call('/api/v1/platform/free-onboarding','PUT',b,tk));codes.push([r.status,r.body?.error]);}
+    assert.equal(new Set(codes.map(c=>c.join(':'))).size,1,label+' gets one identical refusal whatever the body: '+JSON.stringify(codes));
+    assert.ok([401,403].includes(codes[0][0]),label+' refused with 401/403, got '+codes[0][0]);
+  }
+  assert.equal((await w.ok('/api/v1/platform/free-onboarding','GET',undefined,w.opTok)).revision,before,'policy unchanged');
+  // The named operator still gets precise validation errors.
+  const r=await J(await w.call('/api/v1/platform/free-onboarding','PUT',{enabled:true,listing_limit:9999,orders:true,requests:true,expected_revision:before,reason:'probe'},w.opTok));assert.equal(r.status,400);
+});
