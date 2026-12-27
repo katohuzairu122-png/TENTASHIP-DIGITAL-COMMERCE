@@ -136,6 +136,9 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           TCDC_NAMESPACE: ${{ secrets.TCDC_NAMESPACE }}
           TCDC_ACCESS_AUD: ${{ secrets.TCDC_ACCESS_AUD }}
+          TCDC_PILOT_EMAIL_ENABLED: ${{ vars.TCDC_PILOT_EMAIL_ENABLED }}
+          TCDC_PILOT_EMAIL_RECIPIENTS: ${{ secrets.TCDC_PILOT_EMAIL_RECIPIENTS }}
+          TCDC_PILOT_EMAIL_READ_TOKEN: ${{ secrets.TCDC_PILOT_EMAIL_READ_TOKEN }}
           EP: ${{ inputs.expected_profiles }}
           EM: ${{ inputs.expected_mfa }}
         run: |

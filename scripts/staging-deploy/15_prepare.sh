@@ -6,6 +6,8 @@
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 : "${BUNDLE_FILE:?}" "${TCDC_NAMESPACE:?}" "${TCDC_ACCESS_AUD:?}"
 say "Deployment inputs"
+if [ "${TCDC_PILOT_EMAIL_ENABLED:-}" = true ]; then [ -f "$RUN_DIR/pilot-email-verified" ] || die "pilot email destinations were not verified"; fi
+
 node "$HERE/check_inputs.mjs" >"$RUN_DIR/inputs.txt" 2>&1 || { redact <"$RUN_DIR/inputs.txt" | tee -a "$RUN_DIR/failure.redacted.log" >&2; die "TCDC_NAMESPACE or TCDC_ACCESS_AUD is not in the required format (see above; the values are never printed)"; }
 redact <"$RUN_DIR/inputs.txt" | while read -r l; do ok "$l"; done
 for n in $TRIM_NOTES; do ok "NOTE: ${n%%:*} had ${n##*:} leading/trailing whitespace character(s) (a pasted artefact in the saved secret); trimmed for this run, fix the saved secret"; done
@@ -16,6 +18,9 @@ chmod 600 "$D/wrangler.jsonc"
 cmp -s "$D/out/index.mjs" "$BUNDLE_FILE" || die "Wrangler would upload bytes different from the verified bundle"
 grep -q "Read $ASSET_COUNT files" "$RUN_DIR/dry-run.log" || die "asset count is not $ASSET_COUNT"
 for b in "env.DB (tentaship-commerce-db-staging)" "env.MEDIA (tentaship-commerce-media-staging)" env.ASSETS TCDC_ENVIRONMENT TCDC_RUNTIME TCDC_EXPIRY_ENABLED TCDC_STAGING_HOST TCDC_ACCESS_ISSUER TCDC_NAMESPACE TCDC_ACCESS_AUD; do grep -qF "$b" "$RUN_DIR/dry-run.log" || die "binding or variable missing from the dry run: $b"; done
+if [ "${TCDC_PILOT_EMAIL_ENABLED:-}" = true ]; then
+  for b in env.EMAIL TCDC_EMAIL_MODE TCDC_PILOT_EMAIL_RECIPIENTS; do grep -qF "$b" "$RUN_DIR/dry-run.log" || die "pilot email binding missing in dry run"; done
+fi
 redact <"$RUN_DIR/dry-run.log" >"$RUN_DIR/dry-run.redacted.log"; rm -f "$RUN_DIR/dry-run.log"; ok "dry run uploads the verified bundle unchanged with $ASSET_COUNT assets and the expected bindings"
 # Existing Worker secrets (names only) must be identical after deployment.
 sc=0; WR secret list --name "$WORKER" --format json >"$RUN_DIR/secrets.out" 2>>"$RUN_DIR/wrangler.err" || sc=$?
