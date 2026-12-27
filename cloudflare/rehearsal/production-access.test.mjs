@@ -24,3 +24,12 @@ test('production configuration fails closed on any mismatch and never mixes with
     assert.throws(()=>stagingConfig({...env,...bad}),`${JSON.stringify(bad)}`);
   assert.throws(()=>stagingConfig({...env,TCDC_ENVIRONMENT:'staging',TCDC_RUNTIME:'restricted-staging-v1'}));
 });
+
+
+test('restricted production has the same bounded 24h Access ceiling without changing its identity boundary',async()=>{
+ const stages=[];const verify=createStagingBoundary(env,{now:()=>t,fetchKeys:async()=>Response.json({keys:[jwk]}),onDenied:s=>stages.push(s)});
+ assert.match(await verify(req(jwt({iat:t-1,exp:t+86399}))),/^access:[a-f0-9]{64}$/);
+ assert.equal(await verify(req(jwt({iat:t-1,exp:t+86400}))),null);assert.equal(stages.at(-1),'lifetime');
+ assert.equal(await verify(req(jwt({iat:t-86400,exp:t}))),null);assert.equal(stages.at(-1),'lifetime');
+ assert.equal(await verify(req(jwt({iat:t-1,exp:t+86399,aud:['d'.repeat(64)]}))),null);assert.equal(stages.at(-1),'audience');
+});
