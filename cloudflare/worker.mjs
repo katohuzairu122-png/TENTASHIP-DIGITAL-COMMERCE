@@ -7,20 +7,24 @@ import {assertEnvironment} from './rehearsal/environment-isolation-d1.mjs';
 import {cloudflareMailer} from './rehearsal/email-d1.mjs';
 import {ringFromEnv} from './rehearsal/mfa-core-d1.mjs';
 import {createStagingBoundary,stagingConfig} from './staging-access.mjs';
+import {createPublicBoundary,publicConfig} from './public-access.mjs';
 const unavailable=()=>new Response(JSON.stringify({error:'runtime_unavailable'}),{status:503,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 function assertBindings(env){
  const local=env.TCDC_ENVIRONMENT==='test'&&env.TCDC_RUNTIME==='isolated-worker-v1';
  const staging=env.TCDC_ENVIRONMENT==='staging'&&env.TCDC_RUNTIME==='restricted-staging-v1';
  const production=env.TCDC_ENVIRONMENT==='production'&&env.TCDC_RUNTIME==='restricted-production-v1';
+ const publicProduction=env.TCDC_ENVIRONMENT==='production'&&env.TCDC_RUNTIME==='public-production-v1';
  if(staging||production)stagingConfig(env);
- if((!local&&!staging&&!production)||!(/^[a-f0-9]{32}$/.test(env.TCDC_NAMESPACE??''))||!(/^[a-f0-9]{64}$/.test(env.TCDC_MFA_CUSTODY??''))||typeof env.DB?.prepare!=='function'||typeof env.DB?.batch!=='function'||typeof env.MEDIA?.get!=='function'||typeof env.MEDIA?.put!=='function'||typeof env.ASSETS?.fetch!=='function')throw Error('isolated_worker_bindings_required');
+ if(publicProduction)publicConfig(env);
+ if((!local&&!staging&&!production&&!publicProduction)||!(/^[a-f0-9]{32}$/.test(env.TCDC_NAMESPACE??''))||!(/^[a-f0-9]{64}$/.test(env.TCDC_MFA_CUSTODY??''))||typeof env.DB?.prepare!=='function'||typeof env.DB?.batch!=='function'||typeof env.MEDIA?.get!=='function'||typeof env.MEDIA?.put!=='function'||typeof env.ASSETS?.fetch!=='function')throw Error('isolated_worker_bindings_required');
 }
 const allowed=new Set(['app.webmanifest','app-sw.js','app-install.js','app-192.png','app-512.png','discovery.html','discovery.js','help.html','help.js','transactions-native.html','transactions.js','governance.html','governance.js','platform.html','platform.js','requests.html','requests.js','commerce.js','pcom-identity.html','pcom-identity.js','merchant.css','finance.html','finance.js','orders.html','orders.js','track.html','track.js','storefront.css','customer-shell.js','i18n.js','i18n-attendance.js','i18n-shell.js','i18n-messages.js']);
 export default {
  async fetch(req,env,ctx){
   try{
    assertBindings(env);
-   const staging=env.TCDC_ENVIRONMENT==='staging'||env.TCDC_ENVIRONMENT==='production';
+   const staging=env.TCDC_ENVIRONMENT==='staging'||env.TCDC_RUNTIME==='restricted-production-v1';
+   const publicProduction=env.TCDC_ENVIRONMENT==='production'&&env.TCDC_RUNTIME==='public-production-v1';
    let authorizeStaging=null,denialStage=null;
    if(staging){
     const verify=createStagingBoundary(env,{onDenied:stage=>{denialStage=stage;}});
@@ -30,19 +34,27 @@ export default {
       await assertEnvironment(env.DB,env.MEDIA,env.TCDC_NAMESPACE);
       return origin;
     };
+   }else if(publicProduction){
+     const verify=createPublicBoundary(env);
+     authorizeStaging=async req=>{
+       const origin=await verify(req);
+       if(origin===null)return null;
+       await assertEnvironment(env.DB,env.MEDIA,env.TCDC_NAMESPACE);
+       return origin;
+     };
    }else await assertEnvironment(env.DB,env.MEDIA,env.TCDC_NAMESPACE);
    const custody=Buffer.from(env.TCDC_MFA_CUSTODY,'hex');
    // Email delivery stays disabled unless the Owner configures all of: mode, binding, sender and public https origin.
    const mailer=env.TCDC_EMAIL_MODE==='cloudflare'?cloudflareMailer(env.EMAIL,{from:env.TCDC_EMAIL_FROM,baseUrl:env.TCDC_PUBLIC_ORIGIN}):undefined;
-   const app=createD1Core({db:env.DB,custody,mfaRing:ringFromEnv(env,custody),mailer,defer:ctx&&typeof ctx.waitUntil==='function'?p=>ctx.waitUntil(p):null,environment:env.TCDC_ENVIRONMENT==='production'?'restricted-production':staging?'restricted-staging':'test',authorizeStaging,origin:()=> 'isolated-worker',loadMedia:createMediaReader(env.DB,env.MEDIA,env.TCDC_NAMESPACE),purgeReplicas:createMediaPurger(env.MEDIA,env.TCDC_NAMESPACE),loadAsset:async file=>{
+   const app=createD1Core({db:env.DB,custody,mfaRing:ringFromEnv(env,custody),mailer,defer:ctx&&typeof ctx.waitUntil==='function'?p=>ctx.waitUntil(p):null,environment:publicProduction?'public-production':env.TCDC_ENVIRONMENT==='production'?'restricted-production':staging?'restricted-staging':'test',authorizeStaging,origin:()=> 'isolated-worker',loadMedia:createMediaReader(env.DB,env.MEDIA,env.TCDC_NAMESPACE),purgeReplicas:createMediaPurger(env.MEDIA,env.TCDC_NAMESPACE),loadAsset:async file=>{
     if(!allowed.has(file))throw Error('asset_unavailable');
     const asset=await env.ASSETS.fetch(new Request('https://assets.internal/'+file,{method:'GET'}));
     if(asset.status!==200)throw Error('asset_unavailable');
     return asset.arrayBuffer();
    }});
    const response=await app(req);
-   if(!staging)return response;
-   const headers=new Headers(response.headers);headers.set('Cache-Control','no-store');headers.set('X-Robots-Tag','noindex, nofollow, noarchive');headers.set('Referrer-Policy','no-referrer');
+   if(!staging&&!publicProduction)return response;
+   const headers=new Headers(response.headers);headers.set('Cache-Control','no-store');if(staging)headers.set('X-Robots-Tag','noindex, nofollow, noarchive');headers.set('Referrer-Policy','no-referrer');
    // Coarse stage only; never emit token, claim values, email or key material.
    if(denialStage!==null&&response.status===403){
     headers.set('X-TCDC-Access-Stage',denialStage);
