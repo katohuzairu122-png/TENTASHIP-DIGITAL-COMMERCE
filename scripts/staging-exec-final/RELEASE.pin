@@ -1,7 +1,7 @@
-# Release pin for the consolidated TCDC-UAT-04/05 staging release. Plain KEY=VALUE, sourced by the staging scripts. Contains no secret.
-# Pinned to reviewed merge commit 5971cbe (PR #114, includes #113); hosted package run 52118888254. Owner-run authorization still required.
-SOURCE_COMMIT=5971cbe9af65c153b2dd653623cc7482ab3ebc8a
-BUNDLE_SHA256=478c3558d9777d44885362ed0f10d9f560a1d4cc56880d8de303b1f53076280f
+# Release pin for the reviewed 24h Access staging release. Plain KEY=VALUE, sourced by the staging scripts. Contains no secret.
+# Pinned to reviewed merge commit e730113 (PR #116); hosted package run 52132712101. Owner-run authorization still required.
+SOURCE_COMMIT=e7301132a44cc03da598863d539a83b034eff0da
+BUNDLE_SHA256=47982434793a935d7cac749965d99ff95de1ba8316f234a59898dd0a944be3f0
 ASSET_COUNT=33
 MIGRATION_0044_SHA256=b3d6b5c7dea699c1e32485a6ebcac27bbce2061c7976ae42dd5e287ad2a33896
 MIGRATION_0045_SHA256=fa0a8b3d7db86eba908f771cacabc4cdeae6b08ab94fbca452c22362f6a59cb1
