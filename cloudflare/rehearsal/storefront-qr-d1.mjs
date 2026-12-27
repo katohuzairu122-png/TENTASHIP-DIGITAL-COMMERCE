@@ -78,7 +78,7 @@ export async function downloadStorefrontQR(
                     'https://commerce-staging.tentaship.com'
             ) ||
             (
-                environment === 'restricted-production' &&
+                (environment === 'restricted-production' || environment === 'public-production') &&
                 base.origin === 'https://tentaship.uk'
             )
         ),
