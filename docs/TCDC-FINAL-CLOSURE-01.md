@@ -43,7 +43,7 @@ Date 2026-12-27 (OD register updated with Owner decisions from issue #104). Stat
 **Findings (no code changed; for owner review)**
 1. `GET /api/v1/institutional/status` is anonymous by design and returns two booleans. Test pins it to exactly two booleans. Consider whether to keep it public.
 2. Invalid, expired, revoked and cross-tenant tokens all return 404, not 401. This hides existence; clients must treat 404 on a business route as "sign in again".
-3. `PUT /platform/free-onboarding` with a merchant token returns 400 (body validated before authorization). It never succeeds, but reordering to authorize first is a low-risk hardening to schedule.
+3. `PUT /platform/free-onboarding` with a merchant token returned 400 for invalid values (value validation ran before authorization). It never succeeded. RESOLVED in PR #106: authorization now runs first and a regression test pins it. The shared request decoder still checks required and allowed key NAMES for every route before authentication; that is a global convention that discloses only the documented field list and was deliberately left unchanged.
 4. Rate-limit buckets are keyed by pseudonymous client IP: shared networks share a limit.
 
 ## 4. Decision register OD-01–OD-08 (updated with the Owner's recorded decisions, issue #104, 2026-12-27)
