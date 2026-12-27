@@ -1,6 +1,6 @@
 # TCDC-FINAL-CLOSURE-01 — Consolidated closure report (provisional; no production change made)
 
-Date 2026-12-27. Statuses: IMPLEMENTED, TESTED, BLOCKED (owner/external), DEFERRED. Nothing here approves a release; **final recommendation: NO-GO for public launch.**
+Date 2026-12-27 (OD register updated with Owner decisions from issue #104). Statuses: IMPLEMENTED, TESTED, BLOCKED (owner/external), DEFERRED. Nothing here approves a release; **final recommendation: NO-GO for public launch.**
 
 ## 1. Independently verified baseline
 | Claim | Evidence | Result |
@@ -46,17 +46,18 @@ Date 2026-12-27. Statuses: IMPLEMENTED, TESTED, BLOCKED (owner/external), DEFERR
 3. `PUT /platform/free-onboarding` with a merchant token returns 400 (body validated before authorization). It never succeeds, but reordering to authorize first is a low-risk hardening to schedule.
 4. Rate-limit buckets are keyed by pseudonymous client IP: shared networks share a limit.
 
-## 4. Decision register OD-01–OD-08 (all OWNER APPROVAL REQUIRED; nothing below is approved)
-| ID | Recommended decision | Consequence if approved | If not approved |
+## 4. Decision register OD-01–OD-08 (updated with the Owner's recorded decisions, issue #104, 2026-12-27)
+Recording is not evidence of technical completion; no gate is closed and nothing is activated. Full wording and consequences: `docs/TCDC-OWNER-DECISION-SHEET-01.md` (PR #103).
+| ID | Recorded decision | Status | OWNER APPROVAL REQUIRED / open |
 |---|---|---|---|
-| OD-01 Stack | Ratify Cloudflare Workers/D1/R2, private GitHub, GitHub Actions primary; PostgreSQL stays rehearsal-only | RB-01 closes on architecture; migration paths stay D1 | Work continues but RB-01 stays open |
-| OD-02 Budget/region | Monthly cap with alerts at 70% and 100%, named D1/R2 region | Budget alerts can be configured; capacity limits sized | No spend authority; staging only |
-| OD-03 Pilot | 1–2 industries onboarded in person, named merchants, small cohort | Presets validated with real use (RB-08) | No pilot |
-| OD-04 Domain/rollout | `tentaship.uk`; keep owner-only Access until launch gates pass; staged opening | Public activation becomes a recorded separate action | Domain stays restricted |
-| OD-05 Free onboarding | Keep free onboarding, no prices; choose the listing limit (live policy value, 50 provisional) | RB-09 narrows to "no paid plans yet" | Limit stays provisional |
-| OD-06 Payments | Offline cash declarations only for the pilot | RB-06 stays excluded | Any provider needs a new legal/financial review |
-| OD-07 Legal/privacy/support | Professionally reviewed terms and privacy text, one monitored support address, retention per record class | `/help` DRAFT banner can be removed after review | Banner stays; public launch blocked |
-| OD-08 Release rules | Daily D1 backup, forward-fix only (never below 0036/0037 MFA baseline), named approver, rollback owner | Release checklist (section 6) becomes binding | No release |
+| OD-01 | Cloudflare infrastructure, GitHub Actions primary (prior authorization) | DECIDED | signed ratification record |
+| OD-02 | USD 0 monthly budget; automatic Cloudflare placement subject to privacy | DECIDED | free-tier hard stop and alerts; privacy review of placement; no overage authorized |
+| OD-03 | All supported industries | DECIDED | pilot cohort definition |
+| OD-04 | tentaship.com (prior authorization) | DECIDED | conflict: Worker and Access built for tentaship.uk; no DNS/route/Access change made; separate recorded release action |
+| OD-05 | Free onboarding, unlimited listings subject to capacity | DECIDED | live limit still 50; raising it is an operator policy change not yet made |
+| OD-06 | Offline payments only | DECIDED | wording review |
+| OD-07 | In-app and email support; review and retain existing retention where compliant | PARTIAL | support email address; retention compliance; legal text review |
+| OD-08 | Controlled merchant pilot | PARTIAL | release targets, cohort size, rollback authority |
 
 ## 5. Proposed verification-badge criteria (for owner review; administrator decision only, independent of publication approval)
 1. Business identity matches its published name and category by an operator check (no document stored in this system).
