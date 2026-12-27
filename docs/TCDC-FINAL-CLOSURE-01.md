@@ -53,7 +53,7 @@ Recording is not evidence of technical completion; no gate is closed and nothing
 | OD-01 | Cloudflare infrastructure, GitHub Actions primary (prior authorization) | DECIDED | signed ratification record |
 | OD-02 | USD 0 monthly budget; automatic Cloudflare placement subject to privacy | DECIDED | free-tier hard stop and alerts; privacy review of placement; no overage authorized |
 | OD-03 | All supported industries | DECIDED | pilot cohort definition |
-| OD-04 | tentaship.com (prior authorization) | DECIDED | conflict: Worker and Access built for tentaship.uk; no DNS/route/Access change made; separate recorded release action |
+| OD-04 | tentaship.uk is the public production domain (Owner correction, comment on PR #103; supersedes the earlier tentaship.com instruction) | DECIDED | public activation is a separate recorded release action; owner-only Access stays until then; staging and unrelated infrastructure preserved |
 | OD-05 | Free onboarding, unlimited listings subject to capacity | DECIDED | live limit still 50; raising it is an operator policy change not yet made |
 | OD-06 | Offline payments only | DECIDED | wording review |
 | OD-07 | In-app and email support; review and retain existing retention where compliant | PARTIAL | support email address; retention compliance; legal text review |
