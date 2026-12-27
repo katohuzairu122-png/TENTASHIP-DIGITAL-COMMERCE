@@ -4,6 +4,7 @@
 // Deliberately omits `routes`: the custom domain is already attached and verified, so deploy must not re-register or touch it.
 import {readFileSync,writeFileSync,mkdirSync,copyFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {configurePilotEmail} from '../pilot-email/config.mjs';
 const [src,out,bundle]=process.argv.slice(2);
 const ns=process.env.TCDC_NAMESPACE||'',aud=process.env.TCDC_ACCESS_AUD||'';
 if(!src||!out||!bundle||!/^[a-f0-9]{32}$/.test(ns)||!/^[A-Za-z0-9._-]{16,128}$/.test(aud)){console.error('usage/format error: need dirs, bundle, TCDC_NAMESPACE (32 hex), TCDC_ACCESS_AUD');process.exit(2)}
@@ -22,5 +23,6 @@ const cfg={name:w.name,main:'./worker/index.mjs',no_bundle:true,compatibility_da
  assets:{binding:'ASSETS',directory:'./assets',run_worker_first:true},
  vars:{TCDC_ENVIRONMENT:v.TCDC_ENVIRONMENT,TCDC_RUNTIME:v.TCDC_RUNTIME,TCDC_EXPIRY_ENABLED:v.TCDC_EXPIRY_ENABLED,TCDC_STAGING_HOST:v.TCDC_STAGING_HOST,TCDC_ACCESS_ISSUER:v.TCDC_ACCESS_ISSUER,TCDC_NAMESPACE:ns,TCDC_ACCESS_AUD:aud},
  triggers:{crons:[]},observability:{enabled:false}};
+try{configurePilotEmail(cfg,process.env,src);}catch{console.error('STOP: invalid pilot email configuration');process.exit(2);}
 writeFileSync(join(out,'wrangler.jsonc'),JSON.stringify(cfg,null,1)+'\n');
 console.log(allowed.length+' assets; config written (no secrets, no routes)');
