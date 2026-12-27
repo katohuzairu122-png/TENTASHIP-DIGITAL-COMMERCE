@@ -86,6 +86,9 @@ class ServiceTests(unittest.TestCase):
         with connect(self.cfg.database) as source, connect(cfg.database) as dest:source.backup(dest)
         with connect(cfg.database) as c:
             self.assertEqual(c.execute('SELECT COUNT(*) FROM booking_attendance_outcomes').fetchone()[0],0)
+            # 0047 (capacity counters) is removed first; its counters are derived and re-creatable.
+            for name in ('capacity_profiles_insert','capacity_profiles_delete','capacity_entries_insert','capacity_entries_delete','capacity_entries_archive','capacity_entries_unarchive','capacity_media_insert','capacity_media_delete'):c.execute('DROP TRIGGER '+name)
+            c.execute('DROP TABLE capacity_usage');c.execute("DELETE FROM schema_migrations WHERE version='0047_capacity.sql'")
             # 0046 (trust and support) is removed first; its tables are additive and synthetic in this fixture.
             for name in ('business_verification_events_no_update','business_verification_events_no_delete','dispute_events_no_update','dispute_events_no_delete','platform_announcement_events_no_update','platform_announcement_events_no_delete'):c.execute('DROP TRIGGER '+name)
             for table in ('platform_announcement_events','platform_announcements','dispute_events','disputes','trust_reports','business_hours','business_verification_events','business_verification'):c.execute('DROP TABLE '+table)

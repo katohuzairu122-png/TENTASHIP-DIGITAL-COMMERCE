@@ -6,6 +6,8 @@
 // run id inside details_url). Without this the workflow waits for its own unfinished "authorize" job and can never pass.
 import {readFileSync} from 'node:fs';
 export const SELF_WORKFLOW='.github/workflows/staging-deploy.yml';
+// The manual deploy workflows never block each other or themselves (the production workflow reuses this gate).
+const DEPLOY_WORKFLOWS=new Set([SELF_WORKFLOW,'.github/workflows/production-deploy.yml']);
 // Checks that CI always produces on a code commit (path-filtered extras such as the PostgreSQL and Windows jobs are still evaluated when present).
 export const REQUIRED=['Local acceptance (Python 3.13)','Local acceptance (Python 3.11)','browser','escrow (ubuntu-latest)','escrow (windows-latest)','atomic-probe','d1-runtime','runtime','container','release-package'];
 const GREEN=['success','skipped','neutral'];
@@ -14,7 +16,7 @@ export function evaluate(checks,runs,sha){
   if(!checks||!Array.isArray(checks.check_runs)||typeof checks.total_count!=='number')return fail('check-runs response is malformed');
   if(checks.total_count!==checks.check_runs.length)return fail('check-runs are paginated or truncated ('+checks.check_runs.length+' of '+checks.total_count+'); refusing');
   if(!runs||!Array.isArray(runs.workflow_runs))return fail('workflow-runs response is malformed; cannot identify this workflow\'s own checks');
-  const own=new Set(runs.workflow_runs.filter(r=>r&&r.path===SELF_WORKFLOW).map(r=>String(r.id)));
+  const own=new Set(runs.workflow_runs.filter(r=>r&&DEPLOY_WORKFLOWS.has(r.path)).map(r=>String(r.id)));
   const ownOf=c=>{const m=/\/actions\/runs\/(\d+)\//.exec(String(c.details_url||''));return !!m&&own.has(m[1]);};
   const notOwn=checks.check_runs.filter(c=>!ownOf(c)),excluded=checks.check_runs.length-notOwn.length;
   // A re-run or re-dispatch of the same workflow job creates a NEWER check run with the same name; the newest one is the verdict (GitHub's own rule), so

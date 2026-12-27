@@ -63,7 +63,7 @@ test('D1 private onboarding, catalogue publication, stock and public rendering',
  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM pcom_alert_reads WHERE alert_id=?").bind(due).first()).n,2);
  { // TCDC-FINAL-R01A: a new profile receives the explicit free-onboarding grant (no payment, no price) instead of a silent local compatibility pass.
   const e=await ok(ent,'GET',undefined,token);const {granted_at,...fo}=e.free_onboarding;assert.equal(typeof granted_at,'number');
-  assert.deepEqual({...e,free_onboarding:fo},{tier:null,plan:'free_onboarding',revision:0,listing_limit:50,listings_used:1,orders_permitted_by_overlay:true,requests_permitted_by_overlay:true,scope:'synthetic_local_only',price:null,billing_live:false,payment_collected:false,legacy_local_compatibility:false,free_onboarding:{granted:true,active:true,policy_enabled:true}});}
+  assert.deepEqual({...e,free_onboarding:fo},{tier:null,plan:'free_onboarding',revision:0,listing_limit:null,listings_used:1,orders_permitted_by_overlay:true,requests_permitted_by_overlay:true,scope:'synthetic_local_only',price:null,billing_live:false,payment_collected:false,legacy_local_compatibility:false,free_onboarding:{granted:true,active:true,policy_enabled:true}});}
  // Entitlement fixture only, never a merchant write or live tier assignment.
  await db.prepare("INSERT INTO pcom_entitlements VALUES (?,'display',1,unixepoch())").bind(b).run();
  data=await ok(ent,'GET',undefined,otherToken);

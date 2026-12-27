@@ -31,7 +31,7 @@ async function world(t,name){
 const ent=(w,b)=>w.ok('/api/v1/businesses/'+b+'/pcom/entitlements','GET',undefined,w.tk);
 test('every new enrolled profile receives an explicit, immutable free grant; no price, no payment',async t=>{
   const w=await world(t,'free-grants'),{f,A,B,C}=w;
-  for(const b of [A,B,C]){const e=await ent(w,b);assert.equal(e.plan,'free_onboarding');assert.equal(e.free_onboarding.active,true);assert.equal(e.listing_limit,50);assert.equal(e.price,null);assert.equal(e.billing_live,false);assert.equal(e.payment_collected,false);assert.equal(e.orders_permitted_by_overlay,true);}
+  for(const b of [A,B,C]){const e=await ent(w,b);assert.equal(e.plan,'free_onboarding');assert.equal(e.free_onboarding.active,true);assert.equal(e.listing_limit,null,'R02: no fixed per-business listing limit; platform capacity applies');assert.equal(e.price,null);assert.equal(e.billing_live,false);assert.equal(e.payment_collected,false);assert.equal(e.orders_permitted_by_overlay,true);}
   assert.equal(await f.db.prepare('SELECT COUNT(*) n FROM free_onboarding_grants').first('n'),3);
   await assert.rejects(f.db.prepare("UPDATE free_onboarding_grants SET listing_limit=200").run(),/immutable/);
   await assert.rejects(f.db.prepare("DELETE FROM free_onboarding_grants").run(),/immutable/);
@@ -50,11 +50,11 @@ test('the policy is operator-only, revision-checked, validated and audited; a di
   // The live policy limit (2) is what applies; the grant only marks eligibility.
   const biz='/api/v1/businesses/'+A,cat=(await ok(biz+'/catalogues','POST',{name:'Menu'},tk,201)).id,cp=biz+'/catalogues/'+cat;
   await ok(cp+'/entries','POST',{name:'One',kind:'product'},tk,201);await ok(cp+'/entries','POST',{name:'Two',kind:'product'},tk,201);
-  await bad(cp+'/entries','POST',{name:'Blocked at two',kind:'product'},tk,409);
-  assert.equal((await ent(w,A)).listing_limit,2);
+  await ok(cp+'/entries','POST',{name:'Third is allowed',kind:'product'},tk,201);   // R02: the policy number is no longer a per-business cap
+  assert.equal((await ent(w,A)).listing_limit,null);
   // The limit is a live, provisional operator setting in BOTH directions: raising it takes effect for existing grants (no snapshot cap).
   await setFreeOnboardingPolicy(f.db,key,opTok,{enabled:true,listing_limit:60,orders:true,requests:true,expected_revision:2,reason:'Raise pilot limit'});
-  assert.equal((await ent(w,A)).listing_limit,60);await ok(cp+'/entries','POST',{name:'Three',kind:'product'},tk,201);
+  assert.equal((await ent(w,A)).listing_limit,null);await ok(cp+'/entries','POST',{name:'Three',kind:'product'},tk,201);
   // Disabled: no new listings anywhere, orders/requests are not permitted, and new profiles get no grant.
   await setFreeOnboardingPolicy(f.db,key,opTok,{enabled:false,listing_limit:50,orders:true,requests:true,expected_revision:3,reason:'Pause free onboarding'});
   const off=await ent(w,A);assert.equal(off.free_onboarding.active,false);assert.equal(off.plan,'no_entitlement');assert.equal(off.listing_limit,null);

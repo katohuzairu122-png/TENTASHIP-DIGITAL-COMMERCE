@@ -1,5 +1,6 @@
 // Private PCOM onboarding, original schema; no publication or verification grant.
 import {createHash} from 'node:crypto';
+import {profileRoom,refuse} from './capacity-d1.mjs';
 import {AUTH,GUARD,atomic,hashToken,randomId,requireId} from './commercial-d1.mjs';
 import {credentials,passwordHash,limitRequests} from './identity-d1.mjs';
 const sha=x=>createHash('sha256').update(x).digest('hex');
@@ -44,17 +45,18 @@ export async function profileLocations(db,token,b){
 export async function createProfile(db,token,d,ip,register=false){
  const v=values(d),b=randomId(),branch=randomId(),u=register?randomId():null,ids=[randomId(),randomId(),randomId()];
  const fp=sha(canon({...v.c,business_name:v.name,timezone:v.tz}));let selector,params,statements=[];
+ const room=profileRoom(db);
  if(register){
   await limitRequests(db,'register:'+ip,10);
   const email=credentials(d.email,d.password),ph=await passwordHash(d.password);
-  statements.push(db.prepare("INSERT INTO users SELECT ?,?,?,unixepoch() WHERE "+GUARD+" ON CONFLICT(email) DO NOTHING").bind(u,email,ph));
+  statements.push(db.prepare("INSERT INTO users SELECT ?,?,?,unixepoch() WHERE "+GUARD+" AND "+room.sql+" ON CONFLICT(email) DO NOTHING").bind(u,email,ph,...room.args));
   selector="SELECT id AS user_id FROM users WHERE id=? AND "+GUARD;params=[u];
  }else{
   selector=auth;params=[await hashToken(token)];
  }
  // Business insertion is the fresh-operation witness. Replay cannot create any
  // additional account, profile, branch, or audit records.
- statements.push(db.prepare("INSERT INTO businesses SELECT ?,?,unixepoch() FROM ("+selector+") s WHERE NOT EXISTS(SELECT 1 FROM pcom_profile_creations p WHERE p.user_id=s.user_id AND p.request_key=?) AND NOT EXISTS(SELECT 1 FROM pcom_accounts a WHERE a.user_id=s.user_id AND (a.display_name<>? OR a.declared_phone<>?)) AND (SELECT COUNT(*) FROM memberships m WHERE m.user_id=s.user_id)<100 AND (SELECT COUNT(*) FROM pcom_profile_creations p WHERE p.user_id=s.user_id)<20").bind(b,v.name,...params,v.key,v.n,v.p));
+ statements.push(db.prepare("INSERT INTO businesses SELECT ?,?,unixepoch() FROM ("+selector+") s WHERE NOT EXISTS(SELECT 1 FROM pcom_profile_creations p WHERE p.user_id=s.user_id AND p.request_key=?) AND NOT EXISTS(SELECT 1 FROM pcom_accounts a WHERE a.user_id=s.user_id AND (a.display_name<>? OR a.declared_phone<>?)) AND (SELECT COUNT(*) FROM memberships m WHERE m.user_id=s.user_id)<100 AND (SELECT COUNT(*) FROM pcom_profile_creations p WHERE p.user_id=s.user_id)<20 AND "+room.sql).bind(b,v.name,...params,v.key,v.n,v.p,...room.args));
  statements.push(
   db.prepare("INSERT INTO pcom_accounts SELECT s.user_id,?,?,unixepoch() FROM ("+selector+") s JOIN businesses b ON b.id=? WHERE 1 ON CONFLICT(user_id) DO NOTHING").bind(v.n,v.p,...params,b),
   db.prepare("INSERT INTO memberships SELECT b.id,s.user_id,'owner',NULL FROM businesses b JOIN ("+selector+") s WHERE b.id=?").bind(...params,b),
@@ -71,6 +73,7 @@ export async function createProfile(db,token,d,ip,register=false){
  statements.push(db.prepare("SELECT b.id,b.name,p.* FROM ("+replay+") w JOIN businesses b ON b.id=w.business_id JOIN pcom_profiles p ON p.business_id=b.id").bind(...params,v.key,v.n,v.p));
  statements.push(db.prepare(locationSQL+" JOIN ("+replay+") w ON w.business_id=l.business_id WHERE l.is_default=1").bind(...params,v.key,v.n,v.p));
  const r=await atomic(db,statements),w=r.at(-3).results[0],p=r.at(-2).results[0],l=r.at(-1).results[0];
+ if(!(w&&p&&l)){const row=await db.prepare("SELECT used FROM capacity_usage WHERE resource='profiles'").first();if(row&&row.used>=room.args[0])await refuse(db,'profiles');}
  need(w&&p&&l,register?'account_unavailable':'profile_unavailable');need(w.fingerprint===fp,'request_key_conflict');
  const profile={id:p.id,name:p.name,role:'owner',participation:participation(p),default_location:loc(l)};
  return register?{account_id:w.user_id,profile,contact_verified:false,sign_in_required:true}:{...profile,created:p.id===b};
@@ -135,7 +138,7 @@ export async function merchantEntitlement(db,token,b){
  requireId(b);const h=await hashToken(token),scope=[b,h,b];
  const r=await atomic(db,[db.prepare(PCOM_SCOPE).bind(...scope),db.prepare("SELECT e.tier,e.revision,(SELECT COUNT(*) FROM catalogue_entries ce WHERE ce.business_id=p.business_id) listings_used,g.listing_limit g_limit,g.orders g_orders,g.requests g_requests,g.granted_at,fo.enabled fo_enabled,fo.listing_limit fo_limit,fo.orders fo_orders,fo.requests fo_requests FROM pcom_profiles p JOIN ("+PCOM_SCOPE+") s LEFT JOIN pcom_entitlements e ON e.business_id=p.business_id LEFT JOIN free_onboarding_grants g ON g.business_id=p.business_id LEFT JOIN free_onboarding_policy fo ON fo.id=1 WHERE p.business_id=?").bind(...scope,b)]);
  need(r[0].results.length===1&&r[1].results.length===1);const row=r[1].results[0],tier=row.tier,limits=tier===null?null:TIERS[tier];need(tier===null||limits,'storage_unavailable');
- const free=tier===null&&row.g_limit!=null&&!!row.fo_enabled,freeLimit=free?row.fo_limit:null;
+ const free=tier===null&&row.g_limit!=null&&!!row.fo_enabled,freeLimit=null;/* no fixed per-business listing limit for free onboarding; platform capacity governs (FINAL-R02) */
  return {tier,revision:row.revision??0,listing_limit:limits?.[0]??freeLimit,listings_used:row.listings_used,orders_permitted_by_overlay:limits?.[1]??(free?!!row.fo_orders:null),requests_permitted_by_overlay:limits?.[2]??(free?!!row.fo_requests:null),scope:'synthetic_local_only',price:null,billing_live:false,payment_collected:false,
   plan:tier!==null?'operator_tier':free?'free_onboarding':'no_entitlement',free_onboarding:{granted:row.g_limit!=null,active:free,granted_at:row.granted_at??null,policy_enabled:!!row.fo_enabled},legacy_local_compatibility:false};
 }

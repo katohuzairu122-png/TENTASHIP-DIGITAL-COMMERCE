@@ -1,0 +1,15 @@
+{
+ "purpose": "Mandatory release gates for the PRODUCTION deploy mode. Deploy mode refuses to run unless EVERY gate is status 'passed' with a non-empty evidence reference. verify-only mode never reads this file as authority and changes nothing.",
+ "gates": {
+  "ci_green_on_pinned_commit": {"status": "open", "evidence": ""},
+  "owner_release_approval_recorded": {"status": "open", "evidence": ""},
+  "staging_migration_0047_applied_and_accepted": {"status": "open", "evidence": ""},
+  "production_backup_verified": {"status": "open", "evidence": ""},
+  "credential_rotation_completed": {"status": "open", "evidence": ""},
+  "access_policy_unchanged_confirmed": {"status": "open", "evidence": ""},
+  "real_device_and_accessibility_acceptance": {"status": "open", "evidence": ""},
+  "legal_and_privacy_text_approved": {"status": "open", "evidence": ""},
+  "support_email_configured": {"status": "open", "evidence": ""},
+  "cloudflare_free_tier_usage_reviewed": {"status": "open", "evidence": ""}
+ }
+}

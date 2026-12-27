@@ -6,6 +6,7 @@ import {AUTH,GUARD,atomic,hashToken,randomId,requireId} from './commercial-d1.mj
 import {need} from './onboarding-d1.mjs';
 import {SNAPSHOT,LICENCE} from './catalogue-stock-d1.mjs';
 import {namedGovernanceScope} from './institutional-mfa-d1.mjs';
+import {entryRoom,mediaRoom,assertNotRestricted,refuse} from './capacity-d1.mjs';
 import {renderMenuPage} from './menu-page-d1.mjs';
 const sha=x=>createHash('sha256').update(x).digest('hex');
 const OWNER=AUTH.replace("m.role IN ('owner','manager')","m.role='owner'");
@@ -92,9 +93,9 @@ export async function submitReview(db,token,business,d){
 // Entry lifecycle. Withdrawn/archived entries leave every new snapshot and block orders immediately; rows, stock and history stay intact.
 export async function setEntryState(db,token,b,k,e,d){
   for(const v of [b,k,e])requireId(v);need(d&&['active','withdrawn','archived'].includes(d.state)&&Number.isSafeInteger(d.expected_revision)&&d.expected_revision>=1,'invalid_revision');
-  const h=await hashToken(token),audit=randomId(),w="EXISTS(SELECT 1 FROM identity_audit WHERE id=? AND business_id=?)",removal=d.state!=='active';
+  const h=await hashToken(token),audit=randomId(),w="EXISTS(SELECT 1 FROM identity_audit WHERE id=? AND business_id=?)",removal=d.state!=='active',room=entryRoom(db);
   const r=await atomic(db,[
-    db.prepare("INSERT INTO identity_audit SELECT ?,c.business_id,a.user_id,?,e.id,unixepoch() FROM catalogues c JOIN catalogue_entries e ON e.business_id=c.business_id AND e.catalogue_id=c.id JOIN ("+AUTH+") a WHERE c.business_id=? AND c.id=? AND e.id=? AND c.revision=? AND c.status<>'archived'"+(removal?"":" AND "+LICENCE)).bind(audit,'catalogue.entry.'+d.state,b,h,b,k,e,d.expected_revision),
+    db.prepare("INSERT INTO identity_audit SELECT ?,c.business_id,a.user_id,?,e.id,unixepoch() FROM catalogues c JOIN catalogue_entries e ON e.business_id=c.business_id AND e.catalogue_id=c.id JOIN ("+AUTH+") a WHERE c.business_id=? AND c.id=? AND e.id=? AND c.revision=? AND c.status<>'archived'"+(removal?"":" AND "+LICENCE)+(d.state==='archived'?"":" AND (NOT EXISTS(SELECT 1 FROM entry_lifecycle z WHERE z.business_id=e.business_id AND z.catalogue_id=e.catalogue_id AND z.entry_id=e.id AND z.state='archived') OR "+room.sql+")")).bind(audit,'catalogue.entry.'+d.state,b,h,b,k,e,d.expected_revision,...(d.state==='archived'?[]:room.args)),
     db.prepare("DELETE FROM entry_lifecycle WHERE business_id=? AND catalogue_id=? AND entry_id=? AND "+w).bind(b,k,e,audit,b),
     db.prepare("INSERT INTO entry_lifecycle SELECT ?,?,?,?,a.actor_id,unixepoch() FROM identity_audit a WHERE a.id=? AND a.business_id=? AND ?<>'active'").bind(b,k,e,d.state==='active'?'withdrawn':d.state,audit,b,d.state),
     db.prepare("INSERT INTO entry_lifecycle_events(business_id,catalogue_id,entry_id,state,actor_id,cause,created_at) SELECT ?,?,?,?,a.actor_id,'merchant',unixepoch() FROM identity_audit a WHERE a.id=? AND a.business_id=?").bind(b,k,e,d.state,audit,b),
@@ -103,6 +104,10 @@ export async function setEntryState(db,token,b,k,e,d){
     db.prepare("UPDATE catalogues SET revision=revision+1,public_version=CASE WHEN status='published' AND ?=1 THEN (SELECT MAX(version) FROM catalogue_versions v WHERE v.business_id=catalogues.business_id AND v.catalogue_id=catalogues.id) ELSE public_version END WHERE business_id=? AND id=? AND revision=? AND "+w).bind(+removal,b,k,d.expected_revision,audit,b),
     db.prepare("SELECT c.id,c.revision,c.status,c.public_version,COALESCE((SELECT state FROM entry_lifecycle WHERE business_id=c.business_id AND catalogue_id=c.id AND entry_id=?),'active') state FROM catalogues c WHERE c.business_id=? AND c.id=? AND "+w).bind(e,b,k,audit,b)
   ]);
+  if(r[6].results.length!==1&&d.state!=='archived'){
+    const was=await db.prepare("SELECT 1 x FROM entry_lifecycle WHERE business_id=? AND catalogue_id=? AND entry_id=? AND state='archived'").bind(b,k,e).first();
+    if(was){try{await assertNotRestricted(db,'entries');}catch(err){if(err.message==='capacity_restricted')await refuse(db,'entries');throw err;}}
+  }
   need(r[6].results.length===1,'catalogue_unavailable');return {entry_id:e,...r[6].results[0]};
 }
 
@@ -115,15 +120,16 @@ export async function duplicateEntry(db,token,b,k,e,d){
   const details=src.details?JSON.parse(src.details):null,map=new Map();
   if(details?.media)details.media=details.media.map(m=>{const id=randomId();map.set(m.url.slice(7),id);return {...m,url:'/media/'+id};});
   const name=[...('Copy of '+src.name)].slice(0,100).join(''),id=randomId(),audit=randomId(),w="EXISTS(SELECT 1 FROM identity_audit WHERE id=? AND business_id=?)";
+  const eroom=entryRoom(db),mroom=mediaRoom(db,"SELECT COALESCE(SUM(length(png)),0) FROM product_media_objects WHERE business_id=c.business_id AND catalogue_id=c.id AND entry_id='"+e+"'");
   const r=await atomic(db,[
-    db.prepare("INSERT INTO identity_audit SELECT ?,c.business_id,a.user_id,'catalogue.entry.duplicate',?,unixepoch() FROM catalogues c JOIN ("+AUTH+") a WHERE c.business_id=? AND c.id=? AND c.revision=? AND c.status<>'archived' AND "+LICENCE+" AND (SELECT COUNT(*) FROM catalogue_entries WHERE business_id=c.business_id AND catalogue_id=c.id)<500 AND (SELECT COUNT(*) FROM product_media_objects WHERE business_id=c.business_id AND catalogue_id=c.id)+?<=2000").bind(audit,id,b,h,b,k,d.expected_revision,map.size),
+    db.prepare("INSERT INTO identity_audit SELECT ?,c.business_id,a.user_id,'catalogue.entry.duplicate',?,unixepoch() FROM catalogues c JOIN ("+AUTH+") a WHERE c.business_id=? AND c.id=? AND c.revision=? AND c.status<>'archived' AND "+LICENCE+" AND (SELECT COUNT(*) FROM catalogue_entries WHERE business_id=c.business_id AND catalogue_id=c.id)<500 AND (SELECT COUNT(*) FROM product_media_objects WHERE business_id=c.business_id AND catalogue_id=c.id)+?<=2000 AND "+eroom.sql+" AND "+mroom.sql).bind(audit,id,b,h,b,k,d.expected_revision,map.size,...eroom.args,...mroom.args),
     db.prepare("INSERT INTO catalogue_entries SELECT ?,business_id,catalogue_id,kind,?,category_id FROM catalogue_entries WHERE business_id=? AND catalogue_id=? AND id=? AND "+w).bind(id,name,b,k,e,audit,b),
     ...[...map].map(([oldId,newId])=>db.prepare("INSERT INTO product_media_objects SELECT ?,business_id,catalogue_id,?,png,width,height,sha256,unixepoch() FROM product_media_objects WHERE business_id=? AND catalogue_id=? AND entry_id=? AND id=? AND "+w).bind(newId,id,b,k,e,oldId,audit,b)),
     ...(details?[db.prepare("INSERT INTO product_details SELECT ?,?,?,? WHERE "+w).bind(b,k,id,JSON.stringify(details),audit,b)]:[]),
     db.prepare("UPDATE catalogues SET revision=revision+1 WHERE business_id=? AND id=? AND "+w).bind(b,k,audit,b),
     db.prepare("SELECT e.id,e.kind,e.name,e.category_id,c.revision FROM catalogue_entries e JOIN catalogues c ON c.business_id=e.business_id AND c.id=e.catalogue_id WHERE e.business_id=? AND e.id=? AND "+w).bind(b,id,audit,b)
   ]);
-  const row=r.at(-1).results[0];need(row,'catalogue_unavailable');return {...row,pictures_copied:map.size};
+  const row=r.at(-1).results[0];if(!row){const srcBytes=await db.prepare("SELECT COALESCE(SUM(length(png)),0) n FROM product_media_objects WHERE business_id=? AND catalogue_id=? AND entry_id=?").bind(b,k,e).first('n');for(const x of ['entries','media_bytes']){try{await assertNotRestricted(db,x,x==='media_bytes'?srcBytes:0);}catch(err){if(err.message==='capacity_restricted')await refuse(db,x);throw err;}}}need(row,'catalogue_unavailable');return {...row,pictures_copied:map.size};
 }
 
 // Draft previews use the real customer renderer over a snapshot-shaped draft. The HTML is fully escaped server output; scripts are never included.
