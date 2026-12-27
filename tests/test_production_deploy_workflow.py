@@ -64,6 +64,43 @@ class DisabledByDefault(unittest.TestCase):
             self.assertEqual(run('node', 'scripts/production-deploy/check_gates.mjs', str(f)).returncode, 1)
             f.write_text(json.dumps({'gates': {}})); self.assertEqual(run('node', 'scripts/production-deploy/check_gates.mjs', str(f)).returncode, 1, 'empty gate list is refused')
 
+
+    def test_gate_checker_requires_every_named_mandatory_gate(self):
+        g = json.loads((PD / 'GATES.json').read_text())['gates']
+        passed = {k: {'status': 'passed', 'evidence': 'recorded in run 123'} for k in g}
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / 'g.json'
+            f.write_text(json.dumps({'gates': passed}))
+            self.assertEqual(run('node', 'scripts/production-deploy/check_gates.mjs', str(f)).returncode, 0)
+            for key in passed:
+                with self.subTest(missing=key):
+                    incomplete = {k: v for k, v in passed.items() if k != key}
+                    f.write_text(json.dumps({'gates': incomplete}))
+                    r = run('node', 'scripts/production-deploy/check_gates.mjs', str(f))
+                    self.assertEqual(r.returncode, 1)
+                    self.assertIn(key, r.stderr)
+                    # A replacement with positive evidence must not satisfy the missing named gate.
+                    incomplete['replacement_gate'] = {'status': 'passed', 'evidence': 'recorded in run 456'}
+                    f.write_text(json.dumps({'gates': incomplete}))
+                    self.assertEqual(run('node', 'scripts/production-deploy/check_gates.mjs', str(f)).returncode, 1)
+            f.write_text(json.dumps({'gates': {**passed, 'unexpected_gate': {'status': 'passed', 'evidence': 'recorded in run 123'}}}))
+            self.assertEqual(run('node', 'scripts/production-deploy/check_gates.mjs', str(f)).returncode, 1)
+
+    def test_gate_checker_refuses_malformed_gate_register(self):
+        g = json.loads((PD / 'GATES.json').read_text())['gates']
+        passed = {k: {'status': 'passed', 'evidence': 'recorded in run 123'} for k in g}
+        key = next(iter(passed))
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / 'g.json'
+            for payload in ('invalid json', '{}', '{"gates":null}', '{"gates":[]}',
+                            json.dumps({'gates': {**passed, key: None}}),
+                            json.dumps({'gates': {**passed, key: {'status': 'passed', 'evidence': 12345678}}})):
+                with self.subTest(payload=payload):
+                    f.write_text(payload)
+                    r = run('node', 'scripts/production-deploy/check_gates.mjs', str(f))
+                    self.assertEqual(r.returncode, 1)
+                    self.assertIn('production deployment is disabled', r.stderr)
+
 class IsolationAndConfig(unittest.TestCase):
     NS, AUD, ISS = 'a' * 32, 'b' * 40, 'https://example-team.cloudflareaccess.com'
     def gen(self, src=ROOT, **env):
