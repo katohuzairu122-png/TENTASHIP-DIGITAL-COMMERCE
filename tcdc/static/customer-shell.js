@@ -37,3 +37,10 @@
  window.addEventListener('hashchange',paint);window.addEventListener('popstate',paint);window.addEventListener('pageshow',paint);
  if(window.TCDC_I18N&&window.TCDC_I18N.onChange)window.TCDC_I18N.onChange(()=>{const nav=document.getElementById('customer-nav');if(!nav)return;nav.setAttribute('aria-label',tr('Customer navigation'));nav.querySelectorAll('a').forEach((a,i)=>{a.lastChild.textContent=tr(ITEMS[i][1]);});});
 })();
+
+// UAT-FINAL-R01 item 05: private fields (order reference, private tracking key) are inert until the person focuses them, so browsers and
+// password managers have nothing to autofill on load and never treat the pair as a saved login. Nothing is stored or logged here.
+(()=>{
+ const unlock=e=>{const i=e.target;if(i&&i.matches&&i.matches('input[data-private-field][readonly]'))i.removeAttribute('readonly');};
+ for(const t of ['focusin','pointerdown','touchstart','keydown'])document.addEventListener(t,unlock,true);
+})();

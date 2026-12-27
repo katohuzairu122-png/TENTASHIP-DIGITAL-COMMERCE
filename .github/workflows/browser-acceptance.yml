@@ -62,6 +62,10 @@ jobs:
         run: |
           npm install --no-save --package-lock=false --ignore-scripts miniflare@4.20250404.0 qrcode-generator@1.4.4 jsqr@1.4.0
           scripts/final_run.sh "$RUNNER_TEMP/final-acceptance" chromium firefox webkit
+      - name: UAT-FINAL-R01 styling, navigation, private fields, RTL and accessibility (synthetic, all engines)
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts miniflare@4.20250404.0 qrcode-generator@1.4.4 jsqr@1.4.0 axe-core@4.10.2
+          scripts/uat_final_run.sh "$RUNNER_TEMP/uat-final" chromium firefox webkit
       - name: Help and safety centre (synthetic, chromium)
         run: scripts/mvp_final_run.sh "$RUNNER_TEMP/mvp-final"
       - name: R02 visual compliance capture (synthetic, chromium)

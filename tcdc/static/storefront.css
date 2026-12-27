@@ -248,3 +248,10 @@ body button.primary,body .button-link.primary{background:var(--r-accent);color:#
 .bottom-nav{background:var(--r-bg)}
 a.r02-row{display:flex;flex-direction:row;align-items:center;text-decoration:none;color:var(--r-text)}
 a.r02-row .r02-ico{display:grid}
+/* UAT-FINAL-R01 (items 01-03): anchored sections never hide under the sticky desktop bar or the fixed phone bar; category labels never
+   break inside a word; Home/Explore now share the brand bar used by every other customer page. */
+html{scroll-padding-top:64px}
+@media(max-width:759px){html{scroll-padding-top:12px;scroll-padding-bottom:76px}}
+.dsc-top-end{justify-content:flex-end}
+.dsc-cat,.dsc-cat span{overflow-wrap:normal;word-break:normal;hyphens:manual}
+.dsc-cat{font-size:.84rem;line-height:1.2;text-align:center}
