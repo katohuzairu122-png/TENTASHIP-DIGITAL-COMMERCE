@@ -1,27 +1,26 @@
-# TCDC — Owner decision sheet 01 (one page, recommendations are proposals, not approvals)
+# TCDC — Owner decision sheet 01 (updated with the Owner's recorded decisions of 2026-12-27)
 
-Date 2026-12-27. Baseline: main after PR #101; staging Worker c58c41a9; ledger 46. Source: `NEW-TDC-06-RB-OD-RECONCILIATION.md`. **Nothing here is approved until you record it.** Production NO-GO.
+Source of the decisions: Owner comment on issue #104 (2026-12-27) and the Owner's comment on PR #103. Decisions are recorded here as given; **recording a decision is not evidence of technical completion and activates nothing.** Production remains NO-GO; all acceptance and security gates are preserved. No paid service or quota overage is authorized.
 
-| ID | Decision needed | Options | Recommendation | Unblocks |
-|---|---|---|---|---|
-| OD-01 | Ratify stack and repository | A: Cloudflare Workers/D1/R2, private GitHub, GitHub Actions (current, directed). B: PostgreSQL candidate (older proposal) | A; record it as signed and retire the PostgreSQL proposal as rehearsal only | RB-01 |
-| OD-02 | Providers, monthly budget cap, region | Set a cap and a D1/R2 region, or stay on staging only | Set a small monthly cap with an alert at 70%, and name the region | RB-01, RB-13 |
-| OD-03 | Pilot industries | Name 1–2 (for example restaurant, salon) | Pick the 2 you can onboard in person | RB-08 |
-| OD-04 | Production domain | `tentaship.uk` restricted first | Approve `tentaship.uk` in restricted mode only (no public onboarding) | RB-01 |
-| OD-05 | Plans and prices | Free only, or paid tiers later | Keep free onboarding; defer prices; decide the 50-listing limit (raise, lower or keep) | RB-09 |
-| OD-06 | Payments and jurisdictions | Stay offline cash only, or pick a provider and country | Stay offline; revisit after the pilot | RB-06 |
-| OD-07 | Privacy, retention, support access | Retention periods, who may view merchant data, support channel | Pick a support channel and a retention period per record class; get legal review | RB-11 |
-| OD-08 | Release conditions and targets | Define pilot success, uptime and rollback rules | Pilot with named merchants, daily backup, forward-fix rollback | RB-13 |
+| ID | Owner decision (recorded) | Status | Still open / consequence |
+|---|---|---|---|
+| OD-01 Stack | Prior authorization: Cloudflare infrastructure (Workers, D1, R2, Access); GitHub Actions primary CI | DECIDED (prior) | A signed ratification record is still not located; PostgreSQL stays rehearsal-only |
+| OD-02 Budget / region | USD 0 monthly infrastructure budget; automatic Cloudflare placement subject to privacy requirements | DECIDED | Everything must fit free tiers. Alerts and a hard stop before any paid usage are needed; any overage is unauthorized. Placement must be reviewed against privacy requirements (OD-07) |
+| OD-03 Pilot industries | All supported industries | DECIDED | Presets are only synthetic-tested; the pilot must be controlled (OD-08) |
+| OD-04 Domain | Prior authorization: tentaship.com | DECIDED (prior) | **Conflict to resolve:** the production Worker and Access policy are built for `tentaship.uk`; project rules also said `tentaship.com` must stay untouched. No DNS, route, Access or Worker change for tentaship.com is made or implied. A new, separately recorded release action is needed |
+| OD-05 Plans / listings | Free onboarding; unlimited listings subject to infrastructure capacity | DECIDED | The live policy limit is currently 50: raising it to "unlimited" is an operator policy change, not done. Capacity guards stay; with USD 0 budget a cap tied to free-tier limits is required |
+| OD-06 Payments | Prior authorization: offline payments only | DECIDED (prior) | No online payment provider; legal review of offline receipts wording still pending |
+| OD-07 Privacy / support / retention | In-app and email support; review the existing retention policy and retain where compliant | PARTIAL | A support email address, specific retention compliance review and legal text review are **OWNER APPROVAL REQUIRED**; the Help page stays DRAFT |
+| OD-08 Release | Controlled merchant pilot | PARTIAL | Release targets, named pilot cohort, rollback authority and the pilot size are **OWNER APPROVAL REQUIRED** |
 
-## Also needed from you (not decisions of design)
-1. Run `docs/TCDC-STAGING-ACCEPTANCE-03-CHECKLIST.md` and send PASS/FAIL.
-2. Rotate the exposed staging password.
-3. Choose the verification-badge criteria and the support contact channel.
-4. Arrange native-speaker review (fr, ar) and legal review of the help text.
-5. Arrange real-device and accessibility testing.
+## Items the Owner states still need resolution
+1. Email support address (and sender configuration; email delivery is not activated and may need paid quota: confirm free-tier use only).
+2. Verification-badge criteria (proposal in `TCDC-FINAL-CLOSURE-01.md`).
+3. Specific retention compliance outcomes.
+4. Release targets.
 
-## Stay deferred unless you say otherwise
-Capacity-group scheduling, mobile service mode, merchant SSO, online payments, public onboarding, live email, integrations.
+## Preserved gates (unchanged)
+Merchant MFA mandatory; owner-only Access stays until a separate recorded release action; no payment or subscription activation; no unauthorized production migration or data reset; no rollback below the MFA baseline; staging acceptance, device/accessibility acceptance, translation and legal reviews and independent security review remain open.
 
-## How to record a decision
-Reply with the ID and the option. I will record it in the register with the date and your wording; I will not infer approval from silence or from passing tests.
+## Your actions (not decisions of design)
+1. Run `docs/TCDC-STAGING-ACCEPTANCE-03-CHECKLIST.md` and send PASS/FAIL. 2. Rotate the exposed staging password. 3. Confirm the domain direction (tentaship.com vs tentaship.uk). 4. Provide the support email address. 5. Arrange French/Arabic, legal and device/accessibility reviews.
