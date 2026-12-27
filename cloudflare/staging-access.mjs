@@ -3,6 +3,8 @@
 const EMAIL=/^[a-z0-9.!#$%&'*+/=?^_{}|~-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
 const HOST='commerce-staging.tentaship.com';
 const ISSUER='https://infinicus-security-preview-pages.cloudflareaccess.com';
+// Owner-approved restricted Access session ceiling (2026-12-27). This is independent of application/MFA sessions.
+export const ACCESS_MAX_LIFETIME_SECONDS=24*60*60;
 const deny=()=>null;
 function need(ok){if(!ok)throw Error('staging_access_denied');}
 function decode(s){
@@ -83,7 +85,7 @@ export function createStagingBoundary(env,{fetchKeys=fetch,now=()=>Math.floor(Da
    stage='identity';
    need(p.type==='app'&&typeof p.sub==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(p.sub)&&typeof p.email==='string'&&cfg.emails.has(p.email.toLowerCase()));
    stage='lifetime';
-   need(Number.isSafeInteger(p.iat)&&Number.isSafeInteger(p.exp)&&p.iat<=t+30&&p.exp>t&&p.exp>p.iat&&p.exp-p.iat<=3600);
+   need(Number.isSafeInteger(p.iat)&&Number.isSafeInteger(p.exp)&&p.iat<=t+30&&p.exp>t&&p.exp>p.iat&&p.exp-p.iat<=ACCESS_MAX_LIFETIME_SECONDS);
    stage='not_before';
    if(Object.hasOwn(p,'nbf'))need(Number.isSafeInteger(p.nbf)&&p.nbf<=t+30&&p.nbf<p.exp);
    // Issuer and JWKS URL are fixed by configuration, never taken from the token.

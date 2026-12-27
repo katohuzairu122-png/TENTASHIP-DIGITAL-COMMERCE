@@ -28,5 +28,6 @@
  "requiredSecretNames": ["TCDC_MFA_CUSTODY", "TCDC_PRODUCTION_ACCESS_EMAILS"],
  "forbidden": ["copying staging data, credentials, sessions, MFA seeds or secrets", "sharing the staging D1, R2, namespace, custody key or Access audience", "workers_dev or preview URLs", "public registration before final release acceptance", "paid subscriptions or online payments"],
  "cookies": "Session cookie is host-only (__Host- prefix, Secure, HttpOnly, SameSite=Strict, no Domain attribute) so it is never shared with tentaship.com or any other subdomain.",
+ "ownerApprovedRestrictedAccessSessionTarget": {"applicationDuration": "24h", "policyDuration": "24h", "workerMaxLifetimeSeconds": 86400, "status": "approved_target_pending_separate_production_release_authorization"},
  "accessProtection": "All routes stay behind Cloudflare Access with an owner allowlist in restricted mode. Removing it for public onboarding is a separate Owner-authorized change."
 }
