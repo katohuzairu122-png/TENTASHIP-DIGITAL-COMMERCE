@@ -313,14 +313,16 @@ const institutional={
 // Explicitly inject trusted origin at transport boundary. Never trust request headers for IP.
 export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=null,purgeReplicas=null,authorizeStaging=null,mailer=disabledMailer,defer=null,mfaRing=null}){
  const restricted=environment==='restricted-staging'||environment==='restricted-production';
- if(!['test','restricted-staging','restricted-production'].includes(environment)||(environment==='test'&&authorizeStaging!==null)||(restricted&&typeof authorizeStaging!=='function')||typeof db?.prepare!=='function'||typeof db?.batch!=='function'||!(custody instanceof Uint8Array)||custody.length!==32||typeof origin!=='function'||typeof loadAsset!=='function'||(loadMedia!==null&&typeof loadMedia!=='function'))throw Error('isolated_test_composition_required');
+ const publicProduction=environment==='public-production';
+ if(!['test','restricted-staging','restricted-production','public-production'].includes(environment)||(environment==='test'&&authorizeStaging!==null)||((restricted||publicProduction)&&typeof authorizeStaging!=='function')||typeof db?.prepare!=='function'||typeof db?.batch!=='function'||!(custody instanceof Uint8Array)||custody.length!==32||typeof origin!=='function'||typeof loadAsset!=='function'||(loadMedia!==null&&typeof loadMedia!=='function'))throw Error('isolated_test_composition_required');
  return async req=>{
   try{
     const url=new URL(req.url);
     let stagingOrigin=null;
-    if(restricted){
+    if(restricted||publicProduction){
       stagingOrigin=await authorizeStaging(req);
-      if(typeof stagingOrigin!=='string'||!/^access:[a-f0-9]{64}$/.test(stagingOrigin))return reply(403,{error:'staging_access_denied'});
+      const valid=typeof stagingOrigin==='string'&&(restricted?/^access:[a-f0-9]{64}$/:/^public:[a-f0-9]{64}$/).test(stagingOrigin);
+      if(!valid)return reply(403,{error:restricted?'staging_access_denied':'public_origin_denied'});
     }else if(!['127.0.0.1','localhost','[::1]'].includes(url.hostname))return reply(403,{error:'institutional_unavailable'});
     if(!await db.prepare("SELECT 1 AS ok WHERE "+GUARD).first())return reply(503,{error:'storage_unavailable'});
     const token=(req.headers.get('authorization')||'').startsWith('Bearer ')?req.headers.get('authorization').slice(7):'';
@@ -328,8 +330,8 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     // Normalize authenticated staging browser navigation only. Never forward
     // query values or interpret them as credentials, and keep API/mutation
     // query rejection and the local rehearsal contract unchanged.
-    if(restricted&&['GET','HEAD'].includes(req.method)){
-      if(url.pathname==='/')return new Response(null,{status:303,headers:{...headers,Location:'/merchant/personal'}});
+    if((restricted||publicProduction)&&['GET','HEAD'].includes(req.method)){
+      if(url.pathname==='/')return new Response(null,{status:303,headers:{...headers,Location:publicProduction?'/discover':'/merchant/personal'}});
       if(url.search&&Object.hasOwn(assets,url.pathname)&&assets[url.pathname][1]==='text/html; charset=utf-8')
         return new Response(null,{status:303,headers:{...headers,Location:url.pathname}});
     }
