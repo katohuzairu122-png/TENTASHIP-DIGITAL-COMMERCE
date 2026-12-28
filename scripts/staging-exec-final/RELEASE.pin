@@ -1,7 +1,7 @@
 # Release pin for the reviewed 24h Access staging release. Plain KEY=VALUE, sourced by the staging scripts. Contains no secret.
-# Pinned to reviewed merge commit 537cb6e (PR #123, Resend integration); hosted package run 52256285054 verified reproducible. Owner-run authorization still required.
-SOURCE_COMMIT=537cb6e586a2d69a9b97e97730027cceb69d473d
-BUNDLE_SHA256=012a97fca0b7d3e80b9ecfb3f2f68e84ce369fc524cf130f0a2c9ab1952708e4
+# Pinned to reviewed merge commit eaaad97 (PR #130, mandatory email verification and staging re-pin 48-49); hosted package run 52305950502 verified reproducible. Owner-run authorization still required.
+SOURCE_COMMIT=eaaad974f1af5e42850cf12652fa995605eea3ac
+BUNDLE_SHA256=5fa01bbaf946ae058d500911368b27b64b725756a1541bc10f9d34f69ecdab4d
 ASSET_COUNT=33
 MIGRATION_0044_SHA256=b3d6b5c7dea699c1e32485a6ebcac27bbce2061c7976ae42dd5e287ad2a33896
 MIGRATION_0045_SHA256=fa0a8b3d7db86eba908f771cacabc4cdeae6b08ab94fbca452c22362f6a59cb1
