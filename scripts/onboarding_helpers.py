@@ -9,9 +9,11 @@ def finish_business(page, name, activity='products', ownership=None, operating=N
     page.get_by_role('button', name='Continue').click(); expect(page.locator('#wiz-summary')).to_contain_text(name)
     page.get_by_role('button', name=last).click()
 def register(page, full_name, email, phone, password, business, activity='products', **kw):
+    # EMAIL-01-R02: account first (name, email, password); the first business is a separate step. Where the server has no email provider the holder is signed in at once.
     page.get_by_role('button', name='Create an account').click(); expect(page.locator('#setup-title')).to_have_text('Create your account')
-    page.get_by_label('Full name').fill(full_name); page.get_by_label('Your email address').fill(email); page.get_by_label('Phone number').fill(phone); page.get_by_label('Choose a password').fill(password)
-    page.get_by_role('button', name='Continue').click(); finish_business(page, business, activity, last='Create account and private business', **kw)
+    page.locator('#reg-name').fill(full_name); page.locator('#reg-email').fill(email); page.locator('#reg-password').fill(password)
+    page.get_by_role('button', name='Create account', exact=True).click(); expect(page.locator('#setup-title')).to_have_text('Your details', timeout=25000)
+    page.locator('#phone').fill(phone); page.get_by_role('button', name='Continue').click(); finish_business(page, business, activity, **kw)
 def add_business(page, business, activity='products', **kw):
     if not page.locator('#setup').is_visible():
         add = page.get_by_role('button', name='Add another business')
