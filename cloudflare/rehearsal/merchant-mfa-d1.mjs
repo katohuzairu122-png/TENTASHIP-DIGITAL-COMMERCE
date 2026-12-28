@@ -88,6 +88,30 @@ export async function mfaDisable(db,key,token,password,code,ip){
   if(r[3].results.length!==1)throw Error('invalid_credentials');
   return {status:'mfa_disabled'};
 }
+// Replace the whole set of recovery codes. Needs a full session, the current password AND a live authenticator or unused recovery code
+// (the same proof as turning the factor off). The proof is fenced exactly once (TOTP replay counter, or the recovery code is consumed),
+// the 8 new codes are inserted, and every other code (used or not) is deleted, all in one batch gated by changes() so a lost race
+// or a failed proof changes nothing. No new event type exists in 0036's CHECK, and migrations are frozen, so no event row is written.
+export async function mfaRegenerate(db,key,token,password,code,ip){
+  const u=await verified(db,token,password,ip,'mfa-regen');
+  const f=await factorOf(db,u.id);if(!f||f.state!=='confirmed')throw Error('mfa_not_enrolled');
+  const c=classifyCode(code);if(!c)throw Error('invalid_credentials');
+  let fence;
+  if(c.kind==='totp'){
+    const seed=openSeed(key,u.id,f.seed),n=totpCounter(seed,c.code,Math.floor(Date.now()/1000),f.last_counter);seed.fill(0);
+    if(n===null)throw Error('invalid_credentials');
+    fence=db.prepare("UPDATE merchant_mfa_factors SET last_counter=? WHERE user_id=? AND state='confirmed' AND last_counter<? AND "+GUARD+liveFor(u)+" RETURNING user_id").bind(n,u.id,n,u.hash,u.id);
+  }else fence=db.prepare("UPDATE merchant_mfa_recovery_codes SET used_at=unixepoch() WHERE code_hash=? AND user_id=? AND used_at IS NULL AND "+GUARD+liveFor(u)+" RETURNING user_id").bind(recoveryDigest(c.code),u.id,u.hash,u.id);
+  const codes=newRecoveryCodes(),digests=codes.map(recoveryDigest);
+  // Each statement runs only if the previous one changed exactly one row, so the chain stops at the first failure.
+  const r=await atomic(db,[
+    fence,
+    ...digests.map(d=>db.prepare("INSERT INTO merchant_mfa_recovery_codes SELECT ?,?,unixepoch(),NULL WHERE changes()=1 RETURNING code_hash").bind(d,u.id)),
+    db.prepare("DELETE FROM merchant_mfa_recovery_codes WHERE user_id=? AND code_hash NOT IN ("+digests.map(()=>'?').join(',')+") AND (SELECT COUNT(*) FROM merchant_mfa_recovery_codes n WHERE n.user_id=? AND n.code_hash IN ("+digests.map(()=>'?').join(',')+"))="+digests.length).bind(u.id,...digests,u.id,...digests)
+  ]);
+  if(r[0].results.length!==1||r.slice(1,1+digests.length).some(x=>x.results.length!==1))throw Error('invalid_credentials');
+  return {status:'recovery_codes_regenerated',recovery_codes:codes,recovery_codes_shown_once:true,previous_codes_invalidated:true};
+}
 export async function mfaStatus(db,id){
   const f=await db.prepare("SELECT state FROM merchant_mfa_factors WHERE user_id=?").bind(id).first();
   const p=await db.prepare("SELECT 1 x FROM memberships WHERE user_id=? AND role IN ('owner','manager') LIMIT 1").bind(id).first();

@@ -50,7 +50,12 @@ function accountSecurity(){
     mbox.append(sec,code,cf);c.i.focus();});};
   }else if(m.required_for_role){f2.append(node('p',L('Two-step verification is required for owner and manager accounts, so it cannot be turned off here.')));}else{const pw=mfield(L('Current password'),'password','current-password',128),c=mfield(L('Authenticator or recovery code'),'text','one-time-code',16);const off=node('button',L('Turn off two-step verification'));f2.append(pw.l,c.l,off);
    f2.onsubmit=e=>{e.preventDefault();run(async()=>{await api('/auth/mfa/disable','POST',{password:pw.i.value,code:c.i.value});reset();status(L('Two-step verification is off. All sessions were ended; sign in again.'));});};}
-  mbox.append(f2);}).catch(()=>{});
+  mbox.append(f2);
+  if(m.enrolled){const rg=node('form');rg.id='mfa-regen';const h=node('h4',L('New recovery codes'));const np=node('p',L('Creating new recovery codes immediately stops all your current ones from working.'));
+   const pw=mfield(L('Current password'),'password','current-password',128),c=mfield(L('Authenticator or recovery code'),'text','one-time-code',16);const go=node('button',L('Create new recovery codes'));rg.append(h,np,pw.l,c.l,go);
+   rg.onsubmit=e=>{e.preventDefault();run(async()=>{const x=await api('/auth/mfa/recovery-codes','POST',{password:pw.i.value,code:c.i.value});pw.i.value='';c.i.value='';rg.replaceChildren();
+    const w=node('p',L('Save these new recovery codes now. They are shown once, each works one time, and your old codes no longer work.'));const ul=node('ul');ul.id='mfa-recovery-codes';for(const k of x.recovery_codes)ul.append(node('li',k));rg.append(w,ul);status(L('New recovery codes created. Old codes are no longer valid.'));});};
+   mbox.append(rg);}}).catch(()=>{});
  renderMfa();
  a.append(ver,verBtn,f,all);const m=node('article');m.className='record tcdc-profile-card';m.id='account-mfa';m.append(mfa);return [a,m];
 }

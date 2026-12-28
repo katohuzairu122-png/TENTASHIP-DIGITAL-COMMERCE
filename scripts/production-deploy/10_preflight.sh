@@ -31,6 +31,8 @@ if [ "$state" = after ]; then
 fi
 [ -z "${EXPECT_PROFILES:-}" ] || [ "$pb" = "$EXPECT_PROFILES" ] || die "protected profiles are $pb, expected $EXPECT_PROFILES: stop and investigate before any deployment"
 [ -z "${EXPECT_MFA:-}" ] || [ "$mb" = "$EXPECT_MFA" ] || die "MFA factors are $mb, expected $EXPECT_MFA: stop and investigate before any deployment"
-printf 'PROFILES_BEFORE=%s\nMFA_FACTORS_BEFORE=%s\n' "$pb" "$mb" >"$RUN_DIR/COUNTS"
+ub=$(qfield "SELECT count(*) AS n FROM users" n); bb=$(qfield "SELECT count(*) AS n FROM businesses" n); cb=$(qfield "SELECT count(*) AS n FROM memberships" n)
+[[ "$ub" =~ ^[0-9]+$ && "$bb" =~ ^[0-9]+$ && "$cb" =~ ^[0-9]+$ ]] || die "account counts are not integers"
+printf 'PROFILES_BEFORE=%s\nMFA_FACTORS_BEFORE=%s\nUSERS_BEFORE=%s\nBUSINESSES_BEFORE=%s\nMEMBERSHIPS_BEFORE=%s\n' "$pb" "$mb" "$ub" "$bb" "$cb" >"$RUN_DIR/COUNTS"
 if [ "$state" = after ]; then ung=$(qfield "SELECT count(*) AS n FROM pcom_profiles p WHERE NOT EXISTS(SELECT 1 FROM free_onboarding_grants g WHERE g.business_id=p.business_id)" n); [ "$ung" = 0 ] || die "$ung enrolled profiles have no free-onboarding grant"; ok "every enrolled profile has its free-onboarding grant"; fi
 ok "protected counts recorded: $(tr '\n' ' ' <"$RUN_DIR/COUNTS")"

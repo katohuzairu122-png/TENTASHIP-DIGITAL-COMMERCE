@@ -73,12 +73,15 @@ with sync_playwright() as p:
     page.locator('#login-code').fill(codes[1]); page.locator('#login button[type=submit]').first.click()
     (open_account(page), expect(page.locator('#mfa-status')))[1].to_contain_text('Two-step verification is on', timeout=15000)
     panel = page.locator('#mfa-panel')
-    panel.locator('input[type=password]').fill(pw); panel.locator('input[autocomplete=one-time-code]').fill(codes[2])
+    check('new-recovery-codes form offered while enrolled', page.locator('#mfa-regen').count() == 1)
+    off = panel.locator('form:not(#mfa-regen)')
+    off.locator('input[type=password]').fill(pw); off.locator('input[autocomplete=one-time-code]').fill(codes[2])
     panel.get_by_role('button', name='Turn off two-step verification').click()
     expect(page.locator('#access')).to_be_visible(timeout=15000)
     check('disabling ends the session (signed out)', page.locator('#access').is_visible())
     login(page)
     (open_account(page), expect(page.locator('#mfa-status')))[1].to_contain_text('off', timeout=15000)
+    check('new-recovery-codes form hidden when not enrolled', page.locator('#mfa-regen').count() == 0)
     check('disabled with password and recovery code', page.locator('#mfa-panel').get_by_role('button', name='Set up two-step verification').count() == 1)
     # Mandatory MFA: a privileged account (owner) is held to an enrolment-only session.
     if email2:

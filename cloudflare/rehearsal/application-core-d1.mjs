@@ -4,7 +4,7 @@ import {reconcileFinance} from './checkout-finance-http-d1.mjs';
 import {GUARD,AUTH,hashToken,revokeMerchantSession} from './commercial-d1.mjs';
 import {accountStatus,requestVerification,confirmVerification,requestRecovery,resetPassword} from './account-recovery-d1.mjs';
 import {disabledMailer} from './email-d1.mjs';
-import {mfaStart,mfaConfirm,mfaDisable} from './merchant-mfa-d1.mjs';
+import {mfaStart,mfaConfirm,mfaDisable,mfaRegenerate} from './merchant-mfa-d1.mjs';
 import {registerMerchant,loginMerchant,changePassword,revokeAllSessions,resumeSession,touchSession,sessionStatus,reauthenticate,requireRecentAuth} from './identity-d1.mjs';
 import {estimateStoreOrder,submitStoreOrder,estimatePersonalCheckout} from './order-submit-d1.mjs';
 import {merchantOrders,transitionMerchantOrder,guestOrder,guestOrderAlerts,cancelGuestOrder} from './order-http-d1.mjs';
@@ -98,6 +98,7 @@ const merchantAuth={
  '/api/v1/auth/login':['POST',['email','password','code?'],(db,k,d,ip,t,m,df,r)=>loginMerchant(db,d.email,d.password,ip,{key:r,code:d.code})],
  '/api/v1/auth/mfa/start':['POST',['password'],(db,k,d,ip,t,m,df,r)=>mfaStart(db,r,t,d.password,ip)],
  '/api/v1/auth/mfa/confirm':['POST',['code'],(db,k,d,ip,t,m,df,r)=>mfaConfirm(db,r,t,d.code,ip)],
+ '/api/v1/auth/mfa/recovery-codes':['POST',['password','code'],(db,k,d,ip,t,m,df,r)=>mfaRegenerate(db,r,t,d.password,d.code,ip)],
  '/api/v1/auth/mfa/disable':['POST',['password','code'],(db,k,d,ip,t,m,df,r)=>mfaDisable(db,r,t,d.password,d.code,ip)],
  '/api/v1/auth/password':['POST',['current_password','new_password'],(db,k,d,ip,t)=>changePassword(db,t,d.current_password,d.new_password,ip)],
  '/api/v1/auth/account':['GET',[],(db,k,d,ip,t)=>accountStatus(db,t)],

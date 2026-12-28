@@ -35,3 +35,20 @@ class UatFinalR01(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class WorkerServedPagesShareBrand(unittest.TestCase):
+    """MIGRATION-R01 correction 4: every HTML page the Worker serves carries the shared brand bar and the install metadata."""
+    def test_every_worker_served_page_has_brand_bar_and_manifest(self):
+        import re, pathlib
+        root = pathlib.Path(__file__).resolve().parent.parent
+        worker = (root / 'cloudflare' / 'worker.mjs').read_text()
+        allowed = set(re.findall(r"'([\w.-]+\.html)'", re.search(r"const allowed=new Set\(\[(.*?)\]\)", worker, re.S).group(1)))
+        self.assertTrue(allowed)
+        for name in sorted(allowed):
+            h = (root / 'tcdc' / 'static' / name).read_text()
+            self.assertIn('tcdc-brandbar', h, name)
+            if 'tcdc-institutional' not in h:  # installable app is for customers and merchants, not the administrator console
+                self.assertIn('rel="manifest"', h, name)
+            self.assertIn('Tentaship Commerce', h, name)
+            self.assertIn('tcdc-brand-environment', h, name)  # stripped for production by the Worker, never hand-removed
