@@ -4,6 +4,9 @@
 # secrets, which a deployment must not change. Contacts Cloudflare only to LIST secret names (read-only). The generated config holds the live values and is
 # removed when the run ends; it never reaches the evidence.
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+if [ "$RUNTIME_MODE" = public-production-v1 ]; then
+  [ "${TCDC_RESEND_EMAIL_ENABLED:-}" = true ] || die "public R02 release requires TCDC_RESEND_EMAIL_ENABLED=true in the protected production Environment"
+fi
 # TCDC_ACCESS_ISSUER is the non-secret https://<team>.cloudflareaccess.com origin of the production Access application.
 : "${BUNDLE_FILE:?}" "${TCDC_NAMESPACE:?}"
 case "$RUNTIME_MODE" in public-production-v1) ;; restricted-production-v1) : "${TCDC_ACCESS_AUD:?}" "${TCDC_ACCESS_ISSUER:?}";; *) die "the production contract names an unapproved runtime ($RUNTIME_MODE)";; esac

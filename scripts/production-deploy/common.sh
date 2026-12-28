@@ -8,14 +8,14 @@ HELP="$HERE/../staging-deploy"   # shared, resource-agnostic helpers: d1json.mjs
 # shellcheck disable=SC1090
 source "$PIN_FILE"
 case "${SOURCE_COMMIT:-UNSET}" in UNSET*|"") echo "STOP: RELEASE.pin is not filled in; nothing may be deployed" >&2; exit 1;; esac
-[[ "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ && "$BUNDLE_SHA256" =~ ^[0-9a-f]{64}$ && "$ASSET_COUNT" =~ ^[0-9]+$ && "$MIGRATION_0047_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "STOP: RELEASE.pin has malformed values" >&2; exit 1; }
-export SOURCE_COMMIT BUNDLE_SHA256 ASSET_COUNT MIGRATION_0047_SHA256
+[[ "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ && "$BUNDLE_SHA256" =~ ^[0-9a-f]{64}$ && "$ASSET_COUNT" =~ ^[0-9]+$ && "${MIGRATION_0047_SHA256:-}" =~ ^[0-9a-f]{64}$ && "${MIGRATION_0048_SHA256:-}" =~ ^[0-9a-f]{64}$ && "${MIGRATION_0049_SHA256:-}" =~ ^[0-9a-f]{64}$ ]] || { echo "STOP: RELEASE.pin has malformed values" >&2; exit 1; }
+export SOURCE_COMMIT BUNDLE_SHA256 ASSET_COUNT MIGRATION_0047_SHA256 MIGRATION_0048_SHA256 MIGRATION_0049_SHA256
 : "${RUN_DIR:?RUN_DIR (private work and evidence folder) is required}"; : "${SRC_DIR:?SRC_DIR (checkout of the pinned source commit) is required}"
 export CLOUDFLARE_ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID:-b0ca727d821092e2e14720223ac07edb}"
 export DB_NAME=tentaship-commerce-db-production WORKER=tentaship-commerce-production HOST=tentaship.uk WRANGLER_SEND_METRICS=false CI=1
 RUNTIME_MODE="$(node -e "console.log(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).variables.TCDC_RUNTIME)" "${SRC_DIR:-.}/cloudflare/production-deployment-contract.json" 2>/dev/null || echo unknown)"; export RUNTIME_MODE
-EXPECTED_BEFORE=46; EXPECTED_AFTER=47; LAST_BEFORE=0046_trust_support.sql; LAST_AFTER=0047_capacity.sql
-MIGRATIONS=(0047_capacity.sql); PIN_OF(){ case "$1" in 0047_*) echo "$MIGRATION_0047_SHA256";; *) echo none;; esac; }
+EXPECTED_BEFORE=46; MID_COUNTS="47 48"; EXPECTED_AFTER=49; LAST_BEFORE=0046_trust_support.sql; LAST_AFTER=0049_email_delivery.sql
+MIGRATIONS=(0047_capacity.sql 0048_promotions.sql 0049_email_delivery.sql); PIN_OF(){ case "$1" in 0047_*) echo "$MIGRATION_0047_SHA256";; 0048_*) echo "$MIGRATION_0048_SHA256";; 0049_*) echo "$MIGRATION_0049_SHA256";; *) echo none;; esac; }
 # A saved secret often carries a pasted trailing newline or space; leading/trailing whitespace is removed (check_inputs.mjs reports it and enforces the strict format).
 TRIM_NOTES=""; for _v in TCDC_NAMESPACE TCDC_ACCESS_AUD CLOUDFLARE_API_TOKEN; do if [ -n "${!_v:-}" ]; then _o="${!_v}"; _t="${_o#"${_o%%[![:space:]]*}"}"; _t="${_t%"${_t##*[![:space:]]}"}"; [ "$_o" = "$_t" ] || TRIM_NOTES="$TRIM_NOTES $_v:$(( ${#_o} - ${#_t} ))"; export "$_v=$_t"; fi; done
 mkdir -p "$RUN_DIR"; touch "$RUN_DIR/wrangler.err"; EVIDENCE="$RUN_DIR/EVIDENCE.txt"; touch "$EVIDENCE"
@@ -59,5 +59,14 @@ qcolumn(){ q "$1" || return 1; node "$HELP/d1json.mjs" "$D1_OUT" column "$2" 2>"
 live_version(){ local rc=0 f="$RUN_DIR/deployments.out"; : >"$f"; WR deployments list --name "$WORKER" --json >"$f" 2>>"$RUN_DIR/wrangler.err" || rc=$?
   if [ "$rc" != 0 ]; then D1_OUT="$f" q_fail "wrangler deployments list exited with status $rc" "deployments list"; return 1; fi
   node "$HELP/d1json.mjs" "$f" liveversion 2>"$D1_ERR" || { D1_OUT="$f" q_fail "$(cat "$D1_ERR")" "deployments list"; return 1; }; }
+await_live_version(){ local want="$1" base n=0 max="${LIVE_POLL_ATTEMPTS:-12}" gap="${LIVE_POLL_SECONDS:-5}" lv
+  base=$(cat "$RUN_DIR/BASELINE_VERSION" 2>/dev/null || echo none)
+  while :; do
+    n=$((n+1)); lv=$(live_version 2>/dev/null) || lv=""
+    if [ "$lv" = "$want" ]; then [ "$n" -gt 1 ] && echo "   NOTE the new version became live after $n checks" >>"$EVIDENCE"; return 0; fi
+    if [ -n "$lv" ] && [ "$lv" != "$base" ]; then echo "live version is $lv: neither the baseline ($base) nor the version just deployed ($want); another deployment changed it" >&2; return 2; fi
+    if [ "$n" -ge "$max" ]; then echo "the deployed version $want did not become live after $n checks (live: ${lv:-unreadable})" >&2; return 1; fi
+    sleep "$gap"
+  done; }
 receipts_match_source(){ # $1 receipts json file, $2 expected count: every receipt hash equals the pinned source bytes
- node -e 'const fs=require("fs"),c=require("crypto");const r=JSON.parse(fs.readFileSync(process.argv[1]));const d=process.argv[2];let bad=[];for(const x of r){const p=d+"/"+x.version;if(!fs.existsSync(p)||c.createHash("sha256").update(fs.readFileSync(p)).digest("hex")!==x.sha256)bad.push(x.version)}if(r.length!==Number(process.argv[3])||bad.length){console.error("receipts:",r.length,"mismatch:",bad.join(","));process.exit(1)}' "$1" "$SRC_DIR/migrations" "$2"; }
+ node -e 'const fs=require("fs"),c=require("crypto");const r=JSON.parse(fs.readFileSync(process.argv[1]));const d=process.argv[2];const expected=fs.readdirSync(d).filter(n=>/^\d{4}_.*\.sql$/.test(n)).sort().slice(0,Number(process.argv[3]));let bad=[];if(expected.length!==r.length||r.some((x,i)=>x.version!==expected[i]))bad.push("not an exact source prefix");for(const x of r){const p=d+"/"+x.version;if(!fs.existsSync(p)||c.createHash("sha256").update(fs.readFileSync(p)).digest("hex")!==x.sha256)bad.push(x.version)}if(r.length!==Number(process.argv[3])||bad.length){console.error("receipts:",r.length,"mismatch:",bad.join(","));process.exit(1)}' "$1" "$SRC_DIR/migrations" "$2"; }

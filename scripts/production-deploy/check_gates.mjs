@@ -5,10 +5,10 @@ import {readFileSync} from 'node:fs';
 const REQUIRED=Object.freeze([
   'ci_green_on_pinned_commit',
   'owner_release_approval_recorded',
-  'staging_migration_0047_applied_and_accepted',
+  'staging_migrations_0047_0049_applied_and_accepted',
   'production_backup_verified',
   'credential_rotation_completed',
-  'access_policy_unchanged_confirmed',
+  'public_or_restricted_runtime_security_verified',
   'real_device_and_accessibility_acceptance',
   'legal_and_privacy_text_approved',
   'support_email_configured',
