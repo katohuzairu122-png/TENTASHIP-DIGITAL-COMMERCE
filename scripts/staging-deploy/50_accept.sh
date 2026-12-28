@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Post-deployment acceptance (read-only). Unauthenticated requests must be stopped by Cloudflare Access; protected data must be unchanged.
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"; [ -f "$RUN_DIR/deploy.done" ] || die "nothing was deployed in this run"
-NEW=$(cat "$RUN_DIR/NEW_VERSION"); lvn=$(live_version); [ "$lvn" = "$NEW" ] || die "live version differs from the deployed one"; ok "live version is the deployed version $NEW"
+NEW=$(cat "$RUN_DIR/NEW_VERSION"); await_live_version "$NEW" || die "live version differs from the deployed one"; ok "live version is the deployed version $NEW"
 rc_n=$(qfield "SELECT count(*) AS n FROM schema_migrations" n); [ "$rc_n" = "$EXPECTED_AFTER" ] || die "receipt count is $rc_n, not $EXPECTED_AFTER"
 fkc=$(qrows "PRAGMA foreign_key_check"); [ "$fkc" = "[]" ] || die "foreign key violations"
 source "$RUN_DIR/COUNTS"

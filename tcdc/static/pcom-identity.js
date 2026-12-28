@@ -18,10 +18,10 @@ function signedInScreen(screen,moveFocus=true){
  for(const id of ['profiles','simple-workspace','locations','setup','account'])$(id).hidden=id!==screen;
  if(moveFocus){const heading=$({profiles:'profiles-title','simple-workspace':'simple-title',locations:'locations-title',setup:'setup-title',account:'account-title'}[screen]);heading.focus({preventScroll:true});window.scrollTo(0,0);}
 }
-function reset(){try{stopOrderRefresh();}catch{}stopVerifyPoll();$('recovery-slot').replaceChildren();photosFor='';$('access').querySelector('.auth-alt').after($('lang-slot'));thumbCache.clear();document.body.classList.remove('pcom-signed-in');$('pcom-page-title').textContent=TCDC_I18N.t('shell.pageStart');$('session-actions').hidden=true;$('back-profiles').hidden=true;token=null;selected=null;key=null;mode='register';$('password').value='';$('reg-password').value='';$('phone').value='';wizReset();$('account-name').value='';$('account-name').readOnly=false;$('phone').readOnly=false;$('setup').hidden=true;$('profiles').hidden=true;$('locations').hidden=true;$('simple-workspace').hidden=true;$('account').hidden=true;$('simple-view').replaceChildren();active=null;$('access').hidden=false;$('profile-list').replaceChildren();$('location-list').replaceChildren();$('account-list').replaceChildren();}
+function reset(){try{stopOrderRefresh();}catch{}stopVerifyPoll();pendingName='';$('recovery-slot').replaceChildren();photosFor='';$('access').querySelector('.auth-alt').after($('lang-slot'));thumbCache.clear();document.body.classList.remove('pcom-signed-in');$('pcom-page-title').textContent=TCDC_I18N.t('shell.pageStart');$('session-actions').hidden=true;$('back-profiles').hidden=true;token=null;selected=null;key=null;mode='register';$('password').value='';$('reg-password').value='';$('phone').value='';wizReset();$('account-name').value='';$('account-name').readOnly=false;$('phone').readOnly=false;$('setup').hidden=true;$('profiles').hidden=true;$('locations').hidden=true;$('simple-workspace').hidden=true;$('account').hidden=true;$('simple-view').replaceChildren();active=null;$('access').hidden=false;$('profile-list').replaceChildren();$('location-list').replaceChildren();$('account-list').replaceChildren();}
 function lockButton(b){if(!b.disabled){b.disabled=true;b.dataset.busyLock='1';}}
 async function run(f){if(busy)return;busy=true;document.querySelectorAll('button').forEach(lockButton);status('');try{await f();}catch(e){if(e.message==='email_verification_required'&&token){try{verifyGate(await api('/auth/account'),false);return;}catch{}}status(TCDC_I18N.errorText(e)+(['invalid_recovery_token','rate_limited','mfa_required','invalid_credentials','network_unreachable','reauthentication_cancelled','reauthentication_required','reauthentication_unavailable'].includes(e.message)?'':' — '+L('Refresh the workspace before retrying a stale change.')));}finally{busy=false;document.querySelectorAll('[data-busy-lock]').forEach(b=>{delete b.dataset.busyLock;b.disabled=false;});}}
-function showForm(m){mode=m;key=newKey();wizStart();if(m==='profile')signedInScreen('setup');else{$('access').hidden=true;$('setup').hidden=false;}$('setup-title').focus({preventScroll:true});window.scrollTo(0,0);}
+function showForm(m){mode=m;key=newKey();wizStart();if(m==='profile'||m==='first')signedInScreen('setup');else{$('access').hidden=true;$('setup').hidden=false;}$('setup-title').focus({preventScroll:true});window.scrollTo(0,0);}
 function accountSecurity(){
  const a=node('article');a.className='record tcdc-profile-card';a.id='account-security';a.append(node('h3',L('Account security')));
  const f=node('form');f.className='merchant-form';
@@ -947,7 +947,10 @@ const entries=d.draft.entries.filter(e=>e.kind==='product'&&!e.details?.producti
 // ---- Beginner onboarding wizard: presentation over the existing registration/profile APIs (no backend change). ----
 const COUNTRIES=['DZ','AO','BJ','BW','BF','BI','CM','CV','CF','TD','KM','CG','CD','CI','DJ','EG','GQ','ER','SZ','ET','GA','GM','GH','GN','GW','KE','LS','LR','LY','MG','MW','ML','MR','MU','MA','MZ','NA','NE','NG','RW','ST','SN','SC','SL','SO','ZA','SS','SD','TZ','TG','TN','UG','ZM','ZW','AE','SA','IN','GB','US','CA','FR','DE'];
 const TZ={UG:'Africa/Kampala',KE:'Africa/Nairobi',TZ:'Africa/Dar_es_Salaam',RW:'Africa/Kigali',BI:'Africa/Bujumbura',ET:'Africa/Addis_Ababa',SO:'Africa/Mogadishu',SS:'Africa/Juba',SD:'Africa/Khartoum',NG:'Africa/Lagos',GH:'Africa/Accra',SN:'Africa/Dakar',CI:'Africa/Abidjan',CM:'Africa/Douala',ZA:'Africa/Johannesburg',ZM:'Africa/Lusaka',ZW:'Africa/Harare',MW:'Africa/Blantyre',MZ:'Africa/Maputo',BW:'Africa/Gaborone',NA:'Africa/Windhoek',AO:'Africa/Luanda',EG:'Africa/Cairo',MA:'Africa/Casablanca',DZ:'Africa/Algiers',TN:'Africa/Tunis',LY:'Africa/Tripoli',MG:'Indian/Antananarivo',MU:'Indian/Mauritius',AE:'Asia/Dubai',SA:'Asia/Riyadh',IN:'Asia/Kolkata',GB:'Europe/London',FR:'Europe/Paris',DE:'Europe/Berlin'};
-const WIZ={register:['account','business','setup','review'],profile:['business','setup','review']};
+// EMAIL-01-R02: registration creates the account only. The first business is a separate, later operation (mode 'first'), reached after the
+// address is confirmed (and two-step verification is on). Additional businesses use mode 'profile'.
+const WIZ={register:['account'],first:['contact','business','setup','review'],profile:['business','setup','review']};
+let pendingName='';
 let wstep=0,tzManual=false;
 const ICON={products:'M4 8h16l-1 12H5zM8 8a4 4 0 0 1 8 0',services:'M14 6a4 4 0 0 0 4 4l-9 9a2 2 0 0 1-3-3l9-9a4 4 0 0 0-1-1z',mixed:'M4 4h7v7H4zM13 13h7v7h-7zM13 4h7v7h-7zM4 13h7v7H4z',quotations:'M5 4h14v16l-4-3H5z',home:'M4 11 12 4l8 7v9H4z',mobile:'M3 14h13v4H3zM16 11h3l2 3v4h-5zM7 20a1.5 1.5 0 1 0 0-.1M18 20a1.5 1.5 0 1 0 0-.1',online:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',physical:'M4 9l2-5h12l2 5M5 9v11h14V9M9 20v-6h6v6',multiple:'M3 10l2-4h6l2 4M13 10l2-4h6l2 4M4 10v10h7V10M14 10v10h7V10',individual:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 21a7 7 0 0 1 14 0',sole_proprietor:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 21a7 7 0 0 1 14 0M18 6l3 3',partnership:'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM15 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20a6 6 0 0 1 12 0M13 20a6 6 0 0 1 8 0',company:'M4 21V4h10v17M14 9h6v12M7 8h4M7 12h4M7 16h4',organization:'M3 21h18M5 21V10l7-5 7 5v11M9 21v-6h6v6'};
 const CHOICES={
@@ -968,16 +971,17 @@ function browserZone(){try{return Intl.DateTimeFormat().resolvedOptions().timeZo
 function guessCountry(){const z=browserZone();for(const [c,t] of Object.entries(TZ))if(t===z)return c;return 'UG';}
 function suggestZone(){const z=TZ[$('country').value];if(z&&!tzManual)$('timezone').value=z;paintTzHint();}
 function paintTzHint(){$('tz-hint').textContent=L('Suggested automatically from your country. Change it if your business runs on a different time zone.');}
-function wizReset(){wstep=0;tzManual=false;$('legal').value='individual';$('operating').value='home';$('activity').value='products';$('workspace').value='personal';$('business-name').value='';$('reg-email').value='';$('country').value=guessCountry();$('timezone').value=TZ[$('country').value]||browserZone()||'Africa/Kampala';buildChoices();}
+function wizReset(){wstep=0;tzManual=false;$('legal').value='individual';$('operating').value='home';$('activity').value='products';$('workspace').value='personal';$('business-name').value='';$('reg-email').value='';$('reg-name').value='';$('country').value=guessCountry();$('timezone').value=TZ[$('country').value]||browserZone()||'Africa/Kampala';buildChoices();}
 function wizStart(){wstep=0;tzManual=false;buildChoices();buildCountries();if(!$('timezone').value||!tzManual){$('timezone').value=TZ[$('country').value]||browserZone()||$('timezone').value||'Africa/Kampala';}paintTzHint();wizPaint();}
-const STEP_TITLE={account:'Create your account',business:'Tell us about your business',setup:'Ownership and location',review:'Review and create'};
+const STEP_TITLE={account:'Create your account',contact:'Your details',business:'Tell us about your business',setup:'Ownership and location',review:'Review and create'};
 function wizPaint(){const seq=WIZ[mode]||WIZ.register,cur=seq[wstep];document.querySelectorAll('#profile-form fieldset[data-step]').forEach(f=>{f.hidden=f.dataset.step!==cur;});
- $('wiz-step-label').textContent=L('Step ')+(wstep+1)+L(' of ')+seq.length;const bar=$('wiz-bar');bar.replaceChildren();seq.forEach((_,i)=>{const d=node('span');if(i<=wstep)d.className='on';bar.append(d);});
- $('setup-title').textContent=mode==='profile'&&cur==='business'?L('Add another business'):L(STEP_TITLE[cur]);{const fn=$('free-note');fn.hidden=!(mode==='register'&&cur==='account');fn.textContent=L('Free to get started. No subscription or payment card required.');}$('wiz-back').hidden=wstep===0;$('wiz-next').textContent=wstep===seq.length-1?(mode==='register'?L('Create account and private business'):L('Create private business')):L('Continue');
+ $('wiz-step-label').textContent=L('Step ')+(wstep+1)+L(' of ')+seq.length;const bar=$('wiz-bar');bar.replaceChildren();seq.forEach((_,i)=>{const d=node('span');if(i<=wstep)d.className='on';bar.append(d);});$('wiz-step-label').hidden=bar.hidden=seq.length===1;
+ $('setup-title').textContent=mode==='profile'&&cur==='business'?L('Add another business'):L(STEP_TITLE[cur]);{const fn=$('free-note');fn.hidden=!(mode==='register'&&cur==='account');fn.textContent=L('Free to get started. No subscription or payment card required.');}$('wiz-back').hidden=wstep===0;$('wiz-next').textContent=wstep===seq.length-1?(mode==='register'?L('Create account'):L('Create private business')):L('Continue');
  if(cur==='review'){const dl=$('wiz-summary');dl.replaceChildren();const row=(k,v)=>{dl.append(node('dt',k),node('dd',v));};const opt=(d)=>L(d.opts.find(o=>o[0]===$(d.select).value)[1]);
-  if(mode==='register'){row(L('Name'),$('account-name').value);row(L('Email address'),$('reg-email').value);row(L('Phone number'),$('phone').value+' '+L('(declared, not verified)'));}
+  if(mode==='first'){row(L('Name'),$('account-name').value);row(L('Phone number'),$('phone').value+' '+L('(declared, not verified)'));}
   row(L('Business name'),$('business-name').value);row(L('Offers'),opt(CHOICES.activity));row(L('Ownership'),opt(CHOICES.legal)+' '+L('(declared, not verified)'));row(L('How you operate'),opt(CHOICES.operating));row(L('Country'),countryName($('country').value));row(L('Time zone'),$('timezone').value);}}
-function wizAdvance(){const seq=WIZ[mode]||WIZ.register;if(wstep<seq.length-1){const cur=document.querySelector('#profile-form fieldset[data-step="'+seq[wstep]+'"]');for(const i of cur.querySelectorAll('input,select')){if(i.hidden)continue;if(!i.reportValidity())return false;}
+function wizAdvance(){const seq=WIZ[mode]||WIZ.register;{const cur=document.querySelector('#profile-form fieldset[data-step="'+seq[wstep]+'"]');for(const i of cur.querySelectorAll('input,select')){if(i.hidden||i.readOnly)continue;if(!i.reportValidity())return false;}}
+ if(wstep<seq.length-1){
   if(seq[wstep]==='setup'&&!/^[A-Za-z_]+(\/[A-Za-z0-9_+\-]+){1,2}$/.test($('timezone').value.trim())){$('timezone').setCustomValidity(L('Enter a time zone such as Africa/Kampala.'));$('timezone').reportValidity();$('timezone').setCustomValidity('');return false;}
   wstep++;wizPaint();$('setup-title').focus({preventScroll:true});window.scrollTo(0,0);return false;}return true;}
 $('wiz-back').onclick=()=>{if(wstep>0){wstep--;wizPaint();$('setup-title').focus({preventScroll:true});}};
@@ -988,7 +992,7 @@ for(const [btn,inp] of [['toggle-password','password'],['toggle-reg-password','r
 function translateStatic(){document.querySelectorAll('[data-m]').forEach(n=>{n.dataset.en??=n.textContent;n.textContent=L(n.dataset.en);});document.querySelectorAll('[data-mp]').forEach(n=>{n.dataset.en??=n.getAttribute('placeholder');n.setAttribute('placeholder',L(n.dataset.en));});}
 translateStatic();TCDC_I18N.onChange(()=>{translateStatic();if(!$('setup').hidden){buildChoices();buildCountries();paintTzHint();wizPaint();}});
 wizReset();buildCountries();paintTzHint();
-$('cancel-setup').onclick=()=>{if(busy)return;key=null;if(mode==='profile'&&token){run(()=>list());return;}$('setup').hidden=true;$('access').hidden=false;$('new-account').focus();};
+$('cancel-setup').onclick=()=>{if(busy)return;key=null;if(mode==='profile'&&token){run(()=>list());return;}if(mode==='first'&&token){run(async()=>{try{await api('/auth/logout','POST',{});}finally{clearWs();reset();status(TCDC_I18N.t('shell.signedOut'));}});return;}$('setup').hidden=true;$('access').hidden=false;$('new-account').focus();};
 $('new-account').onclick=()=>{if(!busy)showForm('register');};
 // EMAIL-01-R01: mandatory email confirmation. The server refuses business routes until the address is confirmed; this screen is where the holder
 // finishes it (resend, correct a mistyped address, or wait for the link to be opened in any tab). Nothing secret is kept: the link token is never shown here.
@@ -1005,9 +1009,17 @@ async function enterAccount(enrol){
  let a=null;try{a=await api('/auth/account');}catch{}
  if(a&&a.verification_required){verifyGate(a,!!enrol);return;}
  if(enrol){enrolmentOnly();status(L('Two-step verification is required for owner and manager accounts.'));return;}
- const acc=await api('/pcom/account');$('account-name').value=acc.account_name||'';$('phone').value=acc.phone||'';$('account-name').readOnly=acc.enrolled;$('phone').readOnly=acc.enrolled;
+ if(a&&a.mfa_before_business){secureStep();return;}
+ const acc=await api('/pcom/account');$('account-name').value=acc.account_name||pendingName||'';$('phone').value=acc.phone||'';$('account-name').readOnly=acc.enrolled;$('phone').readOnly=acc.enrolled;
+ // Resume: a confirmed account with no business yet (after sign-out, a closed browser or another device) goes straight to business setup.
+ const have=await api('/pcom/profiles');if(!have.items.length){showForm('first');status(L('Email confirmed. Let us set up your business.'));return;}
  await list(loadWs()?.p);
 }
+// EMAIL-01-R02 step 5: two-step verification is turned on before the first business exists (the server refuses business creation otherwise).
+function secureStep(){const root=$('profile-list');root.replaceChildren();const n=node('p',L('Before you create a business, turn on two-step verification. It protects your business account.'));n.id='mfa-required-notice';
+ const go=node('button',L('Continue to business setup'));go.type='button';go.id='mfa-continue';go.className='primary';
+ go.onclick=()=>run(async()=>{const s=await api('/auth/account');if(s.mfa_before_business){status(L('Finish setting up two-step verification first.'));return;}await enterAccount(false);});
+ root.append(n,accountSecurity()[1],go);signedInScreen('profiles');$('back-profiles').hidden=true;$('open-account').hidden=true;}
 function verifyGate(a,enrol){
  stopVerifyPoll();$('access').hidden=true;$('setup').hidden=true;
  for(const id of ['profiles','simple-workspace','locations','account'])$(id).hidden=true;
@@ -1047,12 +1059,16 @@ function verifyGate(a,enrol){
 $('login').onsubmit=e=>{e.preventDefault();run(async()=>{const lb={email:$('email').value,password:$('password').value};if(!$('login-code-row').hidden)lb.code=$('login-code').value;let r;try{r=await api('/auth/login','POST',lb);}catch(e){if(e.message==='mfa_required'){$('login-code-row').hidden=false;$('login-code').focus();}throw e;}token=r.access_token;$('password').value='';$('login-code').value='';$('login-code-row').hidden=true;$('access').hidden=true;$('setup').hidden=true;await enterAccount(!!r.mfa_enrolment_required);});};
 $('add-profile').onclick=()=>showForm('profile');
 $('back-profiles').onclick=()=>run(()=>list());
-$('profile-form').onsubmit=e=>{e.preventDefault();if(!wizAdvance())return;run(async()=>{const body={account_name:$('account-name').value.trim(),phone:$('phone').value.trim(),business_name:$('business-name').value.trim(),legal_identity:$('legal').value,workspace:$('workspace').value,operating_model:$('operating').value,activity:$('activity').value,country:$('country').value.toUpperCase(),timezone:$('timezone').value.trim(),request_key:key};if(mode==='register'){const em=$('reg-email').value.trim(),pw=$('reg-password').value;await api('/pcom/register','POST',{...body,email:em,password:pw});$('email').value=em;reset();
+$('profile-form').onsubmit=e=>{e.preventDefault();if(!wizAdvance())return;run(async()=>{
+  if(mode==='register'){
+   // EMAIL-01-R02 step 1: the account only. No business, profile or location exists until the address is confirmed.
+   const em=$('reg-email').value.trim(),pw=$('reg-password').value,nm=$('reg-name').value.trim();
+   await api('/auth/register','POST',{email:em,password:pw});$('email').value=em;reset();pendingName=nm;
    let r=null;try{r=await api('/auth/login','POST',{email:em,password:pw});}catch{}
-   if(r&&r.access_token){token=r.access_token;let a=null;try{a=await api('/auth/account');}catch{}
-    if(a&&a.verification_required){verifyGate(a,!!r.mfa_enrolment_required);status(L('Account created. Check your email to continue.'));return;}
-    try{await api('/auth/logout','POST',{});}catch{}reset();$('email').value=em;}
-   status(L('Private account and commercial profile created. Sign in to continue.'));$('password').focus();}else{const r=await api('/pcom/profiles','POST',body);$('setup').hidden=true;$('account-name').readOnly=true;$('phone').readOnly=true;await list(r.id);status(L('Private commercial profile saved.'));}});};
+   if(r&&r.access_token){token=r.access_token;pendingName=nm;await enterAccount(!!r.mfa_enrolment_required);status(L('Account created. Check your email to continue.'));return;}
+   status(L('Account created. Sign in to continue.'));$('password').focus();return;}
+  const body={account_name:$('account-name').value.trim(),phone:$('phone').value.trim(),business_name:$('business-name').value.trim(),legal_identity:$('legal').value,workspace:$('workspace').value,operating_model:$('operating').value,activity:$('activity').value,country:$('country').value.toUpperCase(),timezone:$('timezone').value.trim(),request_key:key};
+  const r=await api('/pcom/profiles','POST',body);$('setup').hidden=true;$('account-name').readOnly=true;$('phone').readOnly=true;await list(r.id);status(L('Private commercial profile saved.'));});};
 // UAT-04E: plain-language location form with country and timezone pickers (no manual IANA entry, no browser email autofill).
 const COUNTRY_TZ=[['UG','Uganda',['Africa/Kampala']],['KE','Kenya',['Africa/Nairobi']],['TZ','Tanzania',['Africa/Dar_es_Salaam']],['RW','Rwanda',['Africa/Kigali']],['BI','Burundi',['Africa/Bujumbura']],['SS','South Sudan',['Africa/Juba']],['CD','DR Congo',['Africa/Kinshasa','Africa/Lubumbashi']],['ET','Ethiopia',['Africa/Addis_Ababa']],['NG','Nigeria',['Africa/Lagos']],['GH','Ghana',['Africa/Accra']],['ZA','South Africa',['Africa/Johannesburg']],['EG','Egypt',['Africa/Cairo']],['AE','United Arab Emirates',['Asia/Dubai']],['SA','Saudi Arabia',['Asia/Riyadh']],['KW','Kuwait',['Asia/Kuwait']],['QA','Qatar',['Asia/Qatar']],['IN','India',['Asia/Kolkata']],['BD','Bangladesh',['Asia/Dhaka']],['GB','United Kingdom',['Europe/London']],['FR','France',['Europe/Paris']],['DE','Germany',['Europe/Berlin']],['US','United States',['America/New_York','America/Chicago','America/Denver','America/Los_Angeles']],['CA','Canada',['America/Toronto','America/Vancouver']],['JP','Japan',['Asia/Tokyo']]];
 const LOCATION_KINDS=[['physical_shop','Shop or office'],['warehouse','Storeroom or warehouse'],['private_inventory','Stock kept privately'],['mobile_service_area','Service area (we travel to customers)'],['virtual','Online only']];

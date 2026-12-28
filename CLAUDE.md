@@ -415,3 +415,7 @@ See `docs/TCDC-EMAIL-01-R01.md`. Migration 0049 (pinned; preserve 0001–0048): 
 
 ## Staging re-pin for 0048/0049 (prepared, not executed)
 See `docs/TCDC-STAGING-REPIN-48-49.md`. The staging pipeline now ends at 49 receipts and accepts ledgers 43, 46–48 or 49; `SOURCE_COMMIT` and `BUNDLE_SHA256` in RELEASE.pin still name 537cb6e and need a pins-only change from the merge commit. Production pipeline unchanged. Production NO-GO.
+
+## TCDC-EMAIL-01-R02 — Registration sequence and bounded deployment confirmation (provisional, local; nothing deployed)
+See `docs/TCDC-EMAIL-01-R02.md`. No migration (0001–0049 unchanged). Where email delivery is configured, account creation (`/auth/register`) and business creation (`/pcom/profiles`) are separate server-enforced steps: `/pcom/register` returns `409 registration_sequence_required`; unverified accounts get `403 email_verification_required`; verified owner/manager accounts without a factor get `403 mfa_enrolment_required` (`/auth/account` reports `mfa_before_business`). Account name and phone are stored with the first business. Local/synthetic deployments without email keep `/pcom/register` for compatibility only. The staging pipeline polls (bounded, read-only) for the new live version; a third version is drift and stops at once; never re-apply migrations or redeploy on a timeout. Hosted CI, staging redeploy, live acceptance and Owner approval remain pending; production NO-GO.
+

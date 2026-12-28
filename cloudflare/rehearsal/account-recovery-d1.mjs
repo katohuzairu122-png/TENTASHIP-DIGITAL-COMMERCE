@@ -71,7 +71,9 @@ export async function accountStatus(db,token,mailer=null){
   const v=await db.prepare('SELECT verified_at FROM account_verifications WHERE user_id=?').bind(u.id).first();
   // verification_required: the server refuses business routes until the address is confirmed (only where email delivery is configured).
   // verification_delivery: closed state code about the holder's OWN latest verification email (never an address, token or provider text).
-  return {email:u.email,email_verified:!!v,verification_required:!v&&verificationRequired(mailer),verification_delivery:v?null:await latestDelivery(db,u.id),mfa:await mfaStatus(db,u.id),session_scope:u.scope==='enrol'?'mfa_enrolment_only':'full'};
+  const mfa=await mfaStatus(db,u.id),enf=await db.prepare('SELECT enforce_privileged AS e FROM merchant_mfa_policy WHERE id=1').first('e');
+  // mfa_before_business: in the verified-registration sequence the holder must turn on two-step verification before the first business exists.
+  return {email:u.email,email_verified:!!v,verification_required:!v&&verificationRequired(mailer),verification_delivery:v?null:await latestDelivery(db,u.id),mfa,mfa_before_business:verificationRequired(mailer)&&enf===1&&!mfa.enrolled,session_scope:u.scope==='enrol'?'mfa_enrolment_only':'full'};
 }
 // A session (full or MFA-enrolment-only) is live for the account; the guard clause re-checks it inside the write batch.
 const liveSession=u=>({sql:' AND EXISTS(SELECT 1 FROM '+(u.scope==='enrol'?'merchant_mfa_enrol_sessions':'sessions')+' s WHERE s.token_hash=? AND s.user_id=? AND s.expires_at>unixepoch())',binds:[u.hash,u.id]});
