@@ -1,4 +1,5 @@
 """Actual offline generators and mandatory protection tests; never contact Cloudflare."""
+import shutil
 import json
 import os
 from pathlib import Path
@@ -18,7 +19,19 @@ class TestPilotEmailPipeline(unittest.TestCase):
                 for enabled in ('false','true'):
                     out=p/(stage+enabled)
                     e=dict(os.environ,TCDC_NAMESPACE='a'*32,TCDC_ACCESS_AUD='b'*64,TCDC_ACCESS_ISSUER='https://example-team.cloudflareaccess.com',ASSET_COUNT='33',TCDC_PILOT_EMAIL_ENABLED=enabled,TCDC_PILOT_EMAIL_RECIPIENTS='["pilot@example.test"]')
-                    r=subprocess.run(['node',script,str(ROOT),str(out),str(bundle)],env=e,cwd=ROOT,capture_output=True,text=True)
+                    src=ROOT
+                    if stage=='production' and enabled=='true':
+                        # The committed contract is the Owner-approved PUBLIC runtime: verified-only pilot e-mail needs restricted Access and is refused there.
+                        r=subprocess.run(['node',script,str(ROOT),str(out),str(bundle)],env=e,cwd=ROOT,capture_output=True,text=True)
+                        self.assertEqual(r.returncode,2,r.stdout+r.stderr); self.assertNotIn('pilot@example.test',r.stdout+r.stderr)
+                        src=p/'restricted-src';(src/'cloudflare').mkdir(parents=True,exist_ok=True)
+                        for item in ('tcdc','scripts','docs'):
+                            if (ROOT/item).exists() and not (src/item).exists(): shutil.copytree(ROOT/item,src/item)
+                        shutil.copy(ROOT/'cloudflare/worker.mjs',src/'cloudflare/worker.mjs')
+                        if (ROOT/'cloudflare/rehearsal').exists() and not (src/'cloudflare/rehearsal').exists(): shutil.copytree(ROOT/'cloudflare/rehearsal',src/'cloudflare/rehearsal')
+                        c=json.loads((ROOT/'cloudflare/production-deployment-contract.json').read_text());c['variables']['TCDC_RUNTIME']='restricted-production-v1'
+                        (src/'cloudflare/production-deployment-contract.json').write_text(json.dumps(c))
+                    r=subprocess.run(['node',script,str(src),str(out),str(bundle)],env=e,cwd=ROOT,capture_output=True,text=True)
                     self.assertEqual(r.returncode,0,r.stdout+r.stderr)
                     self.assertNotIn('pilot@example.test',r.stdout+r.stderr)
                     cfg=json.loads((out/'wrangler.jsonc').read_text())
