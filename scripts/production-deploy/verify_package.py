@@ -7,7 +7,7 @@ d = Path(sys.argv[1]); man = json.loads((d / 'manifest.json').read_text())
 sha = lambda b: hashlib.sha256(b).hexdigest()
 for line in (d / 'SHA256SUMS').read_text().splitlines():
     h, name = line.split('  ', 1); assert sha((d / name).read_bytes()) == h, 'checksum mismatch ' + name
-mig = man['migrations']['sqlite']; SOURCE_ONLY = ['0048_promotions.sql']  # migrations after the released set: in source, not yet in this pipeline's pins
+mig = man['migrations']['sqlite']; SOURCE_ONLY = ['0048_promotions.sql','0049_email_delivery.sql']  # migrations after the released set: in source, not yet in this pipeline's pins
 names = [m['file'] for m in mig]; assert names[:47] == sorted(names[:47]) and names[46] == '0047_capacity.sql' and names[47:] == SOURCE_ONLY[:len(names) - 47] and len(names) <= 47 + len(SOURCE_ONLY), 'migration list'
 m47 = mig[46]
 pin = dict(l.split('=', 1) for l in Path('scripts/production-deploy/RELEASE.pin').read_text().splitlines() if '=' in l and not l.startswith('#'))
