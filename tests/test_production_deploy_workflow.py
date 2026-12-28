@@ -141,17 +141,30 @@ class IsolationAndConfig(unittest.TestCase):
         self.assertNotEqual(cfg['d1_databases'][0]['database_id'], STAGING_D1)
         self.assertEqual(cfg['r2_buckets'][0]['bucket_name'], 'tentaship-commerce-media-production')
         self.assertNotIn('routes', cfg); self.assertIs(cfg['workers_dev'], False); self.assertIs(cfg['preview_urls'], False)
-        self.assertEqual(cfg['vars']['TCDC_RUNTIME'], 'restricted-production-v1'); self.assertEqual(cfg['vars']['TCDC_PUBLIC_HOST'], 'tentaship.uk')
+        self.assertEqual(cfg['vars']['TCDC_RUNTIME'], 'public-production-v1'); self.assertEqual(cfg['vars']['TCDC_PUBLIC_HOST'], 'tentaship.uk')
+        self.assertNotIn('TCDC_ACCESS_AUD', cfg['vars']); self.assertNotIn('TCDC_ACCESS_ISSUER', cfg['vars'], 'the public runtime never carries Access variables')
         self.assertEqual(cfg['triggers'], {'crons': []})
+    def _src_with(self, mutate):
+        d = tempfile.mkdtemp(); src = Path(d) / 'src'; (src / 'cloudflare').mkdir(parents=True); shutil.copytree(ROOT / 'tcdc', src / 'tcdc')
+        shutil.copy(ROOT / 'cloudflare/worker.mjs', src / 'cloudflare/worker.mjs')
+        c = json.loads((ROOT / 'cloudflare/production-deployment-contract.json').read_text()); mutate(c); (src / 'cloudflare/production-deployment-contract.json').write_text(json.dumps(c)); return src
+    def test_restricted_mode_still_works_only_with_access_inputs_and_keeps_them(self):
+        src = self._src_with(lambda c: c['variables'].update(TCDC_RUNTIME='restricted-production-v1'))
+        r, o = self.gen(src=src); self.assertEqual(r.returncode, 0, r.stderr); v = json.loads((o / 'wrangler.jsonc').read_text())['vars']
+        self.assertEqual(v['TCDC_RUNTIME'], 'restricted-production-v1'); self.assertEqual(v['TCDC_ACCESS_AUD'], self.AUD); self.assertEqual(v['TCDC_ACCESS_ISSUER'], self.ISS)
+        for bad in ({'TCDC_ACCESS_AUD': 'short'}, {'TCDC_ACCESS_ISSUER': 'http://x.cloudflareaccess.com'}, {'TCDC_ACCESS_ISSUER': 'https://evil.example.com'}):
+            self.assertEqual(self.gen(src=src, **bad)[0].returncode, 2, bad)
+    def test_public_mode_refuses_pilot_email(self):
+        r, _ = self.gen(TCDC_PILOT_EMAIL_ENABLED='true'); self.assertEqual(r.returncode, 2, r.stderr)
     def test_bad_inputs_are_refused(self):
-        for bad in ({'TCDC_NAMESPACE': 'z' * 32}, {'TCDC_ACCESS_AUD': 'short'}, {'TCDC_ACCESS_ISSUER': 'http://x.cloudflareaccess.com'}, {'TCDC_ACCESS_ISSUER': 'https://evil.example.com'}, {'ASSET_COUNT': '1'}):
+        for bad in ({'TCDC_NAMESPACE': 'z' * 32}, {'ASSET_COUNT': '1'}):
             r, _ = self.gen(**bad); self.assertEqual(r.returncode, 2, bad)
     def test_staging_database_or_wrong_runtime_in_the_contract_is_refused(self):
         with tempfile.TemporaryDirectory() as d:
             src = Path(d) / 'src'; (src / 'cloudflare').mkdir(parents=True); shutil.copytree(ROOT / 'tcdc', src / 'tcdc')
             shutil.copy(ROOT / 'cloudflare/worker.mjs', src / 'cloudflare/worker.mjs')
             base = json.loads((ROOT / 'cloudflare/production-deployment-contract.json').read_text())
-            for mutate in (lambda c: c['bindings']['DB'].update(id=STAGING_D1), lambda c: c['bindings']['DB'].update(name='tentaship-commerce-db-staging'), lambda c: c['variables'].update(TCDC_RUNTIME='public-production-v1'), lambda c: c['worker'].update(customDomains=['tentaship.com'])):
+            for mutate in (lambda c: c['bindings']['DB'].update(id=STAGING_D1), lambda c: c['bindings']['DB'].update(name='tentaship-commerce-db-staging'), lambda c: c['variables'].update(TCDC_RUNTIME='unreviewed-runtime-v9'), lambda c: c['worker'].update(customDomains=['tentaship.com'])):
                 c = json.loads(json.dumps(base)); mutate(c); (src / 'cloudflare/production-deployment-contract.json').write_text(json.dumps(c))
                 r, _ = self.gen(src=src); self.assertEqual(r.returncode, 2, r.stderr)
 

@@ -117,11 +117,20 @@ jobs:
           TCDC_ACCESS_AUD: ${{ secrets.TCDC_ACCESS_AUD }}
           TCDC_ACCESS_ISSUER: ${{ vars.TCDC_ACCESS_ISSUER }}
         run: |
-          for v in CLOUDFLARE_API_TOKEN TCDC_NAMESPACE TCDC_ACCESS_AUD; do [ -n "${!v}" ] || { echo "::error::Environment secret $v is not configured"; exit 1; }; done
-          [[ "$TCDC_ACCESS_ISSUER" =~ ^https://[a-z0-9-]{1,63}\.cloudflareaccess\.com$ ]] || { echo "::error::Environment variable TCDC_ACCESS_ISSUER must be https://<team>.cloudflareaccess.com (not a secret)"; exit 1; }
-          echo "::add-mask::$TCDC_NAMESPACE"; echo "::add-mask::$TCDC_ACCESS_AUD"
+          mode=$(node -e "console.log(JSON.parse(require('fs').readFileSync('cloudflare/production-deployment-contract.json','utf8')).variables.TCDC_RUNTIME)")
+          case "$mode" in
+            public-production-v1) need="CLOUDFLARE_API_TOKEN TCDC_NAMESPACE" ;;
+            restricted-production-v1) need="CLOUDFLARE_API_TOKEN TCDC_NAMESPACE TCDC_ACCESS_AUD" ;;
+            *) echo "::error::the production contract names an unapproved runtime"; exit 1 ;;
+          esac
+          for v in $need; do [ -n "${!v}" ] || { echo "::error::Environment secret $v is not configured"; exit 1; }; done
+          if [ "$mode" = restricted-production-v1 ]; then
+            [[ "$TCDC_ACCESS_ISSUER" =~ ^https://[a-z0-9-]{1,63}\.cloudflareaccess\.com$ ]] || { echo "::error::Environment variable TCDC_ACCESS_ISSUER must be https://<team>.cloudflareaccess.com (not a secret)"; exit 1; }
+            echo "::add-mask::$TCDC_ACCESS_AUD"
+          fi
+          echo "::add-mask::$TCDC_NAMESPACE"
           # Format check BEFORE anything is built or contacted: prints lengths and character classes only, never a value.
-          node scripts/staging-deploy/check_inputs.mjs   # shared, resource-agnostic format check
+          if [ "$mode" = public-production-v1 ]; then TCDC_ACCESS_AUD="${TCDC_ACCESS_AUD:-}" CHECK_PUBLIC=1 node scripts/staging-deploy/check_inputs.mjs; else node scripts/staging-deploy/check_inputs.mjs; fi
       - name: The pins on this branch must name the requested release commit
         run: |
           source scripts/production-deploy/RELEASE.pin
