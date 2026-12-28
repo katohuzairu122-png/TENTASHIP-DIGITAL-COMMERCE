@@ -25,7 +25,8 @@ test('regeneration needs session, password and a live code; old codes stop worki
   assert.equal((await c.call(R,{password:'wrong-password-123',code:totpCode(c.seed,now()+30)})).status,401);
   assert.equal((await c.call(R,{password:P,code:'111111'})).status,401,'bad code');
   assert.deepEqual([c.codes.length,await count(c)],[8,8],'failed attempts changed nothing');
-  const r=await c.call(R,{password:P,code:totpCode(c.seed,now()+30)});
+  const at=now()+30; // pinned: recomputing from the clock could cross a 30 s step between the use and its replay, which is a fresh valid code, not a replay
+  const r=await c.call(R,{password:P,code:totpCode(c.seed,at)});
   assert.equal(r.status,200);assert.equal(r.body.recovery_codes.length,8);assert.equal(r.body.previous_codes_invalidated,true);
   assert.equal(await c.f.db.prepare('SELECT COUNT(*) n FROM merchant_mfa_recovery_codes').first('n'),8,'only the new set exists');
   const login=b=>c.f.call('/api/v1/auth/login','POST',{email:E,password:P,...b}).then(J);
@@ -33,7 +34,7 @@ test('regeneration needs session, password and a live code; old codes stop worki
   assert.equal((await login({code:r.body.recovery_codes[0]})).status,200,'new code accepted');
   assert.equal((await login({code:r.body.recovery_codes[0]})).status,401,'single use');
   assert.equal((await J(await c.f.call('/api/v1/auth/account','GET',undefined,c.s))).body.mfa.recovery_codes_remaining,7);
-  assert.equal((await c.call(R,{password:P,code:totpCode(c.seed,now()+30)})).status,401,'TOTP replay refused');
+  assert.equal((await c.call(R,{password:P,code:totpCode(c.seed,at)})).status,401,'TOTP replay refused');
 });
 test('a recovery code can authorize regeneration and is consumed with the old set',async t=>{
   const c=await setup(t,'regen-recovery');

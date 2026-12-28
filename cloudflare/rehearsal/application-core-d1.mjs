@@ -2,7 +2,7 @@ import {reconcileFinance} from './checkout-finance-http-d1.mjs';
 // Explicit isolated test composition. No public deployment, fallback or generic SQL endpoint.
 // Uses the existing institutional HTTP contract and D1-only command implementations.
 import {GUARD,AUTH,hashToken,revokeMerchantSession} from './commercial-d1.mjs';
-import {accountStatus,requestVerification,confirmVerification,requestRecovery,resetPassword} from './account-recovery-d1.mjs';
+import {accountStatus,requestVerification,confirmVerification,requestRecovery,resetPassword,sendRegistrationVerification,accountEmailFor,notifySecurityChange} from './account-recovery-d1.mjs';
 import {disabledMailer} from './email-d1.mjs';
 import {mfaStart,mfaConfirm,mfaDisable,mfaRegenerate} from './merchant-mfa-d1.mjs';
 import {registerMerchant,loginMerchant,changePassword,revokeAllSessions,resumeSession,touchSession,sessionStatus,reauthenticate,requireRecentAuth} from './identity-d1.mjs';
@@ -94,18 +94,18 @@ const assets=Object.freeze({
 '/discover':['discovery.html','text/html; charset=utf-8'],'/help':['help.html','text/html; charset=utf-8'],'/assets/help.js':['help.js','text/javascript; charset=utf-8'],
 '/assets/discovery.js':['discovery.js','text/javascript; charset=utf-8'],'/assets/customer-shell.js':['customer-shell.js','text/javascript; charset=utf-8'],'/platform/governance':['governance.html','text/html; charset=utf-8'],'/assets/governance.js':['governance.js','text/javascript; charset=utf-8'],'/platform':['platform.html','text/html; charset=utf-8'],'/assets/platform.js':['platform.js','text/javascript; charset=utf-8'],'/assets/requests.js':['requests.js','text/javascript; charset=utf-8'],'/track-request':['requests.html','text/html; charset=utf-8'],'/assets/commerce.js':['commerce.js','text/javascript; charset=utf-8'],'/merchant/personal':['pcom-identity.html','text/html; charset=utf-8'],'/assets/pcom-identity.js':['pcom-identity.js','text/javascript; charset=utf-8'],'/assets/merchant.css':['merchant.css','text/css; charset=utf-8'],'/merchant/finance':['finance.html','text/html; charset=utf-8'],'/track-finance':['finance.html','text/html; charset=utf-8'],'/assets/finance.js':['finance.js','text/javascript; charset=utf-8'],'/merchant/orders':['orders.html','text/html; charset=utf-8'],'/track-order':['track.html','text/html; charset=utf-8'],'/assets/orders.js':['orders.js','text/javascript; charset=utf-8'],'/assets/track.js':['track.js','text/javascript; charset=utf-8'],'/assets/storefront.css':['storefront.css','text/css; charset=utf-8'],'/assets/i18n.js':['i18n.js','text/javascript; charset=utf-8'],'/assets/i18n-attendance.js':['i18n-attendance.js','text/javascript; charset=utf-8'],'/assets/i18n-shell.js':['i18n-shell.js','text/javascript; charset=utf-8'],'/assets/i18n-messages.js':['i18n-messages.js','text/javascript; charset=utf-8']});
 const merchantAuth={
- '/api/v1/auth/register':['POST',['email','password'],(db,k,d,ip)=>registerMerchant(db,d.email,d.password,ip),201],
+ '/api/v1/auth/register':['POST',['email','password'],async(db,k,d,ip,t,m,df)=>{const u=await registerMerchant(db,d.email,d.password,ip);await sendRegistrationVerification(db,u.id,ip,m,df);return u;},201],
  '/api/v1/auth/login':['POST',['email','password','code?'],(db,k,d,ip,t,m,df,r)=>loginMerchant(db,d.email,d.password,ip,{key:r,code:d.code})],
  '/api/v1/auth/mfa/start':['POST',['password'],(db,k,d,ip,t,m,df,r)=>mfaStart(db,r,t,d.password,ip)],
  '/api/v1/auth/mfa/confirm':['POST',['code'],(db,k,d,ip,t,m,df,r)=>mfaConfirm(db,r,t,d.code,ip)],
- '/api/v1/auth/mfa/recovery-codes':['POST',['password','code'],(db,k,d,ip,t,m,df,r)=>mfaRegenerate(db,r,t,d.password,d.code,ip)],
- '/api/v1/auth/mfa/disable':['POST',['password','code'],(db,k,d,ip,t,m,df,r)=>mfaDisable(db,r,t,d.password,d.code,ip)],
- '/api/v1/auth/password':['POST',['current_password','new_password'],(db,k,d,ip,t)=>changePassword(db,t,d.current_password,d.new_password,ip)],
+ '/api/v1/auth/mfa/recovery-codes':['POST',['password','code'],async(db,k,d,ip,t,m,df,r)=>{const who=m.mode==='provider'?await accountEmailFor(db,t):null;const out=await mfaRegenerate(db,r,t,d.password,d.code,ip);await notifySecurityChange(db,who,'recovery_codes_regenerated',m,df);return out;}],
+ '/api/v1/auth/mfa/disable':['POST',['password','code'],async(db,k,d,ip,t,m,df,r)=>{const who=m.mode==='provider'?await accountEmailFor(db,t):null;const out=await mfaDisable(db,r,t,d.password,d.code,ip);await notifySecurityChange(db,who,'mfa_disabled',m,df);return out;}],
+ '/api/v1/auth/password':['POST',['current_password','new_password'],async(db,k,d,ip,t,m,df)=>{const who=m.mode==='provider'?await accountEmailFor(db,t):null;const r=await changePassword(db,t,d.current_password,d.new_password,ip);await notifySecurityChange(db,who,'password_changed',m,df);return r;}],
  '/api/v1/auth/account':['GET',[],(db,k,d,ip,t)=>accountStatus(db,t)],
  '/api/v1/auth/verify-email/request':['POST',[],(db,k,d,ip,t,m)=>requestVerification(db,t,ip,m)],
  '/api/v1/auth/verify-email/confirm':['POST',['token'],(db,k,d,ip)=>confirmVerification(db,d.token,ip)],
  '/api/v1/auth/recovery/request':['POST',['email'],(db,k,d,ip,t,m,df)=>requestRecovery(db,d.email,ip,m,df)],
- '/api/v1/auth/recovery/reset':['POST',['token','new_password'],(db,k,d,ip)=>resetPassword(db,d.token,d.new_password,ip)],
+ '/api/v1/auth/recovery/reset':['POST',['token','new_password'],(db,k,d,ip,t,m,df)=>resetPassword(db,d.token,d.new_password,ip,m,df)],
  '/api/v1/auth/session/status':['GET',[],(db,k,d,ip,t)=>sessionStatus(db,t)],
  '/api/v1/auth/session/reauthenticate':['POST',['password'],(db,k,d,ip,t)=>reauthenticate(db,t,d.password,ip)],
  '/api/v1/auth/sessions/revoke-all':['POST',[],(db,k,d,ip,t)=>revokeAllSessions(db,t)],
@@ -133,7 +133,7 @@ function authoringRoute(path,method){
  const qr=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/qr(?:\/([a-f0-9]{32})(\/analytics)?)?$/.exec(path);
  if(qr){const [,b,q,analytics]=qr;if(!q&&method==='POST')return ['POST',['catalogue_id','kind','label','branch_id?','target_id?'],(db,key,d,ip,t)=>createQR(db,t,b,d),201];if(q&&!analytics&&method==='PATCH')return ['PATCH',['status','expected_revision'],(db,key,d,ip,t)=>changeQR(db,t,b,q,d)];return ['GET',[],(db,key,d,ip,t)=>qrView(db,t,b,q??null,!!analytics)];}
 
- if(path==='/api/v1/pcom/register')return ['POST',[...profileFields,'email','password'],(db,k,d,ip)=>createProfile(db,null,d,ip,true),201];
+ if(path==='/api/v1/pcom/register')return ['POST',[...profileFields,'email','password'],async(db,k,d,ip,t,m,df)=>{const r=await createProfile(db,null,d,ip,true);if(r?.account_id)await sendRegistrationVerification(db,r.account_id,ip,m,df);return r;},201];
  if(path==='/api/v1/pcom/account')return ['GET',[],(db,k,d,ip,t)=>accountView(db,t)];
  if(path==='/api/v1/pcom/profiles')return method==='POST'?['POST',profileFields,(db,k,d,ip,t)=>createProfile(db,t,d,ip),'created']:['GET',[],async(db,k,d,ip,t)=>annotateProfiles(db,await profileList(db,t))];
  const ops=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/(alerts\/unread|alerts|entitlements)$/.exec(path);
@@ -439,6 +439,7 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(code==='invalid_counteroffer')return reply(400,{error:code});
     if(['invalid_currency','invalid_reconciliation'].includes(code))return reply(400,{error:code});
     if(code==='rate_limited_or_unavailable')return reply(429,{error:'rate_limited'});
+    if(code==='email_unavailable')return reply(503,{error:'email_temporarily_unavailable',message:'We cannot send email right now. Please try again later.',retry:true});
     if(['invalid_credentials','platform_authentication_required'].includes(code))return reply(401,{error:'invalid_credentials'});
     if(code==='mfa_required')return reply(401,{error:code});
     if(['mfa_already_enrolled','mfa_not_pending','mfa_not_enrolled'].includes(code))return reply(409,{error:code});
