@@ -1,4 +1,5 @@
 // Native Workers entrypoint. Local rehearsal or explicit Access-gated synthetic staging only.
+import {cacheControlFor,relabelStatic,environmentOf} from './response-policy.mjs';
 import {Buffer} from 'node:buffer';
 import {createD1Core} from './rehearsal/application-core-d1.mjs';
 import {createMediaReader,createMediaPurger,bindMediaStore} from './rehearsal/r2-media-d1.mjs';
@@ -53,11 +54,11 @@ export default {
     if(!allowed.has(file))throw Error('asset_unavailable');
     const asset=await env.ASSETS.fetch(new Request('https://assets.internal/'+file,{method:'GET'}));
     if(asset.status!==200)throw Error('asset_unavailable');
-    return asset.arrayBuffer();
+    return relabelStatic(file,await asset.arrayBuffer(),environmentOf(env));
    }});
    const response=await app(req);
    if(!staging&&!publicProduction)return response;
-   const headers=new Headers(response.headers);headers.set('Cache-Control','no-store');if(staging)headers.set('X-Robots-Tag','noindex, nofollow, noarchive');headers.set('Referrer-Policy','no-referrer');
+   const headers=new Headers(response.headers);headers.set('Cache-Control',cacheControlFor(req.method,new URL(req.url).pathname,response.status,response.headers.get('content-type')));if(staging)headers.set('X-Robots-Tag','noindex, nofollow, noarchive');headers.set('Referrer-Policy','no-referrer');
    // Coarse stage only; never emit token, claim values, email or key material.
    if(denialStage!==null&&response.status===403){
     headers.set('X-TCDC-Access-Stage',denialStage);

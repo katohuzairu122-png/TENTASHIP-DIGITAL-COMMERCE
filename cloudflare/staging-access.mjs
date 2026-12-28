@@ -57,6 +57,42 @@ function assertionOf(req){
  need(values.length===1);
  return values[0];
 }
+// Bounded, per-fetcher cache of the issuer's signing keys (see createStagingBoundary). The map is keyed by the fetch function so isolates
+// share it and independent test fixtures never do. Nothing here widens trust: keys always come from the fixed issuer URL.
+export const KEY_CACHE_TTL_SECONDS=600,KEY_REFRESH_COOLDOWN_SECONDS=30,KEY_STALE_SECONDS=3600;
+const keyCaches=new WeakMap();
+const tagged=(stage,cause)=>Object.assign(Error('staging_access_denied'),{stage,cause});
+async function fetchKeyDocument(cfg,fetchKeys){
+ let res;
+ for(let attempt=0;attempt<2;attempt++){
+  try{
+   // Workers with the pinned compatibility date reject redirect:'error' before I/O. Manual mode never follows redirects; boundedJson requires HTTP 200.
+   res=await fetchKeys(cfg.issuer+'/cdn-cgi/access/certs',{method:'GET',redirect:'manual',signal:AbortSignal.timeout(5000),headers:{Accept:'application/json'}});
+  }catch(x){if(attempt===1)throw tagged('signing_keys',x);continue;}
+  if(res.status>=500&&attempt===0){try{await res.body?.cancel();}catch{}continue;}
+  break;
+ }
+ let doc;
+ try{doc=await boundedJson(res);need(Array.isArray(doc.keys)&&doc.keys.length>=1&&doc.keys.length<=16);}catch(x){throw tagged('signing_key_response',x);}
+ return doc;
+}
+async function loadKeys(cfg,fetchKeys,t,kid){
+ let byIssuer=keyCaches.get(fetchKeys);if(!byIssuer){byIssuer=new Map();keyCaches.set(fetchKeys,byIssuer);}
+ let entry=byIssuer.get(cfg.issuer);if(!entry){entry={doc:null,at:0,pending:null};byIssuer.set(cfg.issuer,entry);}
+ if(entry.doc&&t>=entry.at&&t-entry.at<KEY_CACHE_TTL_SECONDS){
+  const known=entry.doc.keys.some(k=>k&&k.kid===kid);
+  if(known||t-entry.at<KEY_REFRESH_COOLDOWN_SECONDS)return entry.doc;
+ }
+ if(!entry.pending){
+  entry.pending=fetchKeyDocument(cfg,fetchKeys).then(doc=>{entry.doc=doc;entry.at=t;return doc;}).finally(()=>{entry.pending=null;});
+ }
+ try{return await entry.pending;}
+ catch(x){
+  // Stale-if-error: keys published within the last hour remain valid evidence for a signature check while the issuer is unreachable.
+  if(entry.doc&&t>=entry.at&&t-entry.at<KEY_CACHE_TTL_SECONDS+KEY_STALE_SECONDS&&entry.doc.keys.some(k=>k&&k.kid===kid))return entry.doc;
+  throw x;
+ }
+}
 export function createStagingBoundary(env,{fetchKeys=fetch,now=()=>Math.floor(Date.now()/1000),onDenied=()=>{}}={}){
  const cfg=stagingConfig(env);
  return async req=>{
@@ -89,12 +125,13 @@ export function createStagingBoundary(env,{fetchKeys=fetch,now=()=>Math.floor(Da
    stage='not_before';
    if(Object.hasOwn(p,'nbf'))need(Number.isSafeInteger(p.nbf)&&p.nbf<=t+30&&p.nbf<p.exp);
    // Issuer and JWKS URL are fixed by configuration, never taken from the token.
+   // A page load issues about ten asset requests at once; fetching the Access keys per request made a single transient failure drop a
+   // stylesheet (403) while the HTML rendered. Keys are cached briefly, concurrent loads share one fetch, a transient failure is retried
+   // once, and an unknown key id can force at most one refresh per cooldown. Verification itself is unchanged: every token is still
+   // checked against the issuer's published keys.
    stage='signing_keys';
-   // Workers with the pinned compatibility date reject redirect:'error' before I/O.
-   // Manual mode never follows redirects; boundedJson requires HTTP 200.
-   const res=await fetchKeys(cfg.issuer+'/cdn-cgi/access/certs',{method:'GET',redirect:'manual',signal:AbortSignal.timeout(5000),headers:{Accept:'application/json'}});
-   stage='signing_key_response';
-   const doc=await boundedJson(res);need(Array.isArray(doc.keys)&&doc.keys.length>=1&&doc.keys.length<=16);
+   let doc;
+   try{doc=await loadKeys(cfg,fetchKeys,t,h.kid);}catch(x){stage=x&&x.stage||stage;throw x;}
    stage='signing_key_selection';
    const matches=doc.keys.filter(x=>x&&x.kid===h.kid);need(matches.length===1);
    const k=matches[0];need(k.kty==='RSA'&&(k.alg===undefined||k.alg==='RS256')&&(k.use===undefined||k.use==='sig')&&!Object.hasOwn(k,'d'));

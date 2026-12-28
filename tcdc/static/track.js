@@ -36,7 +36,7 @@ async function load(id,secret,cancel=false){
     if(c?.url&&/^https:\/\/wa\.me\//.test(c.url)){const a=$('oc-contact');a.href=c.url;a.hidden=false}
   }catch(e){$('alerts').replaceChildren();$('status').textContent=e.message;$('order-card').hidden=!cur;if(!cur){$('intro').hidden=false;$('recover').open=true}}
 }
-$('refresh').onclick=()=>{const id=$('reference').value.trim(),secret=$('secret').value.trim();if(!/^[a-f0-9]{32}$/.test(id)||!/^[a-f0-9]{64}$/.test(secret)){$('status').textContent='Enter the complete reference and key.';return}cur=null;load(id,secret)};
+$('refresh').onclick=()=>{const id=$('reference').value.trim().toLowerCase(),secret=$('secret').value.trim().toLowerCase();if(!/^[a-f0-9]{32}$/.test(id)||!/^[a-f0-9]{64}$/.test(secret)){$('status').textContent='Enter the complete reference and key.';return}cur=null;load(id,secret)};
 $('cancel').onclick=()=>{const v=recall();if(v&&cur&&cur.state==='submitted'&&confirm('Cancel this order? This cannot be undone.'))load(v.id,v.secret,true)};
 for(const id of ['reference','secret'])$(id).oninput=()=>{$('cancel').disabled=true;rev=null};
 
