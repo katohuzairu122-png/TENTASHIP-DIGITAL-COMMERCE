@@ -35,7 +35,7 @@ with tempfile.TemporaryDirectory() as tmp:
                         shell.keyboard.press('Enter')
                         if route in ('/platform','/platform/governance'):
                             expect(shell.locator('#workspace')).to_be_hidden()
-                            expect(shell.get_by_label('Authenticator code')).to_be_visible()
+                            expect(shell.get_by_label('Authenticator code', exact=True)).to_be_visible()
                             expect(shell.get_by_label('Password',exact=True)).to_have_attribute('type','password')
                         for width in (320,360,375,390,430,768,1024,1280,1440,1920):
                             shell.set_viewport_size({'width':width,'height':850})

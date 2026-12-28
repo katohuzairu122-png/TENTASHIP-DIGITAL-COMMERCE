@@ -61,6 +61,18 @@ test('owner-run provisioning to a working console, then recovery',async t=>{
   assert.equal((await call('/api/v1/platform/controls',undefined,tok)).status,200);
   assert.equal((await call('/api/v1/platform/publication-reviews',undefined,tok)).status,200);
   assert.equal((await call('/api/v1/platform/audit',undefined,tok)).status,200);
+  // Owner delegation is not inherited from the existing operator role.
+  assert.equal((await call('/api/v1/institutional/owner/administrators',undefined,tok)).status,403);
+  await db.prepare("INSERT INTO system_metadata VALUES('institutional_owner_account_id',?)").bind(id).run(); // synthetic custody binding
+  const owners=await call('/api/v1/institutional/owner/administrators',undefined,tok);assert.equal(owners.status,200);assert.equal(owners.body.owner_account_id,id);
+  assert.equal((await call('/api/v1/institutional/owner/administrators',undefined)).status,401);
+  assert.equal((await call('/api/v1/institutional/owner/administrators/change',{action:'revoke',account_id:id,expected_revision:3,reason:'self revoke test',password:pw1,code:'000000'},tok)).status,403);
+  // This new access-provider workspace is not activated by either production composition.
+  for(const env of ['restricted-production','public-production']){
+    const prod=createD1Application({db,custody,environment:env,origin:()=> 'fixture',authorizeStaging:async()=> (env==='restricted-production'?'access:':'public:')+'a'.repeat(64)});
+    const got=await prod(new Request('https://example.invalid/api/v1/institutional/owner/administrators',{headers:{Authorization:'Bearer '+tok}}));assert.equal(got.status,404);
+  }
+
   const resetLimits=()=>db.prepare("DELETE FROM auth_limits").run();  // test harness only: the per-account limit (10 per 15 min) is exercised elsewhere
   await resetLimits();
   // 5. forgotten password: owner-run recovery keeps the authenticator, removes the old password and sessions, audit logged.

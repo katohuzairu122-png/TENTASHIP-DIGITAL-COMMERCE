@@ -51,7 +51,7 @@ try:
         # 0. posture and friendly sign-in failure
         page.goto(base + '/platform'); expect(page.get_by_role('heading', name='Administrator access')).to_be_visible()
         check('legacy synthetic access is hidden (no legacy credentials, no named authority)', not page.locator('#legacy-access').is_visible())
-        page.get_by_label('Institutional email').fill(EMAIL); page.locator('#institutional-password').fill(PW); page.get_by_label('Authenticator code').fill('123456')
+        page.locator('#institutional-email').fill(EMAIL); page.locator('#institutional-password').fill(PW); page.get_by_label('Authenticator code', exact=True).fill('123456')
         page.get_by_role('button', name='Sign in with MFA').click(); expect(page.locator('#status')).to_contain_text("We couldn't sign you in", timeout=15000)
         txt = page.locator('#status').inner_text()
         check('failed sign-in shows a plain-language message without raw codes or account hints', 'invalid_credentials' not in txt and 'exist' not in txt.lower() and 'authenticator' in txt)
@@ -81,7 +81,7 @@ try:
         page.locator('#mfa-code').fill(code_for(seed)); page.get_by_role('button', name='Confirm authenticator').click()
         expect(page.locator('#tab-signin')).to_be_visible(timeout=15000); check('seed is wiped from the page after confirmation', page.locator('#mfa-seed').inner_text() == '')
         # 3. sign in: operator must turn on named authority (one-way) before the console opens
-        page.locator('#institutional-password').fill(PW); page.get_by_label('Authenticator code').fill(code_for(seed)); page.get_by_role('button', name='Sign in with MFA').click()
+        page.locator('#institutional-password').fill(PW); page.get_by_label('Authenticator code', exact=True).fill(code_for(seed)); page.get_by_role('button', name='Sign in with MFA').click()
         expect(page.locator('#authority-panel')).to_be_visible(timeout=25000); shot(page, 'a05-authority-step.png')
         check('console stays closed until named authority is on', not page.locator('#review-centre').is_visible())
         page.get_by_role('button', name='Turn on named authority').click(); expect(page.locator('#review-centre')).to_be_visible(timeout=25000); expect(page.locator('#review-counts')).to_contain_text('Pending', timeout=25000)
@@ -93,7 +93,7 @@ try:
         s, m = api('/api/v1/auth/login', 'POST', world['merchant']); mt = m['access_token']
         check('merchant session cannot use institutional or platform routes', api('/api/v1/platform/controls', token=mt)[0] == 401 and api('/api/v1/institutional/authority/activate', 'POST', {}, mt)[0] == 401)
         s, r = api('/api/v1/businesses/' + world['businesses']['alpha'] + '/pcom/publication/reviews', 'POST', {'kind': 'first_business', 'request_key': 'a' * 32}, mt); check('merchant submits first business for review', s in (200, 201))
-        page.locator('#institutional-email').fill(EMAIL); page.locator('#institutional-password').fill(PW); page.get_by_label('Authenticator code').fill(code_for(seed)); page.get_by_role('button', name='Sign in with MFA').click()
+        page.locator('#institutional-email').fill(EMAIL); page.locator('#institutional-password').fill(PW); page.get_by_label('Authenticator code', exact=True).fill(code_for(seed)); page.get_by_role('button', name='Sign in with MFA').click()
         expect(page.locator('#review-centre')).to_be_visible(timeout=25000); expect(page.locator('#review-counts')).to_contain_text('Pending 1', timeout=25000)
         page.get_by_role('button', name='Review business — Alpha Coffee House').click(); expect(page.locator('#review-detail')).to_contain_text('First business publication', timeout=20000)
         page.locator('#review-detail').get_by_label('Decision reason').fill('Synthetic acceptance approval'); page.locator('#review-detail').get_by_role('button', name='Approve', exact=True).click()
@@ -103,9 +103,9 @@ try:
         # 5. Governance workspace with the same named identity
         g = ctx.new_page(); g.on('dialog', lambda d: d.accept()); g.on('pageerror', lambda e: errors.append(str(e))); g.goto(base + '/platform/governance')
         check('governance legacy access hidden', not g.locator('#legacy-access').is_visible())
-        g.get_by_label('Institutional email').fill(EMAIL); g.locator('#institutional-password').fill('wrong-password-xx'); g.get_by_label('Authenticator code').fill('123456'); g.get_by_role('button', name='Sign in with MFA').click()
+        g.locator('#institutional-email').fill(EMAIL); g.locator('#institutional-password').fill('wrong-password-xx'); g.get_by_label('Authenticator code', exact=True).fill('123456'); g.get_by_role('button', name='Sign in with MFA').click()
         expect(g.locator('#status')).to_contain_text("We couldn't sign you in", timeout=15000); check('governance shows the same plain-language error', 'invalid_credentials' not in g.locator('#status').inner_text())
-        g.get_by_label('Institutional email').fill(EMAIL); g.locator('#institutional-password').fill(PW); g.get_by_label('Authenticator code').fill(code_for(seed)); g.get_by_role('button', name='Sign in with MFA').click()
+        g.locator('#institutional-email').fill(EMAIL); g.locator('#institutional-password').fill(PW); g.get_by_label('Authenticator code', exact=True).fill(code_for(seed)); g.get_by_role('button', name='Sign in with MFA').click()
         expect(g.locator('#workspace')).to_be_visible(timeout=25000); g.locator('#action').select_option('incidents'); g.get_by_role('button', name=re.compile('Run|Submit|Go|Perform', re.I)).first.click(); g.wait_for_timeout(1500)
         check('Governance workspace opens and runs an authorized operation', 'platform_forbidden' not in g.locator('#output').inner_text() and 'Unauthorized' not in g.locator('#output').inner_text())
         shot(g, 'a08-governance.png')
@@ -115,14 +115,14 @@ try:
         page.get_by_role('button', name='Refresh all').click(); expect(page.locator('#status')).to_contain_text('session has ended', timeout=15000)
         check('recovery ended the live administrator session', True)
         page.get_by_role('button', name='Sign out').click() if page.get_by_role('button', name='Sign out').is_visible() else None
-        page.get_by_role('button', name='Sign in', exact=True).click(); page.locator('#institutional-email').fill(EMAIL); page.locator('#institutional-password').fill(PW); page.get_by_label('Authenticator code').fill(code_for(seed)); page.get_by_role('button', name='Sign in with MFA').click()
+        page.get_by_role('button', name='Sign in', exact=True).click(); page.locator('#institutional-email').fill(EMAIL); page.locator('#institutional-password').fill(PW); page.get_by_label('Authenticator code', exact=True).fill(code_for(seed)); page.get_by_role('button', name='Sign in with MFA').click()
         expect(page.locator('#status')).to_contain_text("We couldn't sign you in", timeout=15000); check('old password no longer works after recovery', not page.locator('#workspace').is_visible())
         PW2 = 'synthetic-owner-pass-2'
         page.get_by_role('button', name='Activate account').click(); page.get_by_label('Activation code').fill(rec['secret']); page.locator('#activation-password').fill(PW2); page.locator('#activation-password2').fill(PW2)
         page.get_by_role('button', name='Set password').click(); expect(page.locator('#tab-mfa')).to_be_visible(timeout=15000)
-        page.get_by_role('button', name='Sign in', exact=True).click(); page.locator('#institutional-email').fill(EMAIL); page.locator('#institutional-password').fill(PW2); page.get_by_label('Authenticator code').fill('000000'); page.get_by_role('button', name='Sign in with MFA').click()
+        page.get_by_role('button', name='Sign in', exact=True).click(); page.locator('#institutional-email').fill(EMAIL); page.locator('#institutional-password').fill(PW2); page.get_by_label('Authenticator code', exact=True).fill('000000'); page.get_by_role('button', name='Sign in with MFA').click()
         expect(page.locator('#status')).to_contain_text("We couldn't sign you in", timeout=15000); check('recovered password alone is not enough: authenticator code still required', not page.locator('#workspace').is_visible())
-        page.locator('#institutional-email').fill(EMAIL); page.locator('#institutional-password').fill(PW2); page.get_by_label('Authenticator code').fill(code_for(seed)); page.get_by_role('button', name='Sign in with MFA').click()
+        page.locator('#institutional-email').fill(EMAIL); page.locator('#institutional-password').fill(PW2); page.get_by_label('Authenticator code', exact=True).fill(code_for(seed)); page.get_by_role('button', name='Sign in with MFA').click()
         expect(page.locator('#review-centre')).to_be_visible(timeout=25000); check('after recovery the same authenticator signs in and the console opens (authority already on)', True)
         shot(page, 'a09-after-recovery.png')
         check('no page errors', not errors)
