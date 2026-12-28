@@ -72,12 +72,24 @@ with sync_playwright() as p:
     wait(page, '#status', 'Verification email requested')
     vlink = last_link(page, v_email); check('verification mail captured', vlink is not None and '#verify=' in vlink)
     v2 = br.new_page(viewport={'width': 390, 'height': 844}); v2.on('pageerror', lambda e: errors.append(str(e)))
-    v2.goto(vlink); v2.wait_for_selector('#recovery', state='visible')
-    check('verify link needs an explicit click and clears the fragment', v2.evaluate('location.hash') == '' and v2.get_by_role('button', name='Confirm email address').is_visible())
-    check('verify panel contained at 390', overflow(v2) <= 0)
-    v2.get_by_role('button', name='Confirm email address').click()
-    wait(v2, '#status', 'Email address confirmed')
+    # R01 confirms an emailed verification link automatically via POST, without a second click.
+    # Subscribe before navigation: the transient confirmation panel may already be gone by goto's return.
+    def verify_post(response):
+        return response.url == base + '/api/v1/auth/verify-email/confirm' and response.request.method == 'POST'
+    with v2.expect_response(verify_post) as confirmation:
+        v2.goto(vlink)
+    check('opening the link automatically confirms via POST', confirmation.value.status == 200 and confirmation.value.json().get('status') == 'email_verified')
+    wait(v2, '#status', 'Email address confirmed. Sign in to continue.')
+    check('verify link clears the fragment', v2.evaluate('location.hash') == '')
+    check('confirmed signed-out page shows sign-in', v2.locator('#recovery').count() == 0 and v2.locator('#access').is_visible())
+    check('confirmed page contained at 390', overflow(v2) <= 0)
     v2.screenshot(path=out + '/02-verified.png')
+    # A second navigation to the same link must fail, not verify again.
+    with v2.expect_response(verify_post) as replay:
+        v2.goto(vlink)
+    check('reused verification link rejected', replay.value.status == 400)
+    wait(v2, '#status', 'invalid, expired or already used')
+    check('reused verification link clears the fragment', v2.evaluate('location.hash') == '')
     page.reload(); open_account(page); check('reload resumes the same signed-in account without asking for the password', page.locator('#access').is_hidden()); page.wait_for_selector('#account-security', state='visible', timeout=15000)
     wait(page, '#email-verification', 'Email verified')
     check('verified state persisted after sign-in', 'Email verified' in page.locator('#email-verification').inner_text())

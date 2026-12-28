@@ -31,9 +31,9 @@ export function composeMessage(base,{to,purpose,token,expires_at}){
   return {to,subject:meta.subject,text,link};
 }
 export const disabledMailer={mode:'disabled',async send(){return {delivered:false};}};
-export function syntheticMailer(base='https://tcdc.invalid'){
+export function syntheticMailer(base='https://tcdc.invalid',{requireVerification=false}={}){
   const outbox=[];
-  return {mode:'synthetic',outbox,async send(m){const msg=composeMessage(base,m);outbox.push({to:msg.to,purpose:m.purpose,subject:msg.subject,link:msg.link,token:m.token});return {delivered:true};}};
+  return {mode:'synthetic',outbox,requireVerification,async send(m){const msg=composeMessage(base,m);outbox.push({to:msg.to,purpose:m.purpose,subject:msg.subject,link:msg.link,token:m.token});return {delivered:true};}};
 }
 export function cloudflareMailer(binding,{from,baseUrl}){
   if(typeof binding?.send!=='function'||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(from??''))throw Error('mailer_misconfigured');

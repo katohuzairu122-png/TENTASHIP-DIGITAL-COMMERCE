@@ -86,6 +86,9 @@ class ServiceTests(unittest.TestCase):
         with connect(self.cfg.database) as source, connect(cfg.database) as dest:source.backup(dest)
         with connect(cfg.database) as c:
             self.assertEqual(c.execute('SELECT COUNT(*) FROM booking_attendance_outcomes').fetchone()[0],0)
+            # 0049 (email delivery diagnostics) is removed first; its tables are additive and empty in this fixture.
+            for table in ('email_delivery_outcomes','account_email_changes'):c.execute('DROP TABLE '+table)
+            c.execute("DELETE FROM schema_migrations WHERE version='0049_email_delivery.sql'")
             # 0048 (platform promotions) is removed first; its tables are additive and empty in this fixture.
             for table in ('promotion_events','promotions','promotion_media'):c.execute('DROP TABLE '+table)
             c.execute("DELETE FROM schema_migrations WHERE version='0048_promotions.sql'")

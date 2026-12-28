@@ -2,7 +2,8 @@ import {reconcileFinance} from './checkout-finance-http-d1.mjs';
 // Explicit isolated test composition. No public deployment, fallback or generic SQL endpoint.
 // Uses the existing institutional HTTP contract and D1-only command implementations.
 import {GUARD,AUTH,hashToken,revokeMerchantSession} from './commercial-d1.mjs';
-import {accountStatus,requestVerification,confirmVerification,requestRecovery,resetPassword,sendRegistrationVerification,accountEmailFor,notifySecurityChange} from './account-recovery-d1.mjs';
+import {accountStatus,requestVerification,confirmVerification,requestRecovery,resetPassword,sendRegistrationVerification,accountEmailFor,notifySecurityChange,correctEmail,verificationRequired} from './account-recovery-d1.mjs';
+import {deliverySummary} from './email-outcomes-d1.mjs';
 import {disabledMailer} from './email-d1.mjs';
 import {mfaStart,mfaConfirm,mfaDisable,mfaRegenerate} from './merchant-mfa-d1.mjs';
 import {registerMerchant,loginMerchant,changePassword,revokeAllSessions,resumeSession,touchSession,sessionStatus,reauthenticate,requireRecentAuth} from './identity-d1.mjs';
@@ -104,7 +105,8 @@ const merchantAuth={
  '/api/v1/auth/mfa/recovery-codes':['POST',['password','code'],async(db,k,d,ip,t,m,df,r)=>{const who=m.mode==='provider'?await accountEmailFor(db,t):null;const out=await mfaRegenerate(db,r,t,d.password,d.code,ip);await notifySecurityChange(db,who,'recovery_codes_regenerated',m,df);return out;}],
  '/api/v1/auth/mfa/disable':['POST',['password','code'],async(db,k,d,ip,t,m,df,r)=>{const who=m.mode==='provider'?await accountEmailFor(db,t):null;const out=await mfaDisable(db,r,t,d.password,d.code,ip);await notifySecurityChange(db,who,'mfa_disabled',m,df);return out;}],
  '/api/v1/auth/password':['POST',['current_password','new_password'],async(db,k,d,ip,t,m,df)=>{const who=m.mode==='provider'?await accountEmailFor(db,t):null;const r=await changePassword(db,t,d.current_password,d.new_password,ip);await notifySecurityChange(db,who,'password_changed',m,df);return r;}],
- '/api/v1/auth/account':['GET',[],(db,k,d,ip,t)=>accountStatus(db,t)],
+ '/api/v1/auth/account':['GET',[],(db,k,d,ip,t,m)=>accountStatus(db,t,m)],
+ '/api/v1/auth/email/correct':['POST',['new_email','password'],(db,k,d,ip,t,m)=>correctEmail(db,t,d.password,d.new_email,ip,m)],
  '/api/v1/auth/verify-email/request':['POST',[],(db,k,d,ip,t,m)=>requestVerification(db,t,ip,m)],
  '/api/v1/auth/verify-email/confirm':['POST',['token'],(db,k,d,ip)=>confirmVerification(db,d.token,ip)],
  '/api/v1/auth/recovery/request':['POST',['email'],(db,k,d,ip,t,m,df)=>requestRecovery(db,d.email,ip,m,df)],
@@ -214,6 +216,7 @@ function commerceRoute(path,method){
  if(path==='/api/v1/platform/capacity')return method==='GET'?['GET',[],(db,k,d,ip,t)=>capacitySnapshot(db,k,t)]:null;
  if(path==='/api/v1/platform/capacity/reconcile')return method==='POST'?['POST',[],(db,k,d,ip,t)=>reconcileCapacity(db,k,t)]:null;
  if(path==='/api/v1/platform/free-onboarding')return method==='PUT'?['PUT',['enabled','listing_limit','orders','requests','expected_revision','reason'],(db,k,d,ip,t)=>setFreeOnboardingPolicy(db,k,t,d)]:['GET',[],(db,k,d,ip,t)=>freeOnboardingPolicy(db,k,t)];
+ if(path==='/api/v1/platform/email-delivery')return method==='GET'?['GET',[],(db,k,d,ip,t)=>deliverySummary(db,k,t)]:null;
  if(path==='/api/v1/platform/promotion-media')return method==='POST'?['POST',['kind','alt','base64'],(db,k,d,ip,t)=>uploadPromotionMedia(db,k,t,d),201,2900000]:method==='GET'?['GET',[],(db,k,d,ip,t)=>listPromotionMedia(db,k,t)]:null;
  const promo=/^\/api\/v1\/platform\/promotions(?:\/([a-f0-9]{32})(?:\/(publish|withdraw|archive))?)?$/.exec(path);
  if(promo){const [,id,act]=promo,F=['title','body','button_label','target_path','media_id','poster_id?','position','reason'];
@@ -441,6 +444,12 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(req.method!==route[0])return reply(405,{error:'method_not_allowed'},{Allow:route[0]});
     if(route[5]){const h=await hashToken(token);if(!await db.prepare(AUTH).bind(route[5],h).first())return reply(404,{error:'not_found'});}
     if(token){try{await touchSession(db,token);}catch{/* activity bookkeeping must never fail the request */}}
+    // TCDC-EMAIL-01-R01: where email delivery is configured, an account must confirm its address before any business or profile route works.
+    // Account, sign-in, verification, recovery and MFA routes stay open so the holder can finish verification (resend, correct, confirm).
+    if(token&&verificationRequired(mailer)&&/^\/api\/v1\/(businesses\/|pcom\/profiles$)/.test(url.pathname)){
+      const own=await db.prepare('SELECT v.user_id IS NULL AS unverified FROM sessions s LEFT JOIN account_verifications v ON v.user_id=s.user_id WHERE s.token_hash=? AND s.expires_at>unixepoch()').bind(await hashToken(token)).first();
+      if(own&&own.unverified===1)return reply(403,{error:'email_verification_required',message:'Confirm your email address to continue. Check your inbox, or request a new link.'});
+    }
     if(url.pathname==='/api/v1/auth/sessions/revoke-all'||/^\/api\/v1\/businesses\/[a-f0-9]{32}\/pcom\/locations\/[a-f0-9]{32}\/retire$/.test(url.pathname))await requireRecentAuth(db,token);
     const d=route[1].length?await body(req,route[1],route[4]):{};
     const result=await route[2](db,custody,d,ip,token,mailer,defer,mfaRing??custody);
@@ -456,6 +465,7 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(code==='invalid_counteroffer')return reply(400,{error:code});
     if(['invalid_currency','invalid_reconciliation'].includes(code))return reply(400,{error:code});
     if(code==='rate_limited_or_unavailable')return reply(429,{error:'rate_limited'});
+    if(code==='already_verified')return reply(409,{error:code});
     if(code==='email_unavailable')return reply(503,{error:'email_temporarily_unavailable',message:'We cannot send email right now. Please try again later.',retry:true});
     if(['invalid_credentials','platform_authentication_required'].includes(code))return reply(401,{error:'invalid_credentials'});
     if(code==='mfa_required')return reply(401,{error:code});

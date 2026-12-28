@@ -2251,3 +2251,32 @@ TCDC_I18N.messages([
 ["New recovery codes created. Old codes are no longer valid.", "Nouveaux codes de récupération créés. Les anciens codes ne sont plus valides.", "تم إنشاء رموز استرداد جديدة. الرموز القديمة لم تعد صالحة."]
 ]);
 TCDC_I18N.errorMessages([["email_temporarily_unavailable","We cannot send email right now. Please try again later.","Nous ne pouvons pas envoyer d'e-mail pour le moment. Réessayez plus tard.","لا يمكننا إرسال البريد الإلكتروني الآن. حاول مرة أخرى لاحقًا."]]);
+
+TCDC_I18N.messages([
+["Sign out", "Se déconnecter", "تسجيل الخروج"],
+["Check your email", "Vérifiez votre e-mail", "تحقق من بريدك الإلكتروني"],
+["We sent a confirmation link to", "Nous avons envoyé un lien de confirmation à", "أرسلنا رابط التأكيد إلى"],
+["A confirmation link is on its way. It can take a minute, and may land in spam.", "Un lien de confirmation est en route. Cela peut prendre une minute et il peut arriver dans les courriers indésirables.", "رابط التأكيد في الطريق. قد يستغرق دقيقة وقد يصل إلى البريد غير الهام."],
+["Sending the confirmation link…", "Envoi du lien de confirmation…", "جارٍ إرسال رابط التأكيد…"],
+["This test environment only delivers email to approved addresses, and this address is not approved. Use an approved address, or ask the administrator to approve it.", "Cet environnement de test n'envoie des e-mails qu'aux adresses approuvées, et cette adresse ne l'est pas. Utilisez une adresse approuvée ou demandez à l'administrateur de l'approuver.", "تُرسل بيئة الاختبار هذه البريد إلى العناوين المعتمدة فقط، وهذا العنوان غير معتمد. استخدم عنوانًا معتمدًا أو اطلب من المسؤول اعتماده."],
+["The email service could not send this message. Try again in a few minutes.", "Le service d'e-mail n'a pas pu envoyer ce message. Réessayez dans quelques minutes.", "تعذر على خدمة البريد إرسال هذه الرسالة. حاول مرة أخرى بعد بضع دقائق."],
+["The email service is not reachable right now. Try again in a few minutes.", "Le service d'e-mail est inaccessible pour le moment. Réessayez dans quelques minutes.", "خدمة البريد غير متاحة الآن. حاول مرة أخرى بعد بضع دقائق."],
+["Several confirmation emails were already requested for this account today. Try again later.", "Plusieurs e-mails de confirmation ont déjà été demandés pour ce compte aujourd'hui. Réessayez plus tard.", "طُلبت عدة رسائل تأكيد لهذا الحساب اليوم. حاول مرة أخرى لاحقًا."],
+["Request a confirmation link below.", "Demandez un lien de confirmation ci-dessous.", "اطلب رابط التأكيد أدناه."],
+["Open the link on any device. This page continues by itself once your address is confirmed.", "Ouvrez le lien sur n'importe quel appareil. Cette page continue automatiquement une fois votre adresse confirmée.", "افتح الرابط على أي جهاز. تتابع هذه الصفحة تلقائيًا بعد تأكيد عنوانك."],
+["Send the link again", "Renvoyer le lien", "إعادة إرسال الرابط"],
+["Wrong address?", "Mauvaise adresse ?", "عنوان خاطئ؟"],
+["Correct email address", "Adresse e-mail corrigée", "عنوان البريد الصحيح"],
+["Your password", "Votre mot de passe", "كلمة المرور الخاصة بك"],
+["Send the link to this address", "Envoyer le lien à cette adresse", "إرسال الرابط إلى هذا العنوان"],
+["Email confirmed. Let us set up your business.", "E-mail confirmé. Configurons votre entreprise.", "تم تأكيد البريد. لنُعدّ نشاطك التجاري."],
+["A new link was requested.", "Un nouveau lien a été demandé.", "تم طلب رابط جديد."],
+["Address corrected. A new link was requested.", "Adresse corrigée. Un nouveau lien a été demandé.", "تم تصحيح العنوان. تم طلب رابط جديد."],
+["Account created. Check your email to continue.", "Compte créé. Vérifiez votre e-mail pour continuer.", "تم إنشاء الحساب. تحقق من بريدك للمتابعة."],
+["Email address confirmed. Continuing…", "Adresse e-mail confirmée. Poursuite…", "تم تأكيد عنوان البريد. جارٍ المتابعة…"],
+["Email address confirmed. Sign in to continue.", "Adresse e-mail confirmée. Connectez-vous pour continuer.", "تم تأكيد عنوان البريد. سجّل الدخول للمتابعة."]
+]);
+TCDC_I18N.errorMessages([
+["email_verification_required","Confirm your email address to continue. Check your inbox, or request a new link.","Confirmez votre adresse e-mail pour continuer. Vérifiez votre boîte de réception ou demandez un nouveau lien.","أكّد عنوان بريدك الإلكتروني للمتابعة. تحقق من صندوق الوارد أو اطلب رابطًا جديدًا."],
+["already_verified","This email address is already confirmed.","Cette adresse e-mail est déjà confirmée.","تم تأكيد عنوان البريد هذا بالفعل."]
+]);
