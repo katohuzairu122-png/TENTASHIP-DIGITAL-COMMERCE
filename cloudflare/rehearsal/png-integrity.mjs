@@ -122,9 +122,9 @@ export function inspectPng(bytes) {
 // Authoring accepts a bounded, non-interlaced 8-bit RGB/RGBA PNG. Rebuild
 // the encoded raster, dropping all untrusted ancillary chunks and metadata.
 // A structural CRC check alone is not an upload sanitizer.
-export async function canonicalUploadPng(input){
+export async function canonicalUploadPng(input,sideLimit=1024){
  const info=inspectPng(input);
- if(!info||info.width>1024||info.height>1024||input[24]!==8||![2,6].includes(input[25])||input[28]!==0)throw Error('invalid_raster');
+ if(!info||info.width>sideLimit||info.height>sideLimit||input[24]!==8||![2,6].includes(input[25])||input[28]!==0)throw Error('invalid_raster');
  const stride=info.width*(input[25]===2?3:4)+1,expected=stride*info.height;
  const view=new DataView(input.buffer,input.byteOffset,input.byteLength);
  const parts=[];
