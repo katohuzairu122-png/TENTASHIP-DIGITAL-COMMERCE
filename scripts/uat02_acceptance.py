@@ -32,7 +32,7 @@ def kebab(page, product, item):
 def status_is(page, text, t=25000): expect(page.locator('#status')).to_contain_text(text, timeout=t)
 def admin_login(page):
     page.goto(base + '/platform'); op = world['operator']
-    page.get_by_label('Institutional email').fill(op['email']); page.locator('#institutional-password').fill(op['password']); page.get_by_label('Authenticator code').fill(next_code())
+    page.get_by_label('Institutional email').fill(op['email']); page.locator('#institutional-password').fill(op['password']); page.get_by_label('Authenticator code', exact=True).fill(next_code())
     page.get_by_role('button', name='Sign in with MFA').click(); expect(page.locator('#review-centre')).to_be_visible(timeout=25000); expect(page.locator('#review-counts')).to_contain_text('Pending', timeout=25000)
 def admin_decide(page, label, decision, reason):
     page.get_by_role('button', name='Refresh all').click(); page.wait_for_timeout(1500)

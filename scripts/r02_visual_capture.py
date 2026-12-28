@@ -43,7 +43,7 @@ with sync_playwright() as p:
     # administrator (named operator with MFA, single sign-in because the TOTP replay fence is durable) in the uat02 world
     pg = br.new_context(viewport={'width': 390, 'height': 844}).new_page(); base = world['base']; op = world['operator']
     pg.goto(base + '/platform'); pg.get_by_label('Institutional email').fill(op['email']); pg.locator('#institutional-password').fill(op['password'])
-    pg.get_by_label('Authenticator code').fill(totp(op['seed_hex'], int(time.time() // 30) + 1))
+    pg.get_by_label('Authenticator code', exact=True).fill(totp(op['seed_hex'], int(time.time() // 30) + 1))
     pg.get_by_role('button', name='Sign in with MFA').click(); expect(pg.locator('#trust-centre')).to_be_visible(timeout=25000); pg.wait_for_timeout(2500)
     for label, w, h in WIDTHS:
         pg.set_viewport_size({'width': w, 'height': h}); pg.wait_for_timeout(500)
