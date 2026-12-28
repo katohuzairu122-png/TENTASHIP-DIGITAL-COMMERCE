@@ -13,6 +13,7 @@ export SOURCE_COMMIT BUNDLE_SHA256 ASSET_COUNT MIGRATION_0047_SHA256
 : "${RUN_DIR:?RUN_DIR (private work and evidence folder) is required}"; : "${SRC_DIR:?SRC_DIR (checkout of the pinned source commit) is required}"
 export CLOUDFLARE_ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID:-b0ca727d821092e2e14720223ac07edb}"
 export DB_NAME=tentaship-commerce-db-production WORKER=tentaship-commerce-production HOST=tentaship.uk WRANGLER_SEND_METRICS=false CI=1
+RUNTIME_MODE="$(node -e "console.log(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).variables.TCDC_RUNTIME)" "${SRC_DIR:-.}/cloudflare/production-deployment-contract.json" 2>/dev/null || echo unknown)"; export RUNTIME_MODE
 EXPECTED_BEFORE=46; EXPECTED_AFTER=47; LAST_BEFORE=0046_trust_support.sql; LAST_AFTER=0047_capacity.sql
 MIGRATIONS=(0047_capacity.sql); PIN_OF(){ case "$1" in 0047_*) echo "$MIGRATION_0047_SHA256";; *) echo none;; esac; }
 # A saved secret often carries a pasted trailing newline or space; leading/trailing whitespace is removed (check_inputs.mjs reports it and enforces the strict format).

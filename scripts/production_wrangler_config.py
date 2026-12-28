@@ -10,11 +10,14 @@ git = lambda *a: subprocess.run(['git', *a], check=True, capture_output=True).st
 e = os.environ.get
 ns, aud, iss, d1 = e('TCDC_NAMESPACE', ''), e('TCDC_ACCESS_AUD', ''), e('TCDC_ACCESS_ISSUER', ''), e('TCDC_PRODUCTION_D1_ID', '')
 if not re.fullmatch(r'[a-f0-9]{32}', ns): sys.exit('TCDC_NAMESPACE must be 32 hex characters (new for production)')
-if not re.fullmatch(r'[a-f0-9]{64}', aud): sys.exit('TCDC_ACCESS_AUD must be the 64-hex production Access audience')
-if not re.fullmatch(r'https://[a-z0-9-]{1,63}\.cloudflareaccess\.com', iss): sys.exit('TCDC_ACCESS_ISSUER must be https://<team>.cloudflareaccess.com')
 if not re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', d1) or d1 == STAGING_D1: sys.exit('TCDC_PRODUCTION_D1_ID must be a new D1 id, never the staging database')
 commit = git('rev-parse', ref).decode().strip()
 c = json.loads(git('show', f'{commit}:cloudflare/production-deployment-contract.json'))
+mode = c['variables']['TCDC_RUNTIME']
+if mode not in ('public-production-v1', 'restricted-production-v1'): sys.exit('the production contract names an unapproved runtime')
+restricted = mode == 'restricted-production-v1'
+if restricted and not re.fullmatch(r'[a-f0-9]{64}', aud): sys.exit('TCDC_ACCESS_AUD must be the 64-hex production Access audience (restricted runtime)')
+if restricted and not re.fullmatch(r'https://[a-z0-9-]{1,63}\.cloudflareaccess\.com', iss): sys.exit('TCDC_ACCESS_ISSUER must be https://<team>.cloudflareaccess.com (restricted runtime)')
 allowed = re.findall(r"'([^']+)'", re.search(r"const allowed=new Set\(\[(.*?)\]\)", git('show', f'{commit}:cloudflare/worker.mjs').decode()).group(1))
 assets = out / 'assets'; assets.mkdir(parents=True, exist_ok=True)
 for f in allowed: (assets / f).write_bytes(git('show', f'{commit}:tcdc/static/{f}'))
@@ -25,6 +28,6 @@ cfg = {'name': w['name'], 'main': 'src/cloudflare/worker.mjs', 'compatibility_da
  'd1_databases': [{'binding': 'DB', 'database_name': c['bindings']['DB']['name'], 'database_id': d1}],
  'r2_buckets': [{'binding': 'MEDIA', 'bucket_name': c['bindings']['MEDIA']['name']}],
  'assets': {'binding': 'ASSETS', 'directory': './assets', 'run_worker_first': True},
- 'vars': {**v, 'TCDC_ACCESS_ISSUER': iss, 'TCDC_NAMESPACE': ns, 'TCDC_ACCESS_AUD': aud},
+ 'vars': {**v, 'TCDC_NAMESPACE': ns, **({'TCDC_ACCESS_ISSUER': iss, 'TCDC_ACCESS_AUD': aud} if restricted else {})},
  'triggers': {'crons': []}, 'observability': {'enabled': False}}
 out.mkdir(parents=True, exist_ok=True); (out / 'wrangler.jsonc').write_text(json.dumps(cfg, indent=1) + '\n'); print(len(allowed), 'assets;', 'production config written (no secrets)')

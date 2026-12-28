@@ -7,7 +7,7 @@ const classes = s => { const f = []; if (/\s/.test(s)) f.push('whitespace inside
 export function check(env) {
   const out = [], rules = [
     ['TCDC_NAMESPACE', /^[a-f0-9]{32}$/, 'exactly 32 lowercase hexadecimal characters (0-9, a-f)'],
-    ['TCDC_ACCESS_AUD', /^[A-Za-z0-9._-]{16,128}$/, '16 to 128 characters from A-Z a-z 0-9 . _ -']];
+    ...(env.CHECK_PUBLIC === '1' ? [] : [['TCDC_ACCESS_AUD', /^[A-Za-z0-9._-]{16,128}$/, '16 to 128 characters from A-Z a-z 0-9 . _ -']])];
   for (const [name, re, want] of rules) {
     const raw = String(env[name] ?? ''), v = trim(raw);
     if (!raw) { out.push({name, ok: false, line: `${name}: MISSING (not set or empty)`}); continue; }

@@ -5,7 +5,8 @@
 # removed when the run ends; it never reaches the evidence.
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 # TCDC_ACCESS_ISSUER is the non-secret https://<team>.cloudflareaccess.com origin of the production Access application.
-: "${BUNDLE_FILE:?}" "${TCDC_NAMESPACE:?}" "${TCDC_ACCESS_AUD:?}" "${TCDC_ACCESS_ISSUER:?}"
+: "${BUNDLE_FILE:?}" "${TCDC_NAMESPACE:?}"
+case "$RUNTIME_MODE" in public-production-v1) ;; restricted-production-v1) : "${TCDC_ACCESS_AUD:?}" "${TCDC_ACCESS_ISSUER:?}";; *) die "the production contract names an unapproved runtime ($RUNTIME_MODE)";; esac
 say "Deployment inputs"
 if [ "${TCDC_PILOT_EMAIL_ENABLED:-}" = true ]; then [ -f "$RUN_DIR/pilot-email-verified" ] || die "pilot email destinations were not verified"; fi
 node "$HELP/check_inputs.mjs" >"$RUN_DIR/inputs.txt" 2>&1 || { redact <"$RUN_DIR/inputs.txt" | tee -a "$RUN_DIR/failure.redacted.log" >&2; die "TCDC_NAMESPACE or TCDC_ACCESS_AUD is not in the required format (see above; the values are never printed)"; }
@@ -17,7 +18,9 @@ chmod 600 "$D/wrangler.jsonc"
 ( cd "$D" && WR deploy --dry-run --outdir "$D/out" -c "$D/wrangler.jsonc" >"$RUN_DIR/dry-run.log" 2>&1 ) || { redact <"$RUN_DIR/dry-run.log" | tail -15; die "dry run failed"; }
 cmp -s "$D/out/index.mjs" "$BUNDLE_FILE" || die "Wrangler would upload bytes different from the verified bundle"
 grep -q "Read $ASSET_COUNT files" "$RUN_DIR/dry-run.log" || die "asset count is not $ASSET_COUNT"
-for b in "env.DB (tentaship-commerce-db-production)" "env.MEDIA (tentaship-commerce-media-production)" env.ASSETS TCDC_ENVIRONMENT TCDC_RUNTIME TCDC_EXPIRY_ENABLED TCDC_PUBLIC_HOST TCDC_ACCESS_ISSUER TCDC_NAMESPACE TCDC_ACCESS_AUD; do grep -qF "$b" "$RUN_DIR/dry-run.log" || die "binding or variable missing from the dry run: $b"; done
+for b in "env.DB (tentaship-commerce-db-production)" "env.MEDIA (tentaship-commerce-media-production)" env.ASSETS TCDC_ENVIRONMENT TCDC_RUNTIME TCDC_EXPIRY_ENABLED TCDC_PUBLIC_HOST TCDC_NAMESPACE; do grep -qF "$b" "$RUN_DIR/dry-run.log" || die "binding or variable missing from the dry run: $b"; done
+if [ "$RUNTIME_MODE" = restricted-production-v1 ]; then for b in TCDC_ACCESS_ISSUER TCDC_ACCESS_AUD; do grep -qF "$b" "$RUN_DIR/dry-run.log" || die "binding or variable missing from the dry run: $b"; done
+else for b in TCDC_ACCESS_ISSUER TCDC_ACCESS_AUD; do ! grep -qF "$b" "$RUN_DIR/dry-run.log" || die "public runtime must not carry the Access variable $b"; done; fi
 if [ "${TCDC_PILOT_EMAIL_ENABLED:-}" = true ]; then
   for b in env.EMAIL TCDC_EMAIL_MODE TCDC_PILOT_EMAIL_RECIPIENTS; do grep -qF "$b" "$RUN_DIR/dry-run.log" || die "pilot email binding missing in dry run"; done
 fi
