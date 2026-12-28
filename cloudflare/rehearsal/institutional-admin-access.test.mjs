@@ -5,7 +5,7 @@ import {Miniflare} from 'miniflare';
 import {execFileSync} from 'node:child_process';
 import {createHmac,randomBytes} from 'node:crypto';
 import {createD1Application} from './application-d1.mjs';
-import {buildPlan} from '../../scripts/staging-exec-admin/plan.mjs';
+import {buildPlan,reissueVerificationQuery} from '../../scripts/staging-exec-admin/plan.mjs';
 import {render,literal} from '../../scripts/staging-exec-admin/recording-d1.mjs';
 const base32=(s)=>{const a='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';let v=0,b=0;const o=[];for(const c of s){v=(v<<5)|a.indexOf(c);b+=5;if(b>=8){b-=8;o.push((v>>>b)&255);}}return Buffer.from(o);};
 const otp=(seed,n)=>{const b=Buffer.alloc(8);b.writeBigUInt64BE(BigInt(n));const m=createHmac('sha1',seed).update(b).digest();return String((m.readUInt32BE(m[19]&15)&0x7fffffff)%1000000).padStart(6,'0');};
@@ -29,9 +29,20 @@ test('owner-run provisioning to a working console, then recovery',async t=>{
   assert.ok(!issue.sql.includes(issue.plan.secret.value),'token must not appear in the applied SQL');
   const p1=await apply(issue);const id=p1.expected.id;
   assert.equal(await db.prepare('SELECT state FROM institutional_accounts WHERE id=?').bind(id).first('state'),'pending_enrollment');
-  // 2. activation page: owner sets their own password with the single-use token; replay fails.
-  assert.equal((await call('/api/v1/institutional/enrollment/confirm',{enrollment:p1.secret.value,password:pw1})).status,200);
+  // 2. replace an exposed pending token. Two plans at the same revision may
+  // race; only the winning token is valid and may be revealed by the owner tool.
+  const replace=await buildPlan('reissue',[id,'1']), stale=await buildPlan('reissue',[id,'1']);
+  assert.notEqual(replace.plan.secret.value,p1.secret.value);
+  assert.ok(!replace.sql.includes(replace.plan.secret.value));
+  await apply(replace);await apply(stale);
+  assert.equal(await db.prepare(reissueVerificationQuery(replace.plan)).first('matched'),1);
+  assert.equal(await db.prepare(reissueVerificationQuery(stale.plan)).first('matched'),0);
+  assert.equal(await db.prepare('SELECT count(*) n FROM institutional_accounts WHERE email=?').bind(email).first('n'),1);
   assert.equal((await call('/api/v1/institutional/enrollment/confirm',{enrollment:p1.secret.value,password:pw1})).status,400);
+  assert.equal((await call('/api/v1/institutional/enrollment/confirm',{enrollment:replace.plan.secret.value,password:pw1})).status,200);
+  assert.equal((await call('/api/v1/institutional/enrollment/confirm',{enrollment:replace.plan.secret.value,password:pw1})).status,400);
+  const after=await buildPlan('reissue',[id,'3']);await apply(after);
+  assert.equal(await db.prepare(reissueVerificationQuery(after.plan)).first('matched'),0,'activated account must not be reissued');
   // password is not valid for sign-in until MFA exists; operator authority is also off.
   assert.equal((await call('/api/v1/institutional/login',{email,password:pw1,code:'123456'})).status,401);
   // 3. owner authorizes MFA setup, owner sets up the authenticator.
@@ -74,7 +85,7 @@ test('owner-run provisioning to a working console, then recovery',async t=>{
   assert.equal((await call('/api/v1/institutional/login',{email,password:pw1,code:otp(seed2,m+1)})).status,200);
   // audit trail: events recorded for every owner-run and holder action, with no secrets.
   const ev=(await db.prepare('SELECT action FROM institutional_identity_events WHERE account_id=? ORDER BY revision').bind(id).all()).results.map(r=>r.action);
-  assert.deepEqual(ev,['account.issue','account.enrollment_confirm','account.recover_password','account.enrollment_confirm','account.recover_device','account.enrollment_confirm']);
+  assert.deepEqual(ev,['account.issue','account.reissue','account.enrollment_confirm','account.recover_password','account.enrollment_confirm','account.recover_device','account.enrollment_confirm']);
   // a merchant session can never be used as an institutional credential.
   const merchant=await call('/api/v1/pcom/register',{account_name:'M',phone:'+256000000000',legal_identity:'individual',workspace:'personal',operating_model:'home',activity:'products',country:'UG',timezone:'Africa/Kampala',business_name:'Zed',request_key:'z'.repeat(32),email:'m@example.invalid',password:'synthetic-merchant-pass'});
   const ml=await call('/api/v1/auth/login',{email:'m@example.invalid',password:'synthetic-merchant-pass'});
