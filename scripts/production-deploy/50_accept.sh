@@ -6,8 +6,16 @@ NEW=$(cat "$RUN_DIR/NEW_VERSION"); lvn=$(live_version); [ "$lvn" = "$NEW" ] || d
 rc_n=$(qfield "SELECT count(*) AS n FROM schema_migrations" n); [ "$rc_n" = "$EXPECTED_AFTER" ] || die "receipt count is $rc_n, not $EXPECTED_AFTER"
 fkc=$(qrows "PRAGMA foreign_key_check"); [ "$fkc" = "[]" ] || die "foreign key violations"
 source "$RUN_DIR/COUNTS"
-pa=$(qfield "SELECT count(*) AS n FROM pcom_profiles" n); [ "$pa" = "$PROFILES_BEFORE" ] || die "profile count changed ($PROFILES_BEFORE -> $pa)"
-ma=$(qfield "SELECT (SELECT count(*) FROM merchant_mfa_factors)+(SELECT count(*) FROM institutional_mfa_factors) AS n" n); [ "$ma" = "$MFA_FACTORS_BEFORE" ] || die "MFA factor count changed ($MFA_FACTORS_BEFORE -> $ma)"
+# Preservation = nothing lost. Restricted mode must match exactly; the public runtime stays open for free registration while the
+# pipeline runs, so growth is legitimate there and only a decrease is a failure.
+keep(){ # label before after
+  if [ "$RUNTIME_MODE" = public-production-v1 ]; then [ "$3" -ge "$2" ] || die "$1 decreased ($2 -> $3): accounts must be preserved"
+  else [ "$3" = "$2" ] || die "$1 changed ($2 -> $3)"; fi; }
+keep "profile count" "$PROFILES_BEFORE" "$(qfield "SELECT count(*) AS n FROM pcom_profiles" n)"
+keep "MFA factor count" "$MFA_FACTORS_BEFORE" "$(qfield "SELECT (SELECT count(*) FROM merchant_mfa_factors)+(SELECT count(*) FROM institutional_mfa_factors) AS n" n)"
+keep "user count" "$USERS_BEFORE" "$(qfield "SELECT count(*) AS n FROM users" n)"
+keep "business count" "$BUSINESSES_BEFORE" "$(qfield "SELECT count(*) AS n FROM businesses" n)"
+keep "membership count" "$MEMBERSHIPS_BEFORE" "$(qfield "SELECT count(*) AS n FROM memberships" n)"
 ga=$(qfield "SELECT count(*) AS n FROM free_onboarding_grants" n); [ "$ga" -ge "$PROFILES_BEFORE" ] || die "free grants ($ga) fewer than profiles"
 ung=$(qfield "SELECT count(*) AS n FROM pcom_profiles p WHERE NOT EXISTS(SELECT 1 FROM free_onboarding_grants g WHERE g.business_id=p.business_id)" n); [ "$ung" = 0 ] || die "$ung enrolled profiles have no free-onboarding grant"
 sc=0; WR secret list --name "$WORKER" --format json >"$RUN_DIR/secrets-after.out" 2>>"$RUN_DIR/wrangler.err" || sc=$?; [ "$sc" = 0 ] || { D1_OUT="$RUN_DIR/secrets-after.out" q_fail "wrangler secret list exited with status $sc" "secret list" || true; die "could not list the Worker secrets after deployment"; }

@@ -2243,3 +2243,10 @@ TCDC_I18N.messages([
 ["Run it again to remove more.", "Relancez pour en supprimer davantage.", "أعد التشغيل لإزالة المزيد."],
 ["unused photos removed.", "photos inutilisées supprimées.", "صور غير مستخدمة تمت إزالتها."]
 ]);
+TCDC_I18N.messages([
+["New recovery codes", "Nouveaux codes de récupération", "رموز استرداد جديدة"],
+["Creating new recovery codes immediately stops all your current ones from working.", "La création de nouveaux codes de récupération désactive immédiatement tous vos codes actuels.", "إنشاء رموز استرداد جديدة يوقف جميع رموزك الحالية فوراً."],
+["Create new recovery codes", "Créer de nouveaux codes de récupération", "إنشاء رموز استرداد جديدة"],
+["Save these new recovery codes now. They are shown once, each works one time, and your old codes no longer work.", "Enregistrez ces nouveaux codes dès maintenant. Ils ne s'affichent qu'une fois, chacun ne sert qu'une fois et vos anciens codes ne fonctionnent plus.", "احفظ رموز الاسترداد الجديدة الآن. تظهر مرة واحدة، ويعمل كل رمز مرة واحدة، ولا تعمل رموزك القديمة بعد الآن."],
+["New recovery codes created. Old codes are no longer valid.", "Nouveaux codes de récupération créés. Les anciens codes ne sont plus valides.", "تم إنشاء رموز استرداد جديدة. الرموز القديمة لم تعد صالحة."]
+]);
