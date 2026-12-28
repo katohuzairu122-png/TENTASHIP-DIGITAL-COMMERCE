@@ -10,7 +10,7 @@ import {registerMerchant,loginMerchant,changePassword,revokeAllSessions,resumeSe
 import {estimateStoreOrder,submitStoreOrder,estimatePersonalCheckout} from './order-submit-d1.mjs';
 import {merchantOrders,transitionMerchantOrder,guestOrder,guestOrderAlerts,cancelGuestOrder} from './order-http-d1.mjs';
 import {confirmInstitutionalEnrollment} from './institutional-enrollment-d1.mjs';
-import {startInstitutionalFactor,confirmInstitutionalFactor,loginInstitutional,institutionalSessionStatus,logoutInstitutional,institutionalPublicStatus,activateNamedAuthority} from './institutional-mfa-d1.mjs';
+import {startInstitutionalFactor,confirmInstitutionalFactor,loginInstitutional,institutionalSessionStatus,logoutInstitutional,institutionalPublicStatus,activateNamedAuthority,listOwnerAdministrators,changeOwnerAdministrator} from './institutional-mfa-d1.mjs';
 import {revokeConversionConsent} from './quote-conversion-d1.mjs';
 import {quoteCheckout,checkoutOptions} from './quote-checkout-d1.mjs';
 import {getContact,putContact,publicContact,publicLinks,guestOrderLinks,shareDeliveryLocation,guestDeliveryLocationStatus,merchantOrderLinks} from './contact-links-d1.mjs';
@@ -324,7 +324,9 @@ const institutional={
  '/api/v1/institutional/session':['GET',[],(db,k,d,ip,t)=>institutionalSessionStatus(db,k,t)],
  '/api/v1/institutional/logout':['POST',[],(db,k,d,ip,t)=>logoutInstitutional(db,k,t)],
  '/api/v1/institutional/status':['GET',[],(db)=>institutionalPublicStatus(db)],
- '/api/v1/institutional/authority/activate':['POST',[],(db,k,d,ip,t)=>activateNamedAuthority(db,k,t)]
+ '/api/v1/institutional/authority/activate':['POST',[],(db,k,d,ip,t)=>activateNamedAuthority(db,k,t)],
+ '/api/v1/institutional/owner/administrators':['GET',[],(db,k,d,ip,t)=>listOwnerAdministrators(db,k,t)],
+ '/api/v1/institutional/owner/administrators/change':['POST',['action','account_id?','expected_revision?','email?','label?','role?','reason','password','code'],(db,k,d,ip,t)=>changeOwnerAdministrator(db,k,t,d,ip)]
 };
 // Explicitly inject trusted origin at transport boundary. Never trust request headers for IP.
 export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=null,purgeReplicas=null,authorizeStaging=null,mailer=disabledMailer,defer=null,mfaRing=null,capacity=null}){
@@ -361,6 +363,8 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     }
 
     if(url.search)return reply(400,{error:'invalid_request'});
+    // Owner delegation is deliberately unavailable in both production modes.
+    if(url.pathname.startsWith('/api/v1/institutional/owner/')&&!['test','restricted-staging'].includes(environment))return reply(404,{error:'not_found'});
 
     if(url.pathname==='/api/v1/auth/session/resume'){
       if(req.method!=='POST')return reply(405,{error:'method_not_allowed'},{Allow:'POST'});
@@ -491,7 +495,7 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(code==='qr_unavailable')return reply(409,{error:code});
     if(['invalid_analytics_filter','invalid_service_rule','invalid_closed_dates','invalid_walkin_action'].includes(code))return reply(400,{error:code});
     if(['service_rule_unavailable_or_stale','service_rule_required','service_mode_restricted','service_duration_restricted','ambiguous_service_time','outside_service_window','service_unavailable','walkin_unavailable_or_stale','walkin_transition_not_allowed'].includes(code))return reply(409,{error:code});
-    if(['invalid_resource','invalid_controls','invalid_review'].includes(code))return reply(400,{error:code});
+    if(['invalid_resource','invalid_controls','invalid_review','invalid_admin_change'].includes(code))return reply(400,{error:code});
     if(code==='platform_forbidden')return reply(403,{error:code});
     if(code==='invalid_promotion'||code==='invalid_promotion_media')return reply(400,{error:code});
     if(['promotion_unavailable_or_stale','promotion_live_limit','promotion_media_limit'].includes(code))return reply(409,{error:code});
