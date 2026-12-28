@@ -86,6 +86,9 @@ class ServiceTests(unittest.TestCase):
         with connect(self.cfg.database) as source, connect(cfg.database) as dest:source.backup(dest)
         with connect(cfg.database) as c:
             self.assertEqual(c.execute('SELECT COUNT(*) FROM booking_attendance_outcomes').fetchone()[0],0)
+            # 0048 (platform promotions) is removed first; its tables are additive and empty in this fixture.
+            for table in ('promotion_events','promotions','promotion_media'):c.execute('DROP TABLE '+table)
+            c.execute("DELETE FROM schema_migrations WHERE version='0048_promotions.sql'")
             # 0047 (capacity counters) is removed first; its counters are derived and re-creatable.
             for name in ('capacity_profiles_insert','capacity_profiles_delete','capacity_entries_insert','capacity_entries_delete','capacity_entries_archive','capacity_entries_unarchive','capacity_media_insert','capacity_media_delete','capacity_media_r2_insert','capacity_media_r2_delete','product_media_r2_immutable'):c.execute('DROP TRIGGER '+name)
             c.execute('DROP TABLE product_media_r2');c.execute('DROP TABLE capacity_usage');c.execute("DELETE FROM schema_migrations WHERE version='0047_capacity.sql'")
