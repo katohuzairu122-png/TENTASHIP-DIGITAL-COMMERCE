@@ -51,7 +51,7 @@ try:
         # 0. posture and friendly sign-in failure
         page.goto(base + '/platform'); expect(page.get_by_role('heading', name='Administrator access')).to_be_visible()
         check('legacy synthetic access is hidden (no legacy credentials, no named authority)', not page.locator('#legacy-access').is_visible())
-        page.get_by_label('Institutional email').fill(EMAIL); page.locator('#institutional-password').fill(PW); page.get_by_label('Authenticator code', exact=True).fill('123456')
+        page.locator('#institutional-email').fill(EMAIL); page.locator('#institutional-password').fill(PW); page.get_by_label('Authenticator code', exact=True).fill('123456')
         page.get_by_role('button', name='Sign in with MFA').click(); expect(page.locator('#status')).to_contain_text("We couldn't sign you in", timeout=15000)
         txt = page.locator('#status').inner_text()
         check('failed sign-in shows a plain-language message without raw codes or account hints', 'invalid_credentials' not in txt and 'exist' not in txt.lower() and 'authenticator' in txt)
@@ -103,9 +103,9 @@ try:
         # 5. Governance workspace with the same named identity
         g = ctx.new_page(); g.on('dialog', lambda d: d.accept()); g.on('pageerror', lambda e: errors.append(str(e))); g.goto(base + '/platform/governance')
         check('governance legacy access hidden', not g.locator('#legacy-access').is_visible())
-        g.get_by_label('Institutional email').fill(EMAIL); g.locator('#institutional-password').fill('wrong-password-xx'); g.get_by_label('Authenticator code', exact=True).fill('123456'); g.get_by_role('button', name='Sign in with MFA').click()
+        g.locator('#institutional-email').fill(EMAIL); g.locator('#institutional-password').fill('wrong-password-xx'); g.get_by_label('Authenticator code', exact=True).fill('123456'); g.get_by_role('button', name='Sign in with MFA').click()
         expect(g.locator('#status')).to_contain_text("We couldn't sign you in", timeout=15000); check('governance shows the same plain-language error', 'invalid_credentials' not in g.locator('#status').inner_text())
-        g.get_by_label('Institutional email').fill(EMAIL); g.locator('#institutional-password').fill(PW); g.get_by_label('Authenticator code', exact=True).fill(code_for(seed)); g.get_by_role('button', name='Sign in with MFA').click()
+        g.locator('#institutional-email').fill(EMAIL); g.locator('#institutional-password').fill(PW); g.get_by_label('Authenticator code', exact=True).fill(code_for(seed)); g.get_by_role('button', name='Sign in with MFA').click()
         expect(g.locator('#workspace')).to_be_visible(timeout=25000); g.locator('#action').select_option('incidents'); g.get_by_role('button', name=re.compile('Run|Submit|Go|Perform', re.I)).first.click(); g.wait_for_timeout(1500)
         check('Governance workspace opens and runs an authorized operation', 'platform_forbidden' not in g.locator('#output').inner_text() and 'Unauthorized' not in g.locator('#output').inner_text())
         shot(g, 'a08-governance.png')
