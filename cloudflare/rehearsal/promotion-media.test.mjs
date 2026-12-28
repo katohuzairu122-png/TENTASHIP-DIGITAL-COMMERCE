@@ -1,0 +1,144 @@
+// TCDC-PROMO-P3: promotion media upload and serving. Real Worker route table, D1 and R2 (Miniflare); synthetic bytes only.
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createCipheriv,createHash,createHmac,randomBytes,scryptSync} from 'node:crypto';
+import {deflateSync} from 'node:zlib';
+import {Miniflare} from 'miniflare';
+import {makeFixture} from './attendance-fixture.mjs';
+import {loginInstitutional,activateNamedAuthority} from './institutional-mfa-d1.mjs';
+import {bindMediaStore} from './r2-media-d1.mjs';
+import {inspectMp4} from './promotion-media-d1.mjs';
+const hex=n=>n.toString(16).padStart(32,'0'),sha=b=>createHash('sha256').update(b).digest('hex');
+function totp(seed,n){const b=Buffer.alloc(8);b.writeBigUInt64BE(BigInt(n));const m=createHmac('sha1',seed).update(b).digest();return String((m.readUInt32BE(m[19]&15)&0x7fffffff)%1000000).padStart(6,'0');}
+const crcT=Array.from({length:256},(_,n)=>{let c=n;for(let k=0;k<8;k++)c=c&1?0xedb88320^(c>>>1):c>>>1;return c>>>0;});
+const crc=b=>{let c=0xffffffff;for(const x of b)c=crcT[(c^x)&255]^(c>>>8);return(c^0xffffffff)>>>0;};
+const chunk=(t,d)=>{const o=Buffer.alloc(d.length+12);o.writeUInt32BE(d.length,0);o.write(t,4);d.copy(o,8);o.writeUInt32BE(crc(o.subarray(4,o.length-4)),o.length-4);return o;};
+function png(w=32,h=18,extra=false){const ihdr=Buffer.alloc(13);ihdr.writeUInt32BE(w,0);ihdr.writeUInt32BE(h,4);ihdr[8]=8;ihdr[9]=2;
+  const raw=Buffer.alloc((w*3+1)*h);for(let y=0;y<h;y++){raw[y*(w*3+1)]=0;for(let x=0;x<w;x++)raw[y*(w*3+1)+1+x*3]=x*7&255;}
+  return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',ihdr),...(extra?[chunk('tEXt',Buffer.from('Comment\0secret-metadata'))]:[]),chunk('IDAT',deflateSync(raw)),chunk('IEND',Buffer.alloc(0))]);}
+// Minimal structurally valid MP4 (no decodable frames): ftyp, moov(mvhd, one avc1 video trak, optional mp4a trak), mdat.
+const box=(t,...c)=>{const d=Buffer.concat(c.map(x=>Buffer.isBuffer(x)?x:Buffer.from(x))),o=Buffer.alloc(8+d.length);o.writeUInt32BE(o.length,0);o.write(t,4,'latin1');d.copy(o,8);return o;};
+const u=(...n)=>{const b=Buffer.alloc(n.length*4);n.forEach((v,i)=>b.writeUInt32BE(v>>>0,i*4));return b;};
+function trak(kind,entry,w=0,h=0,selfContained=true){
+  const tkhd=Buffer.alloc(84);tkhd.writeUInt32BE(w<<16,76);tkhd.writeUInt32BE(h<<16,80);
+  const hdlr=Buffer.concat([u(0,0),Buffer.from(kind),Buffer.alloc(12)]);
+  const url=box('url ',Buffer.from([0,0,0,selfContained?1:0]));
+  const stsd=box('stsd',u(0,1),box(entry,Buffer.alloc(8)));
+  return box('trak',box('tkhd',tkhd),box('mdia',box('hdlr',hdlr),box('minf',box('dinf',box('dref',u(0,1),url)),box('stbl',stsd))));
+}
+function mp4({ms=5000,video=trak('vide','avc1',640,360),audio=null,extraTop=[],brand='isom'}={}){
+  const mvhd=Buffer.concat([u(0,0,0,1000,ms),Buffer.alloc(80)]);
+  return Buffer.concat([box('ftyp',brand,u(0)),box('moov',box('mvhd',mvhd),...(video?[video]:[]),...(audio?[audio]:[])),...extraTop,box('mdat',Buffer.alloc(64,7))]);
+}
+async function world(t,name){
+  const key=randomBytes(32),r2=new Miniflare({modules:true,script:'export default {fetch(){return new Response("x")}}',compatibilityDate:'2025-04-01',r2Buckets:{M:name+'-r2'}});t.after(()=>r2.dispose());
+  const bucket=await r2.getR2Bucket('M'),f=await makeFixture(t,name,{custody:key});bindMediaStore(f.db,{bucket,namespace:'7'.repeat(32),mode:'r2'});
+  const call=f.call,J=async r=>({status:r.status,body:await r.json().catch(()=>null)});
+  const ok=async(p,m,d,tk,s=200)=>{const r=await J(await call(p,m,d,tk));assert.equal(r.status,s,m+' '+p+' '+JSON.stringify(r.body));return r.body;};
+  const bad=async(p,m,d,tk,s,code)=>{const r=await J(await call(p,m,d,tk));assert.equal(r.status,s,m+' '+p+' '+JSON.stringify(r.body));if(code)assert.equal(r.body.error,code);return r.body;};
+  const ts=Math.floor(Date.now()/1000),password='synthetic-operator-pass',salt=randomBytes(16),ph=salt.toString('hex')+':'+scryptSync(password,salt,32,{N:16384,r:8,p:1}).toString('hex');
+  const account=async(role,n)=>{const seed=randomBytes(20),id=hex(n),email=role+n+'@example.invalid',nonce=randomBytes(12),c=createCipheriv('aes-256-gcm',key,nonce);c.setAAD(Buffer.from('TCDC:institutional:totp:v1:'+id));
+    const sealed=Buffer.concat([Buffer.from([1]),nonce,c.update(seed),c.final(),c.getAuthTag()]);
+    await f.db.batch([f.db.prepare("INSERT INTO institutional_accounts VALUES (?,?,?,?,'pending_mfa',?,NULL,NULL,1,?)").bind(id,email,role,role,ph,ts),f.db.prepare("INSERT INTO institutional_mfa_factors VALUES (?,'confirmed',?,NULL,NULL,?,0)").bind(id,Array.from(sealed),ts)]);
+    return {id,token:(await loginInstitutional(f.db,key,email,password,totp(seed,Math.floor(Date.now()/30000)),'fixture')).access_token};};
+  const op=await account('operator',9001),aud=await account('auditor',9002);await activateNamedAuthority(f.db,key,op.token);
+  const up=(kind,bytes,alt='Synthetic media')=>({kind,alt,base64:Buffer.from(bytes).toString('base64')});
+  const ranged=(p,range)=>f.app(new Request('http://127.0.0.1'+p,{headers:{Range:range}}));
+  return {f,ok,bad,op,aud,bucket,up,ranged,call};
+}
+const U='/api/v1/platform/promotion-media',P='/api/v1/platform/promotions';
+
+test('MP4 inspector accepts a bounded self-contained file and refuses everything else',()=>{
+  const g=inspectMp4(new Uint8Array(mp4()));assert.deepEqual(g,{width:640,height:360,duration_ms:5000});
+  assert.equal(inspectMp4(new Uint8Array(mp4({audio:trak('soun','mp4a')}))).duration_ms,5000);
+  const no=b=>assert.throws(()=>inspectMp4(new Uint8Array(b)),/invalid_promotion_media/);
+  no(mp4({ms:30001}));no(mp4({ms:0}));no(mp4({video:null}));no(mp4({brand:'xxxx'}));
+  no(mp4({video:trak('vide','hvc1',640,360)}));no(mp4({video:trak('vide','avc1',0,0)}));no(mp4({video:trak('vide','avc1',5000,100)}));
+  no(mp4({video:trak('vide','avc1',640,360,false)}));                                   // media outside the file
+  no(mp4({audio:trak('text','tx3g')}));no(mp4({audio:trak('soun','alac')}));
+  no(mp4({extraTop:[box('moof',Buffer.alloc(8))]}));no(mp4({extraTop:[box('moov',Buffer.alloc(8))]}));
+  no(Buffer.alloc(100));no(Buffer.concat([mp4(),Buffer.alloc(3)]));no(mp4().subarray(0,40));
+  no(Buffer.concat([box('ftyp','isom',u(0)),box('mdat',Buffer.alloc(8))]));              // no moov
+  no(Buffer.alloc(2097153,1));                                                            // size limit
+});
+
+test('only a named-MFA operator may upload or preview; refused callers leave no object and no row',async t=>{
+  const w=await world(t,'pm-auth'),body=w.up('image',png());
+  for(const tk of [undefined,w.aud.token]){await w.bad(U,'POST',body,tk,tk?403:401);await w.bad(U,'GET',undefined,tk,tk?403:401);}
+  assert.equal((await w.bucket.list()).objects.length,0);
+  assert.equal(await w.f.db.prepare('SELECT COUNT(*) n FROM promotion_media').first('n'),0);
+  const m=await w.ok(U,'POST',body,w.op.token,201);
+  assert.equal((await w.call('/api/v1/platform/promotion-media/'+m.id,'GET',undefined,w.aud.token)).status,403);
+  assert.equal((await w.call('/api/v1/platform/promotion-media/'+m.id,'GET')).status,401);
+});
+
+test('images are re-encoded: metadata dropped, stored privately in R2, response carries no storage internals, identical bytes are reused',async t=>{
+  const w=await world(t,'pm-image'),src=png(40,20,true);
+  assert.ok(src.includes(Buffer.from('secret-metadata')));
+  const m=await w.ok(U,'POST',w.up('image',src,'A welcome banner'),w.op.token,201);
+  assert.equal(m.kind,'image');assert.equal(m.content_type,'image/png');assert.equal(m.width,40);assert.equal(m.height,20);assert.equal(m.reused,false);
+  assert.ok(!/r2_key|sha256/.test(JSON.stringify(m)));
+  const row=await w.f.db.prepare('SELECT * FROM promotion_media WHERE id=?').bind(m.id).first();
+  const obj=Buffer.from(await (await w.bucket.get(row.r2_key)).arrayBuffer());
+  assert.equal(sha(obj),row.sha256);assert.equal(obj.length,row.size_bytes);assert.ok(!obj.includes(Buffer.from('secret-metadata')),'ancillary metadata removed');assert.notDeepEqual(obj,src);
+  const again=await w.ok(U,'POST',w.up('image',src,'Different alt'),w.op.token,201);
+  assert.equal(again.id,m.id);assert.equal(again.reused,true);assert.equal(again.alt_text,'A welcome banner');
+  assert.equal(await w.f.db.prepare('SELECT COUNT(*) n FROM promotion_media').first('n'),1);assert.equal((await w.bucket.list()).objects.length,1);
+  const list=await w.ok(U,'GET',undefined,w.op.token);assert.equal(list.media.length,1);assert.equal(list.media[0].in_use,0);
+  const ev=await w.f.db.prepare("SELECT actor,target FROM platform_events WHERE action='promotion.media.upload'").all();assert.equal(ev.results.length,1);assert.equal(ev.results[0].actor,'institutional:'+w.op.id);
+});
+
+test('upload validation: bad images, oversized or malformed video, bad alt and shape, nothing stored',async t=>{
+  const w=await world(t,'pm-validate'),{bad,up}=w,T=w.op.token;
+  await bad(U,'POST',up('image',Buffer.from('not a png at all, just text bytes here....................')),T,400,'invalid_promotion_media');
+  await bad(U,'POST',up('image',png(1700,10)),T,400,'invalid_promotion_media');                       // beyond the 1600 px side limit
+  await bad(U,'POST',up('video',png()),T,400,'invalid_promotion_media');                              // wrong container for kind
+  await bad(U,'POST',up('image',mp4()),T,400,'invalid_promotion_media');
+  await bad(U,'POST',up('video',mp4({ms:31000})),T,400,'invalid_promotion_media');
+  await bad(U,'POST',up('video',Buffer.alloc(2097153,1)),T,400,'invalid_promotion_media');
+  await bad(U,'POST',up('audio',png()),T,400,'invalid_promotion_media');
+  await bad(U,'POST',up('image',png(),''),T,400,'invalid_promotion_media');
+  await bad(U,'POST',up('image',png(),'x'.repeat(201)),T,400,'invalid_promotion_media');
+  await bad(U,'POST',{kind:'image',alt:'ok',base64:'@@@@'},T,400,'invalid_promotion_media');
+  await bad(U,'POST',{...up('image',png()),extra:1},T,400);
+  assert.equal((await w.bucket.list()).objects.length,0);assert.equal(await w.f.db.prepare('SELECT COUNT(*) n FROM promotion_media').first('n'),0);
+});
+
+test('serving: public only while a published promotion uses the object; operator preview always; range, headers and no stale bytes',async t=>{
+  const w=await world(t,'pm-serve'),T=w.op.token;
+  const img=await w.ok(U,'POST',w.up('image',png()),T,201),vid=await w.ok(U,'POST',w.up('video',mp4({audio:trak('soun','mp4a')}),'A short film'),T,201);
+  assert.equal(vid.duration_ms,5000);assert.equal(vid.width,640);
+  const pub=id=>w.call('/promo-media/'+id,'GET'),prev=id=>w.call('/api/v1/platform/promotion-media/'+id,'GET',undefined,T);
+  assert.equal((await pub(img.id)).status,404);                                                       // unused: not public
+  const promo=await w.ok(P,'POST',{title:'Hello',body:'',button_label:'Go',target_path:'/discover',media_id:vid.id,poster_id:img.id,position:1,reason:'Draft'},T,201);
+  assert.equal((await pub(img.id)).status,404);assert.equal((await pub(vid.id)).status,404);          // draft: still not public
+  const p=await prev(vid.id);assert.equal(p.status,200);assert.equal(p.headers.get('content-type'),'video/mp4');assert.equal(p.headers.get('cache-control'),'no-store');
+  await w.ok(P+'/'+promo.id+'/publish','POST',{expected_revision:1,reason:'Live'},T);
+  const r=await pub(vid.id);assert.equal(r.status,200);assert.equal(r.headers.get('content-type'),'video/mp4');
+  assert.equal(r.headers.get('x-content-type-options'),'nosniff');assert.match(r.headers.get('content-security-policy'),/sandbox/);
+  assert.equal(r.headers.get('cross-origin-resource-policy'),'same-origin');assert.equal(r.headers.get('accept-ranges'),'bytes');assert.match(r.headers.get('cache-control'),/max-age=60/);
+  const full=Buffer.from(await r.arrayBuffer());assert.equal(full.length,vid.size_bytes);
+  const part=await w.ranged('/promo-media/'+vid.id,'bytes=0-9');
+  assert.equal(part.status,206);assert.equal(part.headers.get('content-range'),'bytes 0-9/'+full.length);assert.deepEqual(Buffer.from(await part.arrayBuffer()),full.subarray(0,10));
+  assert.equal((await w.ranged('/promo-media/'+vid.id,'bytes=999999-')).status,416);
+  assert.equal((await pub(img.id)).headers.get('content-type'),'image/png');                          // the poster is public too
+  assert.equal((await w.call('/promo-media/'+vid.id,'POST',{})).status,405);
+  await w.ok(P+'/'+promo.id+'/withdraw','POST',{expected_revision:2,reason:'Pause'},T);
+  assert.equal((await pub(vid.id)).status,404);assert.equal((await pub(img.id)).status,404);          // withdrawn: gone at once
+  assert.equal((await w.call('/promo-media/'+hex(404),'GET')).status,404);
+  assert.ok(!(await w.call('/promo-media/'+vid.id,'GET')).headers.get('set-cookie'));
+});
+
+test('integrity: an altered or missing R2 object is never served; the 60-object limit is a clean 409',async t=>{
+  const w=await world(t,'pm-integrity'),T=w.op.token,img=await w.ok(U,'POST',w.up('image',png()),T,201);
+  const row=await w.f.db.prepare('SELECT r2_key FROM promotion_media WHERE id=?').bind(img.id).first();
+  await w.bucket.put(row.r2_key,new Uint8Array([1,2,3]));
+  await w.bad('/api/v1/platform/promotion-media/'+img.id,'GET',undefined,T,503,'media_unavailable');
+  await w.bucket.delete(row.r2_key);
+  await w.bad('/api/v1/platform/promotion-media/'+img.id,'GET',undefined,T,503,'media_unavailable');
+  const ins=i=>w.f.db.prepare('INSERT INTO promotion_media VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').bind(hex(0x6000+i),'image','image/png',100,sha('d'+i),sha('k'+i),10,10,null,'x',w.op.id,1).run();
+  for(let i=0;i<59;i++)await ins(i);                                                                 // 1 uploaded + 59 = 60
+  await w.bad(U,'POST',w.up('image',png(33,19)),T,409,'promotion_media_limit');
+  assert.equal(await w.f.db.prepare('SELECT COUNT(*) n FROM promotion_media').first('n'),60);
+  assert.equal((await w.bucket.list()).objects.length,0,'a refused upload writes no object');
+});

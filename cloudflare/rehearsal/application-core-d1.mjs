@@ -37,6 +37,9 @@ import {attendanceAnalytics} from './booking-attendance-analytics-d1.mjs';
 import {serviceRule,serviceQueue} from './service-schedule-d1.mjs';
 import {previewRequestHttp} from './request-http-d1.mjs';
 import {readNamedPlatform,changeNamedPlatform} from './institutional-mfa-d1.mjs';
+import {listPromotions,readPromotion,createPromotion,editPromotion,transitionPromotion} from './promotions-d1.mjs';
+import {uploadPromotionMedia,listPromotionMedia,readPromotionMedia,mediaResponse} from './promotion-media-d1.mjs';
+import {namedGovernanceScope as promoScope} from './institutional-mfa-d1.mjs';
 import {privacyCases,policyDrafts,policyReviews,incidentUpdates,auditPage} from './delegated-governance-d1.mjs';
 import {expireBranchHolds,reserveInternal,transitionInternal,inventoryHistory,compensateAcceptedOrder} from './transaction-integrity-d1.mjs';
 import {enqueueExpiryJob} from './expiry-jobs-d1.mjs';
@@ -214,6 +217,12 @@ function commerceRoute(path,method){
  if(path==='/api/v1/platform/capacity/reconcile')return method==='POST'?['POST',[],(db,k,d,ip,t)=>reconcileCapacity(db,k,t)]:null;
  if(path==='/api/v1/platform/free-onboarding')return method==='PUT'?['PUT',['enabled','listing_limit','orders','requests','expected_revision','reason'],(db,k,d,ip,t)=>setFreeOnboardingPolicy(db,k,t,d)]:['GET',[],(db,k,d,ip,t)=>freeOnboardingPolicy(db,k,t)];
  if(path==='/api/v1/platform/email-delivery')return method==='GET'?['GET',[],(db,k,d,ip,t)=>deliverySummary(db,k,t)]:null;
+ if(path==='/api/v1/platform/promotion-media')return method==='POST'?['POST',['kind','alt','base64'],(db,k,d,ip,t)=>uploadPromotionMedia(db,k,t,d),201,2900000]:method==='GET'?['GET',[],(db,k,d,ip,t)=>listPromotionMedia(db,k,t)]:null;
+ const promo=/^\/api\/v1\/platform\/promotions(?:\/([a-f0-9]{32})(?:\/(publish|withdraw|archive))?)?$/.exec(path);
+ if(promo){const [,id,act]=promo,F=['title','body','button_label','target_path','media_id','poster_id?','position','reason'];
+  if(!id)return method==='GET'?['GET',[],(db,k,d,ip,t)=>listPromotions(db,k,t)]:method==='POST'?['POST',F,(db,k,d,ip,t)=>createPromotion(db,k,t,d),201]:null;
+  if(act)return method==='POST'?['POST',['expected_revision','reason'],(db,k,d,ip,t)=>transitionPromotion(db,k,t,id,act,d)]:null;
+  return method==='PUT'?['PUT',[...F,'expected_revision'],(db,k,d,ip,t)=>editPromotion(db,k,t,id,d)]:method==='GET'?['GET',[],(db,k,d,ip,t)=>readPromotion(db,k,t,id)]:null;}
  const prv=/^\/api\/v1\/platform\/publication-reviews(?:\/([a-f0-9]{32}))?$/.exec(path);
  if(prv){const [,id]=prv;if(!id)return method==='GET'?['GET',[],(db,k,d,ip,t)=>listReviews(db,k,t)]:null;return method==='POST'?['POST',['decision','expected_revision','reason'],(db,k,d,ip,t)=>decideReview(db,k,t,id,d)]:['GET',[],(db,k,d,ip,t)=>readReview(db,k,t,id)];}
  const platform=/^\/api\/v1\/platform\/(overview|controls|businesses|incidents|audit|pcom)(?:\/([a-f0-9]{32}))?$/.exec(path);
@@ -387,6 +396,14 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
       const data=await loadMedia(privateMedia?privateMedia[2]:media[1],privateMedia?privateMedia[1]:null,token);
       return new Response(req.method==='HEAD'?null:data,{status:200,headers:{...headers,'Content-Type':'image/png','Content-Security-Policy':"default-src 'none'; sandbox"}});
     }
+    // TCDC-PROMO-P3: promotion media. Public bytes only while a published promotion uses the object; the operator preview needs a named-MFA session.
+    const promoPublic=/^\/promo-media\/([a-f0-9]{32})$/.exec(url.pathname),promoPreview=/^\/api\/v1\/platform\/promotion-media\/([a-f0-9]{32})$/.exec(url.pathname);
+    if(promoPublic||promoPreview){
+      if(!['GET','HEAD'].includes(req.method))return reply(405,{error:'method_not_allowed'},{Allow:'GET, HEAD'});
+      const scope=promoPreview?await promoScope(db,custody,token,'pcom.write'):null;
+      const m=await readPromotionMedia(db,(promoPublic??promoPreview)[1],scope);
+      return mediaResponse(req,m,promoPreview?headers:{...headers,'Cache-Control':'public, max-age=60'});
+    }
     if(Object.hasOwn(assets,url.pathname)){
       if(!['GET','HEAD'].includes(req.method))return reply(405,{error:'method_not_allowed'},{Allow:'GET, HEAD'});
       const [file,type]=assets[url.pathname];
@@ -476,6 +493,8 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(['service_rule_unavailable_or_stale','service_rule_required','service_mode_restricted','service_duration_restricted','ambiguous_service_time','outside_service_window','service_unavailable','walkin_unavailable_or_stale','walkin_transition_not_allowed'].includes(code))return reply(409,{error:code});
     if(['invalid_resource','invalid_controls','invalid_review'].includes(code))return reply(400,{error:code});
     if(code==='platform_forbidden')return reply(403,{error:code});
+    if(code==='invalid_promotion'||code==='invalid_promotion_media')return reply(400,{error:code});
+    if(['promotion_unavailable_or_stale','promotion_live_limit','promotion_media_limit'].includes(code))return reply(409,{error:code});
     if(['platform_forbidden_or_stale','free_policy_stale','review_prerequisites_required','consent_stale','review_required'].includes(code))return reply(409,{error:code});
     if(['invalid_case','invalid_policy_scope','invalid_policy_content','invalid_update','invalid_cursor'].includes(code))return reply(400,{error:code});
     if(code==='self_review_forbidden')return reply(403,{error:code});
