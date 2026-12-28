@@ -2250,3 +2250,4 @@ TCDC_I18N.messages([
 ["Save these new recovery codes now. They are shown once, each works one time, and your old codes no longer work.", "Enregistrez ces nouveaux codes dès maintenant. Ils ne s'affichent qu'une fois, chacun ne sert qu'une fois et vos anciens codes ne fonctionnent plus.", "احفظ رموز الاسترداد الجديدة الآن. تظهر مرة واحدة، ويعمل كل رمز مرة واحدة، ولا تعمل رموزك القديمة بعد الآن."],
 ["New recovery codes created. Old codes are no longer valid.", "Nouveaux codes de récupération créés. Les anciens codes ne sont plus valides.", "تم إنشاء رموز استرداد جديدة. الرموز القديمة لم تعد صالحة."]
 ]);
+TCDC_I18N.errorMessages([["email_temporarily_unavailable","We cannot send email right now. Please try again later.","Nous ne pouvons pas envoyer d'e-mail pour le moment. Réessayez plus tard.","لا يمكننا إرسال البريد الإلكتروني الآن. حاول مرة أخرى لاحقًا."]]);

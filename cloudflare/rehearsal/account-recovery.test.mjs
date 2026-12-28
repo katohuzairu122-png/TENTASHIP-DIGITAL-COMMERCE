@@ -118,12 +118,14 @@ test('recovery timing: delivery is deferred past the response and unknown addres
   const slow={mode:'provider',async send(){calls++;await gate;return {delivered:true};}};
   const f=await makeFixture(t,'rec-defer',{mailer:slow,defer:p=>pending.push(p)});
   await f.call('/api/v1/auth/register','POST',{email:E,password:P1});
+  const registration=pending.splice(0); // TCDC-EMAIL-01: a provider mailer also schedules the registration verification email (one delivery)
+  assert.equal(registration.length,1);
   const t0=Date.now();
   const known=await J(await f.call('/api/v1/auth/recovery/request','POST',{email:E}));
   const unknown=await J(await f.call('/api/v1/auth/recovery/request','POST',{email:'nobody@example.invalid'}));
   assert.deepEqual(known,unknown,'identical response');
   assert.equal(pending.length,1,'only a known account schedules delivery');
   assert.ok(Date.now()-t0<5000,'response did not wait on the blocked provider');
-  release();await Promise.all(pending);assert.equal(calls,1);
+  release();await Promise.all([...registration,...pending]);assert.equal(calls,2,'one registration verification plus one recovery delivery');
   assert.equal(await f.db.prepare("SELECT COUNT(*) n FROM account_security_events WHERE event='recovery_requested'").first('n'),1,'unknown address writes nothing');
 });
