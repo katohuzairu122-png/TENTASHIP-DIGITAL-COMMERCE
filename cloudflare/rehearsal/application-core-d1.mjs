@@ -36,6 +36,7 @@ import {attendanceAnalytics} from './booking-attendance-analytics-d1.mjs';
 import {serviceRule,serviceQueue} from './service-schedule-d1.mjs';
 import {previewRequestHttp} from './request-http-d1.mjs';
 import {readNamedPlatform,changeNamedPlatform} from './institutional-mfa-d1.mjs';
+import {listPromotions,readPromotion,createPromotion,editPromotion,transitionPromotion} from './promotions-d1.mjs';
 import {privacyCases,policyDrafts,policyReviews,incidentUpdates,auditPage} from './delegated-governance-d1.mjs';
 import {expireBranchHolds,reserveInternal,transitionInternal,inventoryHistory,compensateAcceptedOrder} from './transaction-integrity-d1.mjs';
 import {enqueueExpiryJob} from './expiry-jobs-d1.mjs';
@@ -211,6 +212,11 @@ function commerceRoute(path,method){
  if(path==='/api/v1/platform/capacity')return method==='GET'?['GET',[],(db,k,d,ip,t)=>capacitySnapshot(db,k,t)]:null;
  if(path==='/api/v1/platform/capacity/reconcile')return method==='POST'?['POST',[],(db,k,d,ip,t)=>reconcileCapacity(db,k,t)]:null;
  if(path==='/api/v1/platform/free-onboarding')return method==='PUT'?['PUT',['enabled','listing_limit','orders','requests','expected_revision','reason'],(db,k,d,ip,t)=>setFreeOnboardingPolicy(db,k,t,d)]:['GET',[],(db,k,d,ip,t)=>freeOnboardingPolicy(db,k,t)];
+ const promo=/^\/api\/v1\/platform\/promotions(?:\/([a-f0-9]{32})(?:\/(publish|withdraw|archive))?)?$/.exec(path);
+ if(promo){const [,id,act]=promo,F=['title','body','button_label','target_path','media_id','poster_id?','position','reason'];
+  if(!id)return method==='GET'?['GET',[],(db,k,d,ip,t)=>listPromotions(db,k,t)]:method==='POST'?['POST',F,(db,k,d,ip,t)=>createPromotion(db,k,t,d),201]:null;
+  if(act)return method==='POST'?['POST',['expected_revision','reason'],(db,k,d,ip,t)=>transitionPromotion(db,k,t,id,act,d)]:null;
+  return method==='PUT'?['PUT',[...F,'expected_revision'],(db,k,d,ip,t)=>editPromotion(db,k,t,id,d)]:method==='GET'?['GET',[],(db,k,d,ip,t)=>readPromotion(db,k,t,id)]:null;}
  const prv=/^\/api\/v1\/platform\/publication-reviews(?:\/([a-f0-9]{32}))?$/.exec(path);
  if(prv){const [,id]=prv;if(!id)return method==='GET'?['GET',[],(db,k,d,ip,t)=>listReviews(db,k,t)]:null;return method==='POST'?['POST',['decision','expected_revision','reason'],(db,k,d,ip,t)=>decideReview(db,k,t,id,d)]:['GET',[],(db,k,d,ip,t)=>readReview(db,k,t,id)];}
  const platform=/^\/api\/v1\/platform\/(overview|controls|businesses|incidents|audit|pcom)(?:\/([a-f0-9]{32}))?$/.exec(path);
@@ -466,6 +472,8 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(['service_rule_unavailable_or_stale','service_rule_required','service_mode_restricted','service_duration_restricted','ambiguous_service_time','outside_service_window','service_unavailable','walkin_unavailable_or_stale','walkin_transition_not_allowed'].includes(code))return reply(409,{error:code});
     if(['invalid_resource','invalid_controls','invalid_review'].includes(code))return reply(400,{error:code});
     if(code==='platform_forbidden')return reply(403,{error:code});
+    if(code==='invalid_promotion')return reply(400,{error:code});
+    if(['promotion_unavailable_or_stale','promotion_live_limit'].includes(code))return reply(409,{error:code});
     if(['platform_forbidden_or_stale','free_policy_stale','review_prerequisites_required','consent_stale','review_required'].includes(code))return reply(409,{error:code});
     if(['invalid_case','invalid_policy_scope','invalid_policy_content','invalid_update','invalid_cursor'].includes(code))return reply(400,{error:code});
     if(code==='self_review_forbidden')return reply(403,{error:code});
