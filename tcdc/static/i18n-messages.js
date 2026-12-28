@@ -2274,9 +2274,20 @@ TCDC_I18N.messages([
 ["Address corrected. A new link was requested.", "Adresse corrigée. Un nouveau lien a été demandé.", "تم تصحيح العنوان. تم طلب رابط جديد."],
 ["Account created. Check your email to continue.", "Compte créé. Vérifiez votre e-mail pour continuer.", "تم إنشاء الحساب. تحقق من بريدك للمتابعة."],
 ["Email address confirmed. Continuing…", "Adresse e-mail confirmée. Poursuite…", "تم تأكيد عنوان البريد. جارٍ المتابعة…"],
-["Email address confirmed. Sign in to continue.", "Adresse e-mail confirmée. Connectez-vous pour continuer.", "تم تأكيد عنوان البريد. سجّل الدخول للمتابعة."]
+["Email address confirmed. Sign in to continue.", "Adresse e-mail confirmée. Connectez-vous pour continuer.", "تم تأكيد عنوان البريد. سجّل الدخول للمتابعة."],
+["Create account", "Créer le compte", "إنشاء الحساب"],
+["Your details", "Vos informations", "بياناتك"],
+["Next, we email you a link to confirm this address. You set up your business after that.", "Nous vous envoyons ensuite un lien pour confirmer cette adresse. Vous configurez votre entreprise après.", "بعد ذلك نرسل إليك رابطًا لتأكيد هذا العنوان. ثم تُعدّ نشاطك التجاري."],
+["Your email is confirmed. These details stay with your account.", "Votre e-mail est confirmé. Ces informations restent liées à votre compte.", "تم تأكيد بريدك. تبقى هذه البيانات مرتبطة بحسابك."],
+["Before you create a business, turn on two-step verification. It protects your business account.", "Avant de créer une entreprise, activez la vérification en deux étapes. Elle protège votre compte professionnel.", "قبل إنشاء نشاط تجاري، فعّل التحقق بخطوتين. فهو يحمي حسابك التجاري."],
+["Continue to business setup", "Continuer vers la configuration de l'entreprise", "المتابعة إلى إعداد النشاط التجاري"],
+["Finish setting up two-step verification first.", "Terminez d'abord la configuration de la vérification en deux étapes.", "أكمل إعداد التحقق بخطوتين أولًا."],
+["Name on your account", "Nom sur votre compte", "الاسم على حسابك"],
+["Account created. Sign in to continue.", "Compte créé. Connectez-vous pour continuer.", "تم إنشاء الحساب. سجّل الدخول للمتابعة."],
 ]);
 TCDC_I18N.errorMessages([
 ["email_verification_required","Confirm your email address to continue. Check your inbox, or request a new link.","Confirmez votre adresse e-mail pour continuer. Vérifiez votre boîte de réception ou demandez un nouveau lien.","أكّد عنوان بريدك الإلكتروني للمتابعة. تحقق من صندوق الوارد أو اطلب رابطًا جديدًا."],
-["already_verified","This email address is already confirmed.","Cette adresse e-mail est déjà confirmée.","تم تأكيد عنوان البريد هذا بالفعل."]
+["already_verified","This email address is already confirmed.","Cette adresse e-mail est déjà confirmée.","تم تأكيد عنوان البريد هذا بالفعل."],
+["registration_sequence_required","Create your account first, confirm your email address, then set up your business.","Créez d'abord votre compte, confirmez votre adresse e-mail, puis configurez votre entreprise.","أنشئ حسابك أولًا، ثم أكّد بريدك الإلكتروني، ثم أعدّ نشاطك التجاري."],
+["mfa_enrolment_required","Set up two-step verification before creating a business.","Activez la vérification en deux étapes avant de créer une entreprise.","فعّل التحقق بخطوتين قبل إنشاء نشاط تجاري."],
 ]);

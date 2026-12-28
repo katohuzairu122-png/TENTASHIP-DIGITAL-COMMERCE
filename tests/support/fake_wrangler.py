@@ -41,6 +41,11 @@ if a[:2] == ['d1', 'export']:
     if fail == 'corrupt-export': open(dst, 'a').write('\nINSERT INTO nowhere VALUES (1);\n')
     sys.exit(0)
 if a[:2] == ['deployments', 'list']:
+    lag = os.environ['FAKE_LIVE'] + '.lag'   # FAKE_LAG=N: the new version becomes visible only after N further listings (Cloudflare propagation delay)
+    if os.path.exists(lag):
+        k = int(open(lag).read() or 0)
+        if k <= 0: os.replace(os.environ['FAKE_LIVE'] + '.pending', os.environ['FAKE_LIVE']); os.remove(lag)
+        else: open(lag, 'w').write(str(k - 1))
     v = open(os.environ['FAKE_LIVE'] if os.path.exists(os.environ['FAKE_LIVE']) else os.devnull).read().strip()
     print(json.dumps([{'versions': [{'version_id': v, 'percentage': 100}]}])); sys.exit(0)
 if a[:2] == ['secret', 'list']:
@@ -56,7 +61,9 @@ if a[0] == 'deploy':
         for k, v in cfg['vars'].items(): print('env.%s ("%s") Environment Variable' % (k, v if len(v) <= 20 else v[:20] + '...'))   # real wrangler truncates long values
         sys.exit(0)
     if fail == 'deploy': sys.exit(1)
-    nv = '11111111-2222-3333-4444-555555555555'; open(os.environ['FAKE_LIVE'], 'w').write(nv)
+    nv = '11111111-2222-3333-4444-555555555555'
+    if os.environ.get('FAKE_LAG'): open(os.environ['FAKE_LIVE'] + '.pending', 'w').write(nv); open(os.environ['FAKE_LIVE'] + '.lag', 'w').write(os.environ['FAKE_LAG'])
+    else: open(os.environ['FAKE_LIVE'], 'w').write(nv)
     if fail == 'secret-drop': open(os.environ['FAKE_LIVE'] + '.secrets', 'w').write('TCDC_MFA_CUSTODY')
     print('Current Version ID: ' + nv); sys.exit(0)
 sys.exit('unsupported fake wrangler call: %s' % a)

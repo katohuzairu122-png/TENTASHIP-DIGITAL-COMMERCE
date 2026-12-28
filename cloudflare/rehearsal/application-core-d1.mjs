@@ -450,6 +450,15 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
       const own=await db.prepare('SELECT v.user_id IS NULL AS unverified FROM sessions s LEFT JOIN account_verifications v ON v.user_id=s.user_id WHERE s.token_hash=? AND s.expires_at>unixepoch()').bind(await hashToken(token)).first();
       if(own&&own.unverified===1)return reply(403,{error:'email_verification_required',message:'Confirm your email address to continue. Check your inbox, or request a new link.'});
     }
+    // TCDC-EMAIL-01-R02: account creation and business creation are separate operations wherever email verification is required. The combined
+    // register-and-create route would let a business exist before its owner's address is confirmed, so it is refused there; use auth/register,
+    // confirm the address, then create the first business with an authenticated session.
+    if(verificationRequired(mailer)&&url.pathname==='/api/v1/pcom/register')return reply(409,{error:'registration_sequence_required',message:'Create your account first, confirm your email address, then set up your business.'});
+    // Two-step verification comes before the first business in that sequence: the account becomes an owner the moment the business exists.
+    if(token&&req.method==='POST'&&url.pathname==='/api/v1/pcom/profiles'&&verificationRequired(mailer)){
+      const mf=await db.prepare("SELECT (SELECT enforce_privileged FROM merchant_mfa_policy WHERE id=1) AS enf, EXISTS(SELECT 1 FROM merchant_mfa_factors f WHERE f.user_id=s.user_id AND f.state='confirmed') AS has FROM sessions s WHERE s.token_hash=? AND s.expires_at>unixepoch()").bind(await hashToken(token)).first();
+      if(mf&&mf.enf===1&&mf.has===0)return reply(403,{error:'mfa_enrolment_required',message:'Set up two-step verification before creating a business.'});
+    }
     if(url.pathname==='/api/v1/auth/sessions/revoke-all'||/^\/api\/v1\/businesses\/[a-f0-9]{32}\/pcom\/locations\/[a-f0-9]{32}\/retire$/.test(url.pathname))await requireRecentAuth(db,token);
     const d=route[1].length?await body(req,route[1],route[4]):{};
     const result=await route[2](db,custody,d,ip,token,mailer,defer,mfaRing??custody);

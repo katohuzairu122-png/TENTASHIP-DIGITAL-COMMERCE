@@ -408,6 +408,33 @@ class OfflinePipeline(unittest.TestCase):
         self.assertEqual(self.receipts(), 43)
         self.assertEqual(self.real_deploys(), [])
 
+    def test_new_version_that_propagates_late_is_accepted_after_bounded_polling(self):
+        # Hosted run 52319975272: the live version was read one second after the upload, before Cloudflare reported it. The deployment was correct.
+        r = self.run_pipe('deploy', FAKE_LAG='2', LIVE_POLL_ATTEMPTS='6', LIVE_POLL_SECONDS='0'); out = r.stdout + r.stderr
+        self.assertEqual(r.returncode, 0, out); self.assertEqual(self.receipts(), 49); self.assertEqual(len(self.real_deploys()), 1)
+        self.assertIn('live version is the deployed version 11111111-2222-3333-4444-555555555555', out)
+        self.assertEqual(len([l for l in self.calls().splitlines() if '--file' in l]), 6, 'polling never re-applies a migration')
+        self.assertIn('became live after', (self.t / 'run/EVIDENCE.txt').read_text())
+
+    def test_new_version_that_never_becomes_live_fails_closed_after_the_bound(self):
+        r = self.run_pipe('deploy', FAKE_LAG='99', LIVE_POLL_ATTEMPTS='3', LIVE_POLL_SECONDS='0'); out = r.stdout + r.stderr
+        self.assertNotEqual(r.returncode, 0, out); self.assertIn('did not become live after 3 checks', out); self.assertIn('live version differs from the deployed one', out)
+        self.assertEqual(len(self.real_deploys()), 1, 'one deploy only: a timeout is never retried as a second deployment')
+
+    def test_a_third_version_after_deploy_is_drift_and_stops_without_waiting(self):
+        shim = self.t / 'post-deploy-drift-wrangler.sh'
+        shim.write_text('#!/usr/bin/env bash\n'
+                        'if [ "$1" = deployments ] && [ "$2" = list ]; then\n'
+                        '  countfile="$FAKE_LIVE.calls"\n'
+                        '  n=$(cat "$countfile" 2>/dev/null || echo 0)\n'
+                        '  n=$((n+1)); echo "$n" > "$countfile"\n'
+                        '  if [ "$n" -eq ${DRIFT_AT:-4} ]; then echo "c58c41a9-619b-49b1-85f4-29c6c9a78d85" > "$FAKE_LIVE"; fi\n'
+                        'fi\n'
+                        'exec "%s" "$@"\n' % (ROOT / 'tests/support/fake_wrangler.py'))
+        shim.chmod(0o755)
+        r = self.run_pipe('deploy', WRANGLER_CMD=str(shim), DRIFT_AT='4', LIVE_POLL_ATTEMPTS='6', LIVE_POLL_SECONDS='0'); out = r.stdout + r.stderr
+        self.assertNotEqual(r.returncode, 0, out); self.assertIn('neither the baseline', out); self.assertNotIn('did not become live', out)
+
     def test_concurrent_deployment_after_migration_blocks_this_deploy(self):
         # Another deployment lands after the migrations were applied but before this run deploys: this run must not overwrite it.
         shim = self.t / 'late-drift-wrangler.sh'

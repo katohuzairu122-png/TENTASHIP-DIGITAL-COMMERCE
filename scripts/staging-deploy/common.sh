@@ -57,5 +57,17 @@ qcolumn(){ q "$1" || return 1; node "$HERE/d1json.mjs" "$D1_OUT" column "$2" 2>"
 live_version(){ local rc=0 f="$RUN_DIR/deployments.out"; : >"$f"; WR deployments list --name "$WORKER" --json >"$f" 2>>"$RUN_DIR/wrangler.err" || rc=$?
   if [ "$rc" != 0 ]; then D1_OUT="$f" q_fail "wrangler deployments list exited with status $rc" "deployments list"; return 1; fi
   node "$HERE/d1json.mjs" "$f" liveversion 2>"$D1_ERR" || { D1_OUT="$f" q_fail "$(cat "$D1_ERR")" "deployments list"; return 1; }; }
+# EMAIL-01-R02: after the upload, Cloudflare can take a few seconds to report the new version as live (run 52319975272 compared one second
+# after the upload and stopped although the deployment was correct). Poll a BOUNDED number of times, and only while the live version is still the
+# recorded baseline. Any third version is genuine drift and stops at once; a version that never arrives fails closed. Never retries a mutation.
+await_live_version(){ local want="$1" base n=0 max="${LIVE_POLL_ATTEMPTS:-12}" gap="${LIVE_POLL_SECONDS:-5}" lv
+  base=$(cat "$RUN_DIR/BASELINE_VERSION" 2>/dev/null || echo none)
+  while :; do
+    n=$((n+1)); lv=$(live_version 2>/dev/null) || lv=""
+    if [ "$lv" = "$want" ]; then [ "$n" -gt 1 ] && echo "   NOTE the new version became live after $n checks" >>"$EVIDENCE"; return 0; fi
+    if [ -n "$lv" ] && [ "$lv" != "$base" ]; then echo "live version is $lv: neither the baseline ($base) nor the version just deployed ($want); another deployment changed it" >&2; return 2; fi
+    if [ "$n" -ge "$max" ]; then echo "the deployed version $want did not become live after $n checks (live: ${lv:-unreadable})" >&2; return 1; fi
+    sleep "$gap"
+  done; }
 receipts_match_source(){ # $1 receipts json file, $2 expected count: every receipt hash equals the pinned source bytes
  node -e 'const fs=require("fs"),c=require("crypto");const r=JSON.parse(fs.readFileSync(process.argv[1]));const d=process.argv[2];let bad=[];for(const x of r){const p=d+"/"+x.version;if(!fs.existsSync(p)||c.createHash("sha256").update(fs.readFileSync(p)).digest("hex")!==x.sha256)bad.push(x.version)}if(r.length!==Number(process.argv[3])||bad.length){console.error("receipts:",r.length,"mismatch:",bad.join(","));process.exit(1)}' "$1" "$SRC_DIR/migrations" "$2"; }
