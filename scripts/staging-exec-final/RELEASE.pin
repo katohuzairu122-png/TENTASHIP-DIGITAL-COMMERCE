@@ -1,7 +1,7 @@
 # Release pin for the reviewed 24h Access staging release. Plain KEY=VALUE, sourced by the staging scripts. Contains no secret.
-# Pinned to reviewed merge commit e730113 (PR #116); hosted package run 52132712101. Owner-run authorization still required.
-SOURCE_COMMIT=e7301132a44cc03da598863d539a83b034eff0da
-BUNDLE_SHA256=47982434793a935d7cac749965d99ff95de1ba8316f234a59898dd0a944be3f0
+# Pinned to reviewed merge commit aee4351 (PR #118, UAT-FINAL-R01); local double build matched. Hosted package run to confirm. Owner-run authorization still required.
+SOURCE_COMMIT=aee435148be6f80d587f3ead4ff3f44835030c78
+BUNDLE_SHA256=59f14d7b4a3e4ec25c721017f7cf96b21638c8662b4c6e13a50bcc33da381d4d
 ASSET_COUNT=33
 MIGRATION_0044_SHA256=b3d6b5c7dea699c1e32485a6ebcac27bbce2061c7976ae42dd5e287ad2a33896
 MIGRATION_0045_SHA256=fa0a8b3d7db86eba908f771cacabc4cdeae6b08ab94fbca452c22362f6a59cb1
