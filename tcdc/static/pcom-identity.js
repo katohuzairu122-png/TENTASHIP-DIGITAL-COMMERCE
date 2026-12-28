@@ -1093,7 +1093,7 @@ function recoveryPanel(kind,secret){
 }
 const lcl=$('login-code-label');const setLcl=()=>{lcl.textContent=L('Authenticator or recovery code');};setLcl();TCDC_I18N.onChange(setLcl);
 const forgot=document.createElement('button');forgot.type='button';forgot.id='forgot-password';forgot.textContent=L('Forgot password?');forgot.onclick=()=>{if(!busy)recoveryPanel('request');};$('forgot-slot').append(forgot);TCDC_I18N.onChange(()=>{forgot.textContent=L('Forgot password?');});
-function openEmailLink(){const r=linkSecret('recover'),v=r?null:linkSecret('verify');if(token||busy)return;if(r)recoveryPanel('reset',r);else if(v)recoveryPanel('verify',v);}
+function openEmailLink(){const r=linkSecret('recover'),v=r?null:linkSecret('verify');if(token||busy)return;if(r)recoveryPanel('reset',r);else if(v){const pnl=recoveryPanel('verify',v);pnl.querySelector('form').requestSubmit();}}
 openEmailLink();if(typeof addEventListener==='function')addEventListener('hashchange',openEmailLink);
 TCDC_I18N.mountSwitcher(document.getElementById('lang-slot'));
 // UAT-04A: after a reload, ask the server whether the HttpOnly session cookie still maps to a live, unrevoked session. Nothing secret is stored by script.

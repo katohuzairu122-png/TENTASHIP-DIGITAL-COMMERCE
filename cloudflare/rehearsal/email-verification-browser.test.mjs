@@ -56,7 +56,7 @@ for(const [name,viewport] of [['desktop',{width:1280,height:800}],['mobile',{wid
   assert.equal(h.outbox.at(-1).to,'right-address@example.invalid');
   // open the emailed link in a second tab of the same browser; the first tab continues by itself
   const link=h.base+'/merchant/personal#verify='+h.outbox.at(-1).token;
-  const tab=await ctx.newPage();await tab.goto(link);await tab.click('#recovery form button.primary');
+  const tab=await ctx.newPage();await tab.goto(link);
   await page.waitForSelector('#profile-list article',{timeout:20000});
   assert.equal(await page.locator('#verify-gate').count(),0);
   assert.deepEqual(errors,[]);
