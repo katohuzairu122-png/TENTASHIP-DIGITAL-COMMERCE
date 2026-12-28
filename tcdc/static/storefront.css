@@ -9,7 +9,7 @@
 .tcdc-brand-lockup{display:flex;align-items:center;gap:8px;min-width:0}
 .tcdc-brand-mark{display:block;width:46px;height:46px;flex:0 0 46px}
 .tcdc-brand-wordmark{display:flex;flex-direction:column;line-height:1.15;min-width:0}
-.tcdc-brand-parent{font-size:1.1rem;font-weight:700;color:var(--r-accent)}
+.tcdc-brand-parent{font-size:1.1rem;font-weight:700;color:#fff}.tcdc-brand-ship{color:var(--r-accent)}
 .tcdc-brand-product{font-size:.88rem;font-weight:750;letter-spacing:.055em;text-transform:uppercase;color:var(--r-text)}
 .tcdc-brand-environment{display:inline-block;padding:4px 8px;border:1px solid var(--r-line);border-radius:5px;background:#3b3216;color:#f2c26b;font-size:.72rem;font-weight:700;letter-spacing:.025em;line-height:1.35;white-space:nowrap}
 @media(max-width:680px){.tcdc-brand-inner{padding:8px 16px}.tcdc-brand-mark{width:40px;height:40px;flex-basis:40px}}
