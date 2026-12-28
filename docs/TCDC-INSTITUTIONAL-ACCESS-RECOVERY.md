@@ -40,3 +40,11 @@ See the completion report for exact commands and results. Hosted GitHub Actions 
 - Lost authenticator and password cannot be recovered without the Cloudflare account holder; account email cannot be changed (disable is terminal).
 - Authenticator key is shown as text (no QR); browser acceptance on staging, WCAG review and real-device checks are pending; production remains NO-GO.
 - Staging deployment and the remote credential issuance are **not performed** and require the Owner's authorization.
+
+
+## TCDC-ADMIN-ACCESS-R02 — Pending activation token replacement (staging only)
+- If an issued activation token expires or is exposed, do **not** issue a duplicate account. Use `bash scripts/staging-exec-admin/admin.sh list` to check the account's state.
+- From a clean, reviewed checkout, run `bash scripts/staging-exec-admin/admin.sh reissue <account-id>` only while the account is `pending_enrollment`. Confirm the named staging target with `APPLY`. The existing account ID, email, role and MFA state are preserved.
+- The guarded, revision-checked operation replaces the enrollment hash, sets a new 15-minute expiry and records `account.reissue`. The old token cannot activate the account. Before revealing the replacement, the tool verifies its exact hash, current revision, expiry and audit event, not merely the account state.
+- Keep the token private; enter it only in the Activate account tab. Complete password setup, owner-authorized authenticator enrollment and MFA sign-in as above. If the account has already progressed to `pending_mfa`, do not reissue; review the account and use the existing owner recovery procedure when appropriate.
+- The operation changes staging only when the authenticated Cloudflare account holder confirms it. No new migration, Worker route, production deployment or automatic online authority grant.
