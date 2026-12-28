@@ -61,6 +61,8 @@ class DisabledByDefault(unittest.TestCase):
         # Recording owner-approved evidence later must not require disabling this test.
         g = json.loads((PD / 'GATES.json').read_text())['gates']
         self.assertEqual(len(g), 10)
+        self.assertIn("public_or_restricted_runtime_security_verified", g)
+        self.assertIn("staging_migrations_0047_0049_applied_and_accepted", g)
         for k, v in g.items():
             self.assertIn(v['status'], ('open', 'passed'), k)
             self.assertIsInstance(v['evidence'], str, k)
@@ -185,10 +187,13 @@ class VerifyOnlyIsReadOnly(unittest.TestCase):
         self.assertIn('BASELINE_VERSION', (PD / '30_migrate.sh').read_text())
     def test_ledger_and_pin_constants(self):
         c = (PD / 'common.sh').read_text()
-        self.assertIn('EXPECTED_BEFORE=46; EXPECTED_AFTER=47', c); self.assertIn('0047_capacity.sql', c)
-        pin = (PD / 'RELEASE.pin').read_text(); sha = __import__('hashlib').sha256((ROOT / 'migrations/0047_capacity.sql').read_bytes()).hexdigest()
+        self.assertIn('EXPECTED_BEFORE=46; MID_COUNTS="47 48"; EXPECTED_AFTER=49', c)
+        for name in ('0047_capacity.sql', '0048_promotions.sql', '0049_email_delivery.sql'): self.assertIn(name, c)
+        pin = (PD / 'RELEASE.pin').read_text()
         values = dict(line.split('=', 1) for line in pin.splitlines() if line and not line.startswith('#'))
-        self.assertEqual(values['MIGRATION_0047_SHA256'], sha)
+        for f in sorted((ROOT / 'migrations').glob('004[789]_*.sql')):
+            sha = __import__('hashlib').sha256(f.read_bytes()).hexdigest()
+            self.assertEqual(values['MIGRATION_' + f.name[:4] + '_SHA256'], sha)
         pins = [values[k] for k in ('SOURCE_COMMIT', 'BUNDLE_SHA256', 'ASSET_COUNT')]
         if 'UNSET' in pins:
             self.assertEqual(pins, ['UNSET'] * 3, 'a partial pin is not a valid release state')
@@ -198,6 +203,107 @@ class VerifyOnlyIsReadOnly(unittest.TestCase):
             self.assertRegex(pins[2], r'^[1-9][0-9]*$')
     def test_all_scripts_parse(self):
         for f in PD.glob('*.sh'): self.assertEqual(run('bash', '-n', str(f)).returncode, 0, f.name)
+
+
+class Production49Recovery(unittest.TestCase):
+    """Exercise the real production shell migration with a disposable SQLite-only Wrangler stub."""
+    def test_each_ledger_prefix_and_backup_proof(self):
+        import hashlib, sqlite3, sys
+        files = sorted((ROOT / 'migrations').glob('[0-9][0-9][0-9][0-9]_*.sql'))
+        self.assertEqual(len(files), 49)
+        baseline = '11111111-1111-4111-8111-111111111111'
+        stub = """#!/usr/bin/env python3
+import json, os, sqlite3, sys
+a=sys.argv[1:]
+if a[:2] == ['deployments','list']:
+    assert a[a.index('--name')+1] == 'tentaship-commerce-production'
+    print(json.dumps([{'versions':[{'version_id':os.environ['FAKE_BASELINE'],'percentage':100}]}]))
+elif a[:2] == ['d1','execute']:
+    assert a[2] == 'tentaship-commerce-db-production'
+    db=sqlite3.connect(os.environ['FAKE_DB']); db.row_factory=sqlite3.Row; db.execute('PRAGMA foreign_keys=ON')
+    if '--command' in a:
+        sql=a[a.index('--command')+1]; assert sql.upper().startswith(('SELECT','PRAGMA'))
+        print(json.dumps([{'success':True,'results':[dict(row) for row in db.execute(sql)]}]))
+    else:
+        f=a[a.index('--file')+1]
+        with open(os.environ['FAKE_WRITES'],'a') as log: log.write(f.split('apply-')[-1]+'\\n')
+        db.executescript(open(f).read())
+    db.close()
+else: raise SystemExit('unexpected local fake command: '+str(a))
+"""
+        for start in (46,47,48,49):
+            with self.subTest(start=start), tempfile.TemporaryDirectory() as td:
+                d=Path(td); dbpath=d/'fake.db'; db=sqlite3.connect(dbpath)
+                db.execute('CREATE TABLE schema_migrations(version TEXT PRIMARY KEY,sha256 TEXT,applied_at INTEGER DEFAULT 0)')
+                for f in files[:start]:
+                    db.executescript(f.read_text())
+                    db.execute('INSERT INTO schema_migrations(version,sha256) VALUES (?,?)',(f.name,hashlib.sha256(f.read_bytes()).hexdigest()))
+                db.execute('INSERT INTO users VALUES (?,?,?,?)',('a'*32,'synthetic@example.invalid','local-test-hash',1))
+                db.commit()
+                receipts=[dict(version=v,sha256=h) for v,h in db.execute('SELECT version,sha256 FROM schema_migrations ORDER BY version')]
+                (d/'receipts-baseline.json').write_text(json.dumps(receipts,separators=(',',':')))
+                (d/'BASELINE_VERSION').write_text(baseline)
+                state='before' if start==46 else 'after' if start==49 else 'mid'
+                (d/'LEDGER_STATE').write_text(state); (d/'LEDGER_COUNT').write_text(str(start))
+                # Exact read-only export proof for production, including the full count of tables.
+                names=[r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
+                counts={t:db.execute('SELECT count(*) FROM "'+t+'"').fetchone()[0] for t in names}
+                (d/'count.json').write_text(json.dumps(counts)); (d/'export.sql').write_text('\n'.join(db.iterdump()))
+                (d/'COUNTS').write_text('PROFILES_BEFORE=0\nMFA_FACTORS_BEFORE=0\nUSERS_BEFORE=1\nBUSINESSES_BEFORE=0\nMEMBERSHIPS_BEFORE=0\n')
+                db.close()
+                args=[sys.executable,str(ROOT/'scripts/staging-deploy/verify_backup.py'),str(d/'export.sql'),str(d/'count.json'),str(d/'COUNTS'),state]
+                verified=run(*args,str(start)); self.assertEqual(verified.returncode,0,verified.stderr)
+                wrong=run(*args,str(47 if start!=47 else 48)); self.assertNotEqual(wrong.returncode,0)
+                fake=d/'wrangler'; fake.write_text(stub); fake.chmod(0o700)
+                pin=d/'RELEASE.pin'; pin.write_text((PD/'RELEASE.pin').read_text().replace('SOURCE_COMMIT=UNSET','SOURCE_COMMIT='+'a'*40).replace('BUNDLE_SHA256=UNSET','BUNDLE_SHA256='+'b'*64).replace('ASSET_COUNT=UNSET','ASSET_COUNT=33'))
+                env={'RUN_DIR':str(d),'SRC_DIR':str(ROOT),'RELEASE_PIN_FILE':str(pin),'WRANGLER_CMD':str(fake),'FAKE_DB':str(dbpath),'FAKE_WRITES':str(d/'writes'),'FAKE_BASELINE':baseline}
+                if start==46:
+                    refused=run('bash',str(PD/'30_migrate.sh'),env=env)
+                    self.assertNotEqual(refused.returncode,0); self.assertIn('verified backup',refused.stderr); self.assertFalse((d/'writes').exists())
+                (d/'backup.done').touch()
+                result=run('bash',str(PD/'30_migrate.sh'),env=env); self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+                applied=(d/'writes').read_text().splitlines() if (d/'writes').exists() else []
+                self.assertEqual(applied,[f.name for f in files[start:]])
+                db=sqlite3.connect(dbpath)
+                self.assertEqual(db.execute('SELECT count(*) FROM schema_migrations').fetchone()[0],49)
+                self.assertEqual(db.execute('SELECT count(*) FROM users').fetchone()[0],1)
+                self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(),[])
+                db.close()
+                self.assertTrue((d/'migrations.done').exists())
+
+    def test_public_production_prepare_refuses_missing_resend_flag(self):
+        with tempfile.TemporaryDirectory() as td:
+            d=Path(td); pin=d/'RELEASE.pin'; pin.write_text((PD/'RELEASE.pin').read_text().replace('SOURCE_COMMIT=UNSET','SOURCE_COMMIT='+'a'*40).replace('BUNDLE_SHA256=UNSET','BUNDLE_SHA256='+'b'*64).replace('ASSET_COUNT=UNSET','ASSET_COUNT=33'))
+            result=run('bash',str(PD/'15_prepare.sh'),env={'RUN_DIR':td,'SRC_DIR':str(ROOT),'RELEASE_PIN_FILE':str(pin),'TCDC_RESEND_EMAIL_ENABLED':'false','WRANGLER_CMD':'/nonexistent'})
+            self.assertNotEqual(result.returncode,0); self.assertIn('public R02 release requires',result.stderr)
+            self.assertFalse((d/'deploy.ready').exists())
+
+    def test_package_must_have_exact_49_migrations_and_pinned_bundle(self):
+        import hashlib, zipfile
+        digest=lambda b:hashlib.sha256(b).hexdigest()
+        with tempfile.TemporaryDirectory() as td:
+            d=Path(td); local_pin=d/'scripts/production-deploy/RELEASE.pin'; local_pin.parent.mkdir(parents=True)
+            bundle=b'export default {}'; source='a'*40
+            local_pin.write_text((PD/'RELEASE.pin').read_text().replace('SOURCE_COMMIT=UNSET','SOURCE_COMMIT='+source).replace('BUNDLE_SHA256=UNSET','BUNDLE_SHA256='+digest(bundle)).replace('ASSET_COUNT=UNSET','ASSET_COUNT=33'))
+            files=sorted((ROOT/'migrations').glob('*.sql')); worker=(ROOT/'cloudflare/worker.mjs').read_text()
+            allowed=re.findall(r"'([^']+)'",re.search(r"const allowed=new Set\(\[(.*?)\]\)",worker).group(1))
+            archive=d/'TCDC-fixture-cumulative-source.zip'
+            with zipfile.ZipFile(archive,'w') as z:
+                for f in files: z.write(f,'migrations/'+f.name)
+                z.writestr('cloudflare/worker.mjs',worker)
+                for f in allowed: z.write(ROOT/'tcdc/static'/f,'tcdc/static/'+f)
+            (d/'worker.mjs').write_bytes(bundle)
+            manifest={'source_commit':source,'migrations':{'sqlite':[{'file':f.name,'sha256':digest(f.read_bytes())} for f in files]},'worker_bundle':{'file':'worker.mjs','sha256':digest(bundle)},'static_assets':{'missing_from_repo':[]},'authorized_actions':{'production':False}}
+            def verify():
+                (d/'manifest.json').write_text(json.dumps(manifest))
+                (d/'SHA256SUMS').write_text(''.join(digest(f.read_bytes())+'  '+f.name+'\n' for f in [archive,d/'worker.mjs',d/'manifest.json']))
+                return run('python3',str(PD/'verify_package.py'),str(d),cwd=d)
+            ok=verify(); self.assertEqual(ok.returncode,0,ok.stderr)
+            last=manifest['migrations']['sqlite'].pop()
+            self.assertNotEqual(verify().returncode,0)
+            manifest['migrations']['sqlite'].append(last)
+            manifest['worker_bundle']['sha256']='b'*64
+            self.assertNotEqual(verify().returncode,0)
 
 if __name__ == '__main__':
     unittest.main()

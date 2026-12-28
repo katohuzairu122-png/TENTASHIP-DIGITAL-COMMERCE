@@ -7,7 +7,7 @@ import {runExpiryTick} from './rehearsal/expiry-jobs-d1.mjs';
 import {assertEnvironment} from './rehearsal/environment-isolation-d1.mjs';
 import {pilotMailer} from './rehearsal/pilot-email-d1.mjs';
 import {resendMailerFromEnv} from './rehearsal/resend-email-d1.mjs';
-import {disabledMailer} from './rehearsal/email-d1.mjs';
+import {disabledMailer,enforceRuntimeEmailVerification} from './rehearsal/email-d1.mjs';
 import {ringFromEnv} from './rehearsal/mfa-core-d1.mjs';
 import {parseCapacity} from './rehearsal/capacity-d1.mjs';
 import {createStagingBoundary,stagingConfig} from './staging-access.mjs';
@@ -50,11 +50,12 @@ export default {
    const custody=Buffer.from(env.TCDC_MFA_CUSTODY,'hex');
    // Default off. A reviewed pilot binding may send only to explicitly verified, Access-allowed destinations.
    // TCDC_EMAIL_MODE=resend (TCDC-EMAIL-01): real delivery through Resend. Any configuration problem degrades to the disabled mailer (recovery
-   // unavailable, everything else unaffected) instead of failing the whole site; the deploy pipeline refuses to enable it unless the secret exists.
+   // unavailable) instead of failing the whole site. The verification gate below remains mandatory for public commerce and configured Resend.
    let mailer;
    if(env.TCDC_EMAIL_MODE==='resend'){
     try{mailer=resendMailerFromEnv(env,staging?stagingConfig(env):null,{log:e=>console.warn(JSON.stringify(e))});}catch{mailer=disabledMailer;}
    }else mailer=pilotMailer(env,staging?stagingConfig(env):null);
+   mailer=enforceRuntimeEmailVerification(mailer,{publicProduction,configuredResend:env.TCDC_EMAIL_MODE==='resend'});
    // R03B: new media is R2-canonical unless the Owner explicitly sets TCDC_MEDIA_STORE=d1 (rollback switch; existing R2 objects stay readable either way).
    bindMediaStore(env.DB,{bucket:env.MEDIA,namespace:env.TCDC_NAMESPACE,mode:env.TCDC_MEDIA_STORE==='d1'?'d1':'r2'});
    const app=createD1Core({db:env.DB,custody,capacity:parseCapacity(env),mfaRing:ringFromEnv(env,custody),mailer,defer:ctx&&typeof ctx.waitUntil==='function'?p=>ctx.waitUntil(p):null,environment:publicProduction?'public-production':env.TCDC_ENVIRONMENT==='production'?'restricted-production':staging?'restricted-staging':'test',authorizeStaging,origin:()=> 'isolated-worker',loadMedia:createMediaReader(env.DB,env.MEDIA,env.TCDC_NAMESPACE),purgeReplicas:createMediaPurger(env.MEDIA,env.TCDC_NAMESPACE,env.DB),loadAsset:async file=>{

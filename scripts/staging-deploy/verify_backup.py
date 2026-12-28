@@ -16,11 +16,17 @@ note = ''
 if len(sys.argv) > 4:
     prot = dict(re.findall(r'^(\w+)=(\d+)$', open(sys.argv[3]).read(), re.M)); state = sys.argv[4]
     want = {'before': 43, 'after': 49}.get(state)
-    if state == 'mid':
+    if len(sys.argv) > 5:
+        # Production supplies the exact preflight receipt count (46–49). Never infer it from the export.
+        want = int(sys.argv[5]); assert want in (46, 47, 48, 49), 'invalid production receipt count'
+        assert state == ('before' if want == 46 else 'after' if want == 49 else 'mid'), 'receipt count/state mismatch'
+    elif state == 'mid':
         want = got.get('schema_migrations'); assert want in (46, 47, 48), 'export holds %s migration receipts, expected 46, 47 or 48 for a partial ledger' % want
     assert got.get('schema_migrations') == want, 'export holds %s migration receipts, expected %d' % (got.get('schema_migrations'), want)
     assert got.get('pcom_profiles') == int(prot['PROFILES_BEFORE']), 'export profiles %s differ from the preflight count %s' % (got.get('pcom_profiles'), prot['PROFILES_BEFORE'])
     mfa = got.get('merchant_mfa_factors', 0) + got.get('institutional_mfa_factors', 0)
     assert mfa == int(prot['MFA_FACTORS_BEFORE']), 'export MFA factors %d differ from the preflight count %s' % (mfa, prot['MFA_FACTORS_BEFORE'])
+    for key, table in (('USERS_BEFORE','users'), ('BUSINESSES_BEFORE','businesses'), ('MEMBERSHIPS_BEFORE','memberships')):
+        if key in prot: assert got.get(table) == int(prot[key]), table + ' differ from preflight'
     note = '; receipts %d, profiles %d, MFA factors %d match the preflight' % (want, got['pcom_profiles'], mfa)
 print('backup verified: %d tables, %d rows, integrity ok%s' % (len(tables), sum(counts.values()), note))

@@ -1,5 +1,7 @@
 # TCDC production deployment workflow (prepared, DISABLED)
 
+**Update:** [TCDC-PRODUCTION-REPIN-49-R02.md](TCDC-PRODUCTION-REPIN-49-R02.md) supersedes the historical 0047-only ledger, runtime, Environment configuration and release procedure below. Follow the new 0047–0049 procedure and ten mandatory gates; this earlier document is retained for audit history. No production deployment is authorized.
+
 `.github/workflows/production-deploy.yml` mirrors the proven staging workflow with production constants (Worker `tentaship-commerce-production`, D1 `tentaship-commerce-db-production`, R2 `tentaship-commerce-media-production`, host `tentaship.uk`, runtime `restricted-production-v1`). It never runs on push, pull request or schedule.
 
 ## Stages

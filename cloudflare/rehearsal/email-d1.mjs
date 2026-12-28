@@ -31,6 +31,13 @@ export function composeMessage(base,{to,purpose,token,expires_at}){
   return {to,subject:meta.subject,text,link};
 }
 export const disabledMailer={mode:'disabled',async send(){return {delivered:false};}};
+// Public commerce must always verify accounts. A configured Resend runtime also must
+// retain the gate if credentials/configuration fail. No email is sent by this fallback;
+// local/synthetic mailers remain unchanged. This cannot grant verified status.
+export function enforceRuntimeEmailVerification(mailer,{publicProduction=false,configuredResend=false}={}){
+  if((publicProduction||configuredResend)&&!(mailer?.mode==='provider'&&mailer.provider==='resend'))return {...disabledMailer,requireVerification:true};
+  return mailer??disabledMailer;
+}
 export function syntheticMailer(base='https://tcdc.invalid',{requireVerification=false}={}){
   const outbox=[];
   return {mode:'synthetic',outbox,requireVerification,async send(m){const msg=composeMessage(base,m);outbox.push({to:msg.to,purpose:m.purpose,subject:msg.subject,link:msg.link,token:m.token});return {delivered:true};}};

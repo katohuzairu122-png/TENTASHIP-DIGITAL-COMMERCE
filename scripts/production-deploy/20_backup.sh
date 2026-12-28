@@ -16,5 +16,5 @@ chunks="$RUN_DIR/count-chunks.jsonl"; : >"$chunks"; union=""; k=0
 flush_counts(){ [ -n "$union" ] || return 0; local r; r=$(qrows "$union"); printf '%s\n' "$(printf '%s' "$r" | tr -d '\n')" >>"$chunks"; union=""; k=0; }
 for t in $names; do [[ "$t" =~ ^[a-z0-9_]+$ ]] || die "unexpected table name"; union="${union:+$union UNION ALL }SELECT '$t' AS t,count(*) AS c FROM \"$t\""; k=$((k+1)); [ "$k" -lt "$COMPOUND_MAX" ] || flush_counts; done; flush_counts
 node "$HELP/d1json.mjs" mergecounts "$RUN_DIR/table-names.txt" "$chunks" >"$RUN_DIR/counts-at-export.json" 2>"$D1_ERR" || die "per-table counts are unusable: $(cat "$D1_ERR")"
-python3 "$HELP/verify_backup.py" "$f" "$RUN_DIR/counts-at-export.json" "$RUN_DIR/COUNTS" "$(cat "$RUN_DIR/LEDGER_STATE")" >"$RUN_DIR/backup-verify.txt" 2>&1 || die "backup integrity verification failed: $(tail -1 "$RUN_DIR/backup-verify.txt" 2>/dev/null)"
+python3 "$HELP/verify_backup.py" "$f" "$RUN_DIR/counts-at-export.json" "$RUN_DIR/COUNTS" "$(cat "$RUN_DIR/LEDGER_STATE")" "$(cat "$RUN_DIR/LEDGER_COUNT")" >"$RUN_DIR/backup-verify.txt" 2>&1 || die "backup integrity verification failed: $(tail -1 "$RUN_DIR/backup-verify.txt" 2>/dev/null)"
 ( cd "$RUN_DIR" && sha256sum production-pre-release.sql >BACKUP.SHA256 ); ok "$(cat "$RUN_DIR/backup-verify.txt"); sha256 $(cut -c1-16 "$RUN_DIR/BACKUP.SHA256")…"; touch "$RUN_DIR/backup.done"
