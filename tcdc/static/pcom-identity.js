@@ -1117,13 +1117,13 @@ async function resumeAfterReload(){
  if(token||location.hash)return;
  // A merchant with a live session must never see the sign-in form flash while the server confirms it: show a neutral note instead.
  // The form returns when there is no session, on any failure, or after 3 seconds (a late successful resume still applies).
- const form=$('access');let note=null,timer=0,hidden=false;
- function release(){clearTimeout(timer);if(note){note.remove();note=null;}if(hidden){hidden=false;if(!token)form.hidden=false;}}
- if(!form.hidden){hidden=true;form.hidden=true;note=node('p',L('Restoring your session…'));note.id='session-restoring';note.className='note';note.setAttribute('role','status');form.before(note);timer=setTimeout(release,3000);}
+ const form=$('access'),note=$('session-restoring');let timer=0,hidden=false;
+ function release(){if(timer)clearTimeout(timer);note.hidden=true;if(hidden){hidden=false;if(!token)form.hidden=false;}}
+ if(!form.hidden){hidden=true;form.hidden=true;note.hidden=false;if(typeof setTimeout==='function')timer=setTimeout(release,3000);}
  let mine=false;try{
   const r=await fetch('/api/v1/auth/session/resume',{method:'POST',headers:{'X-TCDC-Resume':'1'},cache:'no-store',credentials:'same-origin'});
   if(!r.ok){release();return;}const j=await r.json();if(!j.access_token||token||busy||$('password').value){release();return;}
-  hidden=false;clearTimeout(timer);if(note){note.remove();note=null;}
+  hidden=false;if(timer)clearTimeout(timer);note.hidden=true;
   token=j.access_token;mine=true;$('access').hidden=true;$('setup').hidden=true;
   await enterAccount(false);
  }catch{if(mine)reset();else release();}

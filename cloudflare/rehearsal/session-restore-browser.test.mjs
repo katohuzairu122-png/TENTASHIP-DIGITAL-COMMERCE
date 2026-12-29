@@ -44,9 +44,9 @@ test('reload while resume is slow shows a neutral note, never the sign-in form, 
  await page.reload({waitUntil:'domcontentloaded'});
  await page.waitForSelector('#session-restoring',{timeout:3000});
  assert.equal(await page.locator('#access').isVisible(),false,'sign-in form must not flash while the session is being restored');
- await page.waitForSelector('#session-restoring',{state:'detached',timeout:8000});
+ await page.waitForSelector('#session-restoring',{state:'hidden',timeout:8000});
  assert.equal(await page.locator('#access').isVisible(),false,'workspace, not the sign-in form, after the session is restored');
- assert.equal(await page.locator('#session-restoring').count(),0);
+ assert.equal(await page.locator('#session-restoring').isVisible(),false);
 });
 test('with no session the form returns as soon as the server answers',skip,async t=>{
  const {chromium}=require('playwright');const h=await harness(t);
@@ -54,7 +54,7 @@ test('with no session the form returns as soon as the server answers',skip,async
  const page=await (await browser.newContext()).newPage();page.setDefaultTimeout(10000);
  await page.goto(h.url+'/merchant/personal',{waitUntil:'domcontentloaded'});
  await page.waitForSelector('#access',{state:'visible',timeout:5000});
- assert.equal(await page.locator('#session-restoring').count(),0,'note is removed once the form is shown');
+ assert.equal(await page.locator('#session-restoring').isVisible(),false,'note is hidden once the form is shown');
 });
 test('if the server is too slow the form returns after 3 seconds and nothing is stuck',skip,async t=>{
  const {chromium}=require('playwright');const h=await harness(t);
@@ -64,5 +64,5 @@ test('if the server is too slow the form returns after 3 seconds and nothing is 
  await page.goto(h.url+'/merchant/personal',{waitUntil:'domcontentloaded'});
  await page.waitForSelector('#session-restoring',{timeout:2000});
  await page.waitForSelector('#access',{state:'visible',timeout:5000});
- assert.equal(await page.locator('#session-restoring').count(),0);
+ assert.equal(await page.locator('#session-restoring').isVisible(),false);
 });
