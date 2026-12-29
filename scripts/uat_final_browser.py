@@ -3,7 +3,7 @@ accessibility on the real static pages, in Chromium, Firefox and WebKit, desktop
 Usage: serve.mjs approved seed -> TCDC_BROWSER=chromium python3 scripts/uat_final_browser.py <base> <catalogue> <outdir> [axe.min.js]
 Evidence is real browser measurement; it is not a WCAG certification and not a hosted/device test."""
 import os, sys, json
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
 base, cat, out = sys.argv[1:4]; axe_path = sys.argv[4] if len(sys.argv) > 4 else 'node_modules/axe-core/axe.min.js'
 os.makedirs(out, exist_ok=True); fails = []
 def check(n, c, detail=''):
@@ -57,15 +57,36 @@ with sync_playwright() as pw:
                                 p.locator('#new-account').click()
                                 nav_after = p.evaluate("()=>({position:getComputedStyle(document.getElementById('customer-nav')).position,navTop:document.getElementById('customer-nav').getBoundingClientRect().top,mainBottom:document.getElementById('main').getBoundingClientRect().bottom})")
                                 check(f'[{tag}] registration: navigation follows the create-account form', nav_after['position'] == 'static' and nav_after['navTop'] >= nav_after['mainBottom'] - 2, nav_after)
-                                # Frontend contract only: mock the generic server rejection, without creating an account.
-                                p.route("**/api/v1/auth/register", lambda route: route.fulfill(status=409, content_type='application/json', body=json.dumps({'error':'account_unavailable'})))
+                                # Frontend contract only: stub Fetch at the page boundary, not engine-specific network interception.
+                                # This never creates an account; real API registration is covered by the existing identity suites.
+                                p.evaluate("""() => {
+                                    const original = window.fetch.bind(window);
+                                    window.__tcdcTestRegistrationCalls = 0;
+                                    window.fetch = (input, init) => {
+                                        const url = new URL(typeof input === 'string' ? input : input.url, location.href);
+                                        if (url.origin === location.origin && url.pathname === '/api/v1/auth/register' && init?.method === 'POST') {
+                                            window.__tcdcTestRegistrationCalls++;
+                                            return Promise.resolve(new Response(JSON.stringify({error:'account_unavailable'}), {
+                                                status: 409, headers: {'Content-Type':'application/json'}
+                                            }));
+                                        }
+                                        return original(input, init);
+                                    };
+                                }""")
                                 p.locator('#reg-name').fill('Synthetic Account')
-                                p.locator('#reg-email').fill('duplicate@example.invalid')
+                                p.locator('#reg-email').fill('duplicate@example.com')
                                 p.locator('#reg-password').fill('synthetic-password-123')
                                 p.locator('#wiz-next').click()
-                                p.wait_for_function("document.getElementById('status').textContent.includes('Account creation could not be completed.')")
+                                # Wait for either the mock or a local validation failure; report a useful diagnostic instead of hiding a regression.
+                                try:
+                                    p.wait_for_function("window.__tcdcTestRegistrationCalls === 1 && document.getElementById('status').textContent.trim().length > 0", timeout=5000)
+                                except PlaywrightTimeoutError:
+                                    pass  # The assertions below must still fail and report why.
+                                mock_calls = p.evaluate("() => window.__tcdcTestRegistrationCalls")
                                 status = p.locator('#status').inner_text()
-                                check(f'[{tag}] registration: generic rejection directs user to sign-in or recovery, not stale refresh', 'sign in or reset your password' in status and 'stale change' not in status, status)
+                                fields = p.locator('#profile-form fieldset[data-step=account] input').evaluate_all("(els)=>els.map(e=>({id:e.id,valid:e.validity.valid,message:e.validationMessage}))")
+                                check(f'[{tag}] registration: form reached generic rejection fixture', mock_calls == 1, (mock_calls, fields, status))
+                                check(f'[{tag}] registration: generic rejection directs user to sign-in or recovery, not stale refresh', 'Account creation could not be completed.' in status and 'sign in or reset your password' in status and 'stale change' not in status, status)
                                 p.locator('#cancel-setup').click()
                         else:
                             check(f'[{tag}] {rn}: phone navigation is the fixed bottom bar and content is not covered', nav['pos'] == 'fixed' and abs(nav['bottom'] - m['vh']) < 2 and m['padBottom'] >= nav['h'] - 2, (nav, m['padBottom']))
