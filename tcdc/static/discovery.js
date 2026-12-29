@@ -39,8 +39,13 @@ function promotionCard(p){
   if(p.kind==='video'){m.controls=true;m.preload='none';m.playsInline=true;m.poster=p.poster_url;m.setAttribute('aria-label',p.alt_text);}
   else{m.alt=p.alt_text;m.loading='lazy';}
   m.src=p.media_url;
-  // A withdrawn/missing object must not leave an empty advertisement on the screen.
-  m.addEventListener('error',()=>{a.remove();if(!$('featured-promotions').children.length)$('featured').hidden=true;},{once:true});
+  // Treat an unsupported video codec as a poster-only promotion. If the poster/image is missing, remove the card.
+  const remove=()=>{a.remove();if(!$('featured-promotions').children.length)$('featured').hidden=true;};
+  m.addEventListener('error',()=>{
+    if(p.kind!=='video'){remove();return;}
+    const poster=node('img','','promo-visual');poster.alt=p.alt_text;poster.addEventListener('error',remove,{once:true});
+    m.replaceWith(poster);poster.src=p.poster_url;
+  },{once:true});
   const copy=node('div','','promo-copy');copy.append(node('h3',p.title));if(p.body)copy.append(node('p',p.body));copy.append(link(p.button_label,p.target_path,'primary promo-link'));
   a.append(m,copy);return a;
 }

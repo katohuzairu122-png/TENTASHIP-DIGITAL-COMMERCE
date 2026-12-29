@@ -233,7 +233,10 @@ async function renderPromoPreview(d){
   if(current!==epoch||seq!==promoSequence)return;
   const root=$('promo-preview'),m=element(media.kind==='video'?'video':'img','',root);m.className='promo-visual';
   if(media.kind==='video'){m.controls=true;m.playsInline=true;m.preload='metadata';m.poster=poster;m.setAttribute('aria-label',media.alt_text);}else m.alt=media.alt_text;
-  m.src=src;m.addEventListener('error',()=>{if(current===epoch&&seq===promoSequence)$('promo-status').textContent='The media could not be displayed.';},{once:true});element('h3',d.title,root);if(d.body)element('p',d.body,root);element('p',d.button_label+' → '+d.target_path,root);root.hidden=false;root.focus();
+  m.addEventListener('error',()=>{if(current!==epoch||seq!==promoSequence)return;
+   if(media.kind==='video'&&poster){const image=document.createElement('img');image.className='promo-visual';image.alt=media.alt_text;m.replaceWith(image);image.src=poster;$('promo-status').textContent='Video cannot play in this browser. Poster shown; test video playback on a supported device.';}
+   else $('promo-status').textContent='The media could not be displayed.';
+  },{once:true});m.src=src;element('h3',d.title,root);if(d.body)element('p',d.body,root);element('p',d.button_label+' → '+d.target_path,root);root.hidden=false;root.focus();
  }catch(e){if(current===epoch&&seq===promoSequence){clearPromoPreview();throw e;}}
 }
 $('promo-refresh').onclick=()=>promoTask(refreshPromotions);
