@@ -18,8 +18,8 @@
    "evidence": "2026-12-29: protected production verify-only run https://github.com/katohuzairu122-png/TENTASHIP-DIGITAL-COMMERCE/actions/runs/52431353192, successful job 162485567548, artifact 18144316296. Verified backup: 132 tables, 82 rows, integrity OK; 46 receipts and 1 profile/1 MFA factor match preflight; 0 FK violations; backup SHA256 prefix 090af4b117e4218e. Full redacted evidence in the run artifact. Deploy mode must take and verify a fresh backup; no production migration or deploy occurred."
   },
   "credential_rotation_completed": {
-   "status": "open",
-   "evidence": ""
+   "status": "passed",
+   "evidence": "2026-12-29 Owner explicit confirmation: all old/exposed deployment credentials and recovery codes rotated/revoked, separate staging and production Resend API keys. Protected production verify-only job 162485567548 independently demonstrated the current production Cloudflare credential can perform the required verification and backup; no credential value inspected or recorded. Key separation and revocation are owner-attested, not independently compared."
   },
   "public_or_restricted_runtime_security_verified": {
    "status": "open",
