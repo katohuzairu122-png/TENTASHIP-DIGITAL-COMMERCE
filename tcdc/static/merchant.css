@@ -347,3 +347,27 @@ button.r02-row::after{margin-left:auto;flex:none}[dir=rtl] button.r02-row::after
  body.pcom-shell.has-cust-nav:not(.pcom-signed-in)>#main{width:100%;margin:0 auto}
  body.pcom-shell.has-cust-nav:not(.pcom-signed-in)>#customer-nav{position:static;order:1;flex-shrink:0;margin-top:auto}
 }
+
+/* Administration console: working task navigation and global feedback, scoped to /platform. */
+.admin-console .admin-toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin:12px 0}
+.admin-console .admin-toolbar-actions{display:flex;flex-wrap:wrap;gap:8px}
+.admin-console .admin-toolbar button{margin:0;min-height:44px}
+.admin-console .admin-nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:8px;margin:12px 0 18px;scroll-margin-top:58px}
+.admin-console .admin-nav a{display:flex;align-items:center;justify-content:center;min-height:44px;padding:8px 10px;border:1px solid var(--r-line);border-radius:8px;background:var(--r-card);color:var(--r-accent);text-align:center;text-decoration:none;overflow-wrap:anywhere}
+.admin-console .admin-nav a[aria-current=true]{background:var(--r-accent);color:#06261f;font-weight:700}
+.admin-console .admin-nav a:focus-visible,.admin-console .tc-tile:focus-visible{outline:2px solid var(--r-accent);outline-offset:3px}
+.admin-console #admin-toolbar[hidden],.admin-console #admin-nav[hidden],.admin-console .admin-nav [hidden],.admin-console .admin-record[hidden],.admin-console #access-panel[hidden],.admin-console #workspace[hidden],.admin-console #workspace>section[hidden],.admin-console #workspace>.admin-panel-off{display:none!important}
+.admin-console #workspace.admin-focus-mode{grid-template-columns:minmax(0,1fr)}
+.admin-console .admin-status{position:sticky;top:0;z-index:3;padding:9px 12px;margin:8px 0;border-radius:8px;background:var(--r-card2);border:1px solid var(--r-line);overflow-wrap:anywhere}
+.admin-console .admin-status:empty{display:none}
+.admin-console .admin-status[data-state=error]{border-color:#e69b81}
+.admin-console .admin-status[data-state=success]{border-color:var(--r-accent)}
+.admin-console .admin-record{padding:12px 0;border-bottom:1px solid var(--r-line);min-width:0;overflow-wrap:anywhere}
+.admin-console .admin-record:last-child{border-bottom:0}
+.admin-console .tc-tile{text-decoration:none;min-height:70px;color:var(--r-text);cursor:pointer}
+.admin-console .tc-tile:hover{border-color:var(--r-accent)}
+.admin-console .admin-readonly{margin:12px 0;padding:10px;border:1px solid var(--r-line);border-radius:8px}
+.admin-console .admin-readonly summary{cursor:pointer;font-weight:600;color:var(--r-accent);min-height:32px}
+.admin-console .admin-readonly .r02-row::after{content:none}
+.admin-console .admin-readonly pre{white-space:pre-wrap;max-height:480px;overflow:auto}
+@media(max-width:767px){.admin-console .admin-nav{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-console .admin-toolbar{align-items:flex-start}.admin-console .admin-nav a{font-size:.92rem}}
