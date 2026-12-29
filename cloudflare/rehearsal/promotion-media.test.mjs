@@ -179,7 +179,7 @@ test('P4 named operator uploads, previews, publishes and withdraws through the r
   }catch{res.writeHead(503);res.end();}});
   server.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>new Promise(r=>{server.closeAllConnections();server.close(r);}));
   const base='http://127.0.0.1:'+server.address().port;
-  const {chromium}=require('playwright'),browser=await chromium.launch();t.after(()=>browser.close());
+  const {chromium}=require('playwright'),browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined});t.after(()=>browser.close());
   const admin=await browser.newPage({viewport:{width:393,height:852}}),customer=await browser.newPage({viewport:{width:390,height:844}});
   admin.setDefaultTimeout(15000);customer.setDefaultTimeout(15000);
   admin.on('dialog',d=>d.accept());
@@ -208,6 +208,7 @@ test('P4 named operator uploads, previews, publishes and withdraws through the r
   await admin.waitForSelector('#promo-status:has-text("Withdrawn from Discover")');
   const ready=customer.waitForResponse(r=>r.url().endsWith('/api/v1/public/promotions'));
   await customer.reload({waitUntil:'domcontentloaded'});assert.deepEqual((await (await ready).json()).promotions,[]);
+  await customer.waitForSelector('#featured',{state:'hidden'});
   assert.equal(await customer.locator('#featured').isVisible(),false);
   assert.equal(await customer.locator('#featured-promotions article').count(),0);
   await admin.click('#logout');assert.equal(await admin.locator('#promotion-panel').isVisible(),false);
