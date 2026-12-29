@@ -9,6 +9,14 @@ STAGING_D1 = '124c227f-2cd6-4373-b02d-cc5f5eafe50e'
 def run(*a, env=None, cwd=ROOT):
     return subprocess.run(a, capture_output=True, text=True, cwd=cwd, env={**os.environ, **(env or {})})
 
+
+def fixture_pin(source, bundle):
+    """Test fixture: the real RELEASE.pin with its three release keys set, whether the checked-in pin is filled or UNSET."""
+    text = (PD / 'RELEASE.pin').read_text()
+    for key, value in (('SOURCE_COMMIT', source), ('BUNDLE_SHA256', bundle), ('ASSET_COUNT', '33')):
+        text = re.sub(r'(?m)^%s=.*$' % key, lambda _m, k=key, v=value: '%s=%s' % (k, v), text)
+    return text
+
 class WorkflowProtection(unittest.TestCase):
     def test_only_manual_dispatch(self):
         on = WF.split('\non:\n')[1].split('\npermissions:')[0]
@@ -255,7 +263,7 @@ else: raise SystemExit('unexpected local fake command: '+str(a))
                 verified=run(*args,str(start)); self.assertEqual(verified.returncode,0,verified.stderr)
                 wrong=run(*args,str(47 if start!=47 else 48)); self.assertNotEqual(wrong.returncode,0)
                 fake=d/'wrangler'; fake.write_text(stub); fake.chmod(0o700)
-                pin=d/'RELEASE.pin'; pin.write_text((PD/'RELEASE.pin').read_text().replace('SOURCE_COMMIT=UNSET','SOURCE_COMMIT='+'a'*40).replace('BUNDLE_SHA256=UNSET','BUNDLE_SHA256='+'b'*64).replace('ASSET_COUNT=UNSET','ASSET_COUNT=33'))
+                pin=d/'RELEASE.pin'; pin.write_text(fixture_pin('a'*40,'b'*64))
                 env={'RUN_DIR':str(d),'SRC_DIR':str(ROOT),'RELEASE_PIN_FILE':str(pin),'WRANGLER_CMD':str(fake),'FAKE_DB':str(dbpath),'FAKE_WRITES':str(d/'writes'),'FAKE_BASELINE':baseline}
                 if start==46:
                     refused=run('bash',str(PD/'30_migrate.sh'),env=env)
@@ -273,7 +281,7 @@ else: raise SystemExit('unexpected local fake command: '+str(a))
 
     def test_public_production_prepare_refuses_missing_resend_flag(self):
         with tempfile.TemporaryDirectory() as td:
-            d=Path(td); pin=d/'RELEASE.pin'; pin.write_text((PD/'RELEASE.pin').read_text().replace('SOURCE_COMMIT=UNSET','SOURCE_COMMIT='+'a'*40).replace('BUNDLE_SHA256=UNSET','BUNDLE_SHA256='+'b'*64).replace('ASSET_COUNT=UNSET','ASSET_COUNT=33'))
+            d=Path(td); pin=d/'RELEASE.pin'; pin.write_text(fixture_pin('a'*40,'b'*64))
             result=run('bash',str(PD/'15_prepare.sh'),env={'RUN_DIR':td,'SRC_DIR':str(ROOT),'RELEASE_PIN_FILE':str(pin),'TCDC_RESEND_EMAIL_ENABLED':'false','WRANGLER_CMD':'/nonexistent'})
             self.assertNotEqual(result.returncode,0); self.assertIn('public R02 release requires',result.stderr)
             self.assertFalse((d/'deploy.ready').exists())
@@ -284,7 +292,7 @@ else: raise SystemExit('unexpected local fake command: '+str(a))
         with tempfile.TemporaryDirectory() as td:
             d=Path(td); local_pin=d/'scripts/production-deploy/RELEASE.pin'; local_pin.parent.mkdir(parents=True)
             bundle=b'export default {}'; source='a'*40
-            local_pin.write_text((PD/'RELEASE.pin').read_text().replace('SOURCE_COMMIT=UNSET','SOURCE_COMMIT='+source).replace('BUNDLE_SHA256=UNSET','BUNDLE_SHA256='+digest(bundle)).replace('ASSET_COUNT=UNSET','ASSET_COUNT=33'))
+            local_pin.write_text(fixture_pin(source,digest(bundle)))
             files=sorted((ROOT/'migrations').glob('*.sql')); worker=(ROOT/'cloudflare/worker.mjs').read_text()
             allowed=re.findall(r"'([^']+)'",re.search(r"const allowed=new Set\(\[(.*?)\]\)",worker).group(1))
             archive=d/'TCDC-fixture-cumulative-source.zip'
