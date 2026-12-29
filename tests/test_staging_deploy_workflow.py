@@ -573,11 +573,19 @@ class OfflinePipeline(unittest.TestCase):
         db = sqlite3.connect(self.db); self.assertEqual(db.execute('SELECT count(*) FROM pcom_profiles').fetchone()[0], 3); self.assertEqual(db.execute('SELECT count(*) FROM free_onboarding_grants').fetchone()[0], 3)
         self.assertEqual(db.execute('SELECT count(*) FROM merchant_mfa_factors').fetchone()[0], 2)
     def test_forward_recovery_requires_the_recorded_protected_counts_and_they_must_match(self):
-        self.to_45()
-        for extra, needle in (({}, 'forward recovery'), ({'EXPECT_PROFILES': '3'}, 'forward recovery'), ({'EXPECT_PROFILES': '4', 'EXPECT_MFA': '2'}, 'protected profiles are 3, expected 4'),
-                              ({'EXPECT_PROFILES': '3', 'EXPECT_MFA': '1'}, 'MFA factors are 2, expected 1'), ({'EXPECT_PROFILES': '3x', 'EXPECT_MFA': '2'}, 'must be a whole number')):
+        self.to_45()   # migrations still pending (mid state): the pre-migration counts must be stated and are a FLOOR
+        for extra, needle in (({}, 'forward recovery'), ({'EXPECT_PROFILES': '3'}, 'forward recovery'), ({'EXPECT_PROFILES': '4', 'EXPECT_MFA': '2'}, 'fewer than the recorded minimum 4'),
+                              ({'EXPECT_PROFILES': '3', 'EXPECT_MFA': '3'}, 'fewer than the recorded minimum 3'), ({'EXPECT_PROFILES': '3x', 'EXPECT_MFA': '2'}, 'must be a whole number')):
             with self.subTest(extra):
                 r = self.run_pipe('deploy', **extra); self.assertNotEqual(r.returncode, 0); self.assertIn(needle, r.stdout + r.stderr); self.assertEqual(self.mutating_calls(), []); self.assertFalse((self.t / 'run/backup.done').exists())
+    def test_stated_counts_are_a_floor_so_growth_is_accepted(self):
+        self.to_45(); r = self.run_pipe('deploy', EXPECT_PROFILES='2', EXPECT_MFA='1'); self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+    def test_completed_ledger_needs_no_stated_counts_and_loss_is_still_refused(self):
+        self.assertEqual(self.run_pipe('deploy').returncode, 0)
+        (self.t / 'live').write_text('82cf3c08-aaaa-bbbb-cccc-000000000000')
+        shutil.rmtree(self.t / 'run'); r = self.run_pipe('deploy'); self.assertEqual(r.returncode, 0, r.stdout + r.stderr)   # ledger already complete: live counts become the baseline
+        (self.t / 'live').write_text('82cf3c08-aaaa-bbbb-cccc-111111111111')
+        shutil.rmtree(self.t / 'run'); r = self.run_pipe('deploy', EXPECT_PROFILES='4', EXPECT_MFA='2'); self.assertNotEqual(r.returncode, 0); self.assertIn('fewer than the recorded minimum 4', r.stdout + r.stderr)
     def test_forward_recovery_with_a_malformed_value_still_stops_before_the_backup_and_deploy(self):
         self.to_45(); r = self.run_pipe('deploy', EXPECT_PROFILES='3', EXPECT_MFA='2', TCDC_NAMESPACE='z' * 32); self.assertNotEqual(r.returncode, 0)
         self.assertIn('TCDC_NAMESPACE: INVALID', r.stdout + r.stderr); self.assertEqual(self.mutating_calls(), []); self.assertFalse((self.t / 'run/backup.done').exists()); self.assertEqual(self.receipts(), 46)
