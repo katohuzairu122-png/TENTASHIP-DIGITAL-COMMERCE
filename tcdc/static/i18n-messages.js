@@ -2291,3 +2291,4 @@ TCDC_I18N.errorMessages([
 ["registration_sequence_required","Create your account first, confirm your email address, then set up your business.","Créez d'abord votre compte, confirmez votre adresse e-mail, puis configurez votre entreprise.","أنشئ حسابك أولًا، ثم أكّد بريدك الإلكتروني، ثم أعدّ نشاطك التجاري."],
 ["mfa_enrolment_required","Set up two-step verification before creating a business.","Activez la vérification en deux étapes avant de créer une entreprise.","فعّل التحقق بخطوتين قبل إنشاء نشاط تجاري."],
 ]);
+TCDC_I18N.messages([["Account creation could not be completed. If you already have an account, sign in or reset your password.","Impossible de créer le compte. Si vous avez déjà un compte, connectez-vous ou réinitialisez votre mot de passe.","تعذّر إنشاء الحساب. إذا كان لديك حساب بالفعل، فسجّل الدخول أو أعد تعيين كلمة المرور."]]);

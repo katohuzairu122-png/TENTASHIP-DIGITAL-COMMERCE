@@ -339,3 +339,11 @@ button.r02-row .r02-ico{order:-1}
 /* settings rows draw their icon tile with ::before so the button text stays a single clean label */
 button.r02-row::before{content:"";flex:0 0 32px;height:32px;border-radius:9px;background:#1f5a66 radial-gradient(circle,var(--r-accent) 0 4px,transparent 4.5px);order:-1}
 button.r02-row::after{margin-left:auto;flex:none}[dir=rtl] button.r02-row::after{margin-left:0;margin-right:auto;transform:scaleX(-1)}
+
+/* Owner phone acceptance: on unauthenticated personal account screens, navigation
+   follows the form in document flow instead of covering access/registration controls. */
+@media(max-width:759px){
+ body.pcom-shell.has-cust-nav:not(.pcom-signed-in){display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;padding-bottom:0}
+ body.pcom-shell.has-cust-nav:not(.pcom-signed-in)>#main{width:100%;margin:0 auto}
+ body.pcom-shell.has-cust-nav:not(.pcom-signed-in)>#customer-nav{position:static;order:1;flex-shrink:0;margin-top:auto}
+}

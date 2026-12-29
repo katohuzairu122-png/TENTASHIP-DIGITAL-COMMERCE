@@ -49,7 +49,26 @@ with sync_playwright() as pw:
                     if nav and vp_name == 'desktop':
                         check(f'[{tag}] {rn}: desktop navigation sits directly under the brand bar', m['bar'] is not None and nav['pos'] == 'sticky' and (abs(nav['top'] - m['bar']['bottom']) < 2 or rn == 'explore'), (nav, m['bar']))
                     if nav and vp_name == 'phone':
-                        check(f'[{tag}] {rn}: phone navigation is the fixed bottom bar and content is not covered', nav['pos'] == 'fixed' and abs(nav['bottom'] - m['vh']) < 2 and m['padBottom'] >= nav['h'] - 2, (nav, m['padBottom']))
+                        if rn == 'account':
+                            # Entry/recovery forms must not sit beneath a fixed navigation bar.
+                            main_bottom = p.locator('#main').evaluate("(e)=>e.getBoundingClientRect().bottom")
+                            check(f'[{tag}] account: navigation follows the authentication form', nav['pos'] == 'static' and nav['top'] >= main_bottom - 2, (nav, main_bottom))
+                            if lang == 'en':
+                                p.locator('#new-account').click()
+                                nav_after = p.evaluate("()=>({position:getComputedStyle(document.getElementById('customer-nav')).position,navTop:document.getElementById('customer-nav').getBoundingClientRect().top,mainBottom:document.getElementById('main').getBoundingClientRect().bottom})")
+                                check(f'[{tag}] registration: navigation follows the create-account form', nav_after['position'] == 'static' and nav_after['navTop'] >= nav_after['mainBottom'] - 2, nav_after)
+                                # Frontend contract only: mock the generic server rejection, without creating an account.
+                                p.route("**/api/v1/auth/register", lambda route: route.fulfill(status=409, content_type='application/json', body=json.dumps({'error':'account_unavailable'})))
+                                p.locator('#reg-name').fill('Synthetic Account')
+                                p.locator('#reg-email').fill('duplicate@example.invalid')
+                                p.locator('#reg-password').fill('synthetic-password-123')
+                                p.locator('#wiz-next').click()
+                                p.wait_for_function("document.getElementById('status').textContent.includes('Account creation could not be completed.')")
+                                status = p.locator('#status').inner_text()
+                                check(f'[{tag}] registration: generic rejection directs user to sign-in or recovery, not stale refresh', 'sign in or reset your password' in status and 'stale change' not in status, status)
+                                p.locator('#cancel-setup').click()
+                        else:
+                            check(f'[{tag}] {rn}: phone navigation is the fixed bottom bar and content is not covered', nav['pos'] == 'fixed' and abs(nav['bottom'] - m['vh']) < 2 and m['padBottom'] >= nav['h'] - 2, (nav, m['padBottom']))
                 if rn == 'home' and lang == 'en':
                     check(f'[{tag}] home: category labels never break inside a word', m['catLines'] and all(x == 1 for x in m['catLines']), m['catLines'])
                 if rn == 'explore':
