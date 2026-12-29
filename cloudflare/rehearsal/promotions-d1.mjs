@@ -103,3 +103,13 @@ export async function transitionPromotion(db,key,token,id,kind,d){
   need(r[0].results.length===1,'promotion_unavailable_or_stale');
   return readPromotion(db,key,token,id);
 }
+
+// P4: public, bounded read model. Never returns drafts, archived items, private metadata or audit history.
+export async function publicPromotions(db){
+  const {results}=await db.prepare("SELECT p.id,p.title,p.body,p.button_label,p.target_path,p.media_id,p.poster_id,m.kind,m.alt_text,m.width,m.height FROM promotions p JOIN promotion_media m ON m.id=p.media_id WHERE p.state='published' ORDER BY p.position,p.created_at,p.id LIMIT 5").all();
+  return {promotions:results.map(r=>({
+    id:r.id,title:r.title,body:r.body,button_label:r.button_label,target_path:internalTarget(r.target_path),
+    kind:r.kind,media_url:'/promo-media/'+mediaId(r.media_id),poster_url:r.poster_id?'/promo-media/'+mediaId(r.poster_id):null,
+    alt_text:r.alt_text,width:r.width,height:r.height
+  }))};
+}

@@ -28,4 +28,34 @@ async function load(reset){if(!reset&&busy)return;if(reset){generation++;cursor=
  catch(e){if(g===generation){$('status').textContent=e.message;$('empty').hidden=true}}finally{if(g===generation)busy=false}}
 $('search').onsubmit=e=>{e.preventDefault();cat='';for(const b of grid.children)b.setAttribute('aria-pressed','false');load(true)};
 $('filters').onsubmit=e=>{e.preventDefault();load(true)};sel.onchange=()=>load(true);$('more').onclick=()=>load(false);
+
+// Featured content is independent of business search. Hide empty or unavailable data and never render HTML from the API.
+let promoGeneration=0;
+function promotionCard(p){
+  const path=/^\/promo-media\/[a-f0-9]{32}$/;
+  const target=/^\/(?:discover|help|track-order|track-request|merchant\/personal|shop\/[a-f0-9]{32}|s\/[a-z0-9][a-z0-9-]{1,38}[a-z0-9])$/;
+  if(!path.test(p.media_url)||!target.test(p.target_path)||!['image','video'].includes(p.kind)||(p.kind==='video'&&!path.test(p.poster_url)))return null;
+  const a=node('article','','panel promo-card'),m=node(p.kind==='video'?'video':'img','','promo-visual');
+  if(p.kind==='video'){m.controls=true;m.preload='none';m.playsInline=true;m.poster=p.poster_url;m.setAttribute('aria-label',p.alt_text);}
+  else{m.alt=p.alt_text;m.loading='lazy';}
+  m.src=p.media_url;
+  // Treat an unsupported video codec as a poster-only promotion. If the poster/image is missing, remove the card.
+  const remove=()=>{a.remove();if(!$('featured-promotions').children.length)$('featured').hidden=true;};
+  m.addEventListener('error',()=>{
+    if(p.kind!=='video'){remove();return;}
+    const poster=node('img','','promo-visual');poster.alt=p.alt_text;poster.addEventListener('error',remove,{once:true});
+    m.replaceWith(poster);poster.src=p.poster_url;
+  },{once:true});
+  const copy=node('div','','promo-copy');copy.append(node('h3',p.title));if(p.body)copy.append(node('p',p.body));copy.append(link(p.button_label,p.target_path,'primary promo-link'));
+  a.append(m,copy);return a;
+}
+async function loadPromotions(){
+  const g=++promoGeneration,root=$('featured-promotions');root.replaceChildren();$('featured').hidden=true;
+  try{const r=await fetch('/api/v1/public/promotions',{cache:'no-store'});if(!r.ok)return;const data=await r.json();if(g!==promoGeneration||!Array.isArray(data.promotions))return;
+    for(const p of data.promotions.slice(0,5)){const card=promotionCard(p);if(card)root.append(card);}
+    $('featured').hidden=!root.children.length;
+  }catch{/* Optional featured content must never block search. */}
+}
+loadPromotions();window.addEventListener('pageshow',e=>{if(e.persisted)loadPromotions();});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')loadPromotions();});
 if(saved.get('q'))$('q').value=saved.get('q').slice(0,120);load(true)})();

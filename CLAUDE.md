@@ -428,3 +428,7 @@ See `docs/TCDC-PRODUCTION-REPIN-49-R02.md`. Production 46 → 49 pipeline prepar
 
 ## Pipeline counts are floors (provisional, local; nothing deployed)
 Staging and production deploy scripts treat `expected_profiles`/`expected_mfa` as a minimum, not an exact match: new registrations during a run are legitimate; any loss of profiles or MFA factors still stops the run (staging acceptance now also checks "not decreased"). The counts are required only while migrations are pending (ledger mid-state); with a complete ledger the live counts recorded at preflight are the baseline. `deploy` mode already includes preflight and the verified backup, so verify-only is an optional dry run and one Environment approval suffices. Restricted production acceptance keeps its exact-match rule. Gates, pins, backup, exact-commit and reproducible-bundle checks are unchanged.
+
+## TCDC-PROMO-P4 — Discovery promotions interface
+
+See `docs/TCDC-PROMO-P4.md`. Completes the existing promotion schema and API with named-MFA operator upload, preview, draft/revision-checked lifecycle controls on `/platform` and a bounded, no-store published-only read route with a Featured strip on Discover. Existing P1–P3 limits, audit, internal destinations, private R2 serving and publication gates remain unchanged. Private preview blobs are limited to image/media sources on the platform page. No new migration or static asset, no production activation; protected staging release pin and live Owner acceptance remain required.

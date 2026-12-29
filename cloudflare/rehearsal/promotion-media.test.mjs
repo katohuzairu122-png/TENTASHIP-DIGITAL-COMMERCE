@@ -3,6 +3,11 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createCipheriv,createHash,createHmac,randomBytes,scryptSync} from 'node:crypto';
 import {deflateSync} from 'node:zlib';
+import {createServer} from 'node:http';
+import {execFileSync} from 'node:child_process';
+import {once} from 'node:events';
+import {createRequire} from 'node:module';
+const require=createRequire(import.meta.url);
 import {Miniflare} from 'miniflare';
 import {makeFixture} from './attendance-fixture.mjs';
 import {loginInstitutional,activateNamedAuthority} from './institutional-mfa-d1.mjs';
@@ -37,14 +42,14 @@ async function world(t,name){
   const ok=async(p,m,d,tk,s=200)=>{const r=await J(await call(p,m,d,tk));assert.equal(r.status,s,m+' '+p+' '+JSON.stringify(r.body));return r.body;};
   const bad=async(p,m,d,tk,s,code)=>{const r=await J(await call(p,m,d,tk));assert.equal(r.status,s,m+' '+p+' '+JSON.stringify(r.body));if(code)assert.equal(r.body.error,code);return r.body;};
   const ts=Math.floor(Date.now()/1000),password='synthetic-operator-pass',salt=randomBytes(16),ph=salt.toString('hex')+':'+scryptSync(password,salt,32,{N:16384,r:8,p:1}).toString('hex');
-  const account=async(role,n)=>{const seed=randomBytes(20),id=hex(n),email=role+n+'@example.invalid',nonce=randomBytes(12),c=createCipheriv('aes-256-gcm',key,nonce);c.setAAD(Buffer.from('TCDC:institutional:totp:v1:'+id));
+  const account=async(role,n,signIn=true)=>{const seed=randomBytes(20),id=hex(n),email=role+n+'@example.invalid',nonce=randomBytes(12),c=createCipheriv('aes-256-gcm',key,nonce);c.setAAD(Buffer.from('TCDC:institutional:totp:v1:'+id));
     const sealed=Buffer.concat([Buffer.from([1]),nonce,c.update(seed),c.final(),c.getAuthTag()]);
     await f.db.batch([f.db.prepare("INSERT INTO institutional_accounts VALUES (?,?,?,?,'pending_mfa',?,NULL,NULL,1,?)").bind(id,email,role,role,ph,ts),f.db.prepare("INSERT INTO institutional_mfa_factors VALUES (?,'confirmed',?,NULL,NULL,?,0)").bind(id,Array.from(sealed),ts)]);
-    return {id,token:(await loginInstitutional(f.db,key,email,password,totp(seed,Math.floor(Date.now()/30000)),'fixture')).access_token};};
+    return {id,email,password,seed,token:signIn?(await loginInstitutional(f.db,key,email,password,totp(seed,Math.floor(Date.now()/30000)),'fixture')).access_token:null};};
   const op=await account('operator',9001),aud=await account('auditor',9002);await activateNamedAuthority(f.db,key,op.token);
   const up=(kind,bytes,alt='Synthetic media')=>({kind,alt,base64:Buffer.from(bytes).toString('base64')});
   const ranged=(p,range)=>f.app(new Request('http://127.0.0.1'+p,{headers:{Range:range}}));
-  return {f,ok,bad,op,aud,bucket,up,ranged,call};
+  return {f,ok,bad,op,aud,bucket,up,ranged,call,account};
 }
 const U='/api/v1/platform/promotion-media',P='/api/v1/platform/promotions';
 
@@ -141,4 +146,91 @@ test('integrity: an altered or missing R2 object is never served; the 60-object 
   await w.bad(U,'POST',w.up('image',png(33,19)),T,409,'promotion_media_limit');
   assert.equal(await w.f.db.prepare('SELECT COUNT(*) n FROM promotion_media').first('n'),60);
   assert.equal((await w.bucket.list()).objects.length,0,'a refused upload writes no object');
+});
+
+test('P4 public listing shows published, ordered metadata only and removes withdrawn and archived promotions',async t=>{
+  const w=await world(t,'pm-public-list'),T=w.op.token,L='/api/v1/public/promotions';
+  const read=async()=>{const r=await w.call(L,'GET');assert.equal(r.status,200);assert.equal(r.headers.get('cache-control'),'no-store');assert.equal(r.headers.get('set-cookie'),null);return (await r.json()).promotions;};
+  const m=await w.ok(U,'POST',w.up('image',png()),T,201);
+  const vid=await w.ok(U,'POST',w.up('video',mp4()),T,201);
+  const create=(title,position,media_id=m.id,poster_id=null)=>w.ok(P,'POST',{title,body:'Welcome',button_label:'Explore',target_path:'/discover',media_id,poster_id,position,reason:'Synthetic P4'},T,201);
+  const a=await create('Second',2),b=await create('First',1,vid.id,m.id),draft=await create('Draft',3);
+  assert.deepEqual(await read(),[]);
+  await w.ok(P+'/'+a.id+'/publish','POST',{expected_revision:a.revision,reason:'Publish'},T);
+  await w.ok(P+'/'+b.id+'/publish','POST',{expected_revision:b.revision,reason:'Publish'},T);
+  const live=await read();assert.deepEqual(live.map(x=>x.title),['First','Second']);
+  assert.deepEqual(Object.keys(live[0]).sort(),['id','title','body','button_label','target_path','kind','media_url','poster_url','alt_text','width','height'].sort());
+  assert.equal(live[0].media_url,'/promo-media/'+vid.id);assert.equal(live[0].poster_url,'/promo-media/'+m.id);
+  await w.bad(L,'POST',{},undefined,405,'method_not_allowed');
+  await w.bad(L+'?state=draft','GET',undefined,undefined,400,'invalid_request');
+  await w.bad(P+'/'+draft.id+'/publish','POST',{expected_revision:1,reason:'Denied'},w.aud.token,403,'platform_forbidden');
+  await w.ok(P+'/'+b.id+'/withdraw','POST',{expected_revision:2,reason:'Withdraw'},T);
+  assert.deepEqual((await read()).map(x=>x.id),[a.id]);
+  assert.equal((await w.call('/promo-media/'+vid.id,'GET')).status,404);
+  await w.ok(P+'/'+a.id+'/archive','POST',{expected_revision:2,reason:'Archive'},T);
+  assert.deepEqual(await read(),[]);
+  assert.equal((await w.call('/promo-media/'+m.id,'GET')).status,404);
+});
+
+test('P4 named operator uploads, previews, publishes and withdraws through the real mobile browser (image and video fallback)',{skip:process.env.TCDC_D1_BROWSER!=='1'},async t=>{
+  const w=await world(t,'pm-p4-browser'),account=await w.account('operator',9007,false);
+  // The disposable migration runner verifies/applies all SQL, but does not write the hosting ledger. The real admin overview reads it.
+  await w.f.db.prepare('CREATE TABLE IF NOT EXISTS schema_migrations(version TEXT PRIMARY KEY,sha256 TEXT NOT NULL)').run();
+  const applied=JSON.parse(execFileSync('python',['cloudflare/rehearsal/split-migrations.py'],{encoding:'utf8'}));
+  await w.f.db.batch(applied.map(m=>w.f.db.prepare('INSERT OR IGNORE INTO schema_migrations(version,sha256) VALUES (?,?)').bind(m.name,m.digest)));
+  const server=createServer(async(req,res)=>{try{
+    const r=await w.f.app(new Request('http://127.0.0.1'+req.url,{method:req.method,headers:req.headers,...(['GET','HEAD'].includes(req.method)?{}:{body:req,duplex:'half'})}));
+    res.writeHead(r.status,Object.fromEntries(r.headers));res.end(Buffer.from(await r.arrayBuffer()));
+  }catch{res.writeHead(503);res.end();}});
+  server.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>new Promise(r=>{server.closeAllConnections();server.close(r);}));
+  const base='http://127.0.0.1:'+server.address().port;
+  const {chromium}=require('playwright'),browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined});t.after(()=>browser.close());
+  const admin=await browser.newPage({viewport:{width:393,height:852}}),customer=await browser.newPage({viewport:{width:390,height:844}});
+  admin.setDefaultTimeout(15000);customer.setDefaultTimeout(15000);
+  // Poll from the test runner: in-page waitForFunction may use eval under the strict CSP.
+  const until=async(fn)=>{for(let i=0;i<100;i++){if(await fn())return;await new Promise(r=>setTimeout(r,100));}assert.fail('Rendered media did not become ready');};
+  admin.on('dialog',d=>d.accept());
+  await admin.goto(base+'/platform',{waitUntil:'domcontentloaded'});
+  assert.equal(await admin.locator('#promotion-panel').isVisible(),false);
+  await admin.fill('#institutional-email',account.email);await admin.fill('#institutional-password',account.password);
+  await admin.fill('#institutional-code',totp(account.seed,Math.floor(Date.now()/30000)));
+  await admin.locator('#named-login button').click();await admin.waitForSelector('#promo-count:has-text("0 / 5")');
+  await customer.goto(base+'/discover',{waitUntil:'domcontentloaded'});
+  assert.equal(await customer.locator('#featured').isVisible(),false);
+  await admin.locator('#promo-file').setInputFiles({name:'banner.png',mimeType:'image/png',buffer:png()});
+  await admin.fill('#promo-alt','Synthetic welcome banner');await admin.locator('#promo-upload button').click();
+  await admin.waitForSelector('#promo-status:has-text("Media uploaded")');
+  await admin.fill('#promo-title-input','P4 browser test');await admin.fill('#promo-body','Welcome to our catalogue');await admin.fill('#promo-reason','Local synthetic test');
+  await admin.click('#promo-preview-button');await admin.waitForSelector('#promo-preview img');
+  await until(()=>admin.locator('#promo-preview img').evaluate(m=>m.naturalWidth>0));
+  await admin.click('#promo-save');await admin.waitForSelector('#promo-status:has-text("Draft saved")');
+  assert.equal(await customer.locator('#featured').isVisible(),false);
+  const row=admin.locator('#promo-list article').filter({hasText:'P4 browser test'});
+  await row.locator('input').fill('Publish test');await row.getByRole('button',{name:'Publish',exact:true}).click();
+  await admin.waitForSelector('#promo-status:has-text("Published on Discover")');
+  await customer.reload({waitUntil:'domcontentloaded'});await customer.waitForSelector('#featured h3:has-text("P4 browser test")');
+  await until(()=>customer.locator('#featured img').evaluate(m=>m.naturalWidth>0));
+  assert.equal(await customer.locator('#featured a').getAttribute('href'),'/discover');
+  await row.locator('input').fill('Withdraw test');await row.getByRole('button',{name:'Withdraw',exact:true}).click();
+  await admin.waitForSelector('#promo-status:has-text("Withdrawn from Discover")');
+  const ready=customer.waitForResponse(r=>r.url().endsWith('/api/v1/public/promotions'));
+  await customer.reload({waitUntil:'domcontentloaded'});assert.deepEqual((await (await ready).json()).promotions,[]);
+  await customer.waitForSelector('#featured',{state:'hidden'});
+  assert.equal(await customer.locator('#featured').isVisible(),false);
+  assert.equal(await customer.locator('#featured-promotions article').count(),0);
+  // This P3 fixture passes structural inspection but intentionally has no decodable frames. A failed video must retain its poster and text.
+  await admin.locator('#promo-file').setInputFiles({name:'clip.mp4',mimeType:'video/mp4',buffer:mp4()});
+  await admin.fill('#promo-alt','Synthetic video poster fallback');await admin.locator('#promo-upload button').click();await admin.waitForSelector('#promo-status:has-text("Media uploaded")');
+  await admin.selectOption('#promo-poster',{index:1});await admin.fill('#promo-title-input','P4 video fallback');await admin.fill('#promo-reason','Video test');
+  await admin.click('#promo-preview-button');await admin.waitForSelector('#promo-preview img');await until(()=>admin.locator('#promo-preview img').evaluate(m=>m.naturalWidth>0));
+  await admin.click('#promo-save');await admin.waitForSelector('#promo-status:has-text("Draft saved")');
+  const videoRow=admin.locator('#promo-list article').filter({hasText:'P4 video fallback'});await videoRow.locator('input').fill('Publish video');await videoRow.getByRole('button',{name:'Publish',exact:true}).click();await admin.waitForSelector('#promo-status:has-text("Published on Discover")');
+  await customer.reload({waitUntil:'domcontentloaded'});const video=customer.locator('#featured video');await video.waitFor();assert.equal(await video.evaluate(v=>v.controls&&!v.autoplay&&v.paused),true);
+  await video.evaluate(v=>v.play().catch(()=>null));await customer.waitForSelector('#featured img');await until(()=>customer.locator('#featured img').evaluate(m=>m.naturalWidth>0));
+  assert.equal(await customer.locator('#featured h3').textContent(),'P4 video fallback');
+  await videoRow.locator('input').fill('Withdraw video');await videoRow.getByRole('button',{name:'Withdraw',exact:true}).click();await admin.waitForSelector('#promo-status:has-text("Withdrawn from Discover")');
+  const withdrawn=customer.waitForResponse(r=>r.url().endsWith('/api/v1/public/promotions'));await customer.reload({waitUntil:'domcontentloaded'});assert.deepEqual((await (await withdrawn).json()).promotions,[]);
+  await customer.waitForSelector('#featured',{state:'hidden'});assert.equal(await customer.locator('#featured-promotions article').count(),0);
+  await admin.click('#logout');assert.equal(await admin.locator('#promotion-panel').isVisible(),false);
+  assert.equal(await admin.locator('#promo-preview img').count(),0);
 });

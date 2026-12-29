@@ -37,7 +37,7 @@ import {attendanceAnalytics} from './booking-attendance-analytics-d1.mjs';
 import {serviceRule,serviceQueue} from './service-schedule-d1.mjs';
 import {previewRequestHttp} from './request-http-d1.mjs';
 import {readNamedPlatform,changeNamedPlatform} from './institutional-mfa-d1.mjs';
-import {listPromotions,readPromotion,createPromotion,editPromotion,transitionPromotion} from './promotions-d1.mjs';
+import {listPromotions,readPromotion,createPromotion,editPromotion,transitionPromotion,publicPromotions} from './promotions-d1.mjs';
 import {uploadPromotionMedia,listPromotionMedia,readPromotionMedia,mediaResponse} from './promotion-media-d1.mjs';
 import {namedGovernanceScope as promoScope} from './institutional-mfa-d1.mjs';
 import {privacyCases,policyDrafts,policyReviews,incidentUpdates,auditPage} from './delegated-governance-d1.mjs';
@@ -315,7 +315,7 @@ function commerceRoute(path,method){
 }
 
 // Audit hook (NEW-TDC-07-R01): is an API path/method served natively by the Worker route table? Read-only; no database access.
-export function workerApiRouteKnown(path,method){return path==='/api/v1/health'||Object.hasOwn(institutional,path)||Object.hasOwn(merchantAuth,path)||(method==='POST'&&/^\/api\/v1\/public\/requests\/[a-f0-9]{32}\/conversion\/(revoke|checkout)$/.test(path))||!!commerceRoute(path,method);}
+export function workerApiRouteKnown(path,method){return path==='/api/v1/health'||(path==='/api/v1/public/promotions'&&method==='GET')||Object.hasOwn(institutional,path)||Object.hasOwn(merchantAuth,path)||(method==='POST'&&/^\/api\/v1\/public\/requests\/[a-f0-9]{32}\/conversion\/(revoke|checkout)$/.test(path))||!!commerceRoute(path,method);}
 const institutional={
  '/api/v1/institutional/enrollment/confirm':['POST',['enrollment','password'],(db,k,d,ip)=>confirmInstitutionalEnrollment(db,d.enrollment,d.password,ip)],
  '/api/v1/institutional/mfa/start':['POST',['email','password','authorization'],(db,k,d,ip)=>startInstitutionalFactor(db,k,d.email,d.password,d.authorization,ip)],
@@ -363,6 +363,10 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     }
 
     if(url.search)return reply(400,{error:'invalid_request'});
+    if(url.pathname==='/api/v1/public/promotions'){
+      if(req.method!=='GET')return reply(405,{error:'method_not_allowed'},{Allow:'GET'});
+      return reply(200,await publicPromotions(db));
+    }
     // Owner delegation is deliberately unavailable in both production modes.
     if(url.pathname.startsWith('/api/v1/institutional/owner/')&&!['test','restricted-staging'].includes(environment))return reply(404,{error:'not_found'});
 
@@ -412,7 +416,7 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
       if(!['GET','HEAD'].includes(req.method))return reply(405,{error:'method_not_allowed'},{Allow:'GET, HEAD'});
       const [file,type]=assets[url.pathname];
       const content=await loadAsset(file);
-      return new Response(req.method==='HEAD'?null:content,{status:200,headers:{...headers,'Content-Type':type,'Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"+(file==='pcom-identity.html'?"; img-src 'self' blob:":'')}});
+      return new Response(req.method==='HEAD'?null:content,{status:200,headers:{...headers,'Content-Type':type,'Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"+(file==='pcom-identity.html'?"; img-src 'self' blob:":file==='platform.html'?"; img-src 'self' blob:; media-src 'self' blob:":'')}});
     }
     const requestPage=/^\/requests\/store\/([a-f0-9]{32})$/.exec(url.pathname);
     if(requestPage){
