@@ -1,6 +1,6 @@
 # Release pin for the reviewed 24h Access staging release. Plain KEY=VALUE, sourced by the staging scripts. Contains no secret.
-# Pinned to reviewed merge commit 26fe2e7 (PR #136; includes PR #133 owner administration and the email fail-closed gate); hosted package run reproduced the bundle hash below. No migration beyond 0049.
-SOURCE_COMMIT=26fe2e7e2204abc5b0a331516e4f806fc9bd98a3
+# Reviewed main merge d0357ab (PRs #139–142); hosted package 52540656233 reproduced the bundle twice, 33 assets and 49 migrations. No migration beyond 0049.
+SOURCE_COMMIT=d0357abe192902d82ca4591acd3cc34b7561bfff
 BUNDLE_SHA256=32130a6303701e9f04b39e8b4b13c75a188806cce58db480229c8f468a38478e
 ASSET_COUNT=33
 MIGRATION_0044_SHA256=b3d6b5c7dea699c1e32485a6ebcac27bbce2061c7976ae42dd5e287ad2a33896
