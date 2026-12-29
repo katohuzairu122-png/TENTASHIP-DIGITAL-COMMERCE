@@ -38,8 +38,8 @@
    "evidence": "2026-12-29: independently inspected active Cloudflare Email Routing for tentaship.uk; published support@tentaship.uk route enabled and forwards to the INFINICUS company mailbox. Sent non-sensitive inbound test with subject 'Tentaship Commerce — support routing test (29 Dec 2026)' and owner explicitly confirmed receipt. This establishes configured inbound support contact and delivery at the time of review; no account secrets or customer data recorded. Reconfirm if routing or published support contact changes."
   },
   "cloudflare_free_tier_usage_reviewed": {
-   "status": "open",
-   "evidence": ""
+   "status": "passed",
+   "evidence": "2026-12-29: owner Cloudflare dashboard screenshots confirmed account-wide Workers requests today 506/100,000 and observability events 2,232/200,000; Workers Paid upgrade offered. R2 Class A 80/1M, Class B 3.38k/10M, displayed storage 0/10 GB-months; all visible R2 billable usage zero and usage costs $0.00. Independent D1 account-wide 24h insights 51,839 reads/626 writes, 4 databases totaling 3,293,184 bytes; independently queried R2 payload 7,563 bytes. Owner Resend Billing and Usage screenshots confirmed free transactional plan $0/month, monthly 8/3,000 emails, daily 0/100; free marketing 0/1,000 contacts, no payment method. Snapshot usage review passes; not a guarantee of future spend or capacity. Continue monitoring and retain free-tier controls; no upgrade authorized."
   }
  }
 }
