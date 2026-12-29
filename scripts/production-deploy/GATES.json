@@ -2,8 +2,8 @@
  "purpose": "Mandatory production release gates. All ten require passed status and evidence on the exact staged release. Verify-only remains read-only; it never grants release authority.",
  "gates": {
   "ci_green_on_pinned_commit": {
-   "status": "open",
-   "evidence": ""
+   "status": "passed",
+   "evidence": "2026-12-29: immutable production SOURCE_COMMIT 26fe2e7e2204abc5b0a331516e4f806fc9bd98a3; all eight hosted push workflows successful (52366308275, 52366308121, 52366308245, 52366308287, 52366308162, 52366308398, 52366308141, 52366308247). Protected production run https://github.com/katohuzairu122-png/TENTASHIP-DIGITAL-COMMERCE/actions/runs/52431353192 authorize-and-verify-source job 162485567779 succeeded; reproducible bundle SHA256 equals RELEASE.pin. This evidence is bound to that source pin; revalidate if repinned."
   },
   "owner_release_approval_recorded": {
    "status": "open",
@@ -14,8 +14,8 @@
    "evidence": ""
   },
   "production_backup_verified": {
-   "status": "open",
-   "evidence": ""
+   "status": "passed",
+   "evidence": "2026-12-29: protected production verify-only run https://github.com/katohuzairu122-png/TENTASHIP-DIGITAL-COMMERCE/actions/runs/52431353192, successful job 162485567548, artifact 18144316296. Verified backup: 132 tables, 82 rows, integrity OK; 46 receipts and 1 profile/1 MFA factor match preflight; 0 FK violations; backup SHA256 prefix 090af4b117e4218e. Full redacted evidence in the run artifact. Deploy mode must take and verify a fresh backup; no production migration or deploy occurred."
   },
   "credential_rotation_completed": {
    "status": "open",
