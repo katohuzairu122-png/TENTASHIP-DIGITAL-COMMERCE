@@ -34,8 +34,8 @@
    "evidence": ""
   },
   "support_email_configured": {
-   "status": "open",
-   "evidence": ""
+   "status": "passed",
+   "evidence": "2026-12-29: independently inspected active Cloudflare Email Routing for tentaship.uk; published support@tentaship.uk route enabled and forwards to the INFINICUS company mailbox. Sent non-sensitive inbound test with subject 'Tentaship Commerce — support routing test (29 Dec 2026)' and owner explicitly confirmed receipt. This establishes configured inbound support contact and delivery at the time of review; no account secrets or customer data recorded. Reconfirm if routing or published support contact changes."
   },
   "cloudflare_free_tier_usage_reviewed": {
    "status": "open",
