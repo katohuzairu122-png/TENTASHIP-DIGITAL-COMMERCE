@@ -1,8 +1,8 @@
 'use strict';(()=>{
-// Customer Help and safety: reports, cases, announcements and draft policies. Credentials (order key, case key) stay in this tab's
+// Customer Help and safety: reports, cases, announcements and versioned policy previews. Credentials (order key, case key) stay in this tab's
 // memory/sessionStorage and are sent only in an Authorization header, never in a URL. All server text is rendered as text.
 const $=id=>document.getElementById(id),CASE='tcdc-case',ORDER='tcdc-order-track';
-const SECTIONS=['home','report-business','report-order','report-booking','case','contact','terms','privacy','merchant-terms','prohibited','procedures'];
+const SECTIONS=['home','report-business','report-order','report-booking','case','contact','terms','privacy','merchant-terms','prohibited','country-addendum','procedures'];
 const ERR={rate_limited_or_unavailable:'Too many requests. Please wait a minute and try again.',not_found:'We could not find that. Check the reference and key.',dispute_exists:'A case already exists for this order or booking.',report_unavailable:'That business or product is not currently listed.',dispute_stale:'This case changed. Refresh and try again.',invalid_report:'Please check the details.',invalid_dispute:'Please check the details.'};
 const say=m=>{$('status').textContent=m};
 function el(t,x,c){const n=document.createElement(t);if(x!=null)n.textContent=x;if(c)n.className=c;return n}
@@ -15,7 +15,7 @@ async function call(path,method,body,key){
 function show(){
   const h=(location.hash||'#home').slice(1),name=SECTIONS.includes(h)?h:'home';
   for(const s of SECTIONS)$(s).hidden=s!==name;
-  const legal=['terms','privacy','merchant-terms','prohibited','procedures'].includes(name);$('draft-banner').hidden=!legal&&name!=='home';
+  const legal=['terms','privacy','merchant-terms','prohibited','country-addendum','procedures'].includes(name);$('draft-banner').hidden=!legal&&name!=='home';
   if(name==='report-order'){const o=read(ORDER);if(o){$('ro-id').value=o.id;$('ro-key').value=o.secret;$('ro-who').textContent='Using the order you are viewing in this tab.'}}
   if(name==='case'){const c=read(CASE);if(c&&!$('cs-id').value){$('cs-id').value=c.id;$('cs-key').value=c.key}}
   $(name).querySelector('h1,h2').setAttribute('tabindex','-1');$(name).querySelector('h1,h2').focus({preventScroll:false});
