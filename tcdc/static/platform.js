@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id);let credential='',operator=false,revisio
 async function namedLogin(email,password,code){const r=await fetch('/api/v1/institutional/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password,code}),cache:'no-store'});const d=await r.json();if(!r.ok)throw Error(d.error||'invalid_credentials');return d.access_token;}
 async function namedLogout(token){if(!token.startsWith('tcdc_inst_'))return;const r=await fetch('/api/v1/institutional/logout',{method:'POST',headers:{Authorization:'Bearer '+token},cache:'no-store'});if(!r.ok&&r.status!==401)throw Error('Server sign-out could not be confirmed');}
 async function namedStatus(token){const r=await fetch('/api/v1/institutional/session',{headers:{Authorization:'Bearer '+token},cache:'no-store'});const d=await r.json();if(!r.ok)throw Error(d.error||'platform_authentication_required');return d;}
-function clear(){epoch++;credential='';operator=false;clearOwnerAdmin();$('credential').value='';$('named-login').reset();$('workspace').hidden=true;$('logout').hidden=true;$('authority-panel').hidden=true;for(const id of ['overview','businesses','incidents','audit','reviews','review-detail','review-counts','tc-counts','tc-health','tc-businesses','tc-reports','tc-cases','tc-case-detail','tc-anns'])$(id).textContent='';for(const id of ['controls','incident'])$(id).reset();}
+function clear(){epoch++;credential='';operator=false;clearPromotionPanel();clearOwnerAdmin();$('credential').value='';$('named-login').reset();$('workspace').hidden=true;$('logout').hidden=true;$('authority-panel').hidden=true;for(const id of ['overview','businesses','incidents','audit','reviews','review-detail','review-counts','tc-counts','tc-health','tc-businesses','tc-reports','tc-cases','tc-case-detail','tc-anns'])$(id).textContent='';for(const id of ['controls','incident'])$(id).reset();}
 async function api(path,body,method='POST'){const current=epoch;const response=await fetch('/api/v1/platform/'+path,{method:body===undefined?'GET':method,headers:{Authorization:'Bearer '+credential,...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});if(current!==epoch)throw Error('Access cleared');const data=await response.json();if(!response.ok){if(response.status===401){clear();throw Error('platform_authentication_required');}throw Error(data.error||'Request failed');}return data;}
 function element(tag,value,parent){const e=document.createElement(tag);e.textContent=value;parent.append(e);return e;}
 function actionRow(parent,heading,options,current,callback){const row=element('div','',parent);element('h3',heading,row);if(!operator)return;const form=element('form','',row);const select=element('select','',form);select.setAttribute('aria-label','New state');for(const option of options){const o=element('option',option,select);o.value=option;o.selected=option===current;}const reason=element('input','',form);reason.required=true;reason.maxLength=120;reason.placeholder='Reason (no personal information)';reason.setAttribute('aria-label','Reason');const button=element('button','Apply',form);form.addEventListener('submit',e=>{e.preventDefault();button.disabled=true;run(async()=>{try{await callback(select.value,reason.value);await refresh();}finally{button.disabled=false;}});});}
@@ -18,7 +18,7 @@ async function reviewCommerce(r,button){
  const reason=element('input','',form);reason.required=true;reason.maxLength=120;reason.setAttribute('aria-label','Review reason');reason.placeholder='Synthetic review reason';
  const save=element('button','Record local review',form);form.onsubmit=e=>{e.preventDefault();if(current!==epoch)return;if(!confirm('Record these local review decisions? This does not verify a real business.'))return;save.disabled=true;run(async()=>{try{await api('pcom/'+r.id,{...Object.fromEntries(Object.entries(checks).map(([k,v])=>[k,v.checked])),expected_revision:p.revision,reason:reason.value},'PUT');await refresh();}finally{save.disabled=false;}});};
 }
-async function refresh(){const current=epoch;const [o,c,b,i,a]=await Promise.all(['overview','controls','businesses','incidents','audit'].map(x=>api(x)));if(current!==epoch)return;operator=o.actor.role==='operator';await refreshOwnerAdmin(current);await reviewCentre(current);await trustPanel(current).catch(()=>{$('tc-counts').textContent='Platform overview needs a named administrator sign-in with two-step verification.'});revision=c.revision;$('overview').textContent=JSON.stringify(o,null,2);$('orders').checked=!!c.orders_paused;$('requests').checked=!!c.requests_paused;for(const id of ['controls','incident'])for(const x of $(id).elements)x.disabled=!operator;$('businesses').textContent='';for(const r of b.items){actionRow($('businesses'),`${r.name} | ${r.governance_state} | ${r.licence_status}`,['normal','review','paused'],r.governance_state,(state,reason)=>api('businesses/'+r.id,{state,reason,expected_revision:r.revision}));if(operator){const button=element('button','Review commerce participation — '+r.name,$('businesses'));button.type='button';button.onclick=()=>run(()=>reviewCommerce(r,button));}}$('incidents').textContent='';for(const r of i.items){if(r.state==='open')actionRow($('incidents'),`${r.title} | ${r.severity} | open`,['resolved'],'resolved',(_,reason)=>api('incidents/'+r.id,{reason,expected_revision:r.revision}));else element('p',`${r.title} | ${r.severity} | resolved`,$('incidents'));}$('audit').textContent='';for(const r of a.items)element('p',`${r.seq} · ${r.action} · ${r.target} · ${r.actor} · ${r.reason}`,$('audit'));$('workspace').hidden=false;$('logout').hidden=false;}
+async function refresh(){const current=epoch;const [o,c,b,i,a]=await Promise.all(['overview','controls','businesses','incidents','audit'].map(x=>api(x)));if(current!==epoch)return;operator=o.actor.role==='operator';await refreshOwnerAdmin(current);await reviewCentre(current);await trustPanel(current).catch(()=>{$('tc-counts').textContent='Platform overview needs a named administrator sign-in with two-step verification.'});revision=c.revision;$('overview').textContent=JSON.stringify(o,null,2);$('orders').checked=!!c.orders_paused;$('requests').checked=!!c.requests_paused;for(const id of ['controls','incident'])for(const x of $(id).elements)x.disabled=!operator;$('businesses').textContent='';for(const r of b.items){actionRow($('businesses'),`${r.name} | ${r.governance_state} | ${r.licence_status}`,['normal','review','paused'],r.governance_state,(state,reason)=>api('businesses/'+r.id,{state,reason,expected_revision:r.revision}));if(operator){const button=element('button','Review commerce participation — '+r.name,$('businesses'));button.type='button';button.onclick=()=>run(()=>reviewCommerce(r,button));}}$('incidents').textContent='';for(const r of i.items){if(r.state==='open')actionRow($('incidents'),`${r.title} | ${r.severity} | open`,['resolved'],'resolved',(_,reason)=>api('incidents/'+r.id,{reason,expected_revision:r.revision}));else element('p',`${r.title} | ${r.severity} | resolved`,$('incidents'));}$('audit').textContent='';for(const r of a.items)element('p',`${r.seq} · ${r.action} · ${r.target} · ${r.actor} · ${r.reason}`,$('audit'));$('workspace').hidden=false;$('logout').hidden=false;await refreshPromotions(current).catch(e=>{if(current===epoch)$('promo-status').textContent=promotionError(e);});}
 async function run(fn){try{await fn();if(!$('authority-panel').hidden)return;$('status').textContent='Updated';}catch(e){$('status').textContent=friendly(e);}}
 $('login').addEventListener('submit',e=>{e.preventDefault();const key=$('credential').value;clear();credential=key;run(refresh);});$('named-login').addEventListener('submit',e=>{e.preventDefault();const email=$('institutional-email').value,password=$('institutional-password').value,code=$('institutional-code').value;clear();const current=epoch;run(async()=>{const token=await namedLogin(email,password,code);if(current!==epoch){await namedLogout(token);return;}credential=token;try{const info=await namedStatus(token);if(current!==epoch)return;if(!info.platform_authority){if(info.role==='operator'){$('authority-panel').hidden=false;$('logout').hidden=false;$('status').textContent='Signed in. One step left: turn on named authority.';return;}throw Error('authority_not_enabled');}if(!info.permissions.includes('overview.read'))throw Error('role_governance_only');await refresh();}catch(err){if(current===epoch)clear();await namedLogout(token);throw err;}});});
 $('logout').addEventListener('click',()=>{const token=credential;clear();const current=epoch;(async()=>{try{await namedLogout(token);if(current===epoch)$('status').textContent=token.startsWith('tcdc_inst_')?'Signed out':'Local access cleared; legacy key must be revoked by operator';}catch(e){if(current===epoch)$('status').textContent=friendly(e);}})();});$('refresh').addEventListener('click',()=>run(refresh));$('controls').addEventListener('submit',e=>{e.preventDefault();run(async()=>{await api('controls',{orders_paused:$('orders').checked,requests_paused:$('requests').checked,expected_revision:revision,reason:$('controlreason').value});$('controlreason').value='';await refresh();});});$('incident').addEventListener('submit',e=>{e.preventDefault();run(async()=>{await api('incidents',{title:$('title').value,severity:$('severity').value,reason:$('incidentreason').value});$('incident').reset();await refresh();});});
@@ -139,3 +139,114 @@ $('owner-step-up').addEventListener('submit',e=>e.preventDefault());
 $('owner-invite-role').addEventListener('change',showOwnerRole);
 $('owner-invite').addEventListener('submit',e=>{e.preventDefault();ownerChange('issue',{email:$('owner-invite-email').value,label:$('owner-invite-label').value,role:$('owner-invite-role').value});});
 $('owner-secret-clear').addEventListener('click',clearOwnerSecret);
+
+// TCDC-PROMO-P4. All mutations use the existing named-MFA operator API.
+const PROMO_FIXED=new Set(['/discover','/help','/track-order','/track-request','/merchant/personal']);
+const PROMO_PATH=/^\/(?:shop\/[a-f0-9]{32}|s\/[a-z0-9][a-z0-9-]{1,38}[a-z0-9])$/;
+const PROMO_ID=/^[a-f0-9]{32}$/;
+let promoMedia=[],promoEdit=null,promoBusy=false,promoSequence=0,promoURLs=[];
+function promotionError(e){
+ const msgs={invalid_promotion:'Check the promotion details, destination and poster image.',invalid_promotion_media:'Unsupported media. Use a PNG image or a short H.264 MP4.',promotion_live_limit:'Five promotions are already live. Withdraw one first.',promotion_media_limit:'The media library is full. Reuse an existing file.',promotion_unavailable_or_stale:'This promotion changed. Refresh and try again.',platform_forbidden:'Named operator access is required.',media_unavailable:'Media is unavailable. Try again.'};
+ return msgs[e?.message]||friendly(e);
+}
+function promoAllowed(){return operator&&credential.startsWith('tcdc_inst_')&&!$('promotion-panel').hidden;}
+function clearPromoPreview(){promoSequence++;$('promo-preview').replaceChildren();$('promo-preview').hidden=true;for(const u of promoURLs)URL.revokeObjectURL(u);promoURLs=[];}
+function syncPromoFields(){
+ const selected=promoMedia.find(m=>m.id===$('promo-media').value),video=selected?.kind==='video';
+ $('promo-poster-wrap').hidden=!video;$('promo-poster').required=video;if(!video)$('promo-poster').value='';
+ const sf=$('promo-target').value==='storefront';$('promo-storefront-wrap').hidden=!sf;$('promo-storefront').required=sf;if(!sf)$('promo-storefront').value='';
+}
+function resetPromoForm(){promoEdit=null;$('promo-form').reset();$('promo-form-title').textContent='Create a promotion';$('promo-save').textContent='Save draft';$('promo-cancel').hidden=true;syncPromoFields();clearPromoPreview();}
+function clearPromotionPanel(){
+ promoMedia=[];promoBusy=false;resetPromoForm();$('promo-upload').reset();$('promo-list').replaceChildren();$('promo-count').textContent='';$('promo-media-count').textContent='';$('promo-status').textContent='';
+ for(const id of ['promo-media','promo-poster'])$(id).replaceChildren(new Option(id==='promo-media'?'Choose uploaded media':'Choose an image',''));
+ $('promotion-panel').hidden=true;
+}
+function populatePromoMedia(list){
+ const a=$('promo-media').value,b=$('promo-poster').value;promoMedia=list;
+ $('promo-media').replaceChildren(new Option('Choose uploaded media',''));
+ $('promo-poster').replaceChildren(new Option('Choose an image',''));
+ for(const m of list){const label=m.alt_text+' · '+(m.kind==='video'?'Video':'Image')+' · '+m.id.slice(0,8);$('promo-media').append(new Option(label,m.id));if(m.kind==='image')$('promo-poster').append(new Option(label,m.id));}
+ $('promo-media').value=a;$('promo-poster').value=b;syncPromoFields();
+}
+function promoData(requireReason=true){
+ const path=$('promo-target').value==='storefront'?$('promo-storefront').value.trim():$('promo-target').value;
+ if(!PROMO_FIXED.has(path)&&!PROMO_PATH.test(path))throw Error('invalid_promotion');
+ const media=promoMedia.find(m=>m.id===$('promo-media').value),poster=$('promo-poster').value;
+ if(!media||(media.kind==='video'&&!promoMedia.some(m=>m.kind==='image'&&m.id===poster)))throw Error('invalid_promotion');
+ const d={title:$('promo-title-input').value.trim(),body:$('promo-body').value.trim(),button_label:$('promo-button').value.trim(),target_path:path,media_id:media.id,poster_id:media.kind==='video'?poster:null,position:Number($('promo-position').value),reason:$('promo-reason').value.trim()};
+ if(!d.title||!d.button_label||!Number.isInteger(d.position)||d.position<1||d.position>99||(requireReason&&!d.reason))throw Error('invalid_promotion');
+ return d;
+}
+async function promoTask(fn){
+ if(!promoAllowed()||promoBusy)return;
+ const current=epoch;promoBusy=true;$('promo-status').textContent='Working…';
+ // Disable action buttons while a request is pending. Server revision/authority is still decisive.
+ const buttons=[...$('promotion-panel').querySelectorAll('button')].map(b=>[b,b.disabled]);for(const [b] of buttons)b.disabled=true;
+ try{await fn(current);if(current===epoch&&$('promo-status').textContent==='Working…')$('promo-status').textContent='Updated.';}
+ catch(e){if(current===epoch)$('promo-status').textContent=promotionError(e);}
+ finally{if(current===epoch){promoBusy=false;for(const [b,was] of buttons)b.disabled=was;}}
+}
+async function refreshPromotions(current){
+ if(!operator||!credential.startsWith('tcdc_inst_')){clearPromotionPanel();return;}
+ $('promotion-panel').hidden=false;
+ const [p,m]=await Promise.all([api('promotions'),api('promotion-media')]);if(current!==epoch||!promoAllowed())return;
+ populatePromoMedia(m.media);$('promo-media-count').textContent=m.media.length+' / '+m.limit+' media files stored.';
+ $('promo-count').textContent=p.live+' / '+p.live_limit+' promotions live.';
+ const root=$('promo-list');root.replaceChildren();if(!p.promotions.length)element('p','No promotions yet.',root);
+ for(const item of p.promotions){
+  const row=element('article','',root);row.className='panel promo-admin-item';
+  element('h4',item.title,row);element('p',({draft:'Draft',published:'Published',archived:'Archived'})[item.state]+' · Position '+item.position,row);if(item.body)element('p',item.body,row);
+  const actions=element('div','',row);actions.className='promo-actions';
+  const preview=element('button','Preview',actions);preview.type='button';preview.onclick=()=>promoTask(()=>renderPromoPreview({...item,media_id:item.media.id}));
+  if(item.state==='draft'){const edit=element('button','Edit draft',actions);edit.type='button';edit.onclick=()=>{if(promoAllowed()&&!promoBusy)editPromo(item);};}
+  if(item.state!=='archived'){
+   const form=element('form','',row);form.onsubmit=e=>e.preventDefault();
+   const l=element('label','Reason for this change',form),reason=document.createElement('input');reason.maxLength=120;reason.required=true;l.append(reason);
+   const buttons=element('div','',form);buttons.className='promo-actions';
+   for(const action of item.state==='published'?['withdraw','archive']:['publish','archive']){
+    const b=element('button',action[0].toUpperCase()+action.slice(1),buttons);b.type='button';if(action==='publish'){b.className='primary';b.disabled=p.live>=p.live_limit;}
+    b.onclick=()=>{if(!form.reportValidity()||!reason.value.trim()||!confirm(action[0].toUpperCase()+action.slice(1)+' "'+item.title+'"?'+(action==='archive'?' Archiving is permanent.':'')))return;
+      promoTask(async current=>{await api('promotions/'+item.id+'/'+action,{expected_revision:item.revision,reason:reason.value.trim()});if(current!==epoch)return;if(promoEdit?.id===item.id)resetPromoForm();await refreshPromotions(current);if(current===epoch)$('promo-status').textContent=action==='publish'?'Published on Discover.':action==='withdraw'?'Withdrawn from Discover.':'Archived.';});};
+   }
+  }
+ }
+}
+function editPromo(item){
+ resetPromoForm();promoEdit={id:item.id,revision:item.revision};$('promo-form-title').textContent='Edit draft';$('promo-save').textContent='Save changes';$('promo-cancel').hidden=false;
+ $('promo-title-input').value=item.title;$('promo-body').value=item.body;$('promo-button').value=item.button_label;$('promo-media').value=item.media.id;$('promo-position').value=item.position;
+ $('promo-target').value=PROMO_FIXED.has(item.target_path)?item.target_path:'storefront';if(!PROMO_FIXED.has(item.target_path))$('promo-storefront').value=item.target_path;
+ syncPromoFields();$('promo-poster').value=item.poster_id||'';$('promo-title-input').focus();
+}
+async function renderPromoPreview(d){
+ clearPromoPreview();const seq=promoSequence,current=epoch,token=credential,media=promoMedia.find(m=>m.id===d.media_id);if(!media||!PROMO_ID.test(media.id))throw Error('invalid_promotion');
+ async function object(m){
+  const r=await fetch('/api/v1/platform/promotion-media/'+m.id,{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+  if(current!==epoch||seq!==promoSequence)throw Error('Access cleared');
+  if(r.status===401){clear();throw Error('platform_authentication_required');}if(!r.ok)throw Error('media_unavailable');
+  const type=m.kind==='image'?'image/png':'video/mp4';if(r.headers.get('content-type')!==type)throw Error('media_unavailable');
+  const blob=await r.blob();if(current!==epoch||seq!==promoSequence)throw Error('Access cleared');
+  const u=URL.createObjectURL(blob);promoURLs.push(u);return u;
+ }
+ try{
+  const src=await object(media);let poster=null;if(media.kind==='video'){const img=promoMedia.find(m=>m.id===d.poster_id&&m.kind==='image');if(!img)throw Error('invalid_promotion');poster=await object(img);}
+  if(current!==epoch||seq!==promoSequence)return;
+  const root=$('promo-preview'),m=element(media.kind==='video'?'video':'img','',root);m.className='promo-visual';
+  if(media.kind==='video'){m.controls=true;m.playsInline=true;m.preload='metadata';m.poster=poster;m.setAttribute('aria-label',media.alt_text);}else m.alt=media.alt_text;
+  m.src=src;m.addEventListener('error',()=>{if(current===epoch&&seq===promoSequence)$('promo-status').textContent='The media could not be displayed.';},{once:true});element('h3',d.title,root);if(d.body)element('p',d.body,root);element('p',d.button_label+' → '+d.target_path,root);root.hidden=false;root.focus();
+ }catch(e){if(current===epoch&&seq===promoSequence){clearPromoPreview();throw e;}}
+}
+$('promo-refresh').onclick=()=>promoTask(refreshPromotions);
+$('promo-upload').onsubmit=e=>{e.preventDefault();if(!e.target.reportValidity())return;const file=$('promo-file').files[0],alt=$('promo-alt').value.trim();if(!file||!alt)return;
+ promoTask(async current=>{
+  const kind=/\.png$/i.test(file.name)?'image':/\.mp4$/i.test(file.name)?'video':null;
+  if(!kind||file.size>(kind==='image'?512*1024:2*1024*1024))throw Error('invalid_promotion_media');
+  const bytes=new Uint8Array(await file.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));if(current!==epoch)return;
+  const m=await api('promotion-media',{kind,alt,base64:btoa(binary)});if(current!==epoch)return;await refreshPromotions(current);if(current!==epoch)return;
+  $('promo-upload').reset();const selected=promoMedia.find(x=>x.id===$('promo-media').value);if(kind==='image'&&selected?.kind==='video')$('promo-poster').value=m.id;else $('promo-media').value=m.id;syncPromoFields();$('promo-status').textContent=m.reused?'Existing media selected.':'Media uploaded.';
+ });};
+$('promo-form').addEventListener('input',()=>{syncPromoFields();clearPromoPreview();});
+$('promo-form').addEventListener('change',()=>{syncPromoFields();clearPromoPreview();});
+$('promo-cancel').onclick=()=>{if(!promoBusy)resetPromoForm();};
+$('promo-preview-button').onclick=()=>promoTask(()=>renderPromoPreview(promoData(false)));
+$('promo-form').onsubmit=e=>{e.preventDefault();if(!e.target.reportValidity())return;promoTask(async current=>{const d=promoData();if(promoEdit)await api('promotions/'+promoEdit.id,{...d,expected_revision:promoEdit.revision},'PUT');else await api('promotions',d);if(current!==epoch)return;resetPromoForm();await refreshPromotions(current);if(current===epoch)$('promo-status').textContent='Draft saved. Preview it and publish when ready.';});};
