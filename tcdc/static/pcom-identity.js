@@ -1115,12 +1115,18 @@ TCDC_I18N.mountSwitcher(document.getElementById('lang-slot'));
 // UAT-04A: after a reload, ask the server whether the HttpOnly session cookie still maps to a live, unrevoked session. Nothing secret is stored by script.
 async function resumeAfterReload(){
  if(token||location.hash)return;
+ // A merchant with a live session must never see the sign-in form flash while the server confirms it: show a neutral note instead.
+ // The form returns when there is no session, on any failure, or after 3 seconds (a late successful resume still applies).
+ const form=$('access'),note=$('session-restoring');let timer=0,hidden=false;
+ function release(){if(timer)clearTimeout(timer);note.hidden=true;if(hidden){hidden=false;if(!token)form.hidden=false;}}
+ if(!form.hidden){hidden=true;form.hidden=true;note.hidden=false;if(typeof setTimeout==='function')timer=setTimeout(release,3000);}
  let mine=false;try{
   const r=await fetch('/api/v1/auth/session/resume',{method:'POST',headers:{'X-TCDC-Resume':'1'},cache:'no-store',credentials:'same-origin'});
-  if(!r.ok)return;const j=await r.json();if(!j.access_token||token||busy)return;
+  if(!r.ok){release();return;}const j=await r.json();if(!j.access_token||token||busy||$('password').value){release();return;}
+  hidden=false;if(timer)clearTimeout(timer);note.hidden=true;
   token=j.access_token;mine=true;$('access').hidden=true;$('setup').hidden=true;
   await enterAccount(false);
- }catch{if(mine)reset();}
+ }catch{if(mine)reset();else release();}
 }
 resumeAfterReload();
 status(TCDC_I18N.t('shell.localOnly'));
