@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {createCipheriv,createHash,createHmac,randomBytes,scryptSync} from 'node:crypto';
 import {deflateSync} from 'node:zlib';
 import {createServer} from 'node:http';
+import {execFileSync} from 'node:child_process';
 import {once} from 'node:events';
 import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url);
@@ -173,6 +174,10 @@ test('P4 public listing shows published, ordered metadata only and removes withd
 
 test('P4 named operator uploads, previews, publishes and withdraws through the real mobile browser',{skip:process.env.TCDC_D1_BROWSER!=='1'},async t=>{
   const w=await world(t,'pm-p4-browser'),account=await w.account('operator',9007,false);
+  // The disposable migration runner verifies/applies all SQL, but does not write the hosting ledger. The real admin overview reads it.
+  await w.f.db.prepare('CREATE TABLE IF NOT EXISTS schema_migrations(version TEXT PRIMARY KEY,sha256 TEXT NOT NULL)').run();
+  const applied=JSON.parse(execFileSync('python',['cloudflare/rehearsal/split-migrations.py'],{encoding:'utf8'}));
+  await w.f.db.batch(applied.map(m=>w.f.db.prepare('INSERT OR IGNORE INTO schema_migrations(version,sha256) VALUES (?,?)').bind(m.name,m.digest)));
   const server=createServer(async(req,res)=>{try{
     const r=await w.f.app(new Request('http://127.0.0.1'+req.url,{method:req.method,headers:req.headers,...(['GET','HEAD'].includes(req.method)?{}:{body:req,duplex:'half'})}));
     res.writeHead(r.status,Object.fromEntries(r.headers));res.end(Buffer.from(await r.arrayBuffer()));
