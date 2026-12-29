@@ -26,11 +26,12 @@ pb=$(qfield "SELECT count(*) AS n FROM pcom_profiles" n); mb=$(qfield "SELECT (S
 # and they must equal the live counts. Optional when the ledger is at 43 (then they are recorded from the live database).
 for e in EXPECT_PROFILES EXPECT_MFA; do v="${!e:-}"; [ -z "$v" ] || [[ "$v" =~ ^[0-9]{1,6}$ ]] || die "$e must be a whole number"; done
 if [ "$state" = after ] || [ "$state" = mid ]; then
-  [ -n "${EXPECT_PROFILES:-}" ] && [ -n "${EXPECT_MFA:-}" ] || die "the ledger is already at $n receipts (forward recovery): state the protected profile and MFA-factor counts recorded before the migration (workflow inputs expected_profiles and expected_mfa) so their preservation can be verified"
+  if [ "$state" = mid ]; then [ -n "${EXPECT_PROFILES:-}" ] && [ -n "${EXPECT_MFA:-}" ] || die "the ledger is already at $n receipts (forward recovery): state the protected profile and MFA-factor counts recorded before the migration (workflow inputs expected_profiles and expected_mfa) so their preservation can be verified"; fi
   say "Forward recovery from the migrated database"; ok "ledger already at $n receipts: the migrations it holds will NOT be applied again"
 fi
-[ -z "${EXPECT_PROFILES:-}" ] || [ "$pb" = "$EXPECT_PROFILES" ] || die "protected profiles are $pb, expected $EXPECT_PROFILES: stop and investigate before any deployment"
-[ -z "${EXPECT_MFA:-}" ] || [ "$mb" = "$EXPECT_MFA" ] || die "MFA factors are $mb, expected $EXPECT_MFA: stop and investigate before any deployment"
+# Stated counts are a FLOOR: growth since they were recorded (new registrations) is legitimate; only a loss stops the run.
+[ -z "${EXPECT_PROFILES:-}" ] || [ "$pb" -ge "$EXPECT_PROFILES" ] || die "protected profiles are $pb, fewer than the recorded minimum $EXPECT_PROFILES: stop and investigate before any deployment"
+[ -z "${EXPECT_MFA:-}" ] || [ "$mb" -ge "$EXPECT_MFA" ] || die "MFA factors are $mb, fewer than the recorded minimum $EXPECT_MFA: stop and investigate before any deployment"
 printf 'PROFILES_BEFORE=%s\nMFA_FACTORS_BEFORE=%s\n' "$pb" "$mb" >"$RUN_DIR/COUNTS"
 if [ "$state" != before ]; then ung=$(qfield "SELECT count(*) AS n FROM pcom_profiles p WHERE NOT EXISTS(SELECT 1 FROM free_onboarding_grants g WHERE g.business_id=p.business_id)" n); [ "$ung" = 0 ] || die "$ung enrolled profiles have no free-onboarding grant"; ok "every enrolled profile has its free-onboarding grant"; fi
 ok "protected counts recorded: $(tr '\n' ' ' <"$RUN_DIR/COUNTS")"

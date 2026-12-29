@@ -21,11 +21,11 @@ on:
         required: false
         type: string
       expected_profiles:
-        description: 'FORWARD RECOVERY only (migrations already applied, 46 to 48 receipts): the protected profile count recorded before the migration (3 on staging). Leave empty otherwise.'
+        description: 'OPTIONAL minimum (floor) for the protected profile count. Required only while migrations are still pending; growth above it is accepted, a lower live count stops the run. Leave empty otherwise.'
         required: false
         type: string
       expected_mfa:
-        description: 'FORWARD RECOVERY only: the MFA factor count recorded before the migration (2 on staging). Leave empty otherwise.'
+        description: 'OPTIONAL minimum (floor) for the MFA factor count (merchant plus institutional). Required only while migrations are still pending; growth is accepted, a lower live count stops the run. Leave empty otherwise.'
         required: false
         type: string
 permissions:

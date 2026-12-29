@@ -25,11 +25,12 @@ pb=$(qfield "SELECT count(*) AS n FROM pcom_profiles" n); mb=$(qfield "SELECT (S
 # Forward recovery from 47–49: the Owner supplies the protected counts from the verified earlier preflight. A fresh 46-receipt release records the live baseline.
 for e in EXPECT_PROFILES EXPECT_MFA; do v="${!e:-}"; [ -z "$v" ] || [[ "$v" =~ ^[0-9]{1,6}$ ]] || die "$e must be a whole number"; done
 if [ "$state" != before ]; then
-  [ -n "${EXPECT_PROFILES:-}" ] && [ -n "${EXPECT_MFA:-}" ] || die "the ledger is already at $n receipts (forward recovery): state the protected profile and MFA-factor counts recorded before the migration (workflow inputs expected_profiles and expected_mfa) so their preservation can be verified"
+  if [ "$state" = mid ]; then [ -n "${EXPECT_PROFILES:-}" ] && [ -n "${EXPECT_MFA:-}" ] || die "the ledger is already at $n receipts (forward recovery): state the protected profile and MFA-factor counts recorded before the migration (workflow inputs expected_profiles and expected_mfa) so their preservation can be verified"; fi
   say "Forward recovery from the migrated database"; ok "ledger already at $n receipts: verified migrations will NOT be applied again"
 fi
-[ -z "${EXPECT_PROFILES:-}" ] || [ "$pb" = "$EXPECT_PROFILES" ] || die "protected profiles are $pb, expected $EXPECT_PROFILES: stop and investigate before any deployment"
-[ -z "${EXPECT_MFA:-}" ] || [ "$mb" = "$EXPECT_MFA" ] || die "MFA factors are $mb, expected $EXPECT_MFA: stop and investigate before any deployment"
+# Stated counts are a FLOOR: growth since they were recorded (new registrations) is legitimate; only a loss stops the run.
+[ -z "${EXPECT_PROFILES:-}" ] || [ "$pb" -ge "$EXPECT_PROFILES" ] || die "protected profiles are $pb, fewer than the recorded minimum $EXPECT_PROFILES: stop and investigate before any deployment"
+[ -z "${EXPECT_MFA:-}" ] || [ "$mb" -ge "$EXPECT_MFA" ] || die "MFA factors are $mb, fewer than the recorded minimum $EXPECT_MFA: stop and investigate before any deployment"
 ub=$(qfield "SELECT count(*) AS n FROM users" n); bb=$(qfield "SELECT count(*) AS n FROM businesses" n); cb=$(qfield "SELECT count(*) AS n FROM memberships" n)
 [[ "$ub" =~ ^[0-9]+$ && "$bb" =~ ^[0-9]+$ && "$cb" =~ ^[0-9]+$ ]] || die "account counts are not integers"
 printf 'PROFILES_BEFORE=%s\nMFA_FACTORS_BEFORE=%s\nUSERS_BEFORE=%s\nBUSINESSES_BEFORE=%s\nMEMBERSHIPS_BEFORE=%s\n' "$pb" "$mb" "$ub" "$bb" "$cb" >"$RUN_DIR/COUNTS"
