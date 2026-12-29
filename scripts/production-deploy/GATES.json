@@ -2,8 +2,8 @@
  "purpose": "Mandatory production release gates. All ten require passed status and evidence on the exact staged release. Verify-only remains read-only; it never grants release authority.",
  "gates": {
   "ci_green_on_pinned_commit": {
-   "status": "open",
-   "evidence": ""
+   "status": "passed",
+   "evidence": "2026-12-29: immutable production SOURCE_COMMIT 26fe2e7e2204abc5b0a331516e4f806fc9bd98a3; all eight hosted push workflows successful (52366308275, 52366308121, 52366308245, 52366308287, 52366308162, 52366308398, 52366308141, 52366308247). Protected production run https://github.com/katohuzairu122-png/TENTASHIP-DIGITAL-COMMERCE/actions/runs/52431353192 authorize-and-verify-source job 162485567779 succeeded; reproducible bundle SHA256 equals RELEASE.pin. This evidence is bound to that source pin; revalidate if repinned."
   },
   "owner_release_approval_recorded": {
    "status": "open",
@@ -14,12 +14,12 @@
    "evidence": ""
   },
   "production_backup_verified": {
-   "status": "open",
-   "evidence": ""
+   "status": "passed",
+   "evidence": "2026-12-29: protected production verify-only run https://github.com/katohuzairu122-png/TENTASHIP-DIGITAL-COMMERCE/actions/runs/52431353192, successful job 162485567548, artifact 18144316296. Verified backup: 132 tables, 82 rows, integrity OK; 46 receipts and 1 profile/1 MFA factor match preflight; 0 FK violations; backup SHA256 prefix 090af4b117e4218e. Full redacted evidence in the run artifact. Deploy mode must take and verify a fresh backup; no production migration or deploy occurred."
   },
   "credential_rotation_completed": {
-   "status": "open",
-   "evidence": ""
+   "status": "passed",
+   "evidence": "2026-12-29 Owner explicit confirmation: all old/exposed deployment credentials and recovery codes rotated/revoked, separate staging and production Resend API keys. Protected production verify-only job 162485567548 independently demonstrated the current production Cloudflare credential can perform the required verification and backup; no credential value inspected or recorded. Key separation and revocation are owner-attested, not independently compared."
   },
   "public_or_restricted_runtime_security_verified": {
    "status": "open",
@@ -34,12 +34,12 @@
    "evidence": ""
   },
   "support_email_configured": {
-   "status": "open",
-   "evidence": ""
+   "status": "passed",
+   "evidence": "2026-12-29: independently inspected active Cloudflare Email Routing for tentaship.uk; published support@tentaship.uk route enabled and forwards to the INFINICUS company mailbox. Sent non-sensitive inbound test with subject 'Tentaship Commerce — support routing test (29 Dec 2026)' and owner explicitly confirmed receipt. This establishes configured inbound support contact and delivery at the time of review; no account secrets or customer data recorded. Reconfirm if routing or published support contact changes."
   },
   "cloudflare_free_tier_usage_reviewed": {
-   "status": "open",
-   "evidence": ""
+   "status": "passed",
+   "evidence": "2026-12-29: owner Cloudflare dashboard screenshots confirmed account-wide Workers requests today 506/100,000 and observability events 2,232/200,000; Workers Paid upgrade offered. R2 Class A 80/1M, Class B 3.38k/10M, displayed storage 0/10 GB-months; all visible R2 billable usage zero and usage costs $0.00. Independent D1 account-wide 24h insights 51,839 reads/626 writes, 4 databases totaling 3,293,184 bytes; independently queried R2 payload 7,563 bytes. Owner Resend Billing and Usage screenshots confirmed free transactional plan $0/month, monthly 8/3,000 emails, daily 0/100; free marketing 0/1,000 contacts, no payment method. Snapshot usage review passes; not a guarantee of future spend or capacity. Continue monitoring and retain free-tier controls; no upgrade authorized."
   }
  }
 }
