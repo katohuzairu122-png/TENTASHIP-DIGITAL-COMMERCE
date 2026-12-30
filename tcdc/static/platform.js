@@ -1,31 +1,76 @@
 'use strict';
 const $=id=>document.getElementById(id);let credential='',operator=false,revision=0,epoch=0,adminView='trust-centre';
-// Each operational workspace has a distinct canonical route. Authorization remains server-side.
+// Canonical paths share the authenticated shell. Exactly one section is mounted in
+// the page outlet. Inactive forms stay in a hidden cache, never in the scrolling page.
 const adminRoutes={"trust-centre": "/platform", "review-centre": "/platform/publication-reviews", "business-verification": "/platform/verification", "business-governance": "/platform/businesses", "reports-cases": "/platform/reports", "customer-cases": "/platform/customer-cases", "announcements-centre": "/platform/announcements", "promotion-panel": "/platform/promotions", "system-controls": "/platform/settings", "incident-centre": "/platform/incidents", "owner-administration": "/platform/administrators", "audit-centre": "/platform/audit", "infrastructure-centre": "/platform/infrastructure", "profile-centre": "/platform/profile", "lifecycle-centre": "/platform/lifecycle"};
-let sessionProfile=null,ownerProfile=null;
+const adminPageMeta={
+ 'trust-centre':['Administration','Dashboard','Monitor activity and open the department you need.'],
+ 'profile-centre':['Administration','My profile','Manage your administrator identity.'],
+ 'system-controls':['Administration','Settings','Manage existing platform-wide operational controls.'],
+ 'owner-administration':['Administration','Administrators','Appoint, authorize and revoke delegated administrators.'],
+ 'business-governance':['Businesses','All businesses','Review business participation and operating status.'],
+ 'business-verification':['Businesses','Business verification','Review, grant or revoke business verification badges.'],
+ 'review-centre':['Businesses','Publication requests','Review business, first-menu and category-change requests.'],
+ 'lifecycle-centre':['Businesses','Commerce lifecycle','Understand the existing commerce operating stages.'],
+ 'reports-cases':['Customer protection','Customer reports','Investigate reported businesses and resolve reports.'],
+ 'customer-cases':['Customer protection','Customer cases','Inspect and respond to customer cases.'],
+ 'incident-centre':['Customer protection','Incidents','Open and resolve platform incidents.'],
+ 'announcements-centre':['Communications','Announcements','Create, preview, publish and withdraw text announcements.'],
+ 'promotion-panel':['Communications','Discover promotions','Manage uploaded media and featured promotions.'],
+ 'audit-centre':['Oversight','Audit history','Inspect institutional actions and recorded reasons.'],
+ 'infrastructure-centre':['Oversight','Infrastructure','Inspect runtime health and system evidence.']
+};
+let sessionProfile=null,ownerProfile=null,verificationFilter='all';
+const pageBank=Object.keys(adminRoutes).map(id=>$(id));
 function routeView(){return Object.keys(adminRoutes).find(k=>adminRoutes[k]===location.pathname)||'trust-centre';}
+function setAdminMenu(open,restoreFocus=false){
+ $('admin-shell').dataset.menuOpen=String(open);
+ $('admin-menu-toggle').setAttribute('aria-expanded',String(open));
+ if(restoreFocus)$('admin-menu-toggle').focus();
+}
+$('admin-menu-toggle').onclick=()=>setAdminMenu($('admin-shell').dataset.menuOpen!=='true');
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('admin-shell').dataset.menuOpen==='true')setAdminMenu(false,true);});
+function cacheAdminPage(){const outlet=$('workspace'),cache=$('admin-page-cache');for(const panel of [...outlet.children])cache.append(panel);}
+function renderQuickLinks(){
+ const root=$('admin-quick-links');root.replaceChildren();
+ for(const [target,title,detail] of [
+ ['business-verification','Business verification','Review verification badges'],
+ ['review-centre','Publication requests','Review business and menu requests'],
+ ['business-governance','All businesses','Manage commercial participation'],
+ ['announcements-centre','Announcements','Communicate with users'],
+ ['promotion-panel','Discover promotions','Manage featured content'],
+ ['owner-administration','Administrators','Appoint or revoke access'],
+ ['system-controls','Settings','Manage platform controls'],
+ ['audit-centre','Audit history','Review institutional actions']
+ ]){if($(target).hidden)continue;const a=element('a','',root);a.href=adminRoutes[target];a.dataset.adminTarget=target;const text=element('span','',a);element('strong',title,text);element('small',detail,text);element('span','›',a).setAttribute('aria-hidden','true');}
+}
 function adminNavigation(target=routeView(),moveFocus=false){
  const nav=$('admin-nav'),workspace=$('workspace');if(workspace.hidden){nav.hidden=true;return;}
- const panels=[...workspace.querySelectorAll(':scope > section[id]')];
- const permitted=panels.some(p=>p.id===target&&!p.hidden);
+ const permitted=pageBank.some(p=>p.id===target&&!p.hidden);
  if(!permitted){if(target!=='trust-centre'){$('status').textContent='This workspace is unavailable to your account.';$('status').dataset.state='error';}target='trust-centre';history.replaceState(null,'',adminRoutes[target]);}
- if(adminView==='profile-centre'&&target!==adminView){$('profile-password').value='';$('profile-code').value='';$('profile-reason').value='';}adminView=target;workspace.classList.add('admin-focus-mode');
- for(const panel of panels)panel.classList.toggle('admin-panel-off',panel.id!==target);
- for(const link of nav.querySelectorAll('[data-admin-target]')){const id=link.dataset.adminTarget;link.hidden=!panels.some(p=>p.id===id&&!p.hidden);if(id===target)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');}
- nav.hidden=false;const panel=$(target),heading=panel.querySelector('h2')||panel;document.title=heading.textContent+' | Tentaship Commerce';
- if(moveFocus){heading.tabIndex=-1;heading.focus({preventScroll:true});panel.scrollIntoView({block:'start'});}
+ if(adminView==='profile-centre'&&target!==adminView){$('profile-password').value='';$('profile-code').value='';$('profile-reason').value='';}
+ if(adminView==='owner-administration'&&target!==adminView){$('owner-step-up').reset();}
+ const panel=$(target);if(workspace.firstElementChild!==panel){cacheAdminPage();workspace.append(panel);}
+ adminView=target;workspace.classList.add('admin-focus-mode');
+ for(const link of nav.querySelectorAll('[data-admin-target]')){const id=link.dataset.adminTarget;link.hidden=!pageBank.some(p=>p.id===id&&!p.hidden);if(id===target)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');}
+ const [department,title,detail]=adminPageMeta[target];$('admin-breadcrumb').textContent=department;$('admin-page-title').textContent=title;$('admin-page-description').textContent=detail;
+ document.title=title+' | Tentaship Commerce';nav.hidden=false;$('admin-shell').hidden=false;document.body.classList.add('admin-signed-in');
+ renderQuickLinks();
+ if(moveFocus){setAdminMenu(false);window.scrollTo(0,0);$('admin-page-title').focus({preventScroll:true});}
 }
-function openAdminPage(e){const a=e.target.closest('[data-admin-target]');if(!a||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||e.button!==0)return;e.preventDefault();const path=adminRoutes[a.dataset.adminTarget];if(!path)return; if(location.pathname!==path)history.pushState(null,'',path);adminNavigation(a.dataset.adminTarget,true);}
+function openAdminPage(e){const a=e.target.closest('[data-admin-target]');if(!a||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||e.button!==0)return;const path=adminRoutes[a.dataset.adminTarget];if(!path)return;e.preventDefault();if(location.pathname!==path)history.pushState(null,'',path);adminNavigation(a.dataset.adminTarget,true);}
 window.addEventListener('popstate',()=>adminNavigation(routeView(),true));
 function filterAdminRecords(input,root,empty){const needle=$(input).value.trim().toLocaleLowerCase();let n=0;for(const row of $(root).querySelectorAll(':scope > [data-admin-record]')){row.hidden=!!needle&&!row.dataset.adminRecord.toLocaleLowerCase().includes(needle);if(!row.hidden)n++;}$(empty).hidden=n!==0;}
-function filterAdminBusinesses(){filterAdminRecords('business-search','businesses','business-empty');filterAdminRecords('verification-search','tc-businesses','verification-empty');}
+function filterVerificationRecords(){const q=$('verification-search').value.trim().toLocaleLowerCase();let shown=0;const counts={all:0,unverified:0,verified:0,revoked:0};for(const row of $('tc-businesses').querySelectorAll(':scope > [data-admin-record]')){counts.all++;const v=row.dataset.verification;if(Object.hasOwn(counts,v))counts[v]++;row.hidden=!(verificationFilter==='all'||v===verificationFilter)||(!!q&&!row.dataset.adminRecord.toLocaleLowerCase().includes(q));if(!row.hidden)shown++;}for(const [k,n] of Object.entries(counts))$('verification-count-'+k).textContent=String(n);$('verification-empty').hidden=shown!==0;for(const b of $('verification-filters').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.verificationFilter===verificationFilter));}
+function filterAdminBusinesses(){filterAdminRecords('business-search','businesses','business-empty');filterVerificationRecords();}
+$('verification-filters').addEventListener('click',e=>{const b=e.target.closest('button[data-verification-filter]');if(!b)return;verificationFilter=b.dataset.verificationFilter;filterVerificationRecords();});
 $('admin-nav').addEventListener('click',openAdminPage);
-$('tc-counts').addEventListener('click',openAdminPage);
+$('workspace').addEventListener('click',openAdminPage);
 $('business-search').addEventListener('input',filterAdminBusinesses);$('verification-search').addEventListener('input',filterAdminBusinesses);
 async function namedLogin(email,password,code){const r=await fetch('/api/v1/institutional/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password,code}),cache:'no-store'});const d=await r.json();if(!r.ok)throw Error(d.error||'invalid_credentials');return d.access_token;}
 async function namedLogout(token){if(!token.startsWith('tcdc_inst_'))return;const r=await fetch('/api/v1/institutional/logout',{method:'POST',headers:{Authorization:'Bearer '+token},cache:'no-store'});if(!r.ok&&r.status!==401)throw Error('Server sign-out could not be confirmed');}
 async function namedStatus(token){const r=await fetch('/api/v1/institutional/session',{headers:{Authorization:'Bearer '+token},cache:'no-store'});const d=await r.json();if(!r.ok)throw Error(d.error||'platform_authentication_required');return d;}
-function clear(){epoch++;credential='';operator=false;clearPromotionPanel();clearOwnerAdmin();$('credential').value='';$('named-login').reset();$('workspace').hidden=true;$('admin-nav').hidden=true;$('admin-toolbar').hidden=true;$('refresh').disabled=true;$('access-panel').hidden=false;$('logout').hidden=true;$('authority-panel').hidden=true;adminView=routeView();sessionProfile=null;ownerProfile=null;clearProfile();$('workspace').classList.remove('admin-focus-mode');for(const p of $('workspace').querySelectorAll('.admin-panel-off'))p.classList.remove('admin-panel-off');$('admin-role').textContent='';$('business-search').value='';$('verification-search').value='';$('tc-ann').reset();$('an-preview').hidden=true;$('tc-ann').hidden=true;$('status').textContent='';$('status').removeAttribute('data-state');for(const id of ['overview','businesses','incidents','audit','reviews','review-detail','review-counts','tc-counts','tc-health','tc-businesses','tc-reports','tc-cases','tc-case-detail','tc-anns'])$(id).textContent='';for(const id of ['controls','incident'])$(id).reset();}
+function clear(){epoch++;credential='';operator=false;clearPromotionPanel();clearOwnerAdmin();$('credential').value='';$('named-login').reset();$('workspace').hidden=true;cacheAdminPage();$('admin-shell').hidden=true;document.body.classList.remove('admin-signed-in');setAdminMenu(false);$('admin-nav').hidden=true;$('admin-toolbar').hidden=true;$('refresh').disabled=true;$('access-panel').hidden=false;$('logout').hidden=true;$('authority-panel').hidden=true;adminView=routeView();sessionProfile=null;ownerProfile=null;clearProfile();$('workspace').classList.remove('admin-focus-mode');for(const p of $('workspace').querySelectorAll('.admin-panel-off'))p.classList.remove('admin-panel-off');$('admin-role').textContent='';$('business-search').value='';$('verification-search').value='';verificationFilter='all';$('admin-quick-links').replaceChildren();$('tc-ann').reset();$('an-preview').hidden=true;$('tc-ann').hidden=true;$('status').textContent='';$('status').removeAttribute('data-state');for(const id of ['overview','businesses','incidents','audit','reviews','review-detail','review-counts','tc-counts','tc-health','tc-businesses','tc-reports','tc-cases','tc-case-detail','tc-anns'])$(id).textContent='';for(const id of ['controls','incident'])$(id).reset();}
 async function api(path,body,method='POST'){const current=epoch;const response=await fetch('/api/v1/platform/'+path,{method:body===undefined?'GET':method,cache:'no-store',headers:{Authorization:'Bearer '+credential,...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});if(current!==epoch)throw Error('Access cleared');const data=await response.json();if(current!==epoch)throw Error('Access cleared');if(!response.ok){if(response.status===401){clear();$('status').textContent=friendly(Error('platform_authentication_required'));$('status').dataset.state='error';throw Error('platform_authentication_required');}throw Error(data.error||'Request failed');}return data;}
 function element(tag,value,parent){const e=document.createElement(tag);e.textContent=value;parent.append(e);return e;}
 function actionRow(parent,heading,options,current,callback){const row=element('div','',parent);element('h3',heading,row);if(!operator)return;const form=element('form','',row);const select=element('select','',form);select.setAttribute('aria-label','New state');for(const option of options){const o=element('option',option,select);o.value=option;o.selected=option===current;}const reason=element('input','',form);reason.required=true;reason.maxLength=120;reason.placeholder='Reason (no personal information)';reason.setAttribute('aria-label','Reason');const button=element('button','Apply',form);form.addEventListener('submit',e=>{e.preventDefault();button.disabled=true;run(async()=>{try{await callback(select.value,reason.value);await refresh();}finally{button.disabled=false;}});});}
@@ -103,10 +148,10 @@ function btn(parent,label,fn){const b=element('button',label,parent);b.type='but
 async function trustPanel(current){
  const [o,biz,rep,dis,ann]=await Promise.all(['trust-overview','trust-businesses','reports','disputes','announcements'].map(x=>api(x)));if(current!==epoch)return;
  const c=o.counts,tiles=$('tc-counts');tiles.textContent='';
- for(const [k,l] of [['businesses','Businesses'],['published','Published'],['pending_reviews','Pending approvals'],['suspended','Suspended'],['verified','Verified'],['open_reports','Open reports'],['unresolved_disputes','Unresolved cases'],['escalated_disputes','Escalated cases'],['open_incidents','Open incidents']]){const targets={businesses:'business-governance',published:'business-verification',pending_reviews:'review-centre',suspended:'business-governance',verified:'business-verification',open_reports:'reports-cases',unresolved_disputes:'customer-cases',escalated_disputes:'customer-cases',open_incidents:'incident-centre'};const d=element('a','',tiles);d.className='tc-tile';d.href=adminRoutes[targets[k]];d.dataset.adminTarget=targets[k];element('strong',String(c[k]),d);element('span',' '+l,d);}
+ for(const [k,l] of [['businesses','Businesses'],['published','Published'],['pending_reviews','Pending approvals'],['suspended','Suspended'],['verified','Verified'],['open_reports','Open reports'],['unresolved_disputes','Unresolved cases'],['escalated_disputes','Escalated cases'],['open_incidents','Open incidents']]){const targets={businesses:'business-governance',published:'business-governance',pending_reviews:'review-centre',suspended:'business-governance',verified:'business-verification',open_reports:'reports-cases',unresolved_disputes:'customer-cases',escalated_disputes:'customer-cases',open_incidents:'incident-centre'};const d=element('a','',tiles);d.className='tc-tile';d.href=adminRoutes[targets[k]];d.dataset.adminTarget=targets[k];element('strong',String(c[k]),d);element('span',' '+l,d);}
  const h=$('tc-health');h.textContent='';for(const x of o.health){const li=element('li','',h);li.className='r02-row no-chev';li.dataset.status=x.status;const ic=element('span','',li);ic.className='r02-ico';ic.setAttribute('aria-hidden','true');const tx=element('span','',li);tx.className='r02-txt';element('b',x.label,tx);element('small',x.status.replaceAll('_',' ')+' — '+x.evidence,tx);const st=element('span',['ok','operational','responding','current','clear','open'].includes(x.status)?'\u2713':x.status==='not_measured'?'?':'!',li);st.className='r02-state';}
  const bx=$('tc-businesses');bx.textContent='';
- for(const b of biz.items){const row=element('article','',bx);row.className='admin-record';row.dataset.adminRecord=b.name;element('strong',b.name,row);element('span',' · '+(b.live?'Published':'Not published')+' · '+b.governance_state+' · '+b.verification.replaceAll('_',' ')+' · '+b.open_reports+' reports · '+b.open_cases+' cases ',row);
+ for(const b of biz.items){const row=element('article','',bx);row.className='admin-record';row.dataset.adminRecord=b.name;row.dataset.verification=b.verification;const heading=element('div','',row);heading.className='admin-business-heading';element('h3',b.name,heading);const badge=element('span',b.verification==='verified'?'Verified':b.verification==='revoked'?'Revoked':'Unverified',heading);badge.className='admin-verification-badge';badge.dataset.state=b.verification;const meta=element('p',(b.live?'Published':'Not published')+' · '+b.governance_state.replaceAll('_',' ')+' · '+b.open_reports+' reports · '+b.open_cases+' cases',row);meta.className='note';
   if(operator)btn(row,b.verification==='verified'?'Revoke badge':'Verify business',()=>{const reason=prompt('Reason (max 200 characters). Verification never changes publication.');return reason?api('verification/'+b.id,{status:b.verification==='verified'?'revoked':'verified',expected_revision:b.verification_revision,reason}):false;});}
  const rp=$('tc-reports');rp.textContent='';if(!rep.items.length)element('p','No reports.',rp);
  for(const r of rep.items){const row=element('div','',rp);element('strong',r.business_name,row);element('span',' · '+r.target+' · '+r.reason+' · '+r.status,row);if(r.detail)element('p',r.detail,row);
