@@ -133,7 +133,7 @@ def create_app(config, *, media_replica=None, institutional_mfa=None):
             filename='governance.js' if path.endswith('.js') else 'governance.html'
             content_type='text/javascript; charset=utf-8' if filename.endswith('.js') else 'text/html; charset=utf-8'
             data=(Path(__file__).parent/'static'/filename).read_text(encoding='utf-8')
-        elif path in ('/platform', '/platform/publication-reviews', '/platform/verification', '/platform/businesses', '/platform/reports', '/platform/customer-cases', '/platform/announcements', '/platform/promotions', '/platform/settings', '/platform/incidents', '/platform/administrators', '/platform/audit', '/platform/infrastructure', '/platform/profile', '/platform/lifecycle', '/assets/platform.js'):
+        elif path in ('/platform', '/platform/publication-reviews', '/platform/verification', '/platform/businesses', '/platform/reports', '/platform/customer-cases', '/platform/announcements', '/platform/promotions', '/platform/media', '/platform/settings', '/platform/incidents', '/platform/administrators', '/platform/audit', '/platform/infrastructure', '/platform/profile', '/platform/lifecycle', '/assets/platform.js'):
             filename='platform.js' if path.endswith('.js') else 'platform.html'
             content_type='text/javascript; charset=utf-8' if filename.endswith('.js') else 'text/html; charset=utf-8'
             data=(Path(__file__).parent/'static'/filename).read_text(encoding='utf-8')

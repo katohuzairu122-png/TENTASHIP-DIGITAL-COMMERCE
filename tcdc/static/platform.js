@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);let credential='',operator=false,revision=0,epoch=0,adminView='trust-centre';
 // Each operational workspace has a distinct canonical route. Authorization remains server-side.
-const adminRoutes={"trust-centre": "/platform", "review-centre": "/platform/publication-reviews", "business-verification": "/platform/verification", "business-governance": "/platform/businesses", "reports-cases": "/platform/reports", "customer-cases": "/platform/customer-cases", "announcements-centre": "/platform/announcements", "promotion-panel": "/platform/promotions", "system-controls": "/platform/settings", "incident-centre": "/platform/incidents", "owner-administration": "/platform/administrators", "audit-centre": "/platform/audit", "infrastructure-centre": "/platform/infrastructure", "profile-centre": "/platform/profile", "lifecycle-centre": "/platform/lifecycle"};
+const adminRoutes={"trust-centre": "/platform", "review-centre": "/platform/publication-reviews", "business-verification": "/platform/verification", "business-governance": "/platform/businesses", "reports-cases": "/platform/reports", "customer-cases": "/platform/customer-cases", "announcements-centre": "/platform/announcements", "promotion-panel": "/platform/promotions", "media-library": "/platform/media", "system-controls": "/platform/settings", "incident-centre": "/platform/incidents", "owner-administration": "/platform/administrators", "audit-centre": "/platform/audit", "infrastructure-centre": "/platform/infrastructure", "profile-centre": "/platform/profile", "lifecycle-centre": "/platform/lifecycle"};
 let sessionProfile=null,ownerProfile=null;
 function routeView(){return Object.keys(adminRoutes).find(k=>adminRoutes[k]===location.pathname)||'trust-centre';}
 function adminNavigation(target=routeView(),moveFocus=false){
@@ -13,19 +13,24 @@ function adminNavigation(target=routeView(),moveFocus=false){
  for(const panel of panels)panel.classList.toggle('admin-panel-off',panel.id!==target);
  for(const link of nav.querySelectorAll('[data-admin-target]')){const id=link.dataset.adminTarget;link.hidden=!panels.some(p=>p.id===id&&!p.hidden);if(id===target)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');}
  nav.hidden=false;const panel=$(target),heading=panel.querySelector('h2')||panel;document.title=heading.textContent+' | Tentaship Commerce';
- if(moveFocus){heading.tabIndex=-1;heading.focus({preventScroll:true});panel.scrollIntoView({block:'start'});}
+ $('admin-menu-label').textContent=heading.textContent;setAdminMenu(false);
+ if(moveFocus){heading.tabIndex=-1;heading.focus({preventScroll:true});nav.parentElement.scrollIntoView({block:'start'});}
 }
+function setAdminMenu(open){$('admin-nav').classList.toggle('open',open);$('admin-menu').setAttribute('aria-expanded',String(open));}
+$('admin-menu').onclick=()=>setAdminMenu(!$('admin-nav').classList.contains('open'));
+$('admin-nav').addEventListener('keydown',e=>{if(e.key==='Escape'&&$('admin-nav').classList.contains('open')){setAdminMenu(false);$('admin-menu').focus();}});
 function openAdminPage(e){const a=e.target.closest('[data-admin-target]');if(!a||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||e.button!==0)return;e.preventDefault();const path=adminRoutes[a.dataset.adminTarget];if(!path)return; if(location.pathname!==path)history.pushState(null,'',path);adminNavigation(a.dataset.adminTarget,true);}
 window.addEventListener('popstate',()=>adminNavigation(routeView(),true));
 function filterAdminRecords(input,root,empty){const needle=$(input).value.trim().toLocaleLowerCase();let n=0;for(const row of $(root).querySelectorAll(':scope > [data-admin-record]')){row.hidden=!!needle&&!row.dataset.adminRecord.toLocaleLowerCase().includes(needle);if(!row.hidden)n++;}$(empty).hidden=n!==0;}
 function filterAdminBusinesses(){filterAdminRecords('business-search','businesses','business-empty');filterAdminRecords('verification-search','tc-businesses','verification-empty');}
 $('admin-nav').addEventListener('click',openAdminPage);
 $('tc-counts').addEventListener('click',openAdminPage);
+$('workspace').addEventListener('click',e=>{if(e.target.closest('a[data-admin-target]')&&!e.target.closest('#tc-counts'))openAdminPage(e);});
 $('business-search').addEventListener('input',filterAdminBusinesses);$('verification-search').addEventListener('input',filterAdminBusinesses);
 async function namedLogin(email,password,code){const r=await fetch('/api/v1/institutional/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password,code}),cache:'no-store'});const d=await r.json();if(!r.ok)throw Error(d.error||'invalid_credentials');return d.access_token;}
 async function namedLogout(token){if(!token.startsWith('tcdc_inst_'))return;const r=await fetch('/api/v1/institutional/logout',{method:'POST',headers:{Authorization:'Bearer '+token},cache:'no-store'});if(!r.ok&&r.status!==401)throw Error('Server sign-out could not be confirmed');}
 async function namedStatus(token){const r=await fetch('/api/v1/institutional/session',{headers:{Authorization:'Bearer '+token},cache:'no-store'});const d=await r.json();if(!r.ok)throw Error(d.error||'platform_authentication_required');return d;}
-function clear(){epoch++;credential='';operator=false;clearPromotionPanel();clearOwnerAdmin();$('credential').value='';$('named-login').reset();$('workspace').hidden=true;$('admin-nav').hidden=true;$('admin-toolbar').hidden=true;$('refresh').disabled=true;$('access-panel').hidden=false;$('logout').hidden=true;$('authority-panel').hidden=true;adminView=routeView();sessionProfile=null;ownerProfile=null;clearProfile();$('workspace').classList.remove('admin-focus-mode');for(const p of $('workspace').querySelectorAll('.admin-panel-off'))p.classList.remove('admin-panel-off');$('admin-role').textContent='';$('business-search').value='';$('verification-search').value='';$('tc-ann').reset();$('an-preview').hidden=true;$('tc-ann').hidden=true;$('status').textContent='';$('status').removeAttribute('data-state');for(const id of ['overview','businesses','incidents','audit','reviews','review-detail','review-counts','tc-counts','tc-health','tc-businesses','tc-reports','tc-cases','tc-case-detail','tc-anns'])$(id).textContent='';for(const id of ['controls','incident'])$(id).reset();}
+function clear(){epoch++;setAdminMenu(false);credential='';operator=false;clearPromotionPanel();clearOwnerAdmin();$('credential').value='';$('named-login').reset();$('workspace').hidden=true;$('admin-nav').hidden=true;$('admin-toolbar').hidden=true;$('refresh').disabled=true;$('access-panel').hidden=false;$('logout').hidden=true;$('authority-panel').hidden=true;adminView=routeView();sessionProfile=null;ownerProfile=null;clearProfile();$('workspace').classList.remove('admin-focus-mode');for(const p of $('workspace').querySelectorAll('.admin-panel-off'))p.classList.remove('admin-panel-off');$('admin-role').textContent='';$('business-search').value='';$('verification-search').value='';$('tc-ann').reset();$('an-preview').hidden=true;$('tc-ann').hidden=true;$('status').textContent='';$('status').removeAttribute('data-state');for(const id of ['overview','businesses','incidents','audit','reviews','review-detail','review-counts','tc-counts','tc-health','tc-businesses','tc-reports','tc-cases','tc-case-detail','tc-anns'])$(id).textContent='';for(const id of ['controls','incident'])$(id).reset();}
 async function api(path,body,method='POST'){const current=epoch;const response=await fetch('/api/v1/platform/'+path,{method:body===undefined?'GET':method,cache:'no-store',headers:{Authorization:'Bearer '+credential,...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});if(current!==epoch)throw Error('Access cleared');const data=await response.json();if(current!==epoch)throw Error('Access cleared');if(!response.ok){if(response.status===401){clear();$('status').textContent=friendly(Error('platform_authentication_required'));$('status').dataset.state='error';throw Error('platform_authentication_required');}throw Error(data.error||'Request failed');}return data;}
 function element(tag,value,parent){const e=document.createElement(tag);e.textContent=value;parent.append(e);return e;}
 function actionRow(parent,heading,options,current,callback){const row=element('div','',parent);element('h3',heading,row);if(!operator)return;const form=element('form','',row);const select=element('select','',form);select.setAttribute('aria-label','New state');for(const option of options){const o=element('option',option,select);o.value=option;o.selected=option===current;}const reason=element('input','',form);reason.required=true;reason.maxLength=120;reason.placeholder='Reason (no personal information)';reason.setAttribute('aria-label','Reason');const button=element('button','Apply',form);form.addEventListener('submit',e=>{e.preventDefault();button.disabled=true;run(async()=>{try{await callback(select.value,reason.value);await refresh();}finally{button.disabled=false;}});});}
@@ -167,23 +172,26 @@ $('owner-secret-clear').addEventListener('click',clearOwnerSecret);
 const PROMO_FIXED=new Set(['/discover','/help','/track-order','/track-request','/merchant/personal']);
 const PROMO_PATH=/^\/(?:shop\/[a-f0-9]{32}|s\/[a-z0-9][a-z0-9-]{1,38}[a-z0-9])$/;
 const PROMO_ID=/^[a-f0-9]{32}$/;
-let promoMedia=[],promoEdit=null,promoBusy=false,promoSequence=0,promoURLs=[];
+const PHOTO_TARGET_BYTES=480*1024;
+let mediaURLs=[],mediaSequence=0,promoMedia=[],promoEdit=null,promoBusy=false,promoSequence=0,promoURLs=[];
 function promotionError(e){
- const msgs={invalid_promotion:'Check the promotion details, destination and poster image.',invalid_promotion_media:'Unsupported media. Use a PNG image or a short H.264 MP4.',promotion_live_limit:'Five promotions are already live. Withdraw one first.',promotion_media_limit:'The media library is full. Reuse an existing file.',promotion_unavailable_or_stale:'This promotion changed. Refresh and try again.',platform_forbidden:'Named operator access is required.',media_unavailable:'Media is unavailable. Try again.'};
+ const msgs={invalid_promotion:'Check the promotion details, destination and poster image.',invalid_promotion_media:'Unsupported media. Use a photo or a short H.264 MP4.',unreadable_photo:'This photo could not be read. Try a JPEG or PNG.',promotion_live_limit:'Five promotions are already live. Withdraw one first.',promotion_media_limit:'The media library is full. Reuse an existing file.',promotion_unavailable_or_stale:'This promotion changed. Refresh and try again.',platform_forbidden:'Named operator access is required.',media_unavailable:'Media is unavailable. Try again.'};
  return msgs[e?.message]||friendly(e);
 }
 function promoAllowed(){return operator&&credential.startsWith('tcdc_inst_')&&!$('promotion-panel').hidden;}
+function clearMediaPreview(){mediaSequence++;$('media-preview').replaceChildren();$('media-preview').hidden=true;for(const u of mediaURLs)URL.revokeObjectURL(u);mediaURLs=[];}
+function openPromoEditor(){$('promo-editor').hidden=false;$('promo-new').hidden=true;}
 function clearPromoPreview(){promoSequence++;$('promo-preview').replaceChildren();$('promo-preview').hidden=true;for(const u of promoURLs)URL.revokeObjectURL(u);promoURLs=[];}
 function syncPromoFields(){
  const selected=promoMedia.find(m=>m.id===$('promo-media').value),video=selected?.kind==='video';
  $('promo-poster-wrap').hidden=!video;$('promo-poster').required=video;if(!video)$('promo-poster').value='';
  const sf=$('promo-target').value==='storefront';$('promo-storefront-wrap').hidden=!sf;$('promo-storefront').required=sf;if(!sf)$('promo-storefront').value='';
 }
-function resetPromoForm(){promoEdit=null;$('promo-form').reset();$('promo-form-title').textContent='Create a promotion';$('promo-save').textContent='Save draft';$('promo-cancel').hidden=true;syncPromoFields();clearPromoPreview();}
+function resetPromoForm(){promoEdit=null;$('promo-form').reset();$('promo-form-title').textContent='Create a promotion';$('promo-save').textContent='Save draft';$('promo-editor').hidden=true;$('promo-new').hidden=false;syncPromoFields();clearPromoPreview();}
 function clearPromotionPanel(){
- promoMedia=[];promoBusy=false;resetPromoForm();$('promo-upload').reset();$('promo-list').replaceChildren();$('promo-count').textContent='';$('promo-media-count').textContent='';$('promo-status').textContent='';
+ promoMedia=[];promoBusy=false;resetPromoForm();$('promo-upload').reset();$('promo-list').replaceChildren();$('promo-count').textContent='';$('promo-drafts').textContent='';$('promo-media-count').textContent='';$('promo-status').textContent='';$('media-status').textContent='';$('media-list').replaceChildren();clearMediaPreview();
  for(const id of ['promo-media','promo-poster'])$(id).replaceChildren(new Option(id==='promo-media'?'Choose uploaded media':'Choose an image',''));
- $('promotion-panel').hidden=true;
+ $('promotion-panel').hidden=true;$('media-library').hidden=true;
 }
 function populatePromoMedia(list){
  const a=$('promo-media').value,b=$('promo-poster').value;promoMedia=list;
@@ -205,17 +213,17 @@ async function promoTask(fn){
  if(!promoAllowed()||promoBusy)return;
  const current=epoch;promoBusy=true;$('promo-status').textContent='Working…';
  // Disable action buttons while a request is pending. Server revision/authority is still decisive.
- const buttons=[...$('promotion-panel').querySelectorAll('button')].map(b=>[b,b.disabled]);for(const [b] of buttons)b.disabled=true;
+ const buttons=[...document.querySelectorAll('#promotion-panel button,#media-library button')].map(b=>[b,b.disabled]);for(const [b] of buttons)b.disabled=true;
  try{await fn(current);if(current===epoch&&$('promo-status').textContent==='Working…')$('promo-status').textContent='Updated.';}
  catch(e){if(current===epoch)$('promo-status').textContent=promotionError(e);}
  finally{if(current===epoch){promoBusy=false;for(const [b,was] of buttons)b.disabled=was;}}
 }
 async function refreshPromotions(current){
  if(!operator||!credential.startsWith('tcdc_inst_')){clearPromotionPanel();return;}
- $('promotion-panel').hidden=false;
+ $('promotion-panel').hidden=false;$('media-library').hidden=false;
  const [p,m]=await Promise.all([api('promotions'),api('promotion-media')]);if(current!==epoch||!promoAllowed())return;
- populatePromoMedia(m.media);$('promo-media-count').textContent=m.media.length+' / '+m.limit+' media files stored.';
- $('promo-count').textContent=p.live+' / '+p.live_limit+' promotions live.';
+ populatePromoMedia(m.media);renderMediaList(m.media);$('promo-drafts').textContent='Drafts: '+p.promotions.filter(x=>x.state==='draft').length;$('promo-media-count').textContent=m.media.length+' / '+m.limit+' media files stored.';
+ $('promo-count').textContent='Live: '+p.live+' / '+p.live_limit;
  const root=$('promo-list');root.replaceChildren();if(!p.promotions.length)element('p','No promotions yet.',root);
  for(const item of p.promotions){
   const row=element('article','',root);row.className='panel promo-admin-item';
@@ -235,8 +243,48 @@ async function refreshPromotions(current){
   }
  }
 }
+function renderMediaList(list){
+ clearMediaPreview();const root=$('media-list');root.replaceChildren();if(!list.length)element('p','No media yet.',root);
+ for(const m of list){
+  const row=element('article','',root);row.className='panel promo-admin-item';element('h3',m.alt_text,row);
+  element('p',(m.kind==='video'?'Video':'Image')+(m.width?' · '+m.width+' × '+m.height:'')+' · '+(m.in_use?'Used in '+m.in_use:'Not used'),row);
+  const actions=element('div','',row);actions.className='promo-actions';
+  const view=element('button','View',actions);view.type='button';view.onclick=()=>promoTask(()=>viewMedia(m));
+  const use=element('button','Use in a new promotion',actions);use.type='button';use.onclick=()=>{if(!promoAllowed()||promoBusy)return;resetPromoForm();openPromoEditor();$('promo-media').value=m.id;syncPromoFields();history.pushState(null,'',adminRoutes['promotion-panel']);adminNavigation('promotion-panel',true);};
+ }
+}
+async function mediaObjectURL(m,current,token){
+ if(!PROMO_ID.test(m.id))throw Error('media_unavailable');
+ const r=await fetch('/api/v1/platform/promotion-media/'+m.id,{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+ if(current!==epoch)throw Error('Access cleared');
+ if(r.status===401){clear();throw Error('platform_authentication_required');}if(!r.ok)throw Error('media_unavailable');
+ const type=m.kind==='image'?'image/png':'video/mp4';if(r.headers.get('content-type')!==type)throw Error('media_unavailable');
+ const blob=await r.blob();if(current!==epoch)throw Error('Access cleared');return URL.createObjectURL(blob);
+}
+async function viewMedia(m){
+ clearMediaPreview();const seq=mediaSequence,current=epoch,url=await mediaObjectURL(m,current,credential);
+ if(seq!==mediaSequence){URL.revokeObjectURL(url);return;}mediaURLs.push(url);
+ const root=$('media-preview'),node=element(m.kind==='video'?'video':'img','',root);node.className='promo-visual';
+ if(m.kind==='video'){node.controls=true;node.playsInline=true;node.setAttribute('aria-label',m.alt_text);}else node.alt=m.alt_text;
+ node.src=url;element('p',m.alt_text,root);root.hidden=false;root.focus();
+}
+// The server accepts only an 8-bit PNG up to 512 KiB and 1600 px a side: redraw any photo to fit before upload.
+async function fitPhoto(file){
+ let bitmap;try{bitmap=await createImageBitmap(file,{imageOrientation:'from-image'});}catch(_){throw Error('unreadable_photo');}
+ try{
+  let scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height));
+  for(let attempt=0;attempt<8;attempt++){
+   const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+   const context=canvas.getContext('2d',{alpha:false});context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(bitmap,0,0,canvas.width,canvas.height);
+   const blob=await new Promise(done=>canvas.toBlob(done,'image/png'));if(!blob)break;
+   if(blob.size<=PHOTO_TARGET_BYTES)return blob;
+   scale*=Math.min(0.9,Math.sqrt(PHOTO_TARGET_BYTES/blob.size));
+  }
+  throw Error('unreadable_photo');
+ }finally{bitmap.close();}
+}
 function editPromo(item){
- resetPromoForm();promoEdit={id:item.id,revision:item.revision};$('promo-form-title').textContent='Edit draft';$('promo-save').textContent='Save changes';$('promo-cancel').hidden=false;
+ resetPromoForm();promoEdit={id:item.id,revision:item.revision};$('promo-form-title').textContent='Edit draft';$('promo-save').textContent='Save changes';openPromoEditor();
  $('promo-title-input').value=item.title;$('promo-body').value=item.body;$('promo-button').value=item.button_label;$('promo-media').value=item.media.id;$('promo-position').value=item.position;
  $('promo-target').value=PROMO_FIXED.has(item.target_path)?item.target_path:'storefront';if(!PROMO_FIXED.has(item.target_path))$('promo-storefront').value=item.target_path;
  syncPromoFields();$('promo-poster').value=item.poster_id||'';$('promo-title-input').focus();
@@ -262,12 +310,15 @@ async function renderPromoPreview(d){
   },{once:true});m.src=src;element('h3',d.title,root);if(d.body)element('p',d.body,root);element('p',d.button_label+' → '+d.target_path,root);root.hidden=false;root.focus();
  }catch(e){if(current===epoch&&seq===promoSequence){clearPromoPreview();throw e;}}
 }
+new MutationObserver(()=>{$('media-status').textContent=$('promo-status').textContent;}).observe($('promo-status'),{childList:true});
+$('promo-new').onclick=()=>{if(!promoAllowed()||promoBusy)return;resetPromoForm();openPromoEditor();$('promo-title-input').focus();};
 $('promo-refresh').onclick=()=>promoTask(refreshPromotions);
 $('promo-upload').onsubmit=e=>{e.preventDefault();if(!e.target.reportValidity())return;const file=$('promo-file').files[0],alt=$('promo-alt').value.trim();if(!file||!alt)return;
  promoTask(async current=>{
-  const kind=/\.png$/i.test(file.name)?'image':/\.mp4$/i.test(file.name)?'video':null;
-  if(!kind||file.size>(kind==='image'?512*1024:2*1024*1024))throw Error('invalid_promotion_media');
-  const bytes=new Uint8Array(await file.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));if(current!==epoch)return;
+  const kind=/\.mp4$/i.test(file.name)?'video':file.type.startsWith('image/')||/\.(png|jpe?g|webp)$/i.test(file.name)?'image':null;
+  if(!kind||(kind==='video'&&file.size>2*1024*1024))throw Error('invalid_promotion_media');
+  const source=kind==='image'?await fitPhoto(file):file;if(current!==epoch)return;
+  const bytes=new Uint8Array(await source.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));if(current!==epoch)return;
   const m=await api('promotion-media',{kind,alt,base64:btoa(binary)});if(current!==epoch)return;await refreshPromotions(current);if(current!==epoch)return;
   $('promo-upload').reset();const selected=promoMedia.find(x=>x.id===$('promo-media').value);if(kind==='image'&&selected?.kind==='video')$('promo-poster').value=m.id;else $('promo-media').value=m.id;syncPromoFields();$('promo-status').textContent=m.reused?'Existing media selected.':'Media uploaded.';
  });};
