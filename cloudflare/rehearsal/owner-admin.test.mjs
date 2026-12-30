@@ -108,3 +108,15 @@ test('founder self-profile rename requires fresh MFA, preserves role and identit
  assert.equal(await db.prepare("SELECT value FROM system_metadata WHERE key='institutional_owner_account_id'").first('value'),OWNER);
  await assert.rejects(listOwnerAdministrators(db,key,token),{message:'platform_authentication_required'});
 });
+
+test('administrator directory supports more than five independent accounts and targeted revocation',async t=>{
+ const {db,key,token,change}=await fixture(t);
+ const added=[];
+ for(let i=0;i<6;i++)added.push(await change({action:'issue',email:'delegate'+i+'@example.invalid',label:'Delegate '+i,role:'auditor'}));
+ assert.equal((await listOwnerAdministrators(db,key,token)).items.length,8);
+ await change({action:'revoke',account_id:added[3].id,expected_revision:1});
+ const all=(await listOwnerAdministrators(db,key,token)).items;
+ assert.equal(all.filter(x=>x.state==='disabled').length,1);
+ assert.equal(all.find(x=>x.id===added[3].id).state,'disabled');
+ assert.equal(all.find(x=>x.id===OWNER).founding_owner,true);
+});
