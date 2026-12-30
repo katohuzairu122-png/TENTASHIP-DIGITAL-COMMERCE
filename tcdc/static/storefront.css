@@ -276,3 +276,14 @@ html{scroll-padding-top:64px}
 @keyframes tcdc-pulse{50%{opacity:.25}}
 @media(prefers-reduced-motion:reduce){.tcdc-loader svg circle[r="17"]{animation:tcdc-pulse 2s ease-in-out infinite}}
 .tcdc-loader svg.tcdc-brand-mark{width:80px;height:80px;max-width:none}
+/* Perceived performance: instant press feedback and placeholders while content loads. */
+button:not(:disabled):active,a.primary:active{transform:scale(.97)}
+button[aria-busy=true]{opacity:.7;cursor:progress}
+button[aria-busy=true]::after{content:"";display:inline-block;width:.8em;height:.8em;margin-inline-start:.4em;border:2px solid currentColor;border-inline-end-color:transparent;border-radius:50%;vertical-align:-.1em;animation:tcdc-spin .7s linear infinite}
+.skeleton{display:grid;gap:12px}
+.skeleton>div{height:72px;border-radius:12px;background:linear-gradient(90deg,#e8eeec 25%,#f4f7f6 50%,#e8eeec 75%);background-size:200% 100%;animation:tcdc-shimmer 1.2s linear infinite}
+.skeleton-card>div{height:20px}
+.skeleton-card>div:first-child{width:60%}
+@keyframes tcdc-spin{to{transform:rotate(360deg)}}
+@keyframes tcdc-shimmer{to{background-position:-200% 0}}
+@media(prefers-reduced-motion:reduce){.skeleton>div,button[aria-busy=true]::after{animation:none}button:active,a.primary:active{transform:none}}

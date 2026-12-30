@@ -22,10 +22,11 @@ function card(b){const a=node('article','','panel dsc-card');const top=node('div
  a.append(link('Open menu',b.path,'dsc-open'));return a}
 async function load(reset){if(!reset&&busy)return;if(reset){generation++;cursor=null;$('results').replaceChildren();$('empty').hidden=true;filters=new URLSearchParams({q:$('q').value.trim(),country:sel.value,activity:$('activity').value,model:$('model').value});if([...filters.values()].some(Boolean)&&location.hash!=='#discover'){history.replaceState(null,'','#discover');window.dispatchEvent(new Event('hashchange'))}}
  const g=generation,p=new URLSearchParams(filters);if(cursor)p.set('after',cursor);busy=true;$('more').hidden=true;$('status').textContent='Searching…';
- try{const r=await fetch('/api/v1/public/discovery?'+p,{cache:'no-store'}),d=await r.json();if(g!==generation)return;if(!r.ok)throw Error(d.error==='invalid_discovery_filter'?'Those filters could not be used. Clear them and try again.':'Search is unavailable right now. Please try again.');
+ if(reset)for(let i=0;i<3;i++){const s=node('div','','panel skeleton skeleton-card');s.setAttribute('aria-hidden','true');s.append(node('div'),node('div'));$('results').append(s)}
+ try{const r=await fetch('/api/v1/public/discovery?'+p,{cache:'no-store'}),d=await r.json();if(g!==generation)return;for(const s of $('results').querySelectorAll('.skeleton'))s.remove();if(!r.ok)throw Error(d.error==='invalid_discovery_filter'?'Those filters could not be used. Clear them and try again.':'Search is unavailable right now. Please try again.');
   for(const b of d.items)$('results').append(card(b));cursor=d.next_cursor;$('more').hidden=!cursor;const n=$('results').children.length;$('empty').hidden=n>0;
   $('status').textContent=n+(n===1?' business found.':' businesses found.')+(cursor?' More results may be available.':'')}
- catch(e){if(g===generation){$('status').textContent=e.message;$('empty').hidden=true}}finally{if(g===generation)busy=false}}
+ catch(e){if(g===generation){for(const s of $('results').querySelectorAll('.skeleton'))s.remove();$('status').textContent=e.message;$('empty').hidden=true}}finally{if(g===generation)busy=false}}
 $('search').onsubmit=e=>{e.preventDefault();cat='';for(const b of grid.children)b.setAttribute('aria-pressed','false');load(true)};
 $('filters').onsubmit=e=>{e.preventDefault();load(true)};sel.onchange=()=>load(true);$('more').onclick=()=>load(false);
 

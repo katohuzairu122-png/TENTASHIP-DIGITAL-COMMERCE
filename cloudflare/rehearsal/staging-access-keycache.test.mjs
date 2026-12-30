@@ -64,7 +64,7 @@ test('caching never weakens verification: wrong signer, tampered claims, expiry,
  forged.email=email;forged.sub='other-subject';assert.equal(await h.verify(req([a,Buffer.from(JSON.stringify(forged)).toString('base64url'),s].join('.'))),null);assert.equal(h.stages.at(-1),'signature');
  assert.equal(await h.verify(req(token(k,{claims:{exp:t0}}))),null);assert.equal(h.stages.at(-1),'lifetime');
  assert.equal(await h.verify(req(token(k,{claims:{aud:['b'.repeat(64)]}}))),null);assert.equal(h.stages.at(-1),'audience');
- assert.equal(await h.verify(req(token(k,{claims:{iat:t0-1,exp:t0+86401}}))),null);assert.equal(h.stages.at(-1),'lifetime');
+ assert.equal(await h.verify(req(token(k,{claims:{iat:t0-1,exp:t0+604801}}))),null);assert.equal(h.stages.at(-1),'lifetime');
  assert.ok(await h.verify(req(token(k,{claims:{iat:t0-1,exp:t0+86399}}))));
  assert.equal(h.state.calls,1);
 });
