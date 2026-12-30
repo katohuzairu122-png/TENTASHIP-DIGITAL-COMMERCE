@@ -9,7 +9,11 @@ WIDTHS = [(str(w), w, 900 if w >= 768 else 844) for w in (320, 360, 390, 768, 12
 def admin_go(page, target):
     page.locator('#admin-nav').wait_for(state='visible', timeout=25000)
     if page.locator('#admin-menu').is_visible(): page.locator('#admin-menu').click()
-    page.locator('#admin-nav [data-admin-target=%s]' % target).click()
+    link = page.locator('#admin-nav [data-admin-target=%s]' % target)
+    if not link.is_visible():
+        link.locator('xpath=..').locator('a').first.click()
+        if page.locator('#admin-menu').is_visible(): page.locator('#admin-menu').click()
+    link.click()
 
 
 def check(n, c): ok.append(bool(c)); print(('PASS ' if c else 'FAIL ') + n, flush=True); assert c, n
@@ -53,8 +57,8 @@ with sync_playwright() as p:
     pg.get_by_role('button', name='Sign in with MFA').click(); expect(pg.locator('#trust-centre')).to_be_visible(timeout=25000); pg.wait_for_timeout(2500)
     for label, w, h in WIDTHS:
         pg.set_viewport_size({'width': w, 'height': h}); admin_go(pg, 'trust-centre'); pg.wait_for_timeout(500)
-        check(f'{label} admin overview shows tiles, measured health rows and lifecycle', pg.locator('.tc-tile').count() >= 4 and pg.locator('#tc-health .r02-row').count() >= 4 and pg.locator('#tc-lifecycle .r02-row').count() == 7)
-        check(f'{label} admin overview fits viewport', fits(pg)); pg.locator('#tc-counts').scroll_into_view_if_needed(); pg.screenshot(path=str(out / f'p08-admin-dashboard-{label}.png'))
+        check(f'{label} admin overview shows tiles, measured health rows and lifecycle', pg.locator('#module-tiles .module-tile').count() >= 4 and pg.locator('#tc-health .r02-row').count() >= 4 and pg.locator('#tc-lifecycle .r02-row').count() == 7)
+        check(f'{label} admin overview fits viewport', fits(pg)); pg.locator('#module-tiles').scroll_into_view_if_needed(); pg.screenshot(path=str(out / f'p08-admin-dashboard-{label}.png'))
         admin_go(pg, 'infrastructure-centre'); pg.locator('#infrastructure-centre details:not([open])').filter(has_text='Runtime health').locator('summary').click() if pg.locator('#infrastructure-centre details:not([open])').filter(has_text='Runtime health').count() else None; pg.locator('#tc-health').scroll_into_view_if_needed(); pg.screenshot(path=str(out / f'p12-health-{label}.png')); admin_go(pg, 'lifecycle-centre'); pg.locator('#tc-lifecycle').scroll_into_view_if_needed(); pg.screenshot(path=str(out / f'p13-lifecycle-{label}.png'))
         admin_go(pg, 'review-centre'); pg.locator('#review-centre').scroll_into_view_if_needed(); pg.get_by_role('button', name='Refresh all').click(); pg.wait_for_timeout(1500); pg.locator('#review-centre').get_by_role('button').filter(has_text='Alpha').first.click(); expect(pg.locator('#review-detail')).to_contain_text('Status: Pending', timeout=20000); pg.wait_for_timeout(600)
         check(f'{label} publication approval shows approve, return for correction and reject', pg.locator('#review-detail').get_by_role('button', name='Approve', exact=True).count() == 1); pg.locator('#review-detail').scroll_into_view_if_needed(); pg.screenshot(path=str(out / f'p09-publication-approval-{label}.png'))

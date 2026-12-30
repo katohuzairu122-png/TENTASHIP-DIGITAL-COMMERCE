@@ -407,3 +407,31 @@ button.r02-row::after{margin-left:auto;flex:none}[dir=rtl] button.r02-row::after
 .admin-console #promo-new[hidden],.admin-console #promo-editor[hidden],.admin-console #media-preview[hidden]{display:none!important}
 /* Display-only rows (health, lifecycle) draw no arrow: the arrow is border-drawn, so emptying its content is not enough. */
 .r02-row.no-chev::after{display:none}
+
+/* TCDC-ADMIN-UX-R02: module headers, grouped sidebar, mobile quick links */
+.admin-console .admin-shell .admin-nav-group{gap:2px}
+.admin-console .admin-nav-group:not(.current) .admin-sub{display:none}
+.admin-console .admin-nav a.admin-sub{margin-left:14px;font-size:.9rem;min-height:40px}
+.admin-console .admin-shell .admin-nav a{border-color:transparent;background:transparent;color:var(--r-text)}
+.admin-console .admin-shell .admin-nav a[aria-current=page]{background:#236360;color:#fff}
+.admin-console .admin-shell .admin-nav-group.current>a:not(.admin-sub):not([aria-current]){border-color:#236360}
+.admin-console #module-head{grid-column:1/-1;min-width:0}
+.admin-console #module-head[hidden],.admin-console #admin-bottom[hidden]{display:none!important}
+.admin-console #module-title{margin:0 0 4px}
+.admin-console #module-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.admin-console .module-tile{display:flex;flex-direction:column;gap:6px;padding:14px;border:1px solid var(--r-line);border-radius:10px;background:var(--r-card);color:var(--r-muted);text-decoration:none;overflow-wrap:anywhere}
+.admin-console .module-tile b{font-size:1.35rem;color:var(--r-text)}
+.admin-console a.module-tile:hover{border-color:var(--r-accent)}
+.admin-console #module-rows-title{margin:16px 0 8px;font-size:.82rem;text-transform:uppercase;letter-spacing:.04em;color:var(--r-accent)}
+.admin-console .module-row{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:48px;margin:0 0 8px;padding:10px 14px;border:1px solid var(--r-line);border-radius:8px;background:var(--r-card);color:var(--r-text);text-align:left;font:inherit;cursor:pointer}
+.admin-console .module-row::after{content:'>';color:var(--r-accent);margin-left:10px}
+.admin-console #tc-counts:empty{display:none}
+.admin-console #admin-bottom{display:flex;gap:4px;position:sticky;bottom:0;z-index:4;margin-top:16px;padding:6px 0;background:var(--r-bg);border-top:1px solid var(--r-line)}
+.admin-console #admin-bottom a{flex:1;display:flex;justify-content:center;align-items:center;min-height:44px;color:var(--r-muted);text-decoration:none}
+.admin-console #admin-bottom a[aria-current=page]{color:var(--r-accent);font-weight:700}
+@media(min-width:900px){.admin-console #admin-bottom{display:none}}
+.admin-console #main:has(#workspace:not([hidden]))>header p{display:none}
+.admin-console #main:has(#workspace:not([hidden]))>header h1{font-size:1.15rem;margin:8px 0}
+.admin-console #main:has(#workspace:not([hidden]))>.tcdc-workspace-links{margin:8px 0;padding-bottom:8px}
+.admin-console .admin-toolbar{margin:6px 0}
+.admin-console #admin-role{margin:0}
