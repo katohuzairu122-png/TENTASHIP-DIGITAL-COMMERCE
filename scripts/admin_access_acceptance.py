@@ -12,7 +12,11 @@ srv = subprocess.Popen(['node', 'scripts/uat02/serve.mjs'], stdin=subprocess.PIP
 def admin_go(page, target):
     page.locator('#admin-nav').wait_for(state='visible', timeout=25000)
     if page.locator('#admin-menu').is_visible(): page.locator('#admin-menu').click()
-    page.locator('#admin-nav [data-admin-target=%s]' % target).click()
+    link = page.locator('#admin-nav [data-admin-target=%s]' % target)
+    if not link.is_visible():  # sub-pages open from their group's main link
+        link.locator('xpath=..').locator('a').first.click()
+        if page.locator('#admin-menu').is_visible(): page.locator('#admin-menu').click()
+    link.click()
 
 
 def line():

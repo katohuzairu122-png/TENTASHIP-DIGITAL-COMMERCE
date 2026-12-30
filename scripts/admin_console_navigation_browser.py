@@ -46,14 +46,18 @@ with sync_playwright() as pw:
         expect(p.locator('#access-panel')).to_be_hidden()
     def go(target):
         if p.locator('#admin-menu').is_visible():p.locator('#admin-menu').click()
-        p.locator('#admin-nav a[data-admin-target='+target+']').click()
+        link=p.locator('#admin-nav a[data-admin-target='+target+']')
+        if not link.is_visible():
+            link.locator('xpath=..').locator('a').first.click()
+            if p.locator('#admin-menu').is_visible():p.locator('#admin-menu').click()
+        link.click()
         if p.locator('#admin-menu').is_visible():expect(p.locator('#admin-menu-list')).to_be_hidden()
     login('operator@example.test')
     expect(p.locator('#admin-menu')).to_be_visible();expect(p.locator('#admin-menu-list')).to_be_hidden()
     p.locator('#admin-menu').click();expect(p.locator('#admin-menu-list')).to_be_visible()
-    expect(p.locator('#admin-nav a[data-admin-target=promotion-panel]')).to_be_visible()
+    assert p.locator('#admin-nav a[data-admin-target=promotion-panel]').get_attribute('hidden') is None
     expect(p.locator('#admin-nav a[data-admin-target=media-library]')).to_be_visible()
-    expect(p.locator('#admin-nav a[data-admin-target=owner-administration]')).to_be_visible()
+    assert p.locator('#admin-nav a[data-admin-target=owner-administration]').get_attribute('hidden') is None
     assert p.evaluate('document.documentElement.scrollWidth <= innerWidth')
     p.keyboard.press('Escape');p.locator('#admin-nav a[data-admin-target=trust-centre]').press('Escape');expect(p.locator('#admin-menu-list')).to_be_hidden()
     expect(p.locator('#trust-centre')).to_be_visible()
@@ -77,7 +81,7 @@ with sync_playwright() as pw:
     p.locator('#business-search').fill('missing')
     expect(p.locator('#business-empty')).to_be_visible()
     go('trust-centre')
-    p.locator('#tc-counts a[data-admin-target=review-centre]').click()
+    p.locator('#module-tiles a[data-admin-target=review-centre]').click()
     expect(p.locator('#review-centre')).to_be_visible()
     expect(p.locator('#trust-centre')).to_be_hidden()
     go('business-verification')
