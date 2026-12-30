@@ -91,3 +91,20 @@ test('offline binding SQL cannot silently select or transfer the founding owner'
  assert.equal(await db.prepare("SELECT count(*) n FROM platform_events WHERE action='owner.bind'").first('n'),1);
  assert.equal((await listOwnerAdministrators(db,key,token)).owner_account_id,OWNER);
 });
+
+test('founder self-profile rename requires fresh MFA, preserves role and identity, audits and ends sessions',async t=>{
+ const {db,key,token,otherToken,change}=await fixture(t);
+ const self={action:'profile',account_id:OWNER,expected_revision:1,label:'Updated owner'};
+ await assert.rejects(change({...self,account_id:OTHER}),{message:'platform_forbidden'});
+ await assert.rejects(changeOwnerAdministrator(db,key,otherToken,self,'fixture'),{message:'platform_forbidden'});
+ await assert.rejects(change({...self,password:'incorrect-password'}),{message:'invalid_credentials'});
+ await assert.rejects(change({...self,expected_revision:2}),{message:'platform_forbidden_or_stale'});
+ const r=await change(self);assert.equal(r.revision,2);assert.equal(r.event,'account.profile_change');
+ const row=await db.prepare('SELECT label,email,role,state FROM institutional_accounts WHERE id=?').bind(OWNER).first();
+ assert.equal(row.label,'Updated owner');assert.equal(row.email,'owner@example.invalid');assert.equal(row.role,'operator');assert.equal(row.state,'pending_mfa');
+ assert.equal(await db.prepare('SELECT count(*) n FROM institutional_sessions WHERE account_id=?').bind(OWNER).first('n'),0);
+ assert.equal(await db.prepare("SELECT count(*) n FROM institutional_mfa_factors WHERE account_id=? AND state='confirmed'").bind(OWNER).first('n'),1);
+ assert.equal(await db.prepare("SELECT count(*) n FROM platform_events WHERE action='account.profile_change' AND target=? AND actor=?").bind(OWNER,'institutional:'+OWNER).first('n'),1);
+ assert.equal(await db.prepare("SELECT value FROM system_metadata WHERE key='institutional_owner_account_id'").first('value'),OWNER);
+ await assert.rejects(listOwnerAdministrators(db,key,token),{message:'platform_authentication_required'});
+});
