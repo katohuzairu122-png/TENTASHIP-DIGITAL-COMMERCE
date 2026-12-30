@@ -16,6 +16,11 @@ class WorkflowShape(unittest.TestCase):
         self.assertRegex(TXT, r'source_commit:\n(?:        .*\n)*?        required: true')
         self.assertRegex(TXT, r'default: verify-only')
         self.assertIn('DEPLOY TO STAGING', TXT); self.assertIn('default_branch', TXT); self.assertIn('check-runs', TXT)
+    def test_deploys_only_the_current_tip_and_derives_release_values(self):
+        self.assertIn('[ "$SRC" = "${{ github.sha }}" ]', TXT); self.assertIn('Reject a commit superseded while waiting for approval', TXT)
+        self.assertIn('export RELEASE_PIN_FILE="$RUNNER_TEMP/RELEASE.run.pin"', TXT)
+        step = TXT[TXT.index("Record this run's release values"):TXT.index('Unpack the exact source')]
+        self.assertNotRegex(step, r's/\^(ASSET_COUNT|MIGRATION)')  # those stay as reviewed in the committed file
     def test_secrets_only_from_environment_and_never_echoed(self):
         txt = TXT
         for s in ('CLOUDFLARE_API_TOKEN', 'TCDC_NAMESPACE', 'TCDC_ACCESS_AUD'): self.assertIn('secrets.' + s, txt)

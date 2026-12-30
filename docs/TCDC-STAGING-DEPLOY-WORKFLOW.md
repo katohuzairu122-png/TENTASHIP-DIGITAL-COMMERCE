@@ -8,9 +8,10 @@ Git Bash prompts with GitHub's Environment approval, and keeps `scripts/staging-
 
 ## Gates, in order (the run stops at the first failure)
 1. **authorize job** — runs only from the default branch; `source_commit` is a full 40-hex SHA; `deploy` needs the exact text `DEPLOY TO STAGING`;
-   the commit must be an ancestor of the default branch; hosted CI must be completed and green on both the release commit and the pins commit.
+   the commit must be an ancestor of the default branch; the commit must be the current tip of the default branch; hosted CI must be completed and green on it.
 2. **`staging` Environment approval** — required reviewers (Owner) before the deploy job receives any secret.
-3. Secrets present (values masked, never printed); `RELEASE.pin` `SOURCE_COMMIT` equals the requested commit.
+3. After approval, the run stops if the default branch has moved. Secrets present (values masked, never printed). No pins-only pull request is needed: the run takes
+   the commit and bundle hash from itself, and the asset count and migration hashes from the reviewed `RELEASE.pin`.
 4. Package built twice from the commit; byte-identical Worker bundle required; `verify_release_package.py`; `sha256sum -c SHA256SUMS`.
 5. **Preflight (read-only)**: bundle hash = pin; 0042/0043 bytes = pins; Cloudflare account = INFINICUS; live ledger is exactly 41 (before) or 43 (already
    migrated) receipts, every receipt hash equals source bytes, 0 foreign-key violations; live Worker version starts with `STAGING_BASELINE_VERSION_PREFIX`;
@@ -29,7 +30,8 @@ Git Bash prompts with GitHub's Environment approval, and keeps `scripts/staging-
 1. Environments → **New environment `staging`**: add yourself as *Required reviewer*; restrict deployment branches to `main`.
 2. Environment **secrets**: `CLOUDFLARE_API_TOKEN` (least privilege: Workers Scripts Edit, D1 Edit, R2 Read/Edit and Account Settings Read, scoped to the INFINICUS staging resources only — create a *new* token; never reuse one pasted in chat), `TCDC_NAMESPACE`, `TCDC_ACCESS_AUD`.
 3. Environment **variable** `STAGING_BASELINE_VERSION_PREFIX` = first 8 characters of the live Worker version (currently `82cf3c08`).
-4. Merge PR #82, then a pins-only change filling `SOURCE_COMMIT` and `BUNDLE_SHA256` in `scripts/staging-exec-final/RELEASE.pin` from the *Staging release package* artifact.
+4. Merge the reviewed change into `main` and wait for hosted CI. `RELEASE.pin` needs a change only when a migration or the asset count changes
+   (its `SOURCE_COMMIT` and `BUNDLE_SHA256` are used only by the manual fallback scripts).
 5. Actions → *TCDC staging deploy* → Run workflow on `main`: first `verify-only`, review the evidence, then `deploy` with the typed confirmation.
 
 ## Recovery and rollback (MFA-safe)
