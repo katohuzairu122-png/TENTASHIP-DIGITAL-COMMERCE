@@ -21,6 +21,13 @@ test('owner-run provisioning to a working console, then recovery',async t=>{
   const call=async(p,d,tok,m)=>{const r=await app(new Request('http://127.0.0.1'+p,{method:m??(d===undefined?'GET':'POST'),headers:{...(tok?{Authorization:'Bearer '+tok}:{}),...(d===undefined?{}:{'Content-Type':'application/json'})},...(d===undefined?{}:{body:JSON.stringify(d)})}));return {status:r.status,body:await r.json()};};
   const apply=async(p)=>{await db.batch(p.statements.map(s=>db.prepare(s)));return p.plan;};
   const email='owner@example.invalid',pw1='synthetic-owner-pass-1',pw2='synthetic-owner-pass-2';
+  // All canonical administration and governance page URLs serve the corresponding shell.
+  for(const path of ['/platform','/platform/profile','/platform/settings','/platform/administrators','/platform/businesses','/platform/verification','/platform/publication-reviews','/platform/lifecycle','/platform/reports','/platform/customer-cases','/platform/announcements','/platform/promotions','/platform/incidents','/platform/audit','/platform/infrastructure','/platform/governance','/platform/governance/incidents','/platform/governance/privacy','/platform/governance/policies','/platform/governance/audit']){
+    const get=await app(new Request('http://127.0.0.1'+path));assert.equal(get.status,200,path);assert.match(get.headers.get('content-type'),/text\/html/);assert.match(await get.text(),/Administrator access/);
+    const head=await app(new Request('http://127.0.0.1'+path,{method:'HEAD'}));assert.equal(head.status,200);assert.equal(await head.text(),'');
+    assert.equal((await app(new Request('http://127.0.0.1'+path,{method:'POST'}))).status,405);
+  }
+  assert.equal((await app(new Request('http://127.0.0.1/platform/not-a-workspace'))).status,404);
   // No account yet: a clear generic failure, nothing leaked, and the public posture is readable.
   assert.equal((await call('/api/v1/institutional/login',{email,password:pw1,code:'123456'})).status,401);
   assert.deepEqual((await call('/api/v1/institutional/status')).body,{named_authority:false,legacy_access_available:false});
