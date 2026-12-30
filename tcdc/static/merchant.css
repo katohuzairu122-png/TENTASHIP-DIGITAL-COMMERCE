@@ -383,5 +383,27 @@ button.r02-row::after{margin-left:auto;flex:none}[dir=rtl] button.r02-row::after
 .gov-record h3{margin-top:0}.gov-record dl{display:grid;grid-template-columns:1fr 2fr;gap:5px}.gov-record dd{margin:0;overflow-wrap:anywhere}
 .gov-record pre{white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:767px){.admin-console .admin-nav-group{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Admin layout: persistent sidebar on wide screens, hamburger drawer on phones; one workspace on screen at a time. */
+.admin-console #admin-menu{display:none}
+.admin-console #admin-menu-list{display:flex;flex-direction:column;gap:12px}
+.admin-console .admin-shell .admin-nav-group{grid-template-columns:minmax(0,1fr);gap:4px}
+.admin-console .admin-shell .admin-nav a{justify-content:flex-start;text-align:left}
+.admin-console .admin-shell>#workspace{min-width:0;margin-top:0}
+@media(min-width:900px){
+ .admin-console #main:has(.admin-shell){max-width:1180px}
+ .admin-console .admin-shell{display:grid;grid-template-columns:230px minmax(0,1fr);gap:20px;align-items:start}
+ .admin-console .admin-shell>#admin-nav[hidden]+#workspace{grid-column:1/-1}
+ .admin-console .admin-shell>.admin-nav{position:sticky;top:52px;max-height:calc(100vh - 64px);overflow:auto;margin:0;padding-right:4px}
+}
+@media(max-width:899px){
+ .admin-console .admin-nav{margin:8px 0;gap:8px}
+ .admin-console #admin-menu{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;margin:0;font-weight:700}
+ .admin-console #admin-menu-list{display:none}
+ .admin-console .admin-nav.open #admin-menu-list{display:flex;flex-direction:column;gap:12px}
+}
+.admin-console .promo-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.admin-console .promo-stats p{margin:0;padding:12px;border:1px solid var(--r-line);border-radius:8px;background:var(--r-card);font-weight:700}
+.admin-console #promo-new{width:100%;min-height:48px}
+.admin-console #promo-new[hidden],.admin-console #promo-editor[hidden],.admin-console #media-preview[hidden]{display:none!important}
 /* Display-only rows (health, lifecycle) draw no arrow: the arrow is border-drawn, so emptying its content is not enough. */
 .r02-row.no-chev::after{display:none}

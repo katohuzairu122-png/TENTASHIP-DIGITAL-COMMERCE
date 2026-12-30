@@ -190,16 +190,21 @@ test('P4 named operator uploads, previews, publishes and withdraws through the r
   // Poll from the test runner: in-page waitForFunction may use eval under the strict CSP.
   const until=async(fn)=>{for(let i=0;i<100;i++){if(await fn())return;await new Promise(r=>setTimeout(r,100));}assert.fail('Rendered media did not become ready');};
   admin.on('dialog',d=>d.accept());
+  const go=async(target)=>{if(await admin.locator('#admin-menu').isVisible())await admin.click('#admin-menu');await admin.click('#admin-nav a[data-admin-target='+target+']');};
   await admin.goto(base+'/platform/promotions',{waitUntil:'domcontentloaded'});
   assert.equal(await admin.locator('#promotion-panel').isVisible(),false);
   await admin.fill('#institutional-email',account.email);await admin.fill('#institutional-password',account.password);
   await admin.fill('#institutional-code',totp(account.seed,Math.floor(Date.now()/30000)));
   await admin.locator('#named-login button').click();await admin.waitForSelector('#promo-count:has-text("0 / 5")');
+  await go('media-library');
   await customer.goto(base+'/discover',{waitUntil:'domcontentloaded'});
   assert.equal(await customer.locator('#featured').isVisible(),false);
-  await admin.locator('#promo-file').setInputFiles({name:'banner.png',mimeType:'image/png',buffer:png()});
+  const photo=Buffer.from(await admin.evaluate(async()=>{const c=document.createElement('canvas');c.width=2400;c.height=1800;const x=c.getContext('2d'),d=x.createImageData(c.width,c.height);let n=1;for(let i=0;i<d.data.length;i+=4){n=(n*48271)%2147483647;d.data[i]=n&255;d.data[i+1]=(n>>8)&255;d.data[i+2]=(n>>16)&255;d.data[i+3]=255;}x.putImageData(d,0,0);return c.toDataURL('image/jpeg',0.95).split(',')[1];}),'base64');
+  assert.ok(photo.length>524288);
+  await admin.locator('#promo-file').setInputFiles({name:'phone.jpg',mimeType:'image/jpeg',buffer:photo});
   await admin.fill('#promo-alt','Synthetic welcome banner');await admin.locator('#promo-upload button').click();
-  await admin.waitForSelector('#promo-status:has-text("Media uploaded")');
+  await admin.waitForSelector('#media-status:has-text("Media uploaded")');
+  await admin.locator('#media-list article').filter({hasText:'Synthetic welcome banner'}).getByRole('button',{name:'Use in a new promotion'}).click();
   await admin.fill('#promo-title-input','P4 browser test');await admin.fill('#promo-body','Welcome to our catalogue');await admin.fill('#promo-reason','Local synthetic test');
   await admin.click('#promo-preview-button');await admin.waitForSelector('#promo-preview img');
   await until(()=>admin.locator('#promo-preview img').evaluate(m=>m.naturalWidth>0));
@@ -219,8 +224,10 @@ test('P4 named operator uploads, previews, publishes and withdraws through the r
   assert.equal(await customer.locator('#featured').isVisible(),false);
   assert.equal(await customer.locator('#featured-promotions article').count(),0);
   // This P3 fixture passes structural inspection but intentionally has no decodable frames. A failed video must retain its poster and text.
+  await go('media-library');
   await admin.locator('#promo-file').setInputFiles({name:'clip.mp4',mimeType:'video/mp4',buffer:mp4()});
-  await admin.fill('#promo-alt','Synthetic video poster fallback');await admin.locator('#promo-upload button').click();await admin.waitForSelector('#promo-status:has-text("Media uploaded")');
+  await admin.fill('#promo-alt','Synthetic video poster fallback');await admin.locator('#promo-upload button').click();await admin.waitForSelector('#media-status:has-text("Media uploaded")');
+  await admin.locator('#media-list article').filter({hasText:'Synthetic video poster fallback'}).getByRole('button',{name:'Use in a new promotion'}).click();
   await admin.selectOption('#promo-poster',{index:1});await admin.fill('#promo-title-input','P4 video fallback');await admin.fill('#promo-reason','Video test');
   await admin.click('#promo-preview-button');await admin.waitForSelector('#promo-preview img');await until(()=>admin.locator('#promo-preview img').evaluate(m=>m.naturalWidth>0));
   await admin.click('#promo-save');await admin.waitForSelector('#promo-status:has-text("Draft saved")');

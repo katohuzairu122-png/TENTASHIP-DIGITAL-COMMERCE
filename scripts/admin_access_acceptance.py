@@ -9,6 +9,12 @@ out = pathlib.Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)
 bname = os.environ.get('TCDC_BROWSER', 'chromium')
 env = dict(os.environ, TCDC_NO_OPERATOR='1', TCDC_OWNER_CONTROL='1')
 srv = subprocess.Popen(['node', 'scripts/uat02/serve.mjs'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
+def admin_go(page, target):
+    page.locator('#admin-nav').wait_for(state='visible', timeout=25000)
+    if page.locator('#admin-menu').is_visible(): page.locator('#admin-menu').click()
+    page.locator('#admin-nav [data-admin-target=%s]' % target).click()
+
+
 def line():
     while True:
         l = srv.stdout.readline()
@@ -84,7 +90,7 @@ try:
         page.locator('#institutional-password').fill(PW); page.get_by_label('Authenticator code', exact=True).fill(code_for(seed)); page.get_by_role('button', name='Sign in with MFA').click()
         expect(page.locator('#authority-panel')).to_be_visible(timeout=25000); shot(page, 'a05-authority-step.png')
         check('console stays closed until named authority is on', not page.locator('#review-centre').is_visible())
-        page.get_by_role('button', name='Turn on named authority').click(); page.locator('#admin-nav [data-admin-target=review-centre]').click(); expect(page.locator('#review-centre')).to_be_visible(timeout=25000); expect(page.locator('#review-counts')).to_contain_text('Pending', timeout=25000)
+        page.get_by_role('button', name='Turn on named authority').click(); admin_go(page, 'review-centre'); expect(page.locator('#review-centre')).to_be_visible(timeout=25000); expect(page.locator('#review-counts')).to_contain_text('Pending', timeout=25000)
         check('Control Console opens for the named operator', page.locator('#workspace').is_visible())
         shot(page, 'a06-console.png')
         page.reload(); check('legacy access stays hidden after named authority is on', not page.locator('#legacy-access').is_visible())
