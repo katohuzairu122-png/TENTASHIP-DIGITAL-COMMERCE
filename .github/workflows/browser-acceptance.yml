@@ -42,7 +42,17 @@ jobs:
         run: python scripts/pcom_b07_browser.py
       - name: Administrator console task navigation and feedback (synthetic, Chromium)
         if: always() && !cancelled() && steps.browser_setup.outcome == 'success'
+        env:
+          TCDC_ADMIN_SCREENSHOTS: ${{ runner.temp }}/admin-redesign
         run: python scripts/admin_console_navigation_browser.py
+      - name: Upload synthetic administration redesign screenshots
+        if: always() && !cancelled() && steps.browser_setup.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: tcdc-admin-redesign-synthetic
+          path: ${{ runner.temp }}/admin-redesign/*.png
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Public discovery and administration
         if: always() && !cancelled() && steps.browser_setup.outcome == 'success'
         run: python scripts/com_mvp_release_browser.py
