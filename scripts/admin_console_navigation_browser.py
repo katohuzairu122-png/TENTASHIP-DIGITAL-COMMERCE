@@ -7,7 +7,8 @@ trust=[dict(id=b['id'],name=b['name'],live=False,governance_state='normal',verif
 def handler(route):
     req=route.request
     path=req.url.split('admin.example.test',1)[-1].split('?')[0]
-    if path=='/platform': return route.fulfill(status=200,content_type='text/html',body=(root/'platform.html').read_text())
+    if path.startswith('/platform/governance'): return route.fulfill(status=200,content_type='text/html',body=(root/'governance.html').read_text())
+    if path.startswith('/platform'): return route.fulfill(status=200,content_type='text/html',body=(root/'platform.html').read_text())
     if path.startswith('/assets/'):
         f=root/path.rsplit('/',1)[-1]
         if f.exists(): return route.fulfill(status=200,content_type='text/javascript' if f.suffix=='.js' else 'text/css',body=f.read_text())
@@ -16,9 +17,10 @@ def handler(route):
     if path=='/api/v1/institutional/login':
         state['role']='auditor' if 'auditor' in (req.post_data or '') else 'operator'
         return send({'access_token':'tcdc_inst_synthetic'})
-    if path=='/api/v1/institutional/session':return send({'role':state['role'],'platform_authority':True,'permissions':['overview.read']})
+    if path=='/api/v1/institutional/session':return send({'role':state['role'],'platform_authority':True,'permissions':['overview.read','incidents.read','privacy.read','policies.read','audit.read']+(['incidents.write','privacy.write','policies.write','policy_review.write'] if state['role']=='operator' else []),'label':'Synthetic admin','email':'operator@example.test'})
     if path=='/api/v1/institutional/logout':return send({})
-    if path=='/api/v1/institutional/owner/administrators':return send({'roles':{'auditor':['overview.read']},'items':[],'session_expires_at':time.time()+500})
+    if path=='/api/v1/institutional/owner/administrators':return send({'roles':{'auditor':['overview.read']},'items':[dict(id='a'*32,email='operator@example.test',label='Synthetic owner',role='operator',founding_owner=True,state='pending_mfa',factor_state='confirmed',live_sessions=1,revision=1)]+[dict(id=str(i)*32,email=f'delegate{i}@example.test',label=f'Delegate {i}',role='auditor',founding_owner=False,state='pending_mfa',factor_state='confirmed',live_sessions=1,revision=1) for i in range(1,8)],'session_expires_at':time.time()+500}) if state['role']=='operator' else send({'error':'platform_forbidden'},403)
+    if path.endswith('/administrators/change') and req.post_data_json['action']=='profile':return send({'id':'a'*32,'revision':2})
     key=path.removeprefix('/api/v1/platform/')
     if req.method!='GET':
         if key=='controls':
@@ -26,7 +28,7 @@ def handler(route):
             state['mutations'].append(key);state['controls']=req.post_data_json['orders_paused'];state['rev']+=1;return send({})
         if key=='announcements':state['mutations'].append(key);return send({})
         return send({'error':'not_found'},404)
-    data={'overview':{'actor':{'role':state['role']}},'controls':{'revision':state['rev'],'orders_paused':state['controls'],'requests_paused':False},'businesses':{'items':businesses},'incidents':{'items':[]},'audit':{'items':[]},'publication-reviews':{'counts':{'pending':1,'approved':0,'corrections':0},'items':[]},'trust-overview':{'counts':dict(businesses=2,published=0,pending_reviews=1,suspended=0,verified=0,open_reports=0,unresolved_disputes=0,escalated_disputes=0,open_incidents=0),'health':[{'label':'Database','status':'ok','evidence':'Synthetic fixture'}]},'trust-businesses':{'items':trust},'reports':{'items':[]},'disputes':{'items':[]},'announcements':{'items':[]},'promotions':{'live':0,'live_limit':5,'promotions':[]},'promotion-media':{'media':[],'limit':80}}
+    data={'overview':{'actor':{'role':state['role']}},'controls':{'revision':state['rev'],'orders_paused':state['controls'],'requests_paused':False},'businesses':{'items':businesses},'incidents':{'items':[]},'audit':{'items':[]},'audit-page/0':{'items':[],'next_cursor':0,'has_more':False},'privacy-cases':{'items':[]},'policy-drafts':{'items':[]},'publication-reviews':{'counts':{'pending':1,'approved':0,'corrections':0},'items':[]},'trust-overview':{'counts':dict(businesses=2,published=0,pending_reviews=1,suspended=0,verified=0,open_reports=0,unresolved_disputes=0,escalated_disputes=0,open_incidents=0),'health':[{'label':'Database','status':'ok','evidence':'Synthetic fixture'}]},'trust-businesses':{'items':trust},'reports':{'items':[]},'disputes':{'items':[]},'announcements':{'items':[]},'promotions':{'live':0,'live_limit':5,'promotions':[]},'promotion-media':{'media':[],'limit':80}}
     if key in data:return send(data[key])
     return send({'error':'not_found'},404)
 with sync_playwright() as pw:
@@ -46,7 +48,18 @@ with sync_playwright() as pw:
     expect(p.locator('#admin-nav a[data-admin-target=promotion-panel]')).to_be_visible()
     expect(p.locator('#admin-nav a[data-admin-target=owner-administration]')).to_be_visible()
     assert p.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    expect(p.locator('#trust-centre')).to_be_visible()
+    expect(p.locator('#business-governance')).to_be_hidden()
+    p.locator('#admin-nav a[data-admin-target=owner-administration]').click()
+    expect(p.locator('#owner-count')).to_contain_text('8 / 1,000')
+    p.locator('#owner-search').fill('Delegate 7');expect(p.locator('#owner-admin-list .admin-record:visible')).to_have_count(1)
+    expect(p.locator('#owner-admin-list .admin-record:visible')).to_contain_text('Delegate 7')
+    p.locator('#admin-nav a[data-admin-target=profile-centre]').click()
+    expect(p.locator('#profile-edit')).to_be_visible()
+    expect(p.locator('#profile-label')).to_have_text('Synthetic admin')
     p.locator('#admin-nav a[data-admin-target=business-governance]').click()
+    assert p.url.endswith('/platform/businesses')
+    p.go_back();expect(p.locator('#profile-centre')).to_be_visible();p.go_forward()
     expect(p.locator('#business-governance')).to_be_visible()
     expect(p.locator('#trust-centre')).to_be_hidden()
     p.locator('#business-search').fill('salon')
@@ -80,16 +93,24 @@ with sync_playwright() as pw:
     p.locator('#logout').click()
     expect(p.locator('#admin-nav')).to_be_hidden();expect(p.locator('#workspace')).to_be_hidden()
     expect(p.locator('#an-title')).to_have_value('');expect(p.locator('#an-preview')).to_be_hidden()
+    p.goto('https://admin.example.test/platform/settings')
     login('auditor@example.test')
+    expect(p.locator('#system-controls')).to_be_visible()
     expect(p.locator('#admin-nav a[data-admin-target=promotion-panel]')).to_be_hidden()
     expect(p.locator('#admin-nav a[data-admin-target=owner-administration]')).to_be_hidden()
     p.locator('#admin-nav a[data-admin-target=system-controls]').click()
     expect(p.locator('#orders')).to_be_disabled()
     expect(p.get_by_role('button',name='Save controls')).to_be_disabled()
     p.set_viewport_size({'width':1280,'height':800})
-    p.locator('#admin-nav a[data-admin-target=all]').click()
+    p.locator('#admin-nav a[data-admin-target=trust-centre]').click()
     expect(p.locator('#trust-centre')).to_be_visible()
     assert p.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    p.goto('https://admin.example.test/platform/governance/privacy')
+    p.locator('#institutional-email').fill('auditor@example.test');p.locator('#institutional-password').fill('synthetic-password');p.locator('#institutional-code').fill('123456');p.get_by_role('button',name='Sign in with MFA').click()
+    expect(p.locator('#gov-privacy')).to_be_visible();expect(p.locator('#gov-privacy-list')).to_contain_text('No records found')
+    p.locator('[data-page=policies]').click();expect(p.locator('#gov-policies')).to_be_visible();expect(p.locator('#gov-draft')).to_be_hidden()
+    p.locator('[data-page=audit]').click();expect(p.locator('#gov-audit-list')).to_contain_text('No records found');p.go_back();expect(p.locator('#gov-policies')).to_be_visible()
+    p.locator('#clear').click();expect(p.locator('#workspace')).to_be_hidden()
     assert not errors,errors
     b.close()
 print('PASS: desktop/mobile navigation and tiles, search, cancellation, stale/success controls, logout draft cleanup, auditor restrictions and no uncaught page errors')
