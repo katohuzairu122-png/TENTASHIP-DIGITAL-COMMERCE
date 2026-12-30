@@ -3,8 +3,10 @@
 const EMAIL=/^[a-z0-9.!#$%&'*+/=?^_{}|~-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
 const HOST='commerce-staging.tentaship.com';
 const ISSUER='https://infinicus-security-preview-pages.cloudflareaccess.com';
-// Owner-approved restricted Access session ceiling (2026-12-27). This is independent of application/MFA sessions.
+// Owner-approved Access session ceilings: restricted production 24h (2026-12-27), staging 7 days (2026-12-30).
+// Both are independent of application and MFA sessions.
 export const ACCESS_MAX_LIFETIME_SECONDS=24*60*60;
+export const STAGING_ACCESS_MAX_LIFETIME_SECONDS=7*24*60*60;
 const deny=()=>null;
 function need(ok){if(!ok)throw Error('staging_access_denied');}
 function decode(s){
@@ -37,14 +39,14 @@ export function stagingConfig(env){
   need(typeof env.TCDC_PRODUCTION_ACCESS_EMAILS==='string'&&env.TCDC_PRODUCTION_ACCESS_EMAILS.length<=8192);
   const list=JSON.parse(env.TCDC_PRODUCTION_ACCESS_EMAILS);
   need(Array.isArray(list)&&list.length>=1&&list.length<=20&&list.every(x=>typeof x==='string'&&x.length<=254&&EMAIL.test(x))&&new Set(list).size===list.length);
-  return {host:PRODUCTION_HOST,issuer:env.TCDC_ACCESS_ISSUER,audience:env.TCDC_ACCESS_AUD,emails:new Set(list)};
+  return {host:PRODUCTION_HOST,issuer:env.TCDC_ACCESS_ISSUER,audience:env.TCDC_ACCESS_AUD,emails:new Set(list),maxLifetime:ACCESS_MAX_LIFETIME_SECONDS};
  }
  need(env.TCDC_ENVIRONMENT==='staging'&&env.TCDC_RUNTIME==='restricted-staging-v1'&&env.TCDC_EXPIRY_ENABLED==='0');
  need(env.TCDC_STAGING_HOST===HOST&&env.TCDC_ACCESS_ISSUER===ISSUER&&/^[a-f0-9]{64}$/.test(env.TCDC_ACCESS_AUD??''));
  need(typeof env.TCDC_STAGING_ACCESS_EMAILS==='string'&&env.TCDC_STAGING_ACCESS_EMAILS.length<=8192);
  const emails=JSON.parse(env.TCDC_STAGING_ACCESS_EMAILS);
  need(Array.isArray(emails)&&emails.length>=1&&emails.length<=20&&emails.every(x=>typeof x==='string'&&x.length<=254&&EMAIL.test(x))&&new Set(emails).size===emails.length);
- return {host:HOST,issuer:ISSUER,audience:env.TCDC_ACCESS_AUD,emails:new Set(emails)};
+ return {host:HOST,issuer:ISSUER,audience:env.TCDC_ACCESS_AUD,emails:new Set(emails),maxLifetime:STAGING_ACCESS_MAX_LIFETIME_SECONDS};
 }
 // Accept a signed browser application cookie only when the assertion header
 // is absent. A present but invalid header must never fall back to a cookie.
@@ -121,7 +123,7 @@ export function createStagingBoundary(env,{fetchKeys=fetch,now=()=>Math.floor(Da
    stage='identity';
    need(p.type==='app'&&typeof p.sub==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(p.sub)&&typeof p.email==='string'&&cfg.emails.has(p.email.toLowerCase()));
    stage='lifetime';
-   need(Number.isSafeInteger(p.iat)&&Number.isSafeInteger(p.exp)&&p.iat<=t+30&&p.exp>t&&p.exp>p.iat&&p.exp-p.iat<=ACCESS_MAX_LIFETIME_SECONDS);
+   need(Number.isSafeInteger(p.iat)&&Number.isSafeInteger(p.exp)&&p.iat<=t+30&&p.exp>t&&p.exp>p.iat&&p.exp-p.iat<=cfg.maxLifetime);
    stage='not_before';
    if(Object.hasOwn(p,'nbf'))need(Number.isSafeInteger(p.nbf)&&p.nbf<=t+30&&p.nbf<p.exp);
    // Issuer and JWKS URL are fixed by configuration, never taken from the token.

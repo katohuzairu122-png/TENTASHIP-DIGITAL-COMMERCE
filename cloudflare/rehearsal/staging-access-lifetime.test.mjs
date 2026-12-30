@@ -14,15 +14,15 @@ function token(claims={},header={},privateKey=pair.privateKey){
 function req(jwt,{path='/merchant/orders',url='https://'+host,method='GET',headers={}}={}){
  return new Request(url+path,{method,headers:{...(jwt===undefined?{}:{'Cf-Access-Jwt-Assertion':jwt}),...headers}});
 }
-test('restricted staging accepts an exact signed 24h Access lifetime but rejects longer, expired and future tokens',async()=>{
+test('restricted staging accepts an exact signed 7-day Access lifetime but rejects longer, expired and future tokens',async()=>{
  const stages=[];let keyCalls=0;
  const verify=createStagingBoundary(env,{now:()=>t,fetchKeys:async()=>{keyCalls++;return Response.json({keys:[jwk]});},onDenied:s=>stages.push(s)});
- const fresh=token({iat:t-1,exp:t+86399});
+ const fresh=token({iat:t-1,exp:t+604799});
  assert.match(await verify(req(fresh)),/^access:[a-f0-9]{64}$/);
  assert.match(await verify(req(token({iat:t-7200,exp:t+79200}))),/^access:[a-f0-9]{64}$/);
- assert.match(await verify(req(token({iat:t-86399,exp:t+1}))),/^access:[a-f0-9]{64}$/);
+ assert.match(await verify(req(token({iat:t-604799,exp:t+1}))),/^access:[a-f0-9]{64}$/);
  const before=keyCalls;
- for(const claims of [{iat:t-1,exp:t+86400},{iat:t-86400,exp:t},{iat:t+31,exp:t+86400},{iat:t-1,exp:t-1},{iat:t-1.5,exp:t+300}]){
+ for(const claims of [{iat:t-1,exp:t+604800},{iat:t-604800,exp:t},{iat:t+31,exp:t+86400},{iat:t-1,exp:t-1},{iat:t-1.5,exp:t+300}]){
   assert.equal(await verify(req(token(claims))),null);assert.equal(stages.at(-1),'lifetime');
  }
  assert.equal(keyCalls,before);

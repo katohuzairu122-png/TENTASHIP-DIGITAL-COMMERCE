@@ -29,7 +29,7 @@ test('pinned Access JWT verification, exact hostname, human allowlist and CSRF b
   req(jwt,{method:'POST'}),req(jwt,{method:'POST',headers:{Origin:'https://evil.example'}}),
   req(jwt,{method:'POST',headers:{Origin:'https://'+host,'Sec-Fetch-Site':'cross-site'}}),
   req(token({email:'not-approved@example.invalid'})),req(token({iss:'https://attacker.cloudflareaccess.com'})),req(token({aud:['b'.repeat(64)]})),
-  req(token({exp:t})),req(token({iat:t+90})),req(token({nbf:t+90})),req(token({iat:t-1,exp:t+86400})),
+  req(token({exp:t})),req(token({iat:t+90})),req(token({nbf:t+90})),req(token({iat:t-1,exp:t+604800})),
   req(token({type:'service'})),req(token({sub:''})),req(token({}, {alg:'none'})),req(token({}, {jku:'https://evil.example'}))
  ])assert.equal(await verify(request),null);
  assert.equal(keyCalls,before);
