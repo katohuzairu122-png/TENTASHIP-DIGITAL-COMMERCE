@@ -264,7 +264,8 @@ function renderConsoleNav(){
  if(!nav.querySelector('button[data-tab]'))for(const [name,label] of CONSOLE_SECTIONS){const b=document.createElement('button');b.type='button';b.dataset.tab=name;b.textContent=label;b.onclick=()=>showConsoleSection(name);nav.insertBefore(b,$('refresh'));}
  const tabs=[...nav.querySelectorAll('button[data-tab]')];let current=consoleSection;
  for(const b of tabs){const usable=sectionParts(b.dataset.tab).some(e=>!e.hidden);if(b.hidden===usable)b.hidden=!usable;}
- if(!tabs.some(b=>b.dataset.tab===current&&!b.hidden)){current='overview';consoleSection='overview';}
+ // A panel can be hidden for a moment while data refreshes: show Overview meanwhile, but keep the chosen section so it returns.
+ if(!tabs.some(b=>b.dataset.tab===current&&!b.hidden))current='overview';
  for(const b of tabs){const on=b.dataset.tab===current;b.setAttribute('aria-pressed',String(on));if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}
  for(const [name] of CONSOLE_SECTIONS)for(const e of sectionParts(name))e.classList.toggle('console-off',name!==current);
 }
