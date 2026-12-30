@@ -385,3 +385,89 @@ button.r02-row::after{margin-left:auto;flex:none}[dir=rtl] button.r02-row::after
 @media(max-width:767px){.admin-console .admin-nav-group{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* Display-only rows (health, lifecycle) draw no arrow: the arrow is border-drawn, so emptying its content is not enough. */
 .r02-row.no-chev::after{display:none}
+
+/* TCDC-ADMIN-R02: master console only. One mounted page, responsive workspaces. */
+.admin-master #admin-page-cache[hidden],
+.admin-master #admin-shell[hidden],
+.admin-master #admin-toolbar[hidden],
+.admin-master #workspace[hidden]{display:none!important}
+.admin-master.admin-signed-in #admin-entry-header,
+.admin-master.admin-signed-in #admin-entry-links{display:none}
+.admin-master.admin-signed-in #main{max-width:1440px;padding:16px 24px 32px}
+.admin-master .admin-topbar{margin:0 0 16px;padding:12px 16px;border:1px solid var(--r-line);border-radius:12px;background:var(--r-card);gap:12px}
+.admin-master .admin-toolbar-title{display:flex;gap:12px;align-items:center;min-width:0;flex:1}
+.admin-master .admin-toolbar-title>div{min-width:0}
+.admin-master .admin-kicker{display:block;color:var(--r-muted);font-size:.78rem;font-weight:600;letter-spacing:.035em;margin:0 0 4px}
+.admin-master .admin-identity{display:block;font-size:1rem;font-weight:650;overflow-wrap:anywhere}
+.admin-master .admin-toolbar-actions button{font-size:.9rem;min-height:40px;padding:8px 12px}
+.admin-master #admin-menu-toggle{display:none}
+.admin-master .admin-menu-icon{font-size:1.1rem;margin-right:3px}
+.admin-master .admin-shell{display:grid;grid-template-columns:228px minmax(0,1fr);align-items:start;gap:24px}
+.admin-master #admin-nav{display:flex;flex-direction:column;gap:16px;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;margin:0;padding:14px 10px;border:1px solid var(--r-line);background:var(--r-card);border-radius:12px;overscroll-behavior:contain}
+.admin-master #admin-nav .admin-nav-group{display:flex;flex-direction:column;gap:3px}
+.admin-master #admin-nav .admin-nav-group h2{font-size:.7rem;letter-spacing:.055em;font-weight:700;margin:2px 8px 5px;color:var(--r-muted)}
+.admin-master #admin-nav a{display:flex;align-items:center;justify-content:flex-start;text-align:left;min-height:40px;padding:8px 10px;background:transparent;border:1px solid transparent;border-radius:7px;color:var(--r-text);font-size:.9rem;font-weight:500}
+.admin-master #admin-nav a:hover{background:var(--r-card2);border-color:var(--r-line)}
+.admin-master #admin-nav a[aria-current=page]{background:var(--r-accent);color:#06261f;font-weight:700;border-color:var(--r-accent)}
+.admin-master .admin-content{min-width:0}
+.admin-master #admin-page-header{margin:0 0 18px;padding:4px 0}
+.admin-master #admin-page-title{font-size:clamp(1.65rem,3vw,2.1rem);margin:0 0 6px;line-height:1.16}
+.admin-master #admin-page-title:focus{outline:none}
+.admin-master .admin-page-description{color:var(--r-muted);margin:0;max-width:68ch}
+.admin-master #workspace{display:block;min-width:0}
+.admin-master #workspace>section{margin:0;padding:20px;border:1px solid var(--r-line);border-radius:14px;background:var(--r-card);min-width:0}
+.admin-master #workspace>section>h2:first-child{font-size:1.15rem}
+.admin-master #trust-centre{background:transparent!important;border:0!important;padding:0!important}
+.admin-master #tc-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0}
+.admin-master #tc-counts .tc-tile{background:var(--r-card);border:1px solid var(--r-line);border-radius:12px;min-height:96px;padding:14px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:3px}
+.admin-master #tc-counts .tc-tile strong{font-size:1.8rem;line-height:1.1;font-variant-numeric:tabular-nums}
+.admin-master #tc-counts .tc-tile span{font-size:.86rem;color:var(--r-muted)}
+.admin-master .admin-action-heading{margin-top:26px}
+.admin-master .admin-action-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.admin-master .admin-action-grid a{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:76px;padding:13px 15px;border:1px solid var(--r-line);border-radius:11px;background:var(--r-card);color:var(--r-text);text-decoration:none}
+.admin-master .admin-action-grid a:hover,.admin-master .admin-action-grid a:focus-visible{border-color:var(--r-accent)}
+.admin-master .admin-action-grid strong,.admin-master .admin-action-grid small{display:block}
+.admin-master .admin-action-grid small{font-size:.82rem;color:var(--r-muted);margin-top:3px}
+.admin-master .admin-action-grid a>span:last-child{font-size:1.6rem;color:var(--r-accent)}
+.admin-master .admin-business-tabs{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--r-line);padding:0 0 13px;margin:0 0 18px}
+.admin-master .admin-business-tabs a,.admin-master .admin-business-tabs span{display:flex;align-items:center;min-height:40px;padding:7px 12px;font-size:.88rem;border-radius:7px;color:var(--r-muted);text-decoration:none}
+.admin-master .admin-business-tabs a:hover{color:var(--r-accent);background:var(--r-card2)}
+.admin-master .admin-business-tabs [aria-current=page]{background:var(--r-card2);color:var(--r-accent);font-weight:bold}
+.admin-master .admin-filters{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0}
+.admin-master .admin-filters button{font-size:.88rem;margin:0;min-height:40px;padding:7px 11px;display:flex;align-items:center;gap:7px}
+.admin-master .admin-filters button[aria-pressed=true]{background:var(--r-accent);color:#06261f;border-color:var(--r-accent)}
+.admin-master .admin-filters button span{font-size:.76rem;border-radius:5px;background:rgba(0,0,0,.15);padding:1px 6px}
+.admin-master .admin-business-list{display:grid;gap:10px;margin-top:14px}
+.admin-master .admin-business-list .admin-record{border:1px solid var(--r-line);border-radius:10px;padding:14px;background:var(--r-card2)}
+.admin-master .admin-business-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap}
+.admin-master .admin-business-heading h3{font-size:1rem;margin:0;overflow-wrap:anywhere}
+.admin-master .admin-business-list article p{margin:8px 0}
+.admin-master .admin-verification-badge{border:1px solid var(--r-line);border-radius:6px;padding:3px 8px;font-size:.76rem;font-weight:650;color:var(--r-muted)}
+.admin-master .admin-verification-badge[data-state=verified]{border-color:var(--r-accent);color:var(--r-accent)}
+.admin-master .admin-verification-badge[data-state=revoked]{border-color:#e69b81;color:#e69b81}
+.admin-master #workspace form,.admin-master #workspace input,.admin-master #workspace select{min-width:0;max-width:100%}
+@media(max-width:920px){
+ .admin-master.admin-signed-in #main{padding:12px 14px 24px}
+ .admin-master .admin-shell{display:block}
+ .admin-master.admin-signed-in #admin-menu-toggle{display:inline-flex;align-items:center;gap:3px}
+ .admin-master #admin-nav{position:static;margin-bottom:16px;max-height:none;overflow:visible}
+ .admin-master #admin-shell[data-menu-open=false] #admin-nav{display:none}
+ .admin-master #admin-shell[data-menu-open=true] #admin-nav{display:flex}
+ .admin-master #admin-nav .admin-nav-group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+ .admin-master #admin-nav .admin-nav-group h2{grid-column:1/-1;margin-left:2px}
+ .admin-master #admin-nav a{background:var(--r-card2);min-height:44px}
+ .admin-master #workspace>section{padding:15px}
+}
+@media(max-width:540px){
+ .admin-master .admin-topbar{padding:10px;gap:9px}
+ .admin-master .admin-toolbar-title{width:100%;flex-basis:100%}
+ .admin-master .admin-identity{font-size:.94rem}
+ .admin-master .admin-toolbar-actions{margin-left:auto}
+ .admin-master #tc-counts{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .admin-master #tc-counts .tc-tile{padding:12px;min-height:85px}
+ .admin-master #tc-counts .tc-tile strong{font-size:1.55rem}
+ .admin-master .admin-action-grid{grid-template-columns:minmax(0,1fr)}
+ .admin-master .admin-business-tabs{gap:3px}
+ .admin-master .admin-business-tabs a,.admin-master .admin-business-tabs span{padding:6px 8px;min-height:40px;font-size:.8rem}
+ .admin-master .admin-filters button{font-size:.78rem;padding:7px 8px}
+}
