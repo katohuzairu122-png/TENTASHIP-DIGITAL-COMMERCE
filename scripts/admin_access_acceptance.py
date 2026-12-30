@@ -84,7 +84,7 @@ try:
         page.locator('#institutional-password').fill(PW); page.get_by_label('Authenticator code', exact=True).fill(code_for(seed)); page.get_by_role('button', name='Sign in with MFA').click()
         expect(page.locator('#authority-panel')).to_be_visible(timeout=25000); shot(page, 'a05-authority-step.png')
         check('console stays closed until named authority is on', not page.locator('#review-centre').is_visible())
-        page.get_by_role('button', name='Turn on named authority').click(); page.locator('#admin-nav [data-admin-target=review-centre]').click(); expect(page.locator('#review-centre')).to_be_visible(timeout=25000); expect(page.locator('#review-counts')).to_contain_text('Pending', timeout=25000)
+        page.get_by_role('button', name='Turn on named authority').click(); expect(page.locator('#admin-shell')).to_be_visible(timeout=25000); page.locator('#admin-menu-toggle').click() if page.locator('#admin-menu-toggle').is_visible() and page.locator('#admin-menu-toggle').get_attribute('aria-expanded')=='false' else None; page.locator('#admin-nav [data-admin-target=review-centre]').click(); expect(page.locator('#review-centre')).to_be_visible(timeout=25000); expect(page.locator('#review-counts')).to_contain_text('Pending', timeout=25000)
         check('Control Console opens for the named operator', page.locator('#workspace').is_visible())
         shot(page, 'a06-console.png')
         page.reload(); check('legacy access stays hidden after named authority is on', not page.locator('#legacy-access').is_visible())
