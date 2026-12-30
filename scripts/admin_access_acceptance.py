@@ -106,7 +106,7 @@ try:
         g.locator('#institutional-email').fill(EMAIL); g.locator('#institutional-password').fill('wrong-password-xx'); g.get_by_label('Authenticator code', exact=True).fill('123456'); g.get_by_role('button', name='Sign in with MFA').click()
         expect(g.locator('#status')).to_contain_text("We couldn't sign you in", timeout=15000); check('governance shows the same plain-language error', 'invalid_credentials' not in g.locator('#status').inner_text())
         g.locator('#institutional-email').fill(EMAIL); g.locator('#institutional-password').fill(PW); g.get_by_label('Authenticator code', exact=True).fill(code_for(seed)); g.get_by_role('button', name='Sign in with MFA').click()
-        expect(g.locator('#workspace')).to_be_visible(timeout=25000); g.locator('[data-page=incidents]').click(); expect(g.locator('#gov-incidents')).to_be_visible(); expect(g.locator('#status')).to_have_text('Updated', timeout=20000)
+        expect(g.locator('#workspace')).to_be_visible(timeout=25000); g.locator('#admin-nav [data-page=incidents]').click(); expect(g.locator('#gov-incidents')).to_be_visible(); expect(g.locator('#status')).to_have_text('Updated', timeout=20000)
         check('Governance workspace opens and runs an authorized operation', g.locator('#gov-incident-list').is_visible())
         shot(g, 'a08-governance.png')
         # 6. recovery: owner-run recovery ends the session, the old password stops working, MFA stays mandatory
