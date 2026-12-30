@@ -42,7 +42,7 @@ def run():
                     admin.get_by_text('Legacy synthetic access (before named-mode transition only)',exact=True).click()
                     admin.locator('#credential').fill(op)
                     admin.get_by_role('button',name='Open console').click()
-                    admin.locator('[data-admin-target=business-governance]').click()
+                    admin.locator('#admin-nav [data-admin-target=business-governance]').click()
                     admin.get_by_role('button',name='Review commerce participation — Synthetic home bakery').click()
                     panel=admin.locator('section').filter(has=admin.get_by_role('heading',name='Commerce review: Synthetic home bakery',exact=True)).last
                     expect(panel).to_be_visible()
