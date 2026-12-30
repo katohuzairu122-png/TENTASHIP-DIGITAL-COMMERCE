@@ -108,8 +108,8 @@ with sync_playwright() as pw:
     p.goto('https://admin.example.test/platform/governance/privacy')
     p.locator('#institutional-email').fill('auditor@example.test');p.locator('#institutional-password').fill('synthetic-password');p.locator('#institutional-code').fill('123456');p.get_by_role('button',name='Sign in with MFA').click()
     expect(p.locator('#gov-privacy')).to_be_visible();expect(p.locator('#gov-privacy-list')).to_contain_text('No records found')
-    p.locator('[data-page=policies]').click();expect(p.locator('#gov-policies')).to_be_visible();expect(p.locator('#gov-draft')).to_be_hidden()
-    p.locator('[data-page=audit]').click();expect(p.locator('#gov-audit-list')).to_contain_text('No records found');p.go_back();expect(p.locator('#gov-policies')).to_be_visible()
+    p.locator('#admin-nav [data-page=policies]').click();expect(p.locator('#gov-policies')).to_be_visible();expect(p.locator('#gov-draft')).to_be_hidden()
+    p.locator('#admin-nav [data-page=audit]').click();expect(p.locator('#gov-audit-list')).to_contain_text('No records found');p.go_back();expect(p.locator('#gov-policies')).to_be_visible()
     p.locator('#clear').click();expect(p.locator('#workspace')).to_be_hidden()
     assert not errors,errors
     b.close()
