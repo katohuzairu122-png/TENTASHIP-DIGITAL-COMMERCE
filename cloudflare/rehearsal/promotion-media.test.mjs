@@ -194,7 +194,7 @@ test('P4 named operator uploads, previews, publishes and withdraws through the r
   assert.equal(await admin.locator('#promotion-panel').isVisible(),false);
   await admin.fill('#institutional-email',account.email);await admin.fill('#institutional-password',account.password);
   await admin.fill('#institutional-code',totp(account.seed,Math.floor(Date.now()/30000)));
-  await admin.locator('#named-login button').click();await admin.waitForSelector('#promo-count:has-text("0 / 5")');
+  await admin.locator('#named-login button').click();await admin.locator('#console-nav').getByRole('button',{name:'Promotions',exact:true}).click();await admin.waitForSelector('#promo-count:has-text("0 / 5")');
   await customer.goto(base+'/discover',{waitUntil:'domcontentloaded'});
   assert.equal(await customer.locator('#featured').isVisible(),false);
   await admin.locator('#promo-file').setInputFiles({name:'banner.png',mimeType:'image/png',buffer:png()});

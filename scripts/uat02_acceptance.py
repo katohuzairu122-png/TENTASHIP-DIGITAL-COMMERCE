@@ -33,7 +33,7 @@ def status_is(page, text, t=25000): expect(page.locator('#status')).to_contain_t
 def admin_login(page):
     page.goto(base + '/platform'); op = world['operator']
     page.locator('#institutional-email').fill(op['email']); page.locator('#institutional-password').fill(op['password']); page.get_by_label('Authenticator code', exact=True).fill(next_code())
-    page.get_by_role('button', name='Sign in with MFA').click(); expect(page.locator('#review-centre')).to_be_visible(timeout=25000); expect(page.locator('#review-counts')).to_contain_text('Pending', timeout=25000)
+    page.get_by_role('button', name='Sign in with MFA').click(); expect(page.locator('#console-nav')).to_be_visible(timeout=25000); page.locator('#console-nav').get_by_role('button', name='Approvals', exact=True).click(); expect(page.locator('#review-centre')).to_be_visible(timeout=25000); expect(page.locator('#review-counts')).to_contain_text('Pending', timeout=25000)
 def admin_decide(page, label, decision, reason):
     page.get_by_role('button', name='Refresh all').click(); page.wait_for_timeout(1500)
     page.get_by_role('button', name=label).first.click(); expect(page.locator('#review-detail')).to_contain_text('Status: Pending', timeout=20000); page.wait_for_timeout(700)

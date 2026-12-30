@@ -347,3 +347,10 @@ button.r02-row::after{margin-left:auto;flex:none}[dir=rtl] button.r02-row::after
  body.pcom-shell.has-cust-nav:not(.pcom-signed-in)>#main{width:100%;margin:0 auto}
  body.pcom-shell.has-cust-nav:not(.pcom-signed-in)>#customer-nav{position:static;order:1;flex-shrink:0;margin-top:auto}
 }
+/* Institutional console: one section at a time, and no arrow on rows that do nothing. */
+.console-off{display:none!important}
+.console-nav{display:flex;gap:8px;overflow-x:auto;padding:4px 0 10px;margin:0 0 8px;scrollbar-width:thin}
+.console-nav[hidden]{display:none}
+.console-nav button{flex:0 0 auto;white-space:nowrap}
+.console-nav button[aria-pressed=true]{background:var(--r-accent);color:#06261f}
+.r02-row.no-chev::after{display:none}

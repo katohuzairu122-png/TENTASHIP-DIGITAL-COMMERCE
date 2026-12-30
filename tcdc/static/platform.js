@@ -38,7 +38,7 @@ async function openReview(id){
  const h=element('ul','',box);for(const e of d.events)element('li',new Date(e.created_at*1000).toISOString().slice(0,16).replace('T',' ')+' UTC · '+e.action+' · '+e.actor_kind+(e.reason?' · '+e.reason:''),h);
  if(operator&&d.status==='pending'){
   const f=element('form','',box),reason=element('input','',f);reason.required=true;reason.maxLength=120;reason.placeholder='Decision reason (no personal information)';reason.setAttribute('aria-label','Decision reason');
-  for(const [decision,label] of [['approve','Approve'],['corrections','Return for corrections'],['reject','Reject']]){const b=element('button',label,f);b.type='button';if(decision==='approve')b.className='primary';b.onclick=()=>{if(!reason.reportValidity())return;if(!confirm(label+' this '+(KIND[d.kind]||'').toLowerCase()+'?'))return;b.disabled=true;run(async()=>{try{await api('publication-reviews/'+id,{decision,expected_revision:d.revision,reason:reason.value});box.textContent='';await refresh();}finally{b.disabled=false;}});};}
+  for(const [decision,label] of [['approve','Approve'],['corrections','Return for corrections'],['reject','Reject']]){const b=element('button',label,f);b.type='button';if(decision==='approve')b.className='primary';b.onclick=()=>{if(!reason.reportValidity())return;if(!confirm(label+' this '+(KIND[d.kind]||'').toLowerCase()+'?'))return;b.disabled=true;let done=false;run(async()=>{try{await api('publication-reviews/'+id,{decision,expected_revision:d.revision,reason:reason.value});done=true;box.textContent='';await refresh();}finally{b.disabled=false;}}).then(()=>{if(done)$('status').textContent=({approve:'Approved. The business can now publish.',corrections:'Returned to the merchant for corrections.',reject:'Rejected. The merchant sees it as not approved.'})[decision];});};}
  }
  box.focus();
 }
@@ -253,3 +253,23 @@ $('promo-form').addEventListener('change',()=>{syncPromoFields();clearPromoPrevi
 $('promo-cancel').onclick=()=>{if(!promoBusy)resetPromoForm();};
 $('promo-preview-button').onclick=()=>promoTask(()=>renderPromoPreview(promoData(false)));
 $('promo-form').onsubmit=e=>{e.preventDefault();if(!e.target.reportValidity())return;promoTask(async current=>{const d=promoData();if(promoEdit)await api('promotions/'+promoEdit.id,{...d,expected_revision:promoEdit.revision},'PUT');else await api('promotions',d);if(current!==epoch)return;resetPromoForm();await refreshPromotions(current);if(current===epoch)$('promo-status').textContent='Draft saved. Preview it and publish when ready.';});};
+
+// Console sections: one task area at a time. Existing code keeps toggling the `hidden` attribute (sign-in, operator-only panels);
+// sections are switched with a separate class so neither mechanism overrides the other.
+const CONSOLE_SECTIONS=[['overview','Overview'],['businesses','Businesses'],['approvals','Approvals'],['promotions','Promotions'],['reports','Reports'],['controls','Controls'],['team','Team'],['audit','Audit']];
+let consoleSection='overview';
+function sectionParts(name){return [...document.querySelectorAll('#workspace [data-sec="'+name+'"]')];}
+function renderConsoleNav(){
+ const nav=$('console-nav');if(!nav)return;
+ if(!nav.querySelector('button[data-tab]'))for(const [name,label] of CONSOLE_SECTIONS){const b=document.createElement('button');b.type='button';b.dataset.tab=name;b.textContent=label;b.onclick=()=>showConsoleSection(name);nav.insertBefore(b,$('refresh'));}
+ const tabs=[...nav.querySelectorAll('button[data-tab]')];let current=consoleSection;
+ for(const b of tabs){const usable=sectionParts(b.dataset.tab).some(e=>!e.hidden);if(b.hidden===usable)b.hidden=!usable;}
+ if(!tabs.some(b=>b.dataset.tab===current&&!b.hidden)){current='overview';consoleSection='overview';}
+ for(const b of tabs){const on=b.dataset.tab===current;b.setAttribute('aria-pressed',String(on));if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}
+ for(const [name] of CONSOLE_SECTIONS)for(const e of sectionParts(name))e.classList.toggle('console-off',name!==current);
+}
+function showConsoleSection(name){consoleSection=name;renderConsoleNav();const first=sectionParts(name).find(e=>!e.hidden);if(first){const h=first.querySelector('h2,h3');if(h){h.tabIndex=-1;h.focus({preventScroll:false});}}}
+(function(){const w=$('workspace');if(!w)return;renderConsoleNav();
+ let queued=false;const again=()=>{if(queued)return;queued=true;Promise.resolve().then(()=>{queued=false;renderConsoleNav();});};
+ new MutationObserver(again).observe(w,{subtree:true,attributes:true,attributeFilter:['hidden']});
+ new MutationObserver(()=>{if(w.hidden){consoleSection='overview';}}).observe(w,{attributes:true,attributeFilter:['hidden']});})();
