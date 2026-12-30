@@ -97,7 +97,7 @@ try:
         expect(page.locator('#review-centre')).to_be_visible(timeout=25000); expect(page.locator('#review-counts')).to_contain_text('Pending 1', timeout=25000)
         page.get_by_role('button', name='Review business — Alpha Coffee House').click(); expect(page.locator('#review-detail')).to_contain_text('First business publication', timeout=20000)
         page.locator('#review-detail').get_by_label('Decision reason').fill('Synthetic acceptance approval'); page.locator('#review-detail').get_by_role('button', name='Approve', exact=True).click()
-        expect(page.locator('#review-detail')).to_have_text('', timeout=25000); page.get_by_role('button', name='Refresh all').click(); expect(page.locator('#review-counts')).to_contain_text('Approved 1', timeout=25000)
+        expect(page.locator('#review-detail')).to_have_text('', timeout=25000); expect(page.locator('#status')).to_have_text('Approved. The business can now publish.', timeout=25000); check('approval shows a clear confirmation message', True); page.get_by_role('button', name='Refresh all').click(); expect(page.locator('#review-counts')).to_contain_text('Approved 1', timeout=25000)
         check('named administrator approved the first business publication', True)
         shot(page, 'a07-approved.png')
         # 5. Governance workspace with the same named identity

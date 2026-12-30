@@ -33,7 +33,7 @@ async function reviewCommerce(r,button){
  const current=epoch;let p;try{p=await api('pcom/'+r.id);}catch(e){if(e.message==='not_found'){button.disabled=true;element('p','No commerce profile registered.',button.parentNode);return;}throw e;}
  if(current!==epoch)return;
  const panel=element('section','',button.parentNode);button.disabled=true;
- element('h3','Commerce review: '+r.name,panel);const close=element('button','Close review',panel);close.type='button';close.onclick=()=>{panel.remove();button.disabled=false;button.focus();};element('p','Synthetic local review only. Not proof of legal identity or production verification.',panel);
+ element('h3','Commerce review: '+r.name,panel);const close=element('button','Close review',panel);close.type='button';close.onclick=()=>{panel.remove();button.disabled=false;button.focus();};element('p','This records synthetic eligibility flags only. It does not publish a business: publication approval is under Publication reviews.',panel);element('p','Synthetic local review only. Not proof of legal identity or production verification.',panel);
  element('p',Object.entries(p.classification).map(([k,v])=>k+': '+v).join(' · '),panel);
  const form=element('form','',panel),checks={};
  for(const [key,value] of Object.entries({...p.local_reviews,...p.local_capabilities})){const label=element('label','',form),input=element('input','',label);input.type='checkbox';input.checked=value;label.append(document.createTextNode(' '+key.replaceAll('_',' ')));checks[key]=input;}
@@ -60,7 +60,7 @@ async function openReview(id){
  const h=element('ul','',box);for(const e of d.events)element('li',new Date(e.created_at*1000).toISOString().slice(0,16).replace('T',' ')+' UTC · '+e.action+' · '+e.actor_kind+(e.reason?' · '+e.reason:''),h);
  if(operator&&d.status==='pending'){
   const f=element('form','',box),reason=element('input','',f);reason.required=true;reason.maxLength=120;reason.placeholder='Decision reason (no personal information)';reason.setAttribute('aria-label','Decision reason');
-  for(const [decision,label] of [['approve','Approve'],['corrections','Return for corrections'],['reject','Reject']]){const b=element('button',label,f);b.type='button';if(decision==='approve')b.className='primary';b.onclick=()=>{if(!reason.reportValidity())return;if(!confirm(label+' this '+(KIND[d.kind]||'').toLowerCase()+'?'))return;b.disabled=true;run(async()=>{try{await api('publication-reviews/'+id,{decision,expected_revision:d.revision,reason:reason.value});box.textContent='';await refresh();}finally{b.disabled=false;}});};}
+  for(const [decision,label] of [['approve','Approve'],['corrections','Return for corrections'],['reject','Reject']]){const b=element('button',label,f);b.type='button';if(decision==='approve')b.className='primary';b.onclick=()=>{if(!reason.reportValidity())return;if(!confirm(label+' this '+(KIND[d.kind]||'').toLowerCase()+'?'))return;b.disabled=true;let done=false;run(async()=>{try{await api('publication-reviews/'+id,{decision,expected_revision:d.revision,reason:reason.value});done=true;box.textContent='';await refresh();}finally{b.disabled=false;}}).then(()=>{if(done)$('status').textContent=({approve:'Approved. The business can now publish.',corrections:'Returned to the merchant for corrections.',reject:'Rejected. The merchant sees it as not approved.'})[decision];});};}
  }
  box.focus();
 }

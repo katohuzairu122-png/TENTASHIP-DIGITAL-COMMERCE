@@ -383,3 +383,5 @@ button.r02-row::after{margin-left:auto;flex:none}[dir=rtl] button.r02-row::after
 .gov-record h3{margin-top:0}.gov-record dl{display:grid;grid-template-columns:1fr 2fr;gap:5px}.gov-record dd{margin:0;overflow-wrap:anywhere}
 .gov-record pre{white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:767px){.admin-console .admin-nav-group{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Display-only rows (health, lifecycle) draw no arrow: the arrow is border-drawn, so emptying its content is not enough. */
+.r02-row.no-chev::after{display:none}
