@@ -371,3 +371,15 @@ button.r02-row::after{margin-left:auto;flex:none}[dir=rtl] button.r02-row::after
 .admin-console .admin-readonly .r02-row::after{content:none}
 .admin-console .admin-readonly pre{white-space:pre-wrap;max-height:480px;overflow:auto}
 @media(max-width:767px){.admin-console .admin-nav{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-console .admin-toolbar{align-items:flex-start}.admin-console .admin-nav a{font-size:.92rem}}
+
+.admin-console .admin-nav{display:flex;flex-direction:column;gap:12px}
+.admin-console .admin-nav-group{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px}
+.admin-console .admin-nav-group h2{grid-column:1/-1;font-size:.82rem;color:var(--r-muted);margin:4px 0 0;text-transform:uppercase;letter-spacing:.04em}
+.admin-console .admin-nav a[aria-current=page]{background:var(--r-accent);color:#06261f;font-weight:700}
+.admin-profile{display:grid;grid-template-columns:minmax(100px,1fr) 2fr;gap:8px;overflow-wrap:anywhere}
+.admin-profile dt{font-weight:600}.admin-profile dd{margin:0}
+.admin-console #profile-centre[hidden],.admin-console #profile-edit[hidden]{display:none!important}
+.gov-record{border:1px solid var(--r-line);border-radius:10px;margin:12px 0;padding:14px;overflow-wrap:anywhere}
+.gov-record h3{margin-top:0}.gov-record dl{display:grid;grid-template-columns:1fr 2fr;gap:5px}.gov-record dd{margin:0;overflow-wrap:anywhere}
+.gov-record pre{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:767px){.admin-console .admin-nav-group{grid-template-columns:repeat(2,minmax(0,1fr))}}
