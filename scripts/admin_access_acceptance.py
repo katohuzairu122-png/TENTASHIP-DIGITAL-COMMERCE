@@ -93,7 +93,10 @@ try:
         page.get_by_role('button', name='Turn on named authority').click(); admin_go(page, 'review-centre'); expect(page.locator('#review-centre')).to_be_visible(timeout=25000); expect(page.locator('#review-counts')).to_contain_text('Pending', timeout=25000)
         check('Control Console opens for the named operator', page.locator('#workspace').is_visible())
         shot(page, 'a06-console.png')
-        page.reload(); check('legacy access stays hidden after named authority is on', not page.locator('#legacy-access').is_visible())
+        page.reload(); expect(page.locator('#workspace')).to_be_visible(timeout=25000); check('a reload keeps the administrator signed in', not page.locator('#access-panel').is_visible())
+        page.get_by_role('button', name='Sign out').click(); expect(page.locator('#access-panel')).to_be_visible(timeout=15000)
+        page.reload(); page.wait_for_timeout(1500); check('sign out survives a reload', page.locator('#access-panel').is_visible() and not page.locator('#workspace').is_visible())
+        check('legacy access stays hidden after named authority is on', not page.locator('#legacy-access').is_visible())
         s, d = api('/api/v1/institutional/status'); check('public status reports named authority on, legacy off', s == 200 and d == {'named_authority': True, 'legacy_access_available': False})
         # 4. merchant separation and first-business approval
         s, m = api('/api/v1/auth/login', 'POST', world['merchant']); mt = m['access_token']
@@ -108,6 +111,8 @@ try:
         shot(page, 'a07-approved.png')
         # 5. Governance workspace with the same named identity
         g = ctx.new_page(); g.on('dialog', lambda d: d.accept()); g.on('pageerror', lambda e: errors.append(str(e))); g.goto(base + '/platform/governance')
+        expect(g.locator('#workspace')).to_be_visible(timeout=25000); check('governance opens with the same sign-in', not g.locator('#access-panel').is_visible())
+        g.locator('#clear').click(); expect(g.locator('#access-panel')).to_be_visible(timeout=15000)
         check('governance legacy access hidden', not g.locator('#legacy-access').is_visible())
         g.locator('#institutional-email').fill(EMAIL); g.locator('#institutional-password').fill('wrong-password-xx'); g.get_by_label('Authenticator code', exact=True).fill('123456'); g.get_by_role('button', name='Sign in with MFA').click()
         expect(g.locator('#status')).to_contain_text("We couldn't sign you in", timeout=15000); check('governance shows the same plain-language error', 'invalid_credentials' not in g.locator('#status').inner_text())
