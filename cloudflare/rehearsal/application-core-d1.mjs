@@ -58,6 +58,12 @@ const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':
 const cookieName=url=>url.protocol==='https:'?'__Host-tcdc_session':'tcdc_session';
 const sessionCookie=(url,value,maxAge)=>`${cookieName(url)}=${value}; Path=${url.protocol==='https:'?'/':'/api'}; HttpOnly; SameSite=Strict; Max-Age=${Math.max(0,maxAge)}${url.protocol==='https:'?'; Secure':''}`;
 const readCookie=(req,url)=>{const n=cookieName(url);for(const part of (req.headers.get('cookie')||'').split(';')){const i=part.indexOf('=');if(i>0&&part.slice(0,i).trim()===n)return part.slice(i+1).trim();}return '';};
+// Administrator sign-in lasts 24 hours and survives a page reload. The cookie only lets the console re-read the SAME server session; every
+// administration route still requires the bearer token, so the cookie alone authorizes nothing.
+const ADMIN_SESSION_SECONDS=86400;
+const adminCookieName=url=>url.protocol==='https:'?'__Host-tcdc_admin':'tcdc_admin';
+const adminCookie=(url,value,maxAge)=>`${adminCookieName(url)}=${value}; Path=${url.protocol==='https:'?'/':'/api'}; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${url.protocol==='https:'?'; Secure':''}`;
+const readAdminCookie=(req,url)=>{const n=adminCookieName(url);for(const part of (req.headers.get('cookie')||'').split(';')){const i=part.indexOf('=');if(i>0&&part.slice(0,i).trim()===n)return part.slice(i+1).trim();}return '';};
 const reply=(status,data,extra={})=>new Response(JSON.stringify(data),{status,headers:{...headers,...extra}});
 class HttpFault extends Error{constructor(status,code){super(code);this.status=status;}}
 function bad(code='invalid_json'){throw new HttpFault(400,code);}
@@ -379,6 +385,13 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
       try{const ck=readCookie(req,url);await touchSession(db,ck);return reply(200,await resumeSession(db,ck));}catch(e){if(e?.message==='authentication_required')return reply(200,{resumed:false});throw e;}
     }
 
+    if(url.pathname==='/api/v1/institutional/session/resume'){
+      if(req.method!=='POST')return reply(405,{error:'method_not_allowed'},{Allow:'POST'});
+      if(req.headers.get('x-tcdc-resume')!=='1')return reply(400,{error:'invalid_request'});
+      const ck=readAdminCookie(req,url);
+      try{await institutionalSessionStatus(db,custody,ck);return reply(200,{resumed:true,access_token:ck});}catch(e){if(e?.message==='platform_authentication_required')return reply(200,{resumed:false});throw e;}
+    }
+
     const storefrontQR=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/storefront\/qr$/.exec(url.pathname);
 
     if(storefrontQR){
@@ -475,6 +488,8 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     const extra={};
     if(url.pathname==='/api/v1/auth/login'&&result?.access_token&&!result.scope)extra['Set-Cookie']=sessionCookie(url,result.access_token,28800);
     else if(['/api/v1/auth/logout','/api/v1/auth/sessions/revoke-all','/api/v1/auth/password'].includes(url.pathname))extra['Set-Cookie']=sessionCookie(url,'',0);
+    if(url.pathname==='/api/v1/institutional/login'&&result?.access_token)extra['Set-Cookie']=adminCookie(url,result.access_token,ADMIN_SESSION_SECONDS);
+    else if(url.pathname==='/api/v1/institutional/logout')extra['Set-Cookie']=adminCookie(url,'',0);
     return reply(route[3]==='created'?(result.created?201:200):route[3]??200,result,extra);
   }catch(e){
     if(e instanceof HttpFault)return reply(e.status,{error:e.message});

@@ -47,7 +47,7 @@ export async function loginInstitutional(db,key,email,password,code,ip){
     db.prepare("INSERT INTO institutional_auth_events SELECT ?,a.id,'session.issue',unixepoch() FROM institutional_accounts a JOIN institutional_mfa_factors f ON f.account_id=a.id WHERE a.id=? AND a.revision=? AND a.password_hash=? AND a.state='pending_mfa' AND f.state='confirmed' AND hex(f.encrypted_seed)=? AND f.last_counter<? AND ? BETWEEN CAST(unixepoch()/30 AS INTEGER)-1 AND CAST(unixepoch()/30 AS INTEGER)+1 AND "+GUARD+" AND ("+MODE+" OR "+ABSENT+")").bind(event,a.id,a.revision,stored,a.seed,n,n),
     db.prepare("UPDATE institutional_mfa_factors SET last_counter=? WHERE account_id=? AND "+witness).bind(n,a.id,event,a.id),
     db.prepare("DELETE FROM institutional_sessions WHERE (account_id=? OR expires_at<=unixepoch()) AND "+witness).bind(a.id,event,a.id),
-    db.prepare("INSERT INTO institutional_sessions SELECT ?,a.id,a.revision,e.created_at,e.created_at+900 FROM institutional_accounts a JOIN institutional_auth_events e ON e.account_id=a.id WHERE e.id=? AND a.id=?").bind(h,event,a.id),
+    db.prepare("INSERT INTO institutional_sessions SELECT ?,a.id,a.revision,e.created_at,e.created_at+86400 FROM institutional_accounts a JOIN institutional_auth_events e ON e.account_id=a.id WHERE e.id=? AND a.id=?").bind(h,event,a.id),
     db.prepare("SELECT expires_at,("+MODE+") AS enabled FROM institutional_sessions WHERE token_hash=?").bind(h)
   ]);
   need(r[4].results.length===1,'invalid_credentials');

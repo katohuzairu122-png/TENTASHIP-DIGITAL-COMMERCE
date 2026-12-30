@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Miniflare} from 'miniflare';
 import {execFileSync} from 'node:child_process';
-import {createHmac,randomBytes} from 'node:crypto';
+import {createCipheriv,createHmac,randomBytes,scryptSync} from 'node:crypto';
 import {createD1Application} from './application-d1.mjs';
 import {buildPlan,reissueVerificationQuery} from '../../scripts/staging-exec-admin/plan.mjs';
 import {render,literal} from '../../scripts/staging-exec-admin/recording-d1.mjs';
@@ -109,4 +109,26 @@ test('owner-run provisioning to a working console, then recovery',async t=>{
   const merchant=await call('/api/v1/pcom/register',{account_name:'M',phone:'+256000000000',legal_identity:'individual',workspace:'personal',operating_model:'home',activity:'products',country:'UG',timezone:'Africa/Kampala',business_name:'Zed',request_key:'z'.repeat(32),email:'m@example.invalid',password:'synthetic-merchant-pass'});
   const ml=await call('/api/v1/auth/login',{email:'m@example.invalid',password:'synthetic-merchant-pass'});
   if(ml.status===200){assert.equal((await call('/api/v1/platform/controls',undefined,ml.body.access_token)).status,401);assert.equal((await call('/api/v1/institutional/authority/activate',{},ml.body.access_token)).status,401);}
+});
+
+test('administrator sign-in lasts 24 hours and can be resumed after a reload until sign out',async t=>{
+  const mf=new Miniflare({modules:true,script:'export default {fetch(){return new Response("x")}}',compatibilityDate:'2025-04-01',d1Databases:{DB:'admin-resume'}});t.after(()=>mf.dispose());
+  const db=await mf.getD1Database('DB');for(const m of JSON.parse(execFileSync('python',['cloudflare/rehearsal/split-migrations.py'],{encoding:'utf8'})))await db.batch(m.statements.map(s=>db.prepare(s)));
+  const custody=randomBytes(32),app=createD1Application({db,custody,environment:'test',origin:()=>'resume'});
+  const send=(path,headers={},data)=>app(new Request('http://127.0.0.1/api/v1/institutional/'+path,{method:'POST',headers:{...headers,...(data===undefined?{}:{'Content-Type':'application/json'})},...(data===undefined?{}:{body:JSON.stringify(data)})}));
+  const id='7'.repeat(32),seed=randomBytes(20),password='synthetic-resume-pass',salt=randomBytes(16),ts=Math.floor(Date.now()/1000);
+  const hash=salt.toString('hex')+':'+scryptSync(password,salt,32,{N:16384,r:8,p:1}).toString('hex'),nonce=randomBytes(12),c=createCipheriv('aes-256-gcm',custody,nonce);
+  c.setAAD(Buffer.from('TCDC:institutional:totp:v1:'+id));const sealed=Buffer.concat([Buffer.from([1]),nonce,c.update(seed),c.final(),c.getAuthTag()]);
+  await db.batch([db.prepare("INSERT INTO institutional_accounts VALUES (?,?,?,?,'pending_mfa',?,NULL,NULL,1,?)").bind(id,'resume@example.invalid','Resume','operator',hash,ts),db.prepare("INSERT INTO institutional_mfa_factors VALUES (?,'confirmed',?,NULL,NULL,?,0)").bind(id,Array.from(sealed),ts)]);
+  const counter=Buffer.alloc(8);counter.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000)));const mac=createHmac('sha1',seed).update(counter).digest(),o=mac[19]&15;
+  const login=await send('login',{},{email:'resume@example.invalid',password,code:String((mac.readUInt32BE(o)&0x7fffffff)%1000000).padStart(6,'0')});
+  assert.equal(login.status,200);const token=(await login.json()).access_token,set=login.headers.get('set-cookie');
+  assert.match(set,/^tcdc_admin=tcdc_inst_/);assert.match(set,/HttpOnly/);assert.match(set,/SameSite=Strict/);assert.match(set,/Max-Age=86400/);
+  assert.equal(await db.prepare('SELECT expires_at-issued_at n FROM institutional_sessions').first('n'),86400);
+  const cookie={Cookie:'tcdc_admin='+token};
+  assert.equal((await send('session/resume',cookie)).status,400);                       // the non-simple header is required
+  const back=await send('session/resume',{...cookie,'X-TCDC-Resume':'1'});assert.deepEqual(await back.json(),{resumed:true,access_token:token});
+  assert.deepEqual(await (await send('session/resume',{'X-TCDC-Resume':'1'})).json(),{resumed:false});
+  const out=await send('logout',{Authorization:'Bearer '+token},{});assert.equal(out.status,200);assert.match(out.headers.get('set-cookie'),/^tcdc_admin=;.*Max-Age=0/);
+  assert.deepEqual(await (await send('session/resume',{...cookie,'X-TCDC-Resume':'1'})).json(),{resumed:false});
 });
