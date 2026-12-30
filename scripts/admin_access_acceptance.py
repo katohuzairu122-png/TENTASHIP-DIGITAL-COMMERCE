@@ -84,7 +84,7 @@ try:
         page.locator('#institutional-password').fill(PW); page.get_by_label('Authenticator code', exact=True).fill(code_for(seed)); page.get_by_role('button', name='Sign in with MFA').click()
         expect(page.locator('#authority-panel')).to_be_visible(timeout=25000); shot(page, 'a05-authority-step.png')
         check('console stays closed until named authority is on', not page.locator('#review-centre').is_visible())
-        page.get_by_role('button', name='Turn on named authority').click(); expect(page.locator('#review-centre')).to_be_visible(timeout=25000); expect(page.locator('#review-counts')).to_contain_text('Pending', timeout=25000)
+        page.get_by_role('button', name='Turn on named authority').click(); page.locator('[data-admin-target=review-centre]').click(); expect(page.locator('#review-centre')).to_be_visible(timeout=25000); expect(page.locator('#review-counts')).to_contain_text('Pending', timeout=25000)
         check('Control Console opens for the named operator', page.locator('#workspace').is_visible())
         shot(page, 'a06-console.png')
         page.reload(); check('legacy access stays hidden after named authority is on', not page.locator('#legacy-access').is_visible())
@@ -106,8 +106,8 @@ try:
         g.locator('#institutional-email').fill(EMAIL); g.locator('#institutional-password').fill('wrong-password-xx'); g.get_by_label('Authenticator code', exact=True).fill('123456'); g.get_by_role('button', name='Sign in with MFA').click()
         expect(g.locator('#status')).to_contain_text("We couldn't sign you in", timeout=15000); check('governance shows the same plain-language error', 'invalid_credentials' not in g.locator('#status').inner_text())
         g.locator('#institutional-email').fill(EMAIL); g.locator('#institutional-password').fill(PW); g.get_by_label('Authenticator code', exact=True).fill(code_for(seed)); g.get_by_role('button', name='Sign in with MFA').click()
-        expect(g.locator('#workspace')).to_be_visible(timeout=25000); g.locator('#action').select_option('incidents'); g.get_by_role('button', name=re.compile('Run|Submit|Go|Perform', re.I)).first.click(); g.wait_for_timeout(1500)
-        check('Governance workspace opens and runs an authorized operation', 'platform_forbidden' not in g.locator('#output').inner_text() and 'Unauthorized' not in g.locator('#output').inner_text())
+        expect(g.locator('#workspace')).to_be_visible(timeout=25000); g.locator('[data-page=incidents]').click(); expect(g.locator('#gov-incidents')).to_be_visible(); expect(g.locator('#status')).to_have_text('Updated', timeout=20000)
+        check('Governance workspace opens and runs an authorized operation', g.locator('#gov-incident-list').is_visible())
         shot(g, 'a08-governance.png')
         # 6. recovery: owner-run recovery ends the session, the old password stops working, MFA stays mandatory
         owner('reset-limits')  # harness only: the per-account limit (10 per 15 min) is covered by unit tests; this run makes more than 10 sign-ins
