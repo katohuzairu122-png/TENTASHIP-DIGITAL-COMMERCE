@@ -190,7 +190,7 @@ test('P4 named operator uploads, previews, publishes and withdraws through the r
   // Poll from the test runner: in-page waitForFunction may use eval under the strict CSP.
   const until=async(fn)=>{for(let i=0;i<100;i++){if(await fn())return;await new Promise(r=>setTimeout(r,100));}assert.fail('Rendered media did not become ready');};
   admin.on('dialog',d=>d.accept());
-  await admin.goto(base+'/platform',{waitUntil:'domcontentloaded'});
+  await admin.goto(base+'/platform/promotions',{waitUntil:'domcontentloaded'});
   assert.equal(await admin.locator('#promotion-panel').isVisible(),false);
   await admin.fill('#institutional-email',account.email);await admin.fill('#institutional-password',account.password);
   await admin.fill('#institutional-code',totp(account.seed,Math.floor(Date.now()/30000)));

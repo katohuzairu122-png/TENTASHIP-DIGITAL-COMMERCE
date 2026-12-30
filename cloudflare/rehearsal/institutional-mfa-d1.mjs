@@ -229,14 +229,15 @@ export async function listOwnerAdministrators(db,key,token){
 function plainAdminText(v,max){return typeof v==='string'&&v.trim()&&[...v.trim()].length<=max&&!/[\x00-\x1f\ud800-\udfff]/u.test(v);}
 export async function changeOwnerAdministrator(db,key,token,d,ip){
   const s=await ownerScope(db,key,token);
-  const action=d.action,issue=action==='issue',factor=action==='authorize',role=action==='role',reissue=action==='reissue',revoke=action==='revoke';
-  need(issue||factor||role||reissue||revoke,'invalid_admin_change');
+  const action=d.action,issue=action==='issue',factor=action==='authorize',role=action==='role',reissue=action==='reissue',revoke=action==='revoke',profile=action==='profile';
+  need(issue||factor||role||reissue||revoke||profile,'invalid_admin_change');
   need(plainAdminText(d.reason,120),'invalid_admin_change');
   if(issue||role)need(typeof d.role==='string'&&Object.hasOwn(scopes,d.role),'invalid_admin_change');
   if(issue)need(typeof d.email==='string'&&d.email.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email.trim())&&!/[\x00-\x1f\ud800-\udfff]/u.test(d.email)&&plainAdminText(d.label,120),'invalid_admin_change');
   else need(typeof d.account_id==='string'&&/^[a-f0-9]{32}$/.test(d.account_id)&&Number.isSafeInteger(d.expected_revision)&&d.expected_revision>=1&&d.expected_revision<Number.MAX_SAFE_INTEGER,'invalid_admin_change');
+  if(profile)need(plainAdminText(d.label,120),'invalid_admin_change');
   const id=issue?randomId():d.account_id;
-  need(id!==s.a.id,'platform_forbidden'); // no self-delegation, self-demotion or self-revocation
+  need(profile?id===s.a.id:id!==s.a.id,'platform_forbidden'); // no self-delegation, self-demotion or self-revocation
   // All mutations require the owner's password plus a fresh, unreplayed TOTP.
   const a=await primary(db,s.email,d.password,ip);
   need(a.id===s.a.id&&a.revision===s.a.revision&&a.seed===s.a.seed&&a.factor_state==='confirmed','invalid_credentials');
@@ -258,6 +259,8 @@ export async function changeOwnerAdministrator(db,key,token,d,ip){
     stmt=db.prepare("UPDATE institutional_accounts SET enrollment_hash=?,enrollment_expires_at=unixepoch()+900,revision=revision+1 WHERE id=? AND revision=? AND state='pending_enrollment' AND "+gate+" RETURNING id,state,revision,enrollment_expires_at").bind(sha(raw),id,d.expected_revision,...args);event='account.reissue';
   }else if(factor){
     stmt=db.prepare("INSERT INTO institutional_mfa_factors SELECT id,'authorized',NULL,?,unixepoch()+600,NULL,-1 FROM institutional_accounts WHERE id=? AND revision=? AND state='pending_mfa' AND "+gate+" ON CONFLICT(account_id) DO UPDATE SET state='authorized',encrypted_seed=NULL,setup_hash=excluded.setup_hash,setup_expires_at=excluded.setup_expires_at,confirmed_at=NULL,last_counter=-1 WHERE institutional_mfa_factors.state<>'confirmed' AND institutional_mfa_factors.setup_expires_at<=unixepoch() RETURNING account_id AS id,setup_expires_at").bind(sha(raw),id,d.expected_revision,...args);event='factor.authorize';
+   }else if(profile){
+    stmt=db.prepare("UPDATE institutional_accounts SET label=?,revision=revision+1 WHERE id=? AND revision=? AND state='pending_mfa' AND label<>? AND "+gate+" RETURNING id,state,revision").bind(d.label.trim(),id,d.expected_revision,d.label.trim(),...args);event='account.profile_change';
   }else if(role){
     stmt=db.prepare("UPDATE institutional_accounts SET role=?,revision=revision+1 WHERE id=? AND revision=? AND state<>'disabled' AND role<>? AND "+gate+" RETURNING id,state,revision").bind(d.role,id,d.expected_revision,d.role,...args);event='account.role_change';
   }else{
@@ -270,7 +273,7 @@ export async function changeOwnerAdministrator(db,key,token,d,ip){
     steps.push(db.prepare("INSERT INTO institutional_identity_events SELECT ?,id,?,?,revision,unixepoch() FROM institutional_accounts WHERE id=? AND changes()=1").bind(audit,s.actor,event,id));
   }
   steps.push(db.prepare("INSERT INTO platform_events(actor,action,target,reason,created_at) SELECT ?,?,?,?,unixepoch() WHERE changes()=1").bind(s.actor,event,id,d.reason.trim()));
-  if(role||revoke){
+  if(role||revoke||profile){
     const witness="EXISTS(SELECT 1 FROM institutional_identity_events WHERE id=? AND account_id=?)";
     steps.push(db.prepare("DELETE FROM institutional_sessions WHERE account_id=? AND "+witness).bind(id,audit,id));
     if(revoke)steps.push(db.prepare("DELETE FROM institutional_mfa_factors WHERE account_id=? AND "+witness).bind(id,audit,id));

@@ -1,0 +1,13 @@
+# TCDC-ADMIN-CONSOLE-OPERATIONS — operational navigation and feedback
+
+Status: IMPLEMENTED, LOCAL SYNTHETIC UI VERIFIED, HOSTED AND LIVE ACCEPTANCE PENDING. Stacked after the P4 promotions implementation (PR #146).
+
+Owner finding: the institutional control screen appears to present stale or inert buttons and is an excessively long page. Code inspection confirmed that lifecycle and health rows are reference-only, and the global result was placed in the access panel far from the operator's selected action. This change neither presumes every backend action is broken nor expands authority.
+
+- Compact signed-in toolbar, persistent global action result, focused workspaces from task links and count links, with an All tools view. Individual operational sections: reviews, verification, governance, cases/reports, announcements, promotions, system controls, incidents, owner-only administrator management, audit, technical infrastructure.
+- Search business records by name, explicit no-match results, close a participation review and reopen it, report cancelled verification/report prompts without falsely saying Updated, prevent duplicate clicks while a trust action is executing, clear stale trust/review data on failed refresh, clear draft announcement preview on logout. The technical JSON and lifecycle reference are collapsed read-only information.
+- Existing endpoints, server authorization, role limits, MFA, publication rules, revision checks, promotions implementation, migrations and existing asset count remain unchanged. No credentials, customer data, production gates or resources changed.
+
+Validation: `node --check platform.js` passed. `scripts/admin_console_navigation_browser.py` passed in a real local Chromium browser with a synthetic intercepted HTTP fixture (mobile 390px, desktop 1280px; navigation and count links, business search/empty results, cancelled verification with no mutation, stale revision error then successful controls mutation, logout cleanup, auditor disabled writes and hidden owner/promotion navigation, no page errors/horizontal overflow). It verifies frontend wiring, NOT real backend execution or production security. Host full browser acceptance including existing authenticated D1 tests is mandatory. On staging repeat owner MFA sign-in, verification, review, announcement/promotion draft/publish/withdraw, controls, incidents and audit, using fictional records and preserving live security.
+
+Do not merge or deploy ahead of PR #146. Reconcile with current main, verify required CI, then generate a new release package and pins-only staging change. Production remains unchanged.
