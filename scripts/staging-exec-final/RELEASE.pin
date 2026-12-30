@@ -1,6 +1,6 @@
 # Release pin for the reviewed 24h Access staging release. Plain KEY=VALUE, sourced by the staging scripts. Contains no secret.
-# Reviewed main merge d0357ab (PRs #139–142); hosted package 52540656233 reproduced the bundle twice, 33 assets and 49 migrations. No migration beyond 0049.
-SOURCE_COMMIT=d0357abe192902d82ca4591acd3cc34b7561bfff
+# Reviewed main merge 8e4e671 (PR #145, session-restore fix, on top of d0357ab); hosted release-package job 162729670239 reproduced the bundle twice (same hash as before: only static assets changed), 33 assets and 49 migrations. No migration beyond 0049.
+SOURCE_COMMIT=8e4e671378821079f8f0d0444c54285feea025ba
 BUNDLE_SHA256=32130a6303701e9f04b39e8b4b13c75a188806cce58db480229c8f468a38478e
 ASSET_COUNT=33
 MIGRATION_0044_SHA256=b3d6b5c7dea699c1e32485a6ebcac27bbce2061c7976ae42dd5e287ad2a33896
