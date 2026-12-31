@@ -2409,3 +2409,21 @@ TCDC_I18N.messages([
 ["Appointment reminder","Rappel de rendez-vous","تذكير بموعد"],
 ["Update","Mise à jour","تحديث"]
 ]);
+TCDC_I18N.messages([
+["Closed","Fermé","مغلق"],
+["Closes","Ferme","يغلق"],
+["Copied. Save to keep the changes.","Copié. Enregistrez pour conserver les modifications.","تم النسخ. احفظ للاحتفاظ بالتغييرات."],
+["Copy Monday to Tuesday–Friday","Copier lundi vers mardi–vendredi","نسخ الإثنين إلى الثلاثاء–الجمعة"],
+["Copy Monday to every day","Copier lundi vers tous les jours","نسخ الإثنين إلى كل الأيام"],
+["Email Tentaship support","Écrire au support Tentaship","مراسلة دعم Tentaship"],
+["Guides, policies and how to report a problem are in the Help centre. For anything else, email Tentaship support. Do not send passwords or private access codes.","Les guides, les politiques et la façon de signaler un problème sont dans le centre d'aide. Pour le reste, écrivez au support Tentaship. N'envoyez jamais de mots de passe ni de codes d'accès privés.","الأدلة والسياسات وكيفية الإبلاغ عن مشكلة موجودة في مركز المساعدة. لأي شيء آخر راسل دعم Tentaship. لا ترسل كلمات المرور أو رموز الوصول الخاصة."],
+["Help and support","Aide et assistance","المساعدة والدعم"],
+["Questions for Tentaship?","Des questions pour Tentaship ?","أسئلة إلى Tentaship؟"],
+["Open Account settings","Ouvrir les paramètres du compte","فتح إعدادات الحساب"],
+["Open the Help centre","Ouvrir le centre d'aide","فتح مركز المساعدة"],
+["Opens","Ouvre","يفتح"],
+["Support applies to your account and all your businesses.","L'assistance s'applique à votre compte et à toutes vos entreprises.","الدعم يشمل حسابك وجميع أنشطتك التجارية."],
+["Support is in Account settings and covers all your businesses.","L'assistance se trouve dans les paramètres du compte et couvre toutes vos entreprises.","الدعم موجود في إعدادات الحساب ويغطي جميع أنشطتك التجارية."],
+["closing time must be after opening time.","l'heure de fermeture doit être après l'heure d'ouverture.","يجب أن يكون وقت الإغلاق بعد وقت الفتح."],
+["Each day has one opening window that ends before midnight.","Chaque jour a une seule plage d'ouverture qui se termine avant minuit.","لكل يوم فترة فتح واحدة تنتهي قبل منتصف الليل."]
+]);

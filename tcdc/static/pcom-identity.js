@@ -75,7 +75,16 @@ function accountProfile(){
  f.onsubmit=e=>{e.preventDefault();run(async()=>{const d=await api('/pcom/account','PUT',{account_name:nm.value.trim(),phone:ph.value.trim().replace(/[\s()-]/g,'')});nm.value=d.account_name;ph.value=d.phone;status(L('Account details saved.'));});};
  a.append(f);return a;
 }
-function accountScreen(){const root=$('account-list');root.replaceChildren();root.append(accountProfile(),...accountSecurity());signedInScreen('account');}
+// R03M: support lives in Account settings (one place for every business). No data about the person or a business is placed in the email link.
+function supportCard(){
+ const c=node('section');c.className='record support-card';c.setAttribute('aria-label',L('Help and support'));
+ c.append(node('h3',L('Help and support')),node('p',L('Guides, policies and how to report a problem are in the Help centre. For anything else, email Tentaship support. Do not send passwords or private access codes.')));
+ const help=node('a',L('Open the Help centre'));help.href='/help';help.target='_blank';help.rel='noopener';help.className='button-link';
+ const mail=node('a',L('Email Tentaship support'));mail.href='mailto:support@tentaship.uk?subject='+encodeURIComponent('Tentaship Commerce support');mail.className='button-link';
+ c.append(help,mail,node('p',L('Support applies to your account and all your businesses.')));
+ return c;
+}
+function accountScreen(){const root=$('account-list');root.replaceChildren();root.append(accountProfile(),...accountSecurity(),supportCard());signedInScreen('account');}
 function enrolmentOnly(){const root=$('profile-list');root.replaceChildren();const n=node('p',L('Set up two-step verification to continue. Your session can do nothing else until it is on.'));n.id='mfa-required-notice';root.append(n,accountSecurity()[1]);signedInScreen('profiles');$('back-profiles').hidden=true;$('open-account').hidden=true;}
 // R03L: account-wide notifications. Combines each business's own unread alerts (existing per-business route, tenant-checked server side);
 // there is no account-level store, nothing is pushed, and at most ten businesses are read when the list is opened.
@@ -1017,9 +1026,22 @@ async function renderHours(root,url){
  const h=await api(url+'/pcom/hours'),NAMES=[L('Monday'),L('Tuesday'),L('Wednesday'),L('Thursday'),L('Friday'),L('Saturday'),L('Sunday')];
  root.append(node('h3',L('Opening hours')),node('p',L('Shown to customers for information. They do not stop orders or requests.')));
  if(h.verified)root.append(node('p',L('Your business has a Tentaship verification badge. Only an administrator can change it.')));
+ // R03M: one compact row per day (switch + two times); closed days hide their times; quick buttons copy a day to the others.
  customForm(root,L('Weekly hours (your local time)'),f=>{
-  const rows=NAMES.map((n,d)=>{const cur=h.days&&h.days[d],closed=field(f,n+' — '+L('closed'),'',null,'checkbox'),open=field(f,n+' — '+L('opens'),cur&&!cur.closed?cur.open:'08:00',null,'time'),close=field(f,n+' — '+L('closes'),cur&&!cur.closed?cur.close:'18:00',null,'time');closed.checked=cur?!!cur.closed:d===6;return {d,closed,open,close};});
-  return ()=>({expected_revision:h.revision,days:rows.map(r=>r.closed.checked?{day:r.d,closed:true}:{day:r.d,closed:false,open:r.open.value,close:r.close.value})});
+  const grid=node('div');grid.className='hours-grid';
+  const rows=NAMES.map((n,d)=>{const cur=h.days&&h.days[d],row=node('div');row.className='hours-row';row.dataset.day=String(d);
+   row.append(node('strong',n));
+   const closed=field(row,L('Closed'),'',null,'checkbox'),open=field(row,L('Opens'),cur&&!cur.closed?cur.open:'08:00',null,'time'),close=field(row,L('Closes'),cur&&!cur.closed?cur.close:'18:00',null,'time');
+   open.setAttribute('aria-label',n+' — '+L('opens'));close.setAttribute('aria-label',n+' — '+L('closes'));closed.setAttribute('aria-label',n+' — '+L('closed'));
+   closed.checked=cur?!!cur.closed:d===6;
+   const sync=()=>{open.parentElement.hidden=closed.checked;close.parentElement.hidden=closed.checked;};closed.onchange=sync;sync();
+   grid.append(row);return {d,closed,open,close,sync};});
+  f.append(grid);
+  const quick=node('div');quick.className='quick-actions';
+  const copy=(label,from,to)=>{const b=node('button',label);b.type='button';b.onclick=()=>{const src=rows[from];for(const r of rows.filter(x=>to.includes(x.d))){r.closed.checked=src.closed.checked;r.open.value=src.open.value;r.close.value=src.close.value;r.sync();}status(L('Copied. Save to keep the changes.'));};quick.append(b);};
+  copy(L('Copy Monday to Tuesday–Friday'),0,[1,2,3,4]);copy(L('Copy Monday to every day'),0,[1,2,3,4,5,6]);
+  f.append(quick,node('p',L('Each day has one opening window that ends before midnight.')));
+  return ()=>{for(const r of rows)if(!r.closed.checked&&r.open.value&&r.close.value&&r.close.value<=r.open.value)throw Error(NAMES[r.d]+': '+L('closing time must be after opening time.'));return {expected_revision:h.revision,days:rows.map(r=>r.closed.checked?{day:r.d,closed:true}:{day:r.d,closed:false,open:r.open.value,close:r.close.value})};};
  },d=>api(url+'/pcom/hours','PUT',d));
 }
 async function renderCases(root,url){
@@ -1090,6 +1112,7 @@ async function renderSettings(root,url,classification,prod,svc){
  }
  if(tab==='help'){
   root.append(node('h3',L('Help')));
+  {const sp=node('article');sp.className='record';sp.append(node('h4',L('Questions for Tentaship?')),node('p',L('Support is in Account settings and covers all your businesses.')));action(sp,L('Open Account settings'),async()=>{$('open-account').click();});root.append(sp);}
   for(const [h,t] of [[L('Sold out or removed items'),L('Mark an item sold out from its menu. Remove it from your menu to hide it. Nothing is deleted and your history is kept.')],[L('Publishing'),L('Your business and first menu are checked once by Tentaship. Later products, prices, stock and menu updates never need review.')],[L('Customers and messages'),L('Customer questions, quotations and bookings appear under Messages. Alerts are shown here only; no email or text messages are sent.')],[L('Your plan'),L('The free plan has no card, no payment and no subscription.')]]){const a=node('article');a.className='record';a.append(node('h4',h),node('p',t));root.append(a);}
   return;
  }
