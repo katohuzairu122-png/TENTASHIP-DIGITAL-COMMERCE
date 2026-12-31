@@ -2350,3 +2350,23 @@ TCDC_I18N.messages([
 ["Unread","Non lu","غير مقروءة"],
 ["unread on this device","non lu(s) sur cet appareil","غير مقروءة على هذا الجهاز"]
 ]);
+TCDC_I18N.messages([
+["Add delivery area","Ajouter une zone de livraison","إضافة منطقة توصيل"],
+["Area name","Nom de la zone","اسم المنطقة"],
+["Check this place on Google Maps (opens a new tab)","Vérifier ce lieu sur Google Maps (ouvre un nouvel onglet)","تحقق من هذا المكان على خرائط جوجل (يفتح في علامة تبويب جديدة)"],
+["Collection and delivery","Retrait et livraison","الاستلام والتوصيل"],
+["Customers can collect from you","Les clients peuvent venir retirer chez vous","يمكن للعملاء الاستلام منك"],
+["Customers pay cash. Tentaship does not take any payment online.","Les clients paient en espèces. Tentaship ne prend aucun paiement en ligne.","يدفع العملاء نقدًا. لا تقبل Tentaship أي دفع عبر الإنترنت."],
+["Delivery areas with their own fee (optional)","Zones de livraison avec leur propre tarif (facultatif)","مناطق توصيل برسوم خاصة (اختياري)"],
+["Delivery currency","Devise de livraison","عملة التوصيل"],
+["Delivery settings saved.","Paramètres de livraison enregistrés.","تم حفظ إعدادات التوصيل."],
+["Enter a fee for each delivery area, or 0 for free.","Saisissez un tarif pour chaque zone, ou 0 pour gratuit.","أدخل رسومًا لكل منطقة، أو 0 للمجاني."],
+["Fee for this area","Tarif pour cette zone","رسوم هذه المنطقة"],
+["Give each delivery area a name.","Donnez un nom à chaque zone de livraison.","أعطِ كل منطقة توصيل اسمًا."],
+["Leave blank for free delivery","Laissez vide pour une livraison gratuite","اتركه فارغًا للتوصيل المجاني"],
+["Remove area","Supprimer la zone","إزالة المنطقة"],
+["Save delivery settings","Enregistrer les paramètres de livraison","حفظ إعدادات التوصيل"],
+["Standard delivery fee","Frais de livraison standard","رسوم التوصيل القياسية"],
+["Switching this on means you agree that customers can see your business address and a Google Maps link. Leave it off if you work from home.","Activer cette option signifie que vous acceptez que les clients voient l'adresse de votre entreprise et un lien Google Maps. Laissez-la désactivée si vous travaillez depuis chez vous.","تفعيل هذا الخيار يعني موافقتك على أن يرى العملاء عنوان نشاطك ورابط خرائط جوجل. اتركه معطلًا إذا كنت تعمل من المنزل."],
+["You can deliver to customers","Vous pouvez livrer les clients","يمكنك التوصيل إلى العملاء"]
+]);
