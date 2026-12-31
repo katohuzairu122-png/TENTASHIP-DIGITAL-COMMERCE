@@ -858,6 +858,7 @@ async function renderSettings(root,url,classification,prod,svc){
   for(const [k,v] of [[L('Business name'),active.name],[L('Category'),L(ACTIVITY_LABEL[p.classification.activity]||p.classification.activity)],[L('Workspace'),p.classification.workspace],[L('Country'),p.classification.country]])dl.append(node('dt',k),node('dd',v));
   root.append(dl);
   const pub=await loadPublication(url);if(pub)publicationPanel(root,{url,pub,catId:''});
+  if(active.role==='owner')form(root,L('Business name'),[[L('Business name'),active.name]],async([name])=>{const r=await api(url+'/pcom/name','PUT',{name:name.trim()});active.name=r.name;});
   if(active.role==='owner')form(root,L('Change workspace'),[[L('Workspace'),p.classification.workspace,[['personal',L('Personal')],['microbusiness',L('Microbusiness')],['business',L('Business')],['enterprise',L('Enterprise')]]]],async([workspace])=>{const next=await api(url+'/pcom','PUT',{...p.classification,workspace,expected_revision:p.revision});active.participation=next;});
   return;
  }

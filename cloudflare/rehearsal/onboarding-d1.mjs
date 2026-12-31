@@ -151,6 +151,18 @@ export async function merchantEntitlement(db,token,b){
 }
 // Menu workspace changes are presentation-only. Material classification edits
 // require the separately reviewed authority/withdrawal path, not this command.
+// R03E: ordinary business name edit. Owner only, audited. It is not a classification change, so no review restarts;
+// published snapshots keep the name they were published with until the next publish.
+export async function renameBusiness(db,token,b,d){
+ requireId(b);const name=label(d.name,120),h=await hashToken(token),audit=randomId();
+ const r=await atomic(db,[
+  db.prepare("INSERT INTO identity_audit SELECT ?,x.id,a.user_id,'pcom.business.rename',x.id,unixepoch() FROM businesses x JOIN ("+owner+") a ON 1=1 WHERE x.id=? AND x.name<>?").bind(audit,b,h,b,name),
+  db.prepare("UPDATE businesses SET name=? WHERE id=? AND EXISTS(SELECT 1 FROM identity_audit WHERE id=? AND business_id=? AND action='pcom.business.rename')").bind(name,b,audit,b),
+  db.prepare("SELECT id,name FROM businesses WHERE id=? AND EXISTS("+owner+")").bind(b,b,h)
+ ]);
+ need(r[2].results.length===1,'business_unavailable');
+ return {id:r[2].results[0].id,name:r[2].results[0].name,changed:r[1].meta.changes===1};
+}
 export async function changeWorkspace(db,token,b,d){
  requireId(b);const h=await hashToken(token),rev=d.expected_revision;
  need(Number.isSafeInteger(rev)&&rev>=0,'invalid_workspace_revision');
