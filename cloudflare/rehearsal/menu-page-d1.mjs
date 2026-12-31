@@ -24,7 +24,7 @@ function trustRow(trust,item){
  const rep=/^[a-f0-9]{32}$/.test(trust.business_id||'')?'<a class="store-report" href="/help?business='+trust.business_id+(item&&/^[a-f0-9]{32}$/.test(item)?'&item='+item:'')+'#report-business">Report this '+(item?'item':'business')+'</a>':'';
  return '<div class="wrap trust-row">'+(trust.verified?'<span class="verified-badge" title="An administrator checked this business\'s information. This is not a guarantee of quality.">✓ Verified by Tentaship</span>':'')+hrs+rep+'</div>';
 }
-export function renderMenuPage({snap,kind,id,item,businessName,contact={whatsapp:false,location:null},trust=null}){
+export function renderMenuPage({snap,kind,id,item,businessName,contact={whatsapp:false,location:null},trust=null,profile={description:null,accent:'ink'}}){
  const design=snap.storefront??{},title=businessName||snap.name,sub=design.tagline||(businessName&&businessName!==snap.name?snap.name:''),entries=item?snap.entries.filter(e=>e.id===item):snap.entries;
  const cats=(snap.groups??[]).filter(g=>g.kind==='category'||!(snap.groups??[]).some(x=>x.kind==='category'));
  const used=new Set(entries.map(e=>e.category_id).filter(Boolean)),chips=cats.filter(g=>used.has(g.id));
@@ -38,8 +38,8 @@ export function renderMenuPage({snap,kind,id,item,businessName,contact={whatsapp
  const chipHtml='<button type="button" class="chip" data-cat="" aria-pressed="true">All items</button>'+chips.map(g=>'<button type="button" class="chip" data-cat="'+esc(g.id)+'" aria-pressed="false">'+esc(g.name)+'</button>').join('');
  const initial=esc([...String(title)][0]??'•');
  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+'</title><link rel="stylesheet" href="/assets/storefront.css"><script defer src="/assets/commerce.js"></script></head>'
- +'<body class="tcdc-public-store menu-store"><a class="skip" href="#main">Skip to menu</a>'
- +'<header class="store-head"><div class="wrap"><div class="store-id"><div class="store-logo" aria-hidden="true">'+initial+'</div><div><h1>'+esc(title)+'</h1>'+(sub?'<p class="store-sub">'+esc(sub)+'</p>':'')+'</div></div>'
+ +'<body class="tcdc-public-store menu-store" data-accent="'+esc(['ink','forest','ocean','plum','sunset'].includes(profile?.accent)?profile.accent:'ink')+'"><a class="skip" href="#main">Skip to menu</a>'
+ +'<header class="store-head"><div class="wrap"><div class="store-id"><div class="store-logo" aria-hidden="true">'+initial+'</div><div><h1>'+esc(title)+'</h1>'+(sub?'<p class="store-sub">'+esc(sub)+'</p>':'')+(profile?.description?'<p class="store-about">'+esc(profile.description)+'</p>':'')+'</div></div>'
  +'<div class="store-actions"><button type="button" id="share-store">Share</button><button type="button" id="open-contact">Contact business</button><button type="button" id="open-details">Business details</button></div></div></header>'
  +(contact.whatsapp||contact.location?'<div class="wrap contact-row">'+(contact.location?'<p class="store-place">'+esc(contact.location.address||'Location available')+'</p>':'')+'<div class="contact-actions">'+(contact.whatsapp?'<button type="button" id="open-wa">WhatsApp</button>':'')+(contact.location?'<button type="button" id="open-dir">Directions</button>':'')+'</div></div>':'')
  +trustRow(trust,item)

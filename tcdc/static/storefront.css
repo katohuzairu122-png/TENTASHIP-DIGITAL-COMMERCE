@@ -288,3 +288,7 @@ button[aria-busy=true]::after{content:"";display:inline-block;width:.8em;height:
 @keyframes tcdc-spin{to{transform:rotate(360deg)}}
 @keyframes tcdc-shimmer{to{background-position:-200% 0}}
 @media(prefers-reduced-motion:reduce){.skeleton>div,button[aria-busy=true]::after{animation:none}button:active,a.primary:active{transform:none}}
+
+/* R03 closure: business accent from a fixed palette (no merchant CSS) and the short business description */
+.menu-store[data-accent=forest]{--r-accent:#8fdc7a}.menu-store[data-accent=ocean]{--r-accent:#6cc4f2}.menu-store[data-accent=plum]{--r-accent:#d9a0f2}.menu-store[data-accent=sunset]{--r-accent:#ffb36b}
+.menu-store .store-about{margin:.25rem 0 0;max-width:46ch;color:var(--r-muted);font-size:.95rem}

@@ -140,7 +140,7 @@ export async function previewMenu(db,token,b,k,item=null){
   const row=await db.prepare("SELECT c.id,c.revision,b.name business,"+SNAPSHOT+" snap FROM catalogues c JOIN businesses b ON b.id=c.business_id JOIN ("+AUTH+") u WHERE c.business_id=? AND c.id=? AND c.status<>'archived'").bind(b,h,b,k).first();
   need(row,'review_unavailable');const snap=JSON.parse(row.snap);snap.version='draft preview';
   if(item)need(snap.entries.some(x=>x.id===item),'review_unavailable');
-  const html=renderMenuPage({snap:{...snap,entries:item?snap.entries.filter(x=>x.id===item):snap.entries},kind:'shop',id:b,item,businessName:row.business,contact:{whatsapp:false,location:null}});
+  const html=renderMenuPage({snap:{...snap,entries:item?snap.entries.filter(x=>x.id===item):snap.entries},kind:'shop',id:b,item,businessName:row.business,contact:{whatsapp:false,location:null},profile:(await db.prepare('SELECT description,accent FROM business_profile_details WHERE business_id=?').bind(b).first())??undefined});
   return {html,entries:snap.entries.length,preview:true};
 }
 

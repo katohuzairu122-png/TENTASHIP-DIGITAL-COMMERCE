@@ -217,7 +217,8 @@ class Production49Recovery(unittest.TestCase):
     """Exercise the real production shell migration with a disposable SQLite-only Wrangler stub."""
     def test_each_ledger_prefix_and_backup_proof(self):
         import hashlib, sqlite3, sys
-        files = sorted((ROOT / 'migrations').glob('[0-9][0-9][0-9][0-9]_*.sql'))
+        # The production release is pinned to 0001–0049; later source-only migrations (0050+) are never applied by this pipeline.
+        files = [f for f in sorted((ROOT / 'migrations').glob('[0-9][0-9][0-9][0-9]_*.sql')) if int(f.name[:4]) <= 49]
         self.assertEqual(len(files), 49)
         baseline = '11111111-1111-4111-8111-111111111111'
         stub = """#!/usr/bin/env python3
@@ -293,7 +294,7 @@ else: raise SystemExit('unexpected local fake command: '+str(a))
             d=Path(td); local_pin=d/'scripts/production-deploy/RELEASE.pin'; local_pin.parent.mkdir(parents=True)
             bundle=b'export default {}'; source='a'*40
             local_pin.write_text(fixture_pin(source,digest(bundle)))
-            files=sorted((ROOT/'migrations').glob('*.sql')); worker=(ROOT/'cloudflare/worker.mjs').read_text()
+            every=sorted((ROOT/'migrations').glob('*.sql')); files=[f for f in every if int(f.name[:4])<=49]; worker=(ROOT/'cloudflare/worker.mjs').read_text()
             allowed=re.findall(r"'([^']+)'",re.search(r"const allowed=new Set\(\[(.*?)\]\)",worker).group(1))
             archive=d/'TCDC-fixture-cumulative-source.zip'
             with zipfile.ZipFile(archive,'w') as z:
@@ -307,6 +308,18 @@ else: raise SystemExit('unexpected local fake command: '+str(a))
                 (d/'SHA256SUMS').write_text(''.join(digest(f.read_bytes())+'  '+f.name+'\n' for f in [archive,d/'worker.mjs',d/'manifest.json']))
                 return run('python3',str(PD/'verify_package.py'),str(d),cwd=d)
             ok=verify(); self.assertEqual(ok.returncode,0,ok.stderr)
+            if len(every)>49:
+                # A package that also carries a source-only migration (0050+) is refused: production stays pinned to 0049 until a governed re-pin.
+                with zipfile.ZipFile(archive,'a') as z:
+                    for f in every[49:]: z.write(f,'migrations/'+f.name)
+                keep=list(manifest['migrations']['sqlite']);manifest['migrations']['sqlite']+=[{'file':f.name,'sha256':digest(f.read_bytes())} for f in every[49:]]
+                self.assertNotEqual(verify().returncode,0,'a 50-migration package must not pass the production verifier')
+                manifest['migrations']['sqlite']=keep
+                with zipfile.ZipFile(archive,'w') as z:
+                    for f in files: z.write(f,'migrations/'+f.name)
+                    z.writestr('cloudflare/worker.mjs',worker)
+                    for f in allowed: z.write(ROOT/'tcdc/static'/f,'tcdc/static/'+f)
+                self.assertEqual(verify().returncode,0)
             last=manifest['migrations']['sqlite'].pop()
             self.assertNotEqual(verify().returncode,0)
             manifest['migrations']['sqlite'].append(last)
