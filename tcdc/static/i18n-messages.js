@@ -2319,3 +2319,15 @@ TCDC_I18N.messages([
 ["Your catalogues","Vos catalogues","كتالوجاتك"],
 ["Your only catalogue cannot be archived. Create another one first.","Votre seul catalogue ne peut pas être archivé. Créez-en un autre d'abord.","لا يمكن أرشفة كتالوجك الوحيد. أنشئ كتالوجًا آخر أولًا."]
 ]);
+TCDC_I18N.messages([
+["Customers cannot see this menu yet. Nothing here is public until it is approved and published.","Les clients ne peuvent pas encore voir ce menu. Rien n'est public tant qu'il n'est pas approuvé et publié.","لا يستطيع العملاء رؤية هذه القائمة بعد. لا شيء عام حتى تتم الموافقة عليها ونشرها."],
+["Private preview","Aperçu privé","معاينة خاصة"],
+["Public customer view","Vue publique du client","العرض العام للعميل"],
+["Public view","Vue publique","العرض العام"],
+["Public view — this is the page exactly as a customer who is not signed in receives it.","Vue publique — c'est la page telle que la reçoit un client non connecté.","العرض العام — هذه هي الصفحة تمامًا كما يستلمها عميل غير مسجّل الدخول."],
+["The public page could not be loaded right now. Try again in a moment.","La page publique n'a pas pu être chargée pour le moment. Réessayez dans un instant.","تعذّر تحميل الصفحة العامة الآن. حاول مرة أخرى بعد قليل."],
+["View as","Afficher comme","عرض كـ"],
+["on your live menu","sur votre menu en ligne","في قائمتك المنشورة"],
+["removed from menu","retiré(s) du menu","أُزيلت من القائمة"],
+["sold out","épuisé(s)","نفدت"]
+]);

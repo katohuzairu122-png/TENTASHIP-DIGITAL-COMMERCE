@@ -91,7 +91,7 @@ async function locations(p,moveFocus=true){selected=p;const d=await api('/busine
   action(a,L('Save name'),async()=>{if(!nm.value.trim()||nm.value.trim()===l.private_label)return;await api('/businesses/'+p.id+'/pcom/locations/'+l.id+'/rename','POST',{private_label:nm.value});await locations(p,false);status(L('Location name saved.'));});
   if(!l.is_default){let armed=false;const rb=node('button',L('Retire location'));rb.type='button';rb.className='danger';rb.onclick=()=>run(async()=>{if(!armed){armed=true;rb.textContent=L('Confirm: retire this location (cannot be undone)');status(L('A location with stock, QR codes, bookings, orders, requests or staff cannot be retired.'));return;}await api('/businesses/'+p.id+'/pcom/locations/'+l.id+'/retire','POST',{});await locations(p,false);status(L('Location retired.'));});a.append(rb);}else a.append(node('p',L('The default location cannot be retired.')));}
  root.append(a);}if(d.legacy_branches_require_review)root.append(node('p',L('Existing legacy locations require a separate privacy review.')));$('location-form').hidden=p.role!=='owner'||d.legacy_branches_require_review;if(active&&tab==='locations'){$('locations').hidden=false;if(moveFocus)$('locations-title').focus({preventScroll:true});}else signedInScreen('locations',moveFocus);}
-let photosFor='',stockQuery='',active=null,tab='home',catId='',locId='',productionOnly=false,entryQuery='',entryLimit=25,editing='',catFilter='all',advOpen=false,lastCurrency='',previewing=null,catPicked=false,catCards=false,catManage='',catArmed='';
+let photosFor='',stockQuery='',active=null,tab='home',catId='',locId='',productionOnly=false,entryQuery='',entryLimit=25,editing='',catFilter='all',advOpen=false,lastCurrency='',previewing=null,catPicked=false,catCards=false,catManage='',catArmed='',publicViewing=false;
 const view=()=>$('simple-view');
 const base=()=>'/businesses/'+active.id;
 function action(parent,label,fn){const b=node('button',label);b.type='button';b.onclick=()=>run(fn);parent.append(b);return b;}
@@ -449,6 +449,52 @@ async function drawPictures(frame,url){
  sweep();
  try{new MutationObserver(sweep).observe(doc.body,{childList:true,subtree:true});}catch{/* the first sweep is still done */}
 }
+// R03G: one definition of the product counters, used by Manage, Private preview and Public view.
+// available = active and not marked sold out; onMenu = active items that are on the live published menu.
+function productCounts(entries,live){
+ const c={products:0,available:0,soldOut:0,removed:0,archived:0,onMenu:0,notOnMenu:0};
+ for(const e of entries){const st=e.state||'active';
+  if(st==='archived'){c.archived++;continue;}
+  c.products++;
+  if(st==='withdrawn'){c.removed++;continue;}
+  if(isSoldOut(e))c.soldOut++;else c.available++;
+  if(live){if(live.has(e.id))c.onMenu++;else c.notOnMenu++;}
+ }
+ return c;
+}
+function countsLine(c,menuLive){
+ const p=node('p');p.className='p-counts';p.dataset.counts='1';p.setAttribute('role','status');
+ const parts=[c.products+' '+L(c.products===1?'product':'products'),c.available+' '+L('available'),c.soldOut+' '+L('sold out')];
+ if(c.removed)parts.push(c.removed+' '+L('removed from menu'));
+ if(menuLive)parts.push(c.onMenu+' '+L('on your live menu'));
+ p.textContent=parts.join(' · ');return p;
+}
+// Manage / Private preview / Public view. Private preview is the draft rendered for the signed-in merchant only;
+// Public view fetches the page exactly as an anonymous customer receives it, so a draft can never appear there.
+function perspectiveBar(parent,current){
+ const bar=node('div');bar.className='segmented perspective-bar';bar.setAttribute('role','group');bar.setAttribute('aria-label',L('View as'));
+ for(const [v,t] of [['manage',L('Manage')],['private',L('Private preview')],['public',L('Public view')]]){
+  const b=node('button',t);b.type='button';b.dataset.perspective=v;b.setAttribute('aria-pressed',String(v===current));
+  b.onclick=()=>run(async()=>{previewing=v==='private'?'menu':null;publicViewing=v==='public';await renderSimple();});bar.append(b);
+ }
+ parent.append(bar);return bar;
+}
+async function publicView(root,x){
+ const {d,catId,sf}=x,bound=Boolean(sf?.configured&&sf.catalogue_id===catId),target=bound?(sf.public?sf.path:null):(d?.status==='published'?'/store/'+catId:null);
+ const shell=node('div');shell.className='preview-shell public-view';shell.setAttribute('role','region');shell.setAttribute('aria-label',L('Public view'));
+ perspectiveBar(shell,'public');root.append(shell);
+ if(!target){
+  const m=node('p',L('Customers cannot see this menu yet. Nothing here is public until it is approved and published.'));m.className='preview-note';m.dataset.state='not-public';shell.append(m);return;
+ }
+ const note=node('p',L('Public view — this is the page exactly as a customer who is not signed in receives it.'));note.className='preview-note';shell.append(note);
+ let html;
+ try{const res=await fetch(target,{credentials:'omit',cache:'no-store'});if(!res.ok)throw Error('public_view_unavailable');html=await res.text();}
+ catch{const m=node('p',L('The public page could not be loaded right now. Try again in a moment.'));m.className='preview-note';shell.append(m);return;}
+ const frame=document.createElement('iframe');frame.className='preview-frame';frame.title=L('Public customer view');frame.setAttribute('sandbox','allow-same-origin');frame.dataset.mode='desktop';
+ frame.srcdoc=html.replace('<head>','<head><base target="_blank">');
+ const a=node('a',L('Open published menu'));a.href=target;a.target='_blank';a.rel='noopener';a.className='link-button';
+ const stage=node('div');stage.className='preview-stage';stage.append(frame);shell.append(a,stage);fitPreview(stage,frame);addEventListener('resize',()=>{if(stage.isConnected)fitPreview(stage,frame);});
+}
 async function previewView(root,x,id){
  const {url,path}=x,whole=id==='menu';
  const back=node('button',L('Back'));back.type='button';back.className='link-back';back.onclick=()=>run(async()=>{previewing=null;await renderSimple();});
@@ -456,7 +502,7 @@ async function previewView(root,x,id){
  const note=node('p',whole?L('Menu preview — this is how customers will see your menu. Nothing is published by previewing.'):L('Product preview — this is how customers will see this item. Nothing is published by previewing.'));note.className='preview-note';
  const frame=document.createElement('iframe');frame.className='preview-frame';frame.title=whole?L('Customer menu preview'):L('Customer product preview');frame.setAttribute('sandbox','allow-same-origin');
  frame.srcdoc=r.html.replace('<head>','<head><base target="_blank">');frame.onload=()=>{drawPictures(frame,url);};
- const shell=node('div');shell.className='preview-shell';shell.setAttribute('role','region');shell.setAttribute('aria-label',L('Customer preview'));shell.append(back,node('h3',whole?L('Menu preview'):L('Product preview')),note);root.append(shell);
+ const shell=node('div');shell.className='preview-shell';shell.setAttribute('role','region');shell.setAttribute('aria-label',L('Customer preview'));shell.append(back,node('h3',whole?L('Menu preview'):L('Product preview')));if(whole)perspectiveBar(shell,'private');shell.append(note);root.append(shell);
  const bar=node('div');bar.className='quick-actions';
  const modes=node('div');modes.className='segmented';modes.setAttribute('role','group');modes.setAttribute('aria-label',L('Preview size'));for(const [m,t] of [['desktop',L('Desktop')],['mobile',L('Mobile')]]){const mb=action(modes,t,async()=>{frame.dataset.mode=m;for(const k of modes.querySelectorAll('button'))k.setAttribute('aria-pressed',String(k===mb));fitPreview(stage,frame);});mb.setAttribute('aria-pressed',String(m==='desktop'));}frame.dataset.mode='desktop';
  if(x.canPublish)action(bar,x.d?.status==='published'?L('Update menu with latest changes'):L('Publish menu'),async()=>{await publishDraft(path);previewing=null;await renderSimple();status(L('Menu published. Customers now see the latest items.'));});
@@ -512,9 +558,11 @@ async function catalogueHome(root,x){
  const bound=Boolean(sf&&sf.configured&&sf.catalogue_id===catId),live=bound&&sf.public?new Set(sf.items.map(i=>i.id)):null;
  const canPublish=typeof pub?.can_publish==='boolean'?pub.can_publish:Boolean(active.participation.local_capabilities?.publication);
  x={...x,entries,sf,live,bound,pub,canPublish};
+ if(publicViewing&&path)return publicView(root,x);
  if(previewing!==null)return previewView(root,x,previewing);
  if(photosFor){const target=entries.find(e=>e.id===photosFor);if(target)return photoManager(root,x,target);photosFor='';}
  if(editing){const target=editing==='new'?null:entries.find(e=>e.id===editing);if(editing==='new'||target)return productEditor(root,x,target||null);editing='';}
+ if(path)perspectiveBar(root,'manage');
  const head=node('div');head.className='p-head';head.append(node('h3',L(x.classification.activity==='services'?'My services':'My products')));if(path&&x.cats){const all=node('button',L('All catalogues'));all.type='button';all.className='link-back';all.onclick=()=>run(async()=>{catCards=true;catManage='';await renderSimple();});head.append(all);}
  const add=node('button',L(x.classification.activity==='services'?'Add service':'Add product'));add.type='button';add.className='primary';add.onclick=()=>run(async()=>{editing='new';await renderSimple();});head.append(add);root.append(head);
  if(!entries.length){
@@ -525,7 +573,7 @@ async function catalogueHome(root,x){
   if(canPublish)action(bar,live1?L('Update menu with latest changes'):L('Publish menu'),async()=>{await publishDraft(path);await renderSimple();status(L('Menu published. Customers now see the latest items.'));});
   else if(pub){bar.append(node('span',L('Publishing needs approval first.')));reviewButtons(bar,x);}
   if(path)action(bar,L('Preview menu'),async()=>{previewing='menu';await renderSimple();});
-  root.append(bar);
+  root.append(bar);root.append(countsLine(productCounts(entries,live),Boolean(live)));
   if(pub)publicationPanel(root,x);
   const sq=node('input');sq.type='search';sq.value=entryQuery;sq.className='p-search';sq.placeholder=L('Search your products');sq.setAttribute('aria-label',L('Search your products'));
   const chips=node('div');chips.className='p-chips';chips.setAttribute('role','group');chips.setAttribute('aria-label',L('Filter products'));
@@ -581,10 +629,12 @@ function shareCard(root,{full,target,url}){
 async function menuView(root,x){
  const {url,path,d,catId}=x;const [sf,modes,p,pub]=await Promise.all([api(url+'/pcom/storefront'),api(path+'/request-modes'),api(url+'/pcom'),loadPublication(url)]);
  const canPublish=typeof pub?.can_publish==='boolean'?pub.can_publish:Boolean(p.local_capabilities?.publication);
- if(previewing!==null)return previewView(root,{...x,pub,canPublish},previewing);
- const live=d.status==='published',n=d.draft.entries.filter(e=>(e.state||'active')==='active').length;
- root.append(node('h3',L('Your menu')),node('p',live?L('Your menu is live. Customers can browse it without an account.'):L('Your menu is not published yet. Customers cannot see it.')),node('p',n+L(' items in this catalogue')));
- const bound=sf.configured&&sf.catalogue_id===catId,target=bound?sf.path:'/store/'+catId;
+ if(publicViewing)return publicView(root,{...x,sf,pub,canPublish});
+ if(previewing!==null)return previewView(root,{...x,sf,pub,canPublish},previewing);
+ const live=d.status==='published';
+ const bound=sf.configured&&sf.catalogue_id===catId,target=bound?sf.path:'/store/'+catId,liveIds=bound&&sf.public?new Set(sf.items.map(i=>i.id)):null;
+ perspectiveBar(root,'manage');
+ root.append(node('h3',L('Your menu')),node('p',live?L('Your menu is live. Customers can browse it without an account.'):L('Your menu is not published yet. Customers cannot see it.')),countsLine(productCounts(d.draft.entries,liveIds),Boolean(liveIds)));
  if(bound&&sf.public)shareCard(root,{full:new URL(sf.alias_path||sf.path,window.location.origin).href,target:sf.path,url});
  else if(live){const a=node('a',L('Preview customer menu'));a.href=target;a.target='_blank';a.rel='noopener';root.append(a);const full=new URL(target,window.location.origin).href,inp=field(root,L('Shareable menu link'),full);inp.readOnly=true;action(root,L('Copy link'),async()=>{if(!navigator.clipboard)throw Error(L('Select and copy the displayed address.'));await navigator.clipboard.writeText(full);status(L('Link copied.'));});}
  if(!bound)root.append(node('p',L('For a permanent short link and QR code, reserve a storefront address in Catalogue › Publishing and storefront settings.')),(()=>{const b=node('button',L('Set up your business link'));b.type='button';b.onclick=()=>{advOpen=true;tab='catalogue';editing='';run(renderSimple);};return b;})());
@@ -826,7 +876,7 @@ async function renderAppointments(root,url){
 }
 
 const amount=v=>{if(!/^\d{1,13}$/.test(v)||Number(v)>1e12)throw Error(L('Enter a valid whole minor-unit amount'));return Number(v);};
-async function openWorkspace(p,restoreTab){view().replaceChildren();active=p;tab=restoreTab||'home';catId='';catPicked=false;catCards=false;catManage='';catArmed='';locId='';editing='';previewing=null;catFilter='all';entryQuery='';entryLimit=25;thumbCache.clear();$('simple-title').textContent=p.name;signedInScreen('simple-workspace');await renderSimple();}
+async function openWorkspace(p,restoreTab){view().replaceChildren();active=p;tab=restoreTab||'home';catId='';catPicked=false;catCards=false;catManage='';catArmed='';publicViewing=false;locId='';editing='';previewing=null;catFilter='all';entryQuery='';entryLimit=25;thumbCache.clear();$('simple-title').textContent=p.name;signedInScreen('simple-workspace');await renderSimple();}
 const SUBTABS={discover:'home',locations:'more',stock:'more',alerts:'more',growth:'more',plan:'more',profile:'more',history:'more',help:'more',contact:'more',hours:'more',cases:'more',notices:'more',attendance:'appointments'};
 const WS_KEY='tcdc.workspace.v1';
 const saveWs=()=>{try{if(active)localStorage.setItem(WS_KEY,JSON.stringify({p:active.id,t:tab}));}catch{}};
