@@ -64,6 +64,8 @@ with sync_playwright() as p:
     expect(m.get_by_role('heading', name='My products')).to_be_visible(); m.screenshot(path=str(out / 'm4-products-published.png'))
     check('all three products are listed with their status', m.locator('.p-row').count() == 3 and 'Your menu is live.' in m.locator('#simple-view').inner_text())
     m.get_by_role('button', name='Menu', exact=True).click(); expect(m.get_by_role('heading', name='Your menu')).to_be_visible(); m.screenshot(path=str(out / 'm4-menu-published.png'))
+    # The Menu tab renders this sentence after its asynchronous loads (stored notices, preferences), so wait for it instead of reading the view once.
+    expect(m.locator('#simple-view')).to_contain_text('Customers cannot send you questions', timeout=15000)
     check('merchant is told requests are off by default', 'Customers cannot send you questions' in m.locator('#simple-view').inner_text())
     req = m.locator('form').filter(has=m.get_by_role('heading', name='Customer requests')); req.get_by_label('Availability questions, offers and quotations').select_option('yes'); req.get_by_role('button', name='Save customer requests').click(); expect(m.locator('#status')).to_have_text('Saved.')
     m.screenshot(path=str(out / 'm4b-requests-on.png'))
