@@ -28,6 +28,13 @@ export async function accountView(db,token){
  const r=await db.prepare("SELECT s.user_id,a.display_name,a.declared_phone FROM ("+auth+") s LEFT JOIN pcom_accounts a ON a.user_id=s.user_id").bind(await hashToken(token)).first();need(r,'authentication_required');
  return {enrolled:r.display_name!==null,account_name:r.display_name??null,phone:r.declared_phone??null,contact_verified:false};
 }
+// One authoritative account profile (name and declared phone). Businesses never copy it back: it only pre-fills new ones.
+export async function updateAccount(db,token,d){
+ const name=label(d.account_name);need(typeof d.phone==='string'&&/^\+[1-9][0-9]{7,14}$/.test(d.phone),'invalid_phone');
+ const r=await db.prepare("UPDATE pcom_accounts SET display_name=?,declared_phone=? WHERE user_id=(SELECT user_id FROM sessions WHERE token_hash=? AND expires_at>unixepoch() AND "+GUARD+")").bind(name,d.phone,await hashToken(token)).run();
+ need(r.meta.changes===1,'authentication_required');
+ return accountView(db,token);
+}
 export async function profileList(db,token){
  const h=await hashToken(token);
  const r=await atomic(db,[db.prepare(auth).bind(h),db.prepare("SELECT b.id,b.name,m.role,p.*,EXISTS(SELECT 1 FROM pcom_locations l WHERE l.business_id=b.id AND l.is_default=1) managed FROM businesses b JOIN memberships m ON m.business_id=b.id JOIN pcom_profiles p ON p.business_id=b.id JOIN ("+auth+") s ON s.user_id=m.user_id WHERE m.role IN ('owner','manager') ORDER BY b.id LIMIT 100").bind(h)]);
@@ -144,6 +151,18 @@ export async function merchantEntitlement(db,token,b){
 }
 // Menu workspace changes are presentation-only. Material classification edits
 // require the separately reviewed authority/withdrawal path, not this command.
+// R03E: ordinary business name edit. Owner only, audited. It is not a classification change, so no review restarts;
+// published snapshots keep the name they were published with until the next publish.
+export async function renameBusiness(db,token,b,d){
+ requireId(b);const name=label(d.name,120),h=await hashToken(token),audit=randomId();
+ const r=await atomic(db,[
+  db.prepare("INSERT INTO identity_audit SELECT ?,x.id,a.user_id,'pcom.business.rename',x.id,unixepoch() FROM businesses x JOIN ("+owner+") a ON 1=1 WHERE x.id=? AND x.name<>?").bind(audit,b,h,b,name),
+  db.prepare("UPDATE businesses SET name=? WHERE id=? AND EXISTS(SELECT 1 FROM identity_audit WHERE id=? AND business_id=? AND action='pcom.business.rename')").bind(name,b,audit,b),
+  db.prepare("SELECT id,name FROM businesses WHERE id=? AND EXISTS("+owner+")").bind(b,b,h)
+ ]);
+ need(r[2].results.length===1,'business_unavailable');
+ return {id:r[2].results[0].id,name:r[2].results[0].name,changed:r[1].meta.changes===1};
+}
 export async function changeWorkspace(db,token,b,d){
  requireId(b);const h=await hashToken(token),rev=d.expected_revision;
  need(Number.isSafeInteger(rev)&&rev>=0,'invalid_workspace_revision');

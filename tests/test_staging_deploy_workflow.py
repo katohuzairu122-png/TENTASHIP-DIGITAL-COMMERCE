@@ -76,6 +76,7 @@ class WorkflowShape(unittest.TestCase):
         self.assertEqual(re.search(r'MIGRATION_0047_SHA256=(\w+)', pin).group(1), SH(ROOT / 'migrations/0047_capacity.sql'))
         self.assertEqual(re.search(r'MIGRATION_0048_SHA256=(\w+)', pin).group(1), SH(ROOT / 'migrations/0048_promotions.sql'))
         self.assertEqual(re.search(r'MIGRATION_0049_SHA256=(\w+)', pin).group(1), SH(ROOT / 'migrations/0049_email_delivery.sql'))
+        self.assertEqual(re.search(r'MIGRATION_0050_SHA256=(\w+)', pin).group(1), SH(ROOT / 'migrations/0050_r03_profile_notices.sql'))
 GATE = ROOT / 'scripts/staging-deploy/ci_gate.mjs'
 REQ = ['Local acceptance (Python 3.13)', 'Local acceptance (Python 3.11)', 'browser', 'escrow (ubuntu-latest)', 'escrow (windows-latest)', 'atomic-probe', 'd1-runtime', 'runtime', 'container', 'release-package']
 def chk(name, status='completed', conclusion='success', run=100):
@@ -332,7 +333,7 @@ class OfflinePipeline(unittest.TestCase):
         c.commit(); c.close()
         self.bundle = t / 'bundle.mjs'; self.bundle.write_text('export default {fetch(){return new Response("fake")}}\n')
         self.pin = t / 'RELEASE.pin'
-        self.pin.write_text('SOURCE_COMMIT=%s\nBUNDLE_SHA256=%s\nASSET_COUNT=33\nMIGRATION_0044_SHA256=%s\nMIGRATION_0045_SHA256=%s\nMIGRATION_0046_SHA256=%s\nMIGRATION_0047_SHA256=%s\nMIGRATION_0048_SHA256=%s\nMIGRATION_0049_SHA256=%s\n' % ('a' * 40, SH(self.bundle), SH(ROOT / 'migrations/0044_session_policy.sql'), SH(ROOT / 'migrations/0045_media_cleanup.sql'), SH(ROOT / 'migrations/0046_trust_support.sql'), SH(ROOT / 'migrations/0047_capacity.sql'), SH(ROOT / 'migrations/0048_promotions.sql'), SH(ROOT / 'migrations/0049_email_delivery.sql')))
+        self.pin.write_text('SOURCE_COMMIT=%s\nBUNDLE_SHA256=%s\nASSET_COUNT=33\nMIGRATION_0044_SHA256=%s\nMIGRATION_0045_SHA256=%s\nMIGRATION_0046_SHA256=%s\nMIGRATION_0047_SHA256=%s\nMIGRATION_0048_SHA256=%s\nMIGRATION_0049_SHA256=%s\nMIGRATION_0050_SHA256=%s\n' % ('a' * 40, SH(self.bundle), SH(ROOT / 'migrations/0044_session_policy.sql'), SH(ROOT / 'migrations/0045_media_cleanup.sql'), SH(ROOT / 'migrations/0046_trust_support.sql'), SH(ROOT / 'migrations/0047_capacity.sql'), SH(ROOT / 'migrations/0048_promotions.sql'), SH(ROOT / 'migrations/0049_email_delivery.sql'), SH(ROOT / 'migrations/0050_r03_profile_notices.sql')))
         (t / 'live').write_text('82cf3c08-aaaa-bbbb-cccc-000000000000')
         self.env = {**os.environ, 'FAKE_D1': str(self.db), 'FAKE_LOG': str(t / 'calls.log'), 'FAKE_LIVE': str(t / 'live'), 'WRANGLER_CMD': str(ROOT / 'tests/support/fake_wrangler.py'),
                     'RELEASE_PIN_FILE': str(self.pin), 'RUN_DIR': str(t / 'run'), 'SRC_DIR': str(ROOT), 'BUNDLE_FILE': str(self.bundle),
@@ -349,8 +350,8 @@ class OfflinePipeline(unittest.TestCase):
         self.assertNotIn('--file', self.calls()); self.assertTrue((self.t / 'run/BACKUP.SHA256').exists())
     def test_full_deploy_applies_0044_0049_in_order_and_accepts(self):
         r = self.run_pipe('deploy'); self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertEqual(self.receipts(), 49)
-        applied = [l for l in self.calls().splitlines() if '--file' in l]; self.assertEqual(len(applied), 6); self.assertIn('0047_capacity', applied[3]); self.assertIn('0048_promotions', applied[4]); self.assertIn('0049_email_delivery', applied[5])
+        self.assertEqual(self.receipts(), 50)
+        applied = [l for l in self.calls().splitlines() if '--file' in l]; self.assertEqual(len(applied), 7); self.assertIn('0047_capacity', applied[3]); self.assertIn('0048_promotions', applied[4]); self.assertIn('0049_email_delivery', applied[5]); self.assertIn('0050_r03_profile_notices', applied[6])
         self.assertIn('0044_session_policy', applied[0]); self.assertIn('0045_media_cleanup', applied[1]); self.assertIn('0046_trust_support', applied[2])
         self.assertEqual((self.t / 'live').read_text(), '11111111-2222-3333-4444-555555555555')
         ev = (self.t / 'run/EVIDENCE.txt').read_text(); self.assertNotIn('c' * 32, ev); self.assertNotIn('Zq9.synthetic-aud-value', ev); self.assertNotIn('synthetic-not-a-token', ev)
@@ -363,8 +364,8 @@ class OfflinePipeline(unittest.TestCase):
     def test_rerun_after_success_is_idempotent(self):
         self.assertEqual(self.run_pipe('deploy').returncode, 0)
         (self.t / 'live').write_text('82cf3c08-aaaa-bbbb-cccc-000000000000')
-        shutil.rmtree(self.t / 'run'); r = self.run_pipe('deploy', EXPECT_PROFILES='3', EXPECT_MFA='2'); self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertEqual(self.receipts(), 49)
-        self.assertEqual(len([l for l in self.calls().splitlines() if '--file' in l]), 6, 'no second migration application')
+        shutil.rmtree(self.t / 'run'); r = self.run_pipe('deploy', EXPECT_PROFILES='3', EXPECT_MFA='2'); self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertEqual(self.receipts(), 50)
+        self.assertEqual(len([l for l in self.calls().splitlines() if '--file' in l]), 7, 'no second migration application')
     def test_unpinned_or_drifted_bundle_stops_before_any_remote_call(self):
         self.bundle.write_text('tampered'); r = self.run_pipe('deploy'); self.assertNotEqual(r.returncode, 0); self.assertIn('differs from the pin', r.stderr); self.assertEqual(self.calls(), '')
     def test_unset_pin_refuses(self):
@@ -416,9 +417,9 @@ class OfflinePipeline(unittest.TestCase):
     def test_new_version_that_propagates_late_is_accepted_after_bounded_polling(self):
         # Hosted run 52319975272: the live version was read one second after the upload, before Cloudflare reported it. The deployment was correct.
         r = self.run_pipe('deploy', FAKE_LAG='2', LIVE_POLL_ATTEMPTS='6', LIVE_POLL_SECONDS='0'); out = r.stdout + r.stderr
-        self.assertEqual(r.returncode, 0, out); self.assertEqual(self.receipts(), 49); self.assertEqual(len(self.real_deploys()), 1)
+        self.assertEqual(r.returncode, 0, out); self.assertEqual(self.receipts(), 50); self.assertEqual(len(self.real_deploys()), 1)
         self.assertIn('live version is the deployed version 11111111-2222-3333-4444-555555555555', out)
-        self.assertEqual(len([l for l in self.calls().splitlines() if '--file' in l]), 6, 'polling never re-applies a migration')
+        self.assertEqual(len([l for l in self.calls().splitlines() if '--file' in l]), 7, 'polling never re-applies a migration')
         self.assertIn('became live after', (self.t / 'run/EVIDENCE.txt').read_text())
 
     def test_new_version_that_never_becomes_live_fails_closed_after_the_bound(self):
@@ -455,7 +456,7 @@ class OfflinePipeline(unittest.TestCase):
         r = self.run_pipe('deploy', WRANGLER_CMD=str(shim), DRIFT_AT='3')
         self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn('live version changed during the run', r.stderr)
-        self.assertEqual(self.receipts(), 49)   # the migrations were already applied; the data stays at 46 and is never replayed or rolled back
+        self.assertEqual(self.receipts(), 50)   # the migrations were already applied; the data stays at 46 and is never replayed or rolled back
         self.assertEqual(self.real_deploys(), [])
 
     def test_out_of_band_worker_change_after_preflight_blocks_migration(self):
@@ -555,7 +556,7 @@ class OfflinePipeline(unittest.TestCase):
         r = self.run_pipe('verify-only', TCDC_ACCESS_AUD='short'); self.assertNotEqual(r.returncode, 0)                                   # verify-only now surfaces it too
     def test_pasted_whitespace_around_a_valid_secret_is_trimmed_and_reported(self):
         r = self.run_pipe('deploy', TCDC_NAMESPACE='c' * 32 + '\n', TCDC_ACCESS_AUD='  Zq9.synthetic-aud-value.0123456789 '); self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn('NOTE', r.stdout + r.stderr); self.assertEqual(self.receipts(), 49)
+        self.assertIn('NOTE', r.stdout + r.stderr); self.assertEqual(self.receipts(), 50)
     def test_no_generated_config_survives_the_run(self):
         for mode in ('verify-only', 'deploy'):
             with self.subTest(mode):
@@ -564,16 +565,27 @@ class OfflinePipeline(unittest.TestCase):
     def to_47(self):
         self.to_45(); c = sqlite3.connect(self.db); f = '0047_capacity.sql'
         c.executescript((ROOT / 'migrations' / f).read_text(encoding='utf-8')); c.execute('INSERT INTO schema_migrations(version,sha256) VALUES (?,?)', (f, SH(ROOT / 'migrations' / f))); c.commit(); c.close()
+    def to_49(self):
+        self.to_47(); c = sqlite3.connect(self.db)
+        for f in ('0048_promotions.sql', '0049_email_delivery.sql'):
+            c.executescript((ROOT / 'migrations' / f).read_text(encoding='utf-8')); c.execute('INSERT INTO schema_migrations(version,sha256) VALUES (?,?)', (f, SH(ROOT / 'migrations' / f)))
+        c.commit(); c.close()
+    def test_forward_recovery_from_49_receipts_applies_only_0050(self):
+        # The expected live staging ledger before this release: 49 receipts. Only 0050 is applied; earlier receipts are verified, never replayed.
+        self.to_49(); r = self.run_pipe('deploy', EXPECT_PROFILES='3', EXPECT_MFA='2'); out = r.stdout + r.stderr; self.assertEqual(r.returncode, 0, out)
+        self.assertEqual(self.receipts(), 50)
+        files = [l for l in self.calls().splitlines() if '--file' in l]; self.assertEqual(len(files), 1); self.assertIn('0050_r03_profile_notices', files[0])
+        self.assertIn('receipts 49, profiles 3, MFA factors 2', (self.t / 'run/backup-verify.txt').read_text())
     def test_forward_recovery_from_47_receipts_applies_only_0048_and_0049(self):
         # The live staging ledger today: 47 receipts. Only the two new migrations are applied; earlier receipts are verified, never replayed.
         self.to_47(); r = self.run_pipe('deploy', EXPECT_PROFILES='3', EXPECT_MFA='2'); out = r.stdout + r.stderr; self.assertEqual(r.returncode, 0, out)
-        self.assertEqual(self.receipts(), 49)
-        files = [l for l in self.calls().splitlines() if '--file' in l]; self.assertEqual(len(files), 2); self.assertIn('0048_promotions', files[0]); self.assertIn('0049_email_delivery', files[1])
+        self.assertEqual(self.receipts(), 50)
+        files = [l for l in self.calls().splitlines() if '--file' in l]; self.assertEqual(len(files), 3); self.assertIn('0048_promotions', files[0]); self.assertIn('0049_email_delivery', files[1]); self.assertIn('0050_r03_profile_notices', files[2])
         self.assertIn('receipts 47, profiles 3, MFA factors 2', (self.t / 'run/backup-verify.txt').read_text())
     def test_forward_recovery_from_46_receipts_applies_0047_to_0049_and_never_reapplies_earlier_ones(self):
         self.to_45(); r = self.run_pipe('deploy', EXPECT_PROFILES='3', EXPECT_MFA='2'); out = r.stdout + r.stderr; self.assertEqual(r.returncode, 0, out)
-        self.assertEqual(self.receipts(), 49); self.assertIn('will NOT be applied again', out); self.assertIn('ledger already at 46 receipts', out)
-        files = [l for l in self.calls().splitlines() if '--file' in l]; self.assertEqual(len(files), 3); self.assertIn('0047_capacity', files[0]); self.assertEqual(len(self.real_deploys()), 1)
+        self.assertEqual(self.receipts(), 50); self.assertIn('will NOT be applied again', out); self.assertIn('ledger already at 46 receipts', out)
+        files = [l for l in self.calls().splitlines() if '--file' in l]; self.assertEqual(len(files), 4); self.assertIn('0047_capacity', files[0]); self.assertEqual(len(self.real_deploys()), 1)
         self.assertEqual((self.t / 'live').read_text(), '11111111-2222-3333-4444-555555555555'); self.assertIn('receipts 46, profiles 3, MFA factors 2', (self.t / 'run/backup-verify.txt').read_text())  # backup taken before 0047
         db = sqlite3.connect(self.db); self.assertEqual(db.execute('SELECT count(*) FROM pcom_profiles').fetchone()[0], 3); self.assertEqual(db.execute('SELECT count(*) FROM free_onboarding_grants').fetchone()[0], 3)
         self.assertEqual(db.execute('SELECT count(*) FROM merchant_mfa_factors').fetchone()[0], 2)
@@ -609,7 +621,7 @@ class OfflinePipeline(unittest.TestCase):
             r = self.run_pipe(mode, FAKE_FAIL='secret-list-error'); self.assertNotEqual(r.returncode, 0); self.assertIn('could not list the Worker', r.stdout + r.stderr); self.assertEqual(self.mutating_calls(), []); self.assertEqual(self.receipts(), 43)
     def test_both_ledger_states_end_with_the_same_protected_data_and_two_receipts_files(self):
         r = self.run_pipe('deploy'); self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        a = (self.t / 'run/receipts-after.json').read_text(); self.assertEqual(len(json.loads(a)), 49)
+        a = (self.t / 'run/receipts-after.json').read_text(); self.assertEqual(len(json.loads(a)), 50)
         self.assertEqual((self.t / 'run/COUNTS').read_text().split(), ['PROFILES_BEFORE=3', 'MFA_FACTORS_BEFORE=2'])
     def test_migration_failure_never_deploys(self):
         r = self.run_pipe('deploy', FAKE_FAIL='0045'); self.assertNotEqual(r.returncode, 0)

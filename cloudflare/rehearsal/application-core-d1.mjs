@@ -13,11 +13,12 @@ import {confirmInstitutionalEnrollment} from './institutional-enrollment-d1.mjs'
 import {startInstitutionalFactor,confirmInstitutionalFactor,loginInstitutional,institutionalSessionStatus,logoutInstitutional,institutionalPublicStatus,activateNamedAuthority,listOwnerAdministrators,changeOwnerAdministrator} from './institutional-mfa-d1.mjs';
 import {revokeConversionConsent} from './quote-conversion-d1.mjs';
 import {quoteCheckout,checkoutOptions} from './quote-checkout-d1.mjs';
+import {getProfileDetails,putProfileDetails,publicProfile,getCatalogueOrder,putCatalogueOrder,listNotices,markNoticeRead,getOrderingPreference,putOrderingPreference} from './profile-extras-d1.mjs';
 import {getContact,putContact,publicContact,publicLinks,guestOrderLinks,shareDeliveryLocation,guestDeliveryLocationStatus,merchantOrderLinks} from './contact-links-d1.mjs';
 import {guestMessages,merchantMessages,guestPostMessage,merchantPostMessage} from './request-messages-d1.mjs';
 import {financeView,changeFinance,checkoutView,changeCheckoutProgress,submitPersonalCheckout,recoverPersonalCheckout,merchantCheckoutSettings} from './checkout-finance-http-d1.mjs';
 import {bindCapacity,parseCapacity,capacitySnapshot,reconcileCapacity} from './capacity-d1.mjs';
-import {accountView,profileList,createProfile,profileView,profileLocations,addLocation,renameLocation,retireLocation,merchantInbox,merchantEntitlement,changeWorkspace} from './onboarding-d1.mjs';
+import {accountView,updateAccount,profileList,createProfile,profileView,profileLocations,addLocation,renameLocation,retireLocation,renameBusiness,merchantInbox,merchantEntitlement,changeWorkspace} from './onboarding-d1.mjs';
 import {readCatalogue,createCatalogue,updateCatalogue,createEntry,replaceBaseDetails,publicCatalogue,publicPersonalCatalogue,storefrontView,configureStorefront,resolveAlias} from './catalogue-authoring-d1.mjs';
 import {stockView,initializeStock,reconcileStock} from './inventory-authoring-d1.mjs';
 import {overview} from './merchant-overview-d1.mjs';
@@ -146,7 +147,7 @@ function authoringRoute(path,method){
  if(qr){const [,b,q,analytics]=qr;if(!q&&method==='POST')return ['POST',['catalogue_id','kind','label','branch_id?','target_id?'],(db,key,d,ip,t)=>createQR(db,t,b,d),201];if(q&&!analytics&&method==='PATCH')return ['PATCH',['status','expected_revision'],(db,key,d,ip,t)=>changeQR(db,t,b,q,d)];return ['GET',[],(db,key,d,ip,t)=>qrView(db,t,b,q??null,!!analytics)];}
 
  if(path==='/api/v1/pcom/register')return ['POST',[...profileFields,'email','password'],async(db,k,d,ip,t,m,df)=>{const r=await createProfile(db,null,d,ip,true);if(r?.account_id)await sendRegistrationVerification(db,r.account_id,ip,m,df);return r;},201];
- if(path==='/api/v1/pcom/account')return ['GET',[],(db,k,d,ip,t)=>accountView(db,t)];
+ if(path==='/api/v1/pcom/account')return method==='PUT'?['PUT',['account_name','phone'],(db,k,d,ip,t)=>updateAccount(db,t,d)]:['GET',[],(db,k,d,ip,t)=>accountView(db,t)];
  if(path==='/api/v1/pcom/profiles')return method==='POST'?['POST',profileFields,(db,k,d,ip,t)=>createProfile(db,t,d,ip),'created']:['GET',[],async(db,k,d,ip,t)=>annotateProfiles(db,await profileList(db,t))];
  const ops=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/(alerts\/unread|alerts|entitlements)$/.exec(path);
  if(ops){const [,b,kind]=ops;if(kind==='entitlements')return ['GET',[],(db,k,d,ip,t)=>merchantEntitlement(db,t,b)];
@@ -155,8 +156,9 @@ function authoringRoute(path,method){
  }
  const loca=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/locations\/([a-f0-9]{32})\/(rename|retire)$/.exec(path);
  if(loca&&method==='POST'){const [,b,br,act]=loca;return act==='rename'?['POST',['private_label'],(db,k,d,ip,t)=>renameLocation(db,t,b,br,d)]:['POST',[],(db,k,d,ip,t)=>retireLocation(db,t,b,br)];}
- const p=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/(pcom|pcom\/locations|pcom\/storefront|overview)$/.exec(path);
+ const p=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/(pcom|pcom\/name|pcom\/locations|pcom\/storefront|overview)$/.exec(path);
  if(p){const [,b,kind]=p;if(kind==='overview')return ['GET',[],(db,k,d,ip,t)=>overview(db,t,b)];
+  if(kind==='pcom/name')return ['PUT',['name'],(db,k,d,ip,t)=>renameBusiness(db,t,b,d)];
   if(kind==='pcom')return method==='PUT'?['PUT',['legal_identity','workspace','operating_model','activity','country','expected_revision'],(db,k,d,ip,t)=>changeWorkspace(db,t,b,d)]:['GET',[],(db,k,d,ip,t)=>profileView(db,t,b)];
   if(kind==='pcom/locations')return method==='POST'?['POST',['kind','private_label','timezone'],(db,k,d,ip,t)=>addLocation(db,t,b,d),201]:['GET',[],(db,k,d,ip,t)=>profileLocations(db,t,b)];
   return method==='PUT'?['PUT',['catalogue_id','alias','expected_revision'],(db,k,d,ip,t)=>configureStorefront(db,t,b,d)]:['GET',[],(db,k,d,ip,t)=>storefrontView(db,t,b)];
@@ -284,6 +286,14 @@ function commerceRoute(path,method){
  if(aAnn)return aAnn[1]?(method==='POST'?['POST',['action','expected_revision'],(db,k,d,ip,t)=>TS.changeAnnouncement(db,k,t,aAnn[1],d)]:null):method==='POST'?['POST',['audience','title','body'],(db,k,d,ip,t)=>TS.createAnnouncement(db,k,t,d),201]:['GET',[],(db,k,d,ip,t)=>TS.listAnnouncements(db,k,t)];
  const contactCfg=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/contact$/.exec(path);
  if(contactCfg)return method==='PUT'?['PUT',['expected_revision','whatsapp','show_whatsapp','address','latitude_e6','longitude_e6','show_location'],(db,k,d,ip,t)=>putContact(db,t,contactCfg[1],d)]:['GET',[],(db,k,d,ip,t)=>getContact(db,t,contactCfg[1])];
+ const profileDet=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/profile-details$/.exec(path);
+ if(profileDet)return method==='PUT'?['PUT',['expected_revision','description','accent','map_link'],(db,k,d,ip,t)=>putProfileDetails(db,t,profileDet[1],d)]:['GET',[],(db,k,d,ip,t)=>getProfileDetails(db,t,profileDet[1])];
+ const catOrder=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/catalogue-order$/.exec(path);
+ if(catOrder)return method==='PUT'?['PUT',['order'],(db,k,d,ip,t)=>putCatalogueOrder(db,t,catOrder[1],d)]:['GET',[],(db,k,d,ip,t)=>getCatalogueOrder(db,t,catOrder[1])];
+ const decNotices=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/notices$/.exec(path);
+ if(decNotices)return method==='POST'?['POST',['id'],(db,k,d,ip,t)=>markNoticeRead(db,t,decNotices[1],d)]:['GET',[],(db,k,d,ip,t)=>listNotices(db,t,decNotices[1])];
+ const ordPref=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/ordering-preference$/.exec(path);
+ if(ordPref)return method==='PUT'?['PUT',['expected_revision','wants_orders'],(db,k,d,ip,t)=>putOrderingPreference(db,t,ordPref[1],d)]:['GET',[],(db,k,d,ip,t)=>getOrderingPreference(db,t,ordPref[1])];
  const storeLinks=/^\/api\/v1\/public\/stores\/([a-f0-9]{32})\/contact-links$/.exec(path);
  if(storeLinks)return ['POST',['topic','item_id?'],(db,k,d,ip)=>publicLinks(db,storeLinks[1],d,ip)];
  const orderLinks=/^\/api\/v1\/public\/orders\/([a-f0-9]{32})\/contact-links$/.exec(path);
@@ -456,7 +466,7 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
       const businessName=(await db.prepare("SELECT b.name FROM catalogues c JOIN businesses b ON b.id=c.business_id WHERE c.id=?").bind(snap.id).first())?.name??null;
       const bizId=(await db.prepare("SELECT business_id FROM catalogues WHERE id=?").bind(snap.id).first())?.business_id;
       const trust=bizId?{...(await TS.publicTrust(db,bizId)),business_id:bizId}:null;
-      const html=renderMenuPage({snap:{...snap,entries},kind,id,item,businessName,contact:await publicContact(db,snap.id),trust});
+      const html=renderMenuPage({snap:{...snap,entries},kind,id,item,businessName,contact:await publicContact(db,snap.id),profile:await publicProfile(db,snap.id),trust});
       return new Response(req.method==='HEAD'?null:html,{status:200,headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
     }
     if(url.pathname==='/api/v1/health'){if(!['GET','HEAD'].includes(req.method))return reply(405,{error:'method_not_allowed'},{Allow:'GET, HEAD'});return reply(200,{service:'TCDC',status:'ok'});}
@@ -510,14 +520,14 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(code==='transition_not_allowed')return reply(409,{error:code});
     if(code==='institutional_enrollment_unavailable')return reply(400,{error:'invalid_enrollment'});
     if(['consent_not_revocable','invalid_revision','invalid_request_token'].includes(code))return reply(409,{error:'consent_not_revocable'});
-    if(['invalid_contact','invalid_location','invalid_contact_topic','consent_required'].includes(code))return reply(400,{error:code});
-    if(['contact_stale','contact_unavailable','delivery_location_conflict'].includes(code))return reply(409,{error:code});
+    if(['invalid_contact','invalid_location','invalid_contact_topic','consent_required','invalid_profile','invalid_order','invalid_notice','invalid_preference'].includes(code))return reply(400,{error:code});
+    if(['contact_stale','contact_unavailable','delivery_location_conflict','profile_stale','preference_stale'].includes(code))return reply(409,{error:code});
     if(code==='invalid_message')return reply(400,{error:code});
     if(['message_limit','request_not_open'].includes(code))return reply(409,{error:code});
     if(['invalid_checkout_quote','invalid_fulfilment','invalid_finance_event','invalid_customer_details','invalid_customer_phone','explicit_checkout_consent_required'].includes(code))return reply(400,{error:code});
     if(['checkout_mode_disabled','checkout_terms_changed','delivery_zone_unavailable','delivery_zone_not_applicable','delivery_currency_mismatch','checkout_amount_limit','finance_unavailable_or_balance_exceeded','fulfilment_unavailable_or_stale','delivery_unavailable_or_stale'].includes(code))return reply(409,{error:code});
     if(['invalid_name','invalid_timezone','invalid_classification','invalid_country_code','invalid_phone','invalid_request_key','invalid_location','invalid_industry','invalid_entry_kind','invalid_product_details','invalid_local_image_reference','invalid_upload','invalid_raster','encoded_image_size_limit','unsupported_product_details','invalid_storefront_alias','unsupported_stock_configuration'].includes(code))return reply(400,{error:code});
-    if(['profile_unavailable','request_key_conflict','location_unavailable','location_in_use','catalogue_unavailable','entry_media_limit','publication_unavailable','storefront_unavailable','stock_unavailable','not_found_or_stale_revision'].includes(code))return reply(409,{error:code});
+    if(['profile_unavailable','business_unavailable','request_key_conflict','location_unavailable','location_in_use','catalogue_unavailable','entry_media_limit','publication_unavailable','storefront_unavailable','stock_unavailable','not_found_or_stale_revision'].includes(code))return reply(409,{error:code});
     if(['invalid_settings','invalid_delivery_fee','invalid_delivery_zones','invalid_delivery_zone','invalid_request','invalid_quote','unsupported_quote_line','invalid_offer','invalid_contract_amounts','invalid_reschedule'].includes(code))return reply(400,{error:code});
     if(['settings_unavailable','quote_unavailable','quote_offer_unavailable_or_stale','request_unavailable_or_stale','booking_unavailable_or_stale','reschedule_unavailable_or_stale','quote_conversion_unavailable','price_changed','unsupported_request_transition'].includes(code))return reply(409,{error:code});
     if(['invalid_group_kind','duplicate_variant','invalid_schedule','invalid_qr','invalid_context','invalid_status'].includes(code))return reply(400,{error:code});

@@ -20,10 +20,10 @@ with sync_playwright() as p:
         m.get_by_role('button', name='Sign in to existing account').click(); m.get_by_role('button', name='Open business').click(); expect(m.locator('#simple-nav')).to_be_visible()
         # 04H: unified messages with counts, "Needs reply" and "History"
         m.get_by_role('button', name='Messages', exact=True).click(); expect(m.get_by_role('heading', name='Messages')).to_be_visible()
-        expect(m.locator('.segmented button[data-filter=history]')).to_have_text(re.compile(r'\(\d+\)$'), timeout=15000)
-        labels = [b.inner_text() for b in m.locator('.segmented button[data-filter]').all()]
+        expect(m.locator('.inbox-menu button[data-filter=history]')).to_have_text(re.compile(r'\(\d+\)$'), timeout=15000)
+        labels = [b.inner_text() for b in m.locator('.inbox-menu button[data-filter]').all()]
         check('%d: message filters show counts, Needs reply and History' % width, any(l.startswith('Needs reply (') for l in labels) and any(l.startswith('History (') for l in labels) and all(re.search(r'\(\d+\)$', l) for l in labels))
-        m.locator('.segmented button[data-filter=history]').click(); expect(m.locator('.segmented button[data-filter=history][aria-pressed=true]')).to_be_visible()
+        m.locator('.inbox-burger').click(); m.locator('.inbox-menu button[data-filter=history]').click(); m.locator('.inbox-burger').click(); expect(m.locator('.inbox-menu button[data-filter=history][aria-pressed=true]')).to_be_visible()
         check('%d: messages fit the viewport' % width, no_overflow(m))
         # 04G: order filters, plain labels, automatic refresh wording, no made-to-order control without such orders
         m.get_by_role('button', name='Orders', exact=True).click(); expect(m.get_by_role('heading', name='Orders')).to_be_visible()

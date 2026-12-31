@@ -86,6 +86,10 @@ class ServiceTests(unittest.TestCase):
         with connect(self.cfg.database) as source, connect(cfg.database) as dest:source.backup(dest)
         with connect(cfg.database) as c:
             self.assertEqual(c.execute('SELECT COUNT(*) FROM booking_attendance_outcomes').fetchone()[0],0)
+            # 0050 (profile details, catalogue order, decision notices, ordering preference) is removed first; its tables are additive and empty in this fixture.
+            c.execute('DROP TRIGGER publication_reviews_decision_notice')
+            for table in ('decision_notice_reads','decision_notices','catalogue_display_order','business_profile_details','ordering_preferences'):c.execute('DROP TABLE '+table)
+            c.execute("DELETE FROM schema_migrations WHERE version='0050_r03_profile_notices.sql'")
             # 0049 (email delivery diagnostics) is removed first; its tables are additive and empty in this fixture.
             for table in ('email_delivery_outcomes','account_email_changes'):c.execute('DROP TABLE '+table)
             c.execute("DELETE FROM schema_migrations WHERE version='0049_email_delivery.sql'")

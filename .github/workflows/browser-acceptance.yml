@@ -31,6 +31,9 @@ jobs:
         run: python -c "from playwright.sync_api import sync_playwright; import os; p=sync_playwright().start(); open(os.environ['GITHUB_ENV'],'a').write('CHROMIUM_PATH='+p.chromium.executable_path+'\n'); p.stop()"
       - name: Merchant workspace
         run: python scripts/pcom_b03_final_browser.py
+      - name: Catalogue cards (R03F)
+        if: always() && !cancelled() && steps.browser_setup.outcome == 'success'
+        run: python scripts/r03f_catalogue_cards_browser.py
       - name: Customer checkout
         if: always() && !cancelled() && steps.browser_setup.outcome == 'success'
         run: python scripts/pcom_b05_browser.py
@@ -88,6 +91,12 @@ jobs:
         run: |
           npm install --no-save --package-lock=false --ignore-scripts miniflare@4.20250404.0 qrcode-generator@1.4.4 jsqr@1.4.0 playwright@1.51.0
           node --test --test-name-pattern='P4 named operator' cloudflare/rehearsal/promotion-media.test.mjs
+      - name: Merchant perspectives and review decisions (R03G-N and 0050 closure, Chromium)
+        env:
+          TCDC_D1_BROWSER: '1'
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts miniflare@4.20250404.0 qrcode-generator@1.4.4 jsqr@1.4.0 axe-core@4.10.2 playwright@1.51.0
+          node --test cloudflare/rehearsal/perspectives-browser.test.mjs cloudflare/rehearsal/decisions-browser.test.mjs cloudflare/rehearsal/inbox-browser.test.mjs cloudflare/rehearsal/locations-browser.test.mjs cloudflare/rehearsal/qr-management-browser.test.mjs cloudflare/rehearsal/notifications-browser.test.mjs cloudflare/rehearsal/hours-support-browser.test.mjs cloudflare/rehearsal/a11y-browser.test.mjs cloudflare/rehearsal/closure-browser.test.mjs
       - name: Attendance workspace, guest tracking and responsive checks against D1
         env:
           TCDC_D1_BROWSER: '1'
