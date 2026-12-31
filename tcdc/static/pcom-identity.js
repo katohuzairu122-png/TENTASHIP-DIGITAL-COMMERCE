@@ -16,7 +16,7 @@ function askPassword(){return new Promise(res=>{const d=node('dialog');d.classNa
 function signedInScreen(screen,moveFocus=true){
  $('open-account').hidden=false;const ls=$('lang-slot');if(screen==='account')$('account-language').append(ls);
  document.body.classList.add('pcom-signed-in');$('pcom-page-title').textContent=TCDC_I18N.t('shell.pageWorkspace');
- $('session-actions').hidden=screen==='simple-workspace'||screen==='locations';$('back-profiles').hidden=screen==='profiles';
+ $('session-actions').hidden=false;$('back-profiles').hidden=screen==='profiles';
  for(const id of ['profiles','simple-workspace','locations','setup','account'])$(id).hidden=id!==screen;
  if(moveFocus){const heading=$({profiles:'profiles-title','simple-workspace':'simple-title',locations:'locations-title',setup:'setup-title',account:'account-title'}[screen]);heading.focus({preventScroll:true});window.scrollTo(0,0);}
 }
@@ -64,9 +64,54 @@ function accountSecurity(){
  a.append(ver,verBtn,f,all);const m=node('article');m.className='record tcdc-profile-card';m.id='account-mfa';m.append(mfa);return [a,m];
 }
 // Enrolment-only session (owner/manager without a factor): the server accepts nothing but two-step setup, so only that card is shown.
-function accountScreen(){const root=$('account-list');root.replaceChildren();root.append(...accountSecurity());signedInScreen('account');}
+// One account profile for every business: name and phone. Businesses keep their own identity, currency, locations and catalogues.
+function accountProfile(){
+ const a=node('article');a.className='record tcdc-profile-card';a.id='account-profile';a.append(node('h3',L('Your account details')),node('p',L('These details are shared by all your businesses and used to pre-fill a new one. Each business keeps its own name, currency, locations and catalogues.')));
+ const f=node('form');f.className='merchant-form';
+ const mk=(label,type,auto,max)=>{const l=node('label',label),i=document.createElement('input');i.type=type;i.required=true;i.maxLength=max;i.autocomplete=auto;l.append(i);f.append(l);return i;};
+ const nm=mk(L('Your name'),'text','name',120),ph=mk(L('Phone number (with country code, like +256…)'),'tel','tel',16);
+ const save=node('button',L('Save account details'));save.className='primary';f.append(save);
+ api('/pcom/account').then(d=>{nm.value=d.account_name||'';ph.value=d.phone||'';if(!d.enrolled)a.hidden=true;}).catch(()=>{});
+ f.onsubmit=e=>{e.preventDefault();run(async()=>{const d=await api('/pcom/account','PUT',{account_name:nm.value.trim(),phone:ph.value.trim().replace(/[\s()-]/g,'')});nm.value=d.account_name;ph.value=d.phone;status(L('Account details saved.'));});};
+ a.append(f);return a;
+}
+// R03M: support lives in Account settings (one place for every business). No data about the person or a business is placed in the email link.
+function supportCard(){
+ const c=node('section');c.className='record support-card';c.setAttribute('aria-label',L('Help and support'));
+ c.append(node('h3',L('Help and support')),node('p',L('Guides, policies and how to report a problem are in the Help centre. For anything else, email Tentaship support. Do not send passwords or private access codes.')));
+ const help=node('a',L('Open the Help centre'));help.href='/help';help.target='_blank';help.rel='noopener';help.className='button-link';
+ const mail=node('a',L('Email Tentaship support'));mail.href='mailto:support@tentaship.uk?subject='+encodeURIComponent('Tentaship Commerce support');mail.className='button-link';
+ c.append(help,mail,node('p',L('Support applies to your account and all your businesses.')));
+ return c;
+}
+function accountScreen(){const root=$('account-list');root.replaceChildren();root.append(accountProfile(),...accountSecurity(),supportCard());signedInScreen('account');}
 function enrolmentOnly(){const root=$('profile-list');root.replaceChildren();const n=node('p',L('Set up two-step verification to continue. Your session can do nothing else until it is on.'));n.id='mfa-required-notice';root.append(n,accountSecurity()[1]);signedInScreen('profiles');$('back-profiles').hidden=true;$('open-account').hidden=true;}
-async function list(preferred){const d=await api('/pcom/profiles');const root=$('profile-list');root.replaceChildren();for(const p of d.items){const a=node('article');a.className='record tcdc-profile-card business-card';const st=p.publication_status||'draft';
+// R03L: account-wide notifications. Combines each business's own unread alerts (existing per-business route, tenant-checked server side);
+// there is no account-level store, nothing is pushed, and at most ten businesses are read when the list is opened.
+const ALERT_KIND={order:'Order',request:'Customer request',fulfilment:'Delivery update',reminder:'Appointment reminder'};
+const ALERT_TAB={order:'orders',request:'quotations',fulfilment:'orders',reminder:'appointments'};
+const alertText=a=>L(ALERT_KIND[a.kind]||'Update')+' · '+a.state.replaceAll('_',' ');
+async function accountNotices(profiles){
+ document.getElementById('account-notices')?.remove();
+ const mine=profiles.filter(p=>['owner','manager'].includes(p.role)).slice(0,10);if(!mine.length)return;
+ const got=await Promise.allSettled(mine.map(p=>api('/businesses/'+p.id+'/pcom/alerts/unread')));
+ const rows=[];let failed=0;
+ got.forEach((g,i)=>{if(g.status!=='fulfilled'){failed++;return;}for(const a of g.value.items||[])if(!a.is_read)rows.push({p:mine[i],a});});
+ const counts=new Map(mine.map((p,i)=>[p.id,got[i].status==='fulfilled'?got[i].value.unread:0]));
+ for(const card of document.querySelectorAll('#profile-list .business-card')){const n=counts.get(card.dataset.business)||0;if(n){const b=node('span',n+' '+L('new'));b.className='chip chip-new unread-badge';card.querySelector('.biz-top')?.append(b);}}
+ const box=node('section');box.id='account-notices';box.className='record account-notices';box.setAttribute('aria-label',L('Notifications across your businesses'));
+ const total=[...counts.values()].reduce((x,y)=>x+y,0);
+ box.append(node('h3',L('Notifications across your businesses')));
+ const sum=node('p',total?total+' '+L('unread'):L('Nothing new.'));sum.setAttribute('role','status');box.append(sum);
+ if(failed)box.append(node('p',L('Some businesses could not be checked. Open them to see their notifications.')));
+ rows.sort((x,y)=>y.a.due_at-x.a.due_at);
+ const list=node('ul');list.className='notice-list';
+ for(const {p,a} of rows.slice(0,15)){const li=node('li');const b=node('button');b.type='button';b.className='notice-item';b.append(node('b',p.name),node('span',alertText(a)),node('small',new Date(a.due_at*1000).toLocaleString(undefined,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})));b.onclick=()=>run(()=>openWorkspace(p,ALERT_TAB[a.kind]||'home'));li.append(b);list.append(li);}
+ box.append(list);
+ if(rows.length)action(box,L('Mark all as read'),async()=>{for(const {p,a} of rows)await api('/businesses/'+p.id+'/pcom/alerts','POST',{id:a.id});await accountNotices(profiles);status(L('All notifications marked as read.'));});
+ $('add-profile').before(box);
+}
+async function list(preferred){const d=await api('/pcom/profiles');const root=$('profile-list');root.replaceChildren();for(const p of d.items){const a=node('article');a.className='record tcdc-profile-card business-card';a.dataset.business=p.id;const st=p.publication_status||'draft';
   const icon=node('span',[...String(p.name)][0]||'•');icon.className='biz-icon';icon.setAttribute('aria-hidden','true');
   const chip=node('span',L(STATUS_LABEL[st]||'Draft'));chip.className='status-chip chip-'+st;
   const text=node('div');text.className='biz-text';text.append(node('h3',p.name),node('p',(p.role==='owner'?L('Owner'):L('Manager'))+' · '+L(ACTIVITY_LABEL[p.participation.classification.activity]||'Products')));
@@ -74,13 +119,13 @@ async function list(preferred){const d=await api('/pcom/profiles');const root=$(
   const row=node('div');row.className='biz-actions';
   if(['owner','manager'].includes(p.role)){const open=node('button',L('Open business'));open.type='button';open.className='primary';open.onclick=()=>run(()=>openWorkspace(p));row.append(open);}
   a.append(row);root.append(a);}
- if(!d.items.length)root.append(node('p',L('No PCOM profiles yet. Create one to begin.')));if(preferred){const p=d.items.find(x=>x.id===preferred);if(p){await openWorkspace(p,loadWs()?.p===p.id?loadWs().t:undefined);return;}}active=null;selected=null;view().replaceChildren();$('location-list').replaceChildren();signedInScreen('profiles');}
+ if(!d.items.length)root.append(node('p',L('No PCOM profiles yet. Create one to begin.')));if(preferred){const p=d.items.find(x=>x.id===preferred);if(p){await openWorkspace(p,loadWs()?.p===p.id?loadWs().t:undefined);return;}}active=null;selected=null;view().replaceChildren();$('location-list').replaceChildren();signedInScreen('profiles');accountNotices(d.items).catch(()=>{});}
 async function locations(p,moveFocus=true){selected=p;const d=await api('/businesses/'+p.id+'/pcom/locations');$('location-profile').textContent=p.name;const root=$('location-list');root.replaceChildren();for(const l of d.items){const a=node('article');a.className='record';if(l.retired)a.dataset.retired='1';a.append(node('h3',l.private_label==='Default operational location'?L('Main location'):l.private_label),node('p',L((LOCATION_KINDS.find(k=>k[0]===l.kind)||[0,l.kind.replaceAll('_',' ')])[1])+' · '+l.timezone.replaceAll('_',' ')+(l.is_default?' · '+L('Default'):'')+(l.retired?' · '+L('Retired'):'')),node('p',L('Private to your business')));
  if(p.role==='owner'&&!l.retired){const nm=field(a,L('Location name (private)'),l.private_label);nm.maxLength=120;nm.setAttribute('aria-label',L('Location name (private)')+': '+l.private_label);
   action(a,L('Save name'),async()=>{if(!nm.value.trim()||nm.value.trim()===l.private_label)return;await api('/businesses/'+p.id+'/pcom/locations/'+l.id+'/rename','POST',{private_label:nm.value});await locations(p,false);status(L('Location name saved.'));});
   if(!l.is_default){let armed=false;const rb=node('button',L('Retire location'));rb.type='button';rb.className='danger';rb.onclick=()=>run(async()=>{if(!armed){armed=true;rb.textContent=L('Confirm: retire this location (cannot be undone)');status(L('A location with stock, QR codes, bookings, orders, requests or staff cannot be retired.'));return;}await api('/businesses/'+p.id+'/pcom/locations/'+l.id+'/retire','POST',{});await locations(p,false);status(L('Location retired.'));});a.append(rb);}else a.append(node('p',L('The default location cannot be retired.')));}
  root.append(a);}if(d.legacy_branches_require_review)root.append(node('p',L('Existing legacy locations require a separate privacy review.')));$('location-form').hidden=p.role!=='owner'||d.legacy_branches_require_review;if(active&&tab==='locations'){$('locations').hidden=false;if(moveFocus)$('locations-title').focus({preventScroll:true});}else signedInScreen('locations',moveFocus);}
-let photosFor='',stockQuery='',active=null,tab='home',catId='',locId='',productionOnly=false,entryQuery='',entryLimit=25,editing='',catFilter='all',advOpen=false,lastCurrency='',previewing=null;
+let photosFor='',stockQuery='',active=null,tab='home',catId='',locId='',productionOnly=false,entryQuery='',entryLimit=25,editing='',catFilter='all',advOpen=false,lastCurrency='',previewing=null,catPicked=false,catCards=false,catManage='',catArmed='',publicViewing=false;
 const view=()=>$('simple-view');
 const base=()=>'/businesses/'+active.id;
 function action(parent,label,fn){const b=node('button',label);b.type='button';b.onclick=()=>run(fn);parent.append(b);return b;}
@@ -396,6 +441,46 @@ function reviewButtons(parent,x){
  if(pub.can_submit?.first_menu&&catId)send(pub.menu==='corrections'||pub.menu==='rejected'?L('Resubmit menu for review'):L('Submit menu for review'),{kind:'first_menu',catalogue_id:catId},L('Submitted. Tentaship will review your first menu; later menu updates need no review.'));
  return n;
 }
+// R03J: plain delivery settings. Fees are typed in ordinary currency units and converted exactly; zone codes are generated, never typed.
+const CHECKOUT_CURRENCIES=['UGX','KES','USD','EUR','GBP','KWD','AED','SAR','QAR','INR','BDT','JPY'];
+const zoneCode=(label,used)=>{let base=label.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,24)||'area',c=base,n=2;while(used.has(c))c=base+'-'+(n++);used.add(c);return c;};
+function deliveryCard(parent,url,check,dfltCur){
+ const box=node('section');box.className='record delivery-card';box.append(node('h4',L('Collection and delivery')),node('p',L('Customers pay cash. Tentaship does not take any payment online.')));
+ const f=node('form');f.className='merchant-form';
+ const col=field(f,L('Customers can collect from you'),'',null,'checkbox');col.checked=!!check.collection;col.setAttribute('role','switch');
+ const del=field(f,L('You can deliver to customers'),'',null,'checkbox');del.checked=!!check.delivery;del.setAttribute('role','switch');
+ const cur0=check.delivery_currency||(check.delivery_zones?.[0]?.currency)||dfltCur,cur=field(f,L('Delivery currency'),CHECKOUT_CURRENCIES.includes(cur0)?cur0:'USD',CHECKOUT_CURRENCIES.map(c=>[c,c]));
+ const fee=field(f,L('Standard delivery fee'),check.delivery_fee_minor?major(check.delivery_fee_minor,cur.value):'');fee.inputMode='decimal';fee.placeholder=L('Leave blank for free delivery');
+ const zbox=node('fieldset');zbox.className='zone-rows';zbox.append(node('legend',L('Delivery areas with their own fee (optional)')));f.append(zbox);
+ const addRow=(z={})=>{const row=node('div');row.className='zone-row';const nm=field(row,L('Area name'),z.label||''),amt=field(row,L('Fee for this area'),z.amount_minor!=null?major(z.amount_minor,z.currency||cur.value):'');nm.maxLength=60;amt.inputMode='decimal';const rm=node('button',L('Remove area'));rm.type='button';rm.onclick=()=>row.remove();row.append(rm);row._code=z.code||'';zbox.append(row);};
+ for(const z of check.delivery_zones||[])addRow(z);
+ const more=node('button',L('Add delivery area'));more.type='button';more.onclick=()=>addRow();f.append(more);
+ const save=node('button',L('Save delivery settings'));save.className='primary';f.append(save);
+ f.onsubmit=e=>{e.preventDefault();run(async()=>{
+  const c=cur.value,body={collection:col.checked,delivery:del.checked,expected_revision:check.revision};
+  const flat=fee.value.trim();body.delivery_fee_minor=flat?minor(flat,c):0;body.delivery_currency=body.delivery_fee_minor?c:null;
+  const used=new Set(),zones=[];for(const row of zbox.querySelectorAll('.zone-row')){const [nm,amt]=row.querySelectorAll('input');const label=nm.value.trim();if(!label&&!amt.value.trim())continue;if(!label)throw Error(L('Give each delivery area a name.'));if(!amt.value.trim())throw Error(L('Enter a fee for each delivery area, or 0 for free.'));const code=row._code&&!used.has(row._code)?(used.add(row._code),row._code):zoneCode(label,used);zones.push({code,label,currency:c,amount_minor:minor(amt.value,c)});}
+  body.delivery_zones=zones;
+  await api(url+'/pcom/checkout','PUT',body);await renderSimple();status(L('Delivery settings saved.'));});};
+ box.append(f);parent.append(box);
+}
+// R03H: decisions are derived from the merchant's own review records (no new store). Approval never publishes anything;
+// the merchant publishes explicitly. These are shown when the page is opened, not pushed.
+const REVIEW_KIND={first_business:'your business',first_menu:'your first menu',category_change:'your category change'};
+function decisionNotices(parent,pub,opts={}){
+ const decided=(pub?.reviews||[]).filter(r=>r.decided_at&&['approved','corrections','rejected'].includes(r.status)).sort((a,b)=>b.decided_at-a.decided_at).slice(0,3);
+ if(!decided.length)return 0;
+ const box=node('section');box.className='record decision-notices';box.setAttribute('aria-label',L('Review decisions'));box.append(node('h4',L('Review decisions')));
+ for(const r of decided){
+  const when=new Date(r.decided_at*1000).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'});
+  const what=L(REVIEW_KIND[r.kind]||'your request');
+  const line=r.status==='approved'?L('Approved')+': '+what:r.status==='corrections'?L('Corrections requested')+': '+what:L('Not approved')+': '+what;
+  const p=node('p',line+' · '+when+(r.decision_reason&&r.status!=='approved'?' — '+r.decision_reason:''));p.dataset.decision=r.status;box.append(p);
+ }
+ if(decided.some(r=>r.status==='approved'))box.append(node('p',L('Approval does not publish anything. You choose when to publish your menu.')));
+ if(opts.after)opts.after(box);
+ parent.append(box);return decided.length;
+}
 function publicationPanel(root,x){
  const {url,pub,catId}=x,box=node('section');box.className='record review-panel';box.setAttribute('aria-label',L('Review status'));
  box.append(node('h4',L('Review status')));
@@ -438,6 +523,52 @@ async function drawPictures(frame,url){
  sweep();
  try{new MutationObserver(sweep).observe(doc.body,{childList:true,subtree:true});}catch{/* the first sweep is still done */}
 }
+// R03G: one definition of the product counters, used by Manage, Private preview and Public view.
+// available = active and not marked sold out; onMenu = active items that are on the live published menu.
+function productCounts(entries,live){
+ const c={products:0,available:0,soldOut:0,removed:0,archived:0,onMenu:0,notOnMenu:0};
+ for(const e of entries){const st=e.state||'active';
+  if(st==='archived'){c.archived++;continue;}
+  c.products++;
+  if(st==='withdrawn'){c.removed++;continue;}
+  if(isSoldOut(e))c.soldOut++;else c.available++;
+  if(live){if(live.has(e.id))c.onMenu++;else c.notOnMenu++;}
+ }
+ return c;
+}
+function countsLine(c,menuLive){
+ const p=node('p');p.className='p-counts';p.dataset.counts='1';p.setAttribute('role','status');
+ const parts=[c.products+' '+L(c.products===1?'product':'products'),c.available+' '+L('available'),c.soldOut+' '+L('sold out')];
+ if(c.removed)parts.push(c.removed+' '+L('removed from menu'));
+ if(menuLive)parts.push(c.onMenu+' '+L('on your live menu'));
+ p.textContent=parts.join(' · ');return p;
+}
+// Manage / Private preview / Public view. Private preview is the draft rendered for the signed-in merchant only;
+// Public view fetches the page exactly as an anonymous customer receives it, so a draft can never appear there.
+function perspectiveBar(parent,current){
+ const bar=node('div');bar.className='segmented perspective-bar';bar.setAttribute('role','group');bar.setAttribute('aria-label',L('View as'));
+ for(const [v,t] of [['manage',L('Manage')],['private',L('Private preview')],['public',L('Public view')]]){
+  const b=node('button',t);b.type='button';b.dataset.perspective=v;b.setAttribute('aria-pressed',String(v===current));
+  b.onclick=()=>run(async()=>{previewing=v==='private'?'menu':null;publicViewing=v==='public';await renderSimple();});bar.append(b);
+ }
+ parent.append(bar);return bar;
+}
+async function publicView(root,x){
+ const {d,catId,sf}=x,bound=Boolean(sf?.configured&&sf.catalogue_id===catId),target=bound?(sf.public?sf.path:null):(d?.status==='published'?'/store/'+catId:null);
+ const shell=node('div');shell.className='preview-shell public-view';shell.setAttribute('role','region');shell.setAttribute('aria-label',L('Public view'));
+ perspectiveBar(shell,'public');root.append(shell);
+ if(!target){
+  const m=node('p',L('Customers cannot see this menu yet. Nothing here is public until it is approved and published.'));m.className='preview-note';m.dataset.state='not-public';shell.append(m);return;
+ }
+ const note=node('p',L('Public view — this is the page exactly as a customer who is not signed in receives it.'));note.className='preview-note';shell.append(note);
+ let html;
+ try{const res=await fetch(target,{credentials:'omit',cache:'no-store'});if(!res.ok)throw Error('public_view_unavailable');html=await res.text();}
+ catch{const m=node('p',L('The public page could not be loaded right now. Try again in a moment.'));m.className='preview-note';shell.append(m);return;}
+ const frame=document.createElement('iframe');frame.className='preview-frame';frame.title=L('Public customer view');frame.setAttribute('sandbox','allow-same-origin');frame.dataset.mode='desktop';
+ frame.srcdoc=html.replace('<head>','<head><base target="_blank">');
+ const a=node('a',L('Open published menu'));a.href=target;a.target='_blank';a.rel='noopener';a.className='link-button';
+ const stage=node('div');stage.className='preview-stage';stage.append(frame);shell.append(a,stage);fitPreview(stage,frame);addEventListener('resize',()=>{if(stage.isConnected)fitPreview(stage,frame);});
+}
 async function previewView(root,x,id){
  const {url,path}=x,whole=id==='menu';
  const back=node('button',L('Back'));back.type='button';back.className='link-back';back.onclick=()=>run(async()=>{previewing=null;await renderSimple();});
@@ -445,7 +576,7 @@ async function previewView(root,x,id){
  const note=node('p',whole?L('Menu preview — this is how customers will see your menu. Nothing is published by previewing.'):L('Product preview — this is how customers will see this item. Nothing is published by previewing.'));note.className='preview-note';
  const frame=document.createElement('iframe');frame.className='preview-frame';frame.title=whole?L('Customer menu preview'):L('Customer product preview');frame.setAttribute('sandbox','allow-same-origin');
  frame.srcdoc=r.html.replace('<head>','<head><base target="_blank">');frame.onload=()=>{drawPictures(frame,url);};
- const shell=node('div');shell.className='preview-shell';shell.setAttribute('role','region');shell.setAttribute('aria-label',L('Customer preview'));shell.append(back,node('h3',whole?L('Menu preview'):L('Product preview')),note);root.append(shell);
+ const shell=node('div');shell.className='preview-shell';shell.setAttribute('role','region');shell.setAttribute('aria-label',L('Customer preview'));shell.append(back,node('h3',whole?L('Menu preview'):L('Product preview')));if(whole)perspectiveBar(shell,'private');shell.append(note);root.append(shell);
  const bar=node('div');bar.className='quick-actions';
  const modes=node('div');modes.className='segmented';modes.setAttribute('role','group');modes.setAttribute('aria-label',L('Preview size'));for(const [m,t] of [['desktop',L('Desktop')],['mobile',L('Mobile')]]){const mb=action(modes,t,async()=>{frame.dataset.mode=m;for(const k of modes.querySelectorAll('button'))k.setAttribute('aria-pressed',String(k===mb));fitPreview(stage,frame);});mb.setAttribute('aria-pressed',String(m==='desktop'));}frame.dataset.mode='desktop';
  if(x.canPublish)action(bar,x.d?.status==='published'?L('Update menu with latest changes'):L('Publish menu'),async()=>{await publishDraft(path);previewing=null;await renderSimple();status(L('Menu published. Customers now see the latest items.'));});
@@ -463,16 +594,50 @@ function fitPreview(stage,frame){
  if(desktop&&w<1100){const k=w/1100;frame.style.width='1100px';frame.style.height=Math.round(h/k)+'px';frame.style.transform='scale('+k+')';frame.style.transformOrigin='top left';stage.style.height=h+'px';}
  else{frame.style.width='';frame.style.height=h+'px';frame.style.transform='';frame.style.transformOrigin='';stage.style.height='';}
 }
+// R03F: each catalogue is its own card. Reordering is not offered: the server keeps no catalogue order (needs an Owner-approved migration).
+async function catalogueCards(root,x){
+ const {url,cats,classification}=x,svc=classification.activity==='services';
+ const head=node('div');head.className='p-head';head.append(node('h3',L('Your catalogues')));
+ const add=node('form');add.className='merchant-form';const nl=node('label',L('New catalogue name')),ni=document.createElement('input');ni.type='text';ni.required=true;ni.maxLength=120;nl.append(ni);const ab=node('button',L('Create catalogue'));ab.className='primary';add.append(nl,ab);
+ add.onsubmit=e=>{e.preventDefault();run(async()=>{const c=await api(url+'/catalogues','POST',{name:ni.value.trim()});catId=c.id;catPicked=true;catCards=false;editing='';await renderSimple();status(L('Catalogue created.'));});};
+ root.append(head);
+ const list=node('ul');list.className='p-list catalogue-cards';
+ for(const c of cats){
+  const li=node('li');li.className='record catalogue-card';li.dataset.catalogue=c.id;
+  const st=c.status==='published'?L('Published'):L('Not published');
+  li.append(node('h4',c.name),node('p',st));
+  const row=node('div');row.className='p-actions';
+  const open=(then)=>run(async()=>{catId=c.id;catPicked=true;catCards=false;editing=then==='add'?'new':'';catManage='';await renderSimple();});
+  const viewBtn=node('button',L('View catalogue'));viewBtn.type='button';viewBtn.onclick=()=>open('view');
+  const addp=node('button',L(svc?'Add service':'Add product'));addp.type='button';addp.onclick=()=>open('add');
+  const mg=node('button',L('Manage'));mg.type='button';mg.setAttribute('aria-expanded',String(catManage===c.id));mg.onclick=()=>run(async()=>{catManage=catManage===c.id?'':c.id;catArmed='';await renderSimple();});
+  row.append(viewBtn,addp,mg);li.append(row);
+  if(catManage===c.id){
+   const panel=node('div');panel.className='catalogue-manage';
+   const rf=node('form');rf.className='merchant-form';const rl=node('label',L('Catalogue name')),ri=document.createElement('input');ri.type='text';ri.required=true;ri.maxLength=120;ri.value=c.name;rl.append(ri);const rs=node('button',L('Save name'));rs.className='primary';rf.append(rl,rs);
+   rf.onsubmit=e=>{e.preventDefault();run(async()=>{const nm=ri.value.trim();if(nm&&nm!==c.name)await api(url+'/catalogues/'+c.id,'PATCH',{expected_revision:c.revision,name:nm});catManage='';await renderSimple();status(L('Catalogue name saved.'));});};
+   panel.append(rf);
+   if(cats.length>1){const arch=node('button',catArmed===c.id?L('Confirm: archive this catalogue (cannot be undone)'):L('Archive catalogue'));arch.type='button';arch.className='danger';
+    arch.onclick=()=>run(async()=>{if(catArmed!==c.id){catArmed=c.id;await renderSimple();return;}await api(url+'/catalogues/'+c.id+'/archive','POST',{expected_revision:c.revision});if(catId===c.id)catId='';catManage='';catArmed='';await renderSimple();status(L('Catalogue archived. It is no longer shown to customers.'));});panel.append(arch);}
+   else panel.append(node('p',L('Your only catalogue cannot be archived. Create another one first.')));
+   li.append(panel);
+  }
+  list.append(li);
+ }
+ root.append(list,add);
+}
 async function catalogueHome(root,x){
  const {url,path,d,catId}=x,entries=d.draft.entries;
  const [sf,pub]=await Promise.all([path?api(url+'/pcom/storefront').catch(()=>null):Promise.resolve(null),loadPublication(url)]);
  const bound=Boolean(sf&&sf.configured&&sf.catalogue_id===catId),live=bound&&sf.public?new Set(sf.items.map(i=>i.id)):null;
  const canPublish=typeof pub?.can_publish==='boolean'?pub.can_publish:Boolean(active.participation.local_capabilities?.publication);
  x={...x,entries,sf,live,bound,pub,canPublish};
+ if(publicViewing&&path)return publicView(root,x);
  if(previewing!==null)return previewView(root,x,previewing);
  if(photosFor){const target=entries.find(e=>e.id===photosFor);if(target)return photoManager(root,x,target);photosFor='';}
  if(editing){const target=editing==='new'?null:entries.find(e=>e.id===editing);if(editing==='new'||target)return productEditor(root,x,target||null);editing='';}
- const head=node('div');head.className='p-head';head.append(node('h3',L(x.classification.activity==='services'?'My services':'My products')));
+ if(path)perspectiveBar(root,'manage');
+ const head=node('div');head.className='p-head';head.append(node('h3',L(x.classification.activity==='services'?'My services':'My products')));if(path&&x.cats){const all=node('button',L('All catalogues'));all.type='button';all.className='link-back';all.onclick=()=>run(async()=>{catCards=true;catManage='';await renderSimple();});head.append(all);}
  const add=node('button',L(x.classification.activity==='services'?'Add service':'Add product'));add.type='button';add.className='primary';add.onclick=()=>run(async()=>{editing='new';await renderSimple();});head.append(add);root.append(head);
  if(!entries.length){
   const empty=node('section');empty.className='record p-empty';empty.append(node('h4',L(x.classification.activity==='services'?'Add your first service':'Add your first product')),node('p',L('A picture, a name and a price is all you need. It takes about 30 seconds.')));root.append(empty);
@@ -482,7 +647,7 @@ async function catalogueHome(root,x){
   if(canPublish)action(bar,live1?L('Update menu with latest changes'):L('Publish menu'),async()=>{await publishDraft(path);await renderSimple();status(L('Menu published. Customers now see the latest items.'));});
   else if(pub){bar.append(node('span',L('Publishing needs approval first.')));reviewButtons(bar,x);}
   if(path)action(bar,L('Preview menu'),async()=>{previewing='menu';await renderSimple();});
-  root.append(bar);
+  root.append(bar);root.append(countsLine(productCounts(entries,live),Boolean(live)));
   if(pub)publicationPanel(root,x);
   const sq=node('input');sq.type='search';sq.value=entryQuery;sq.className='p-search';sq.placeholder=L('Search your products');sq.setAttribute('aria-label',L('Search your products'));
   const chips=node('div');chips.className='p-chips';chips.setAttribute('role','group');chips.setAttribute('aria-label',L('Filter products'));
@@ -512,7 +677,7 @@ const adv=node('section');adv.hidden=!advOpen;adv.className='advanced-settings';
 const sf=await api(url+'/pcom/storefront');
 adv.append(node('h3',L('Permanent storefront')),node('p',L('Reserve a storefront link for this catalogue. Published content only. The first catalogue binding is permanent; old aliases stay reserved.')));
 if(active.role==='owner'&&(!sf.configured||sf.catalogue_id===catId)){form(adv,L('Storefront address'),[[L('Short address (lowercase letters, digits, hyphens)'),sf.alias||'']],([alias])=>api(url+'/pcom/storefront','PUT',{catalogue_id:catId,alias,expected_revision:sf.revision}));}
-if(sf.configured){const discovery=await api(url+'/pcom/discovery');adv.append(node('p',discovery.enabled?L('Discovery enabled when storefront is published.'):L('Not listed in public discovery. Direct published links remain available.')));if(active.role==='owner')form(adv,L('Public discovery'),[[L('List business and published items in public search'),discovery.enabled?'yes':'no',yesNo]],([v])=>api(url+'/pcom/discovery','PUT',{enabled:v==='yes',expected_revision:discovery.revision}));const check=await api(url+'/pcom/checkout');form(adv,L('Local cash checkout and flat delivery fee (minor units)'),[[L('Cash on collection'),check.collection?'yes':'no',yesNo],[L('Cash on delivery'),check.delivery?'yes':'no',yesNo],[L('Delivery fee (integer minor units)'),String(check.delivery_fee_minor)],[L('Delivery currency (blank for zero fee)'),check.delivery_currency||'']],([c,d,fee,currency])=>{if(!/^\d+$/.test(fee)||!Number.isSafeInteger(Number(fee)))throw Error(L('Enter an integer fee in minor units'));return api(url+'/pcom/checkout','PUT',{collection:c==='yes',delivery:d==='yes',delivery_fee_minor:Number(fee),delivery_currency:currency.trim()||null,expected_revision:check.revision});});form(adv,L('Geographic delivery zones (JSON: code, label, currency, amount_minor)'),[[L('Zones'),JSON.stringify(check.delivery_zones||[])]],([zones])=>api(url+'/pcom/checkout','PUT',{collection:check.collection,delivery:check.delivery,expected_revision:check.revision,delivery_zones:JSON.parse(zones)}));adv.append(node('p',sf.public?L('Published storefront'):L('Private storefront — publish to enable links')));if(sf.public){for(const [label,href] of [[L('Permanent link'),sf.path],[L('Short link'),sf.alias_path],...sf.items.map(x=>[x.name,x.path])]){const line=node('p'),a=node('a',label+' — '+href);a.href=href;line.append(a);if(label===L('Permanent link')||label===L('Short link')){const full=new URL(href,window.location.origin).href;const input=field(line,L('Shareable ')+label.toLowerCase(),full);input.readOnly=true;action(line,L('Copy ')+label.toLowerCase(),async()=>{if(!navigator.clipboard)throw Error(L('Select and copy the displayed address.'));await navigator.clipboard.writeText(full);status(L('Link copied.'));});}adv.append(line);}action(adv,L('Download storefront QR'),async()=>{const response=await fetch('/api/v1'+url+'/pcom/storefront/qr',{headers:{Authorization:'Bearer '+token}});if(!response.ok)throw Error(L('QR unavailable'));const blob=await response.blob(),href=URL.createObjectURL(blob),a=node('a',L('Download'));a.href=href;a.download='tentaship-storefront.svg';a.click();setTimeout(()=>URL.revokeObjectURL(href),1000);});}}
+if(sf.configured){const discovery=await api(url+'/pcom/discovery');adv.append(node('p',discovery.enabled?L('Discovery enabled when storefront is published.'):L('Not listed in public discovery. Direct published links remain available.')));if(active.role==='owner')form(adv,L('Public discovery'),[[L('List business and published items in public search'),discovery.enabled?'yes':'no',yesNo]],([v])=>api(url+'/pcom/discovery','PUT',{enabled:v==='yes',expected_revision:discovery.revision}));const check=await api(url+'/pcom/checkout');deliveryCard(adv,url,check,businessCurrency(d.draft.entries,classification));adv.append(node('p',sf.public?L('Published storefront'):L('Private storefront — publish to enable links')));if(sf.public){for(const [label,href] of [[L('Permanent link'),sf.path],[L('Short link'),sf.alias_path],...sf.items.map(x=>[x.name,x.path])]){const line=node('p'),a=node('a',label+' — '+href);a.href=href;line.append(a);if(label===L('Permanent link')||label===L('Short link')){const full=new URL(href,window.location.origin).href;const input=field(line,L('Shareable ')+label.toLowerCase(),full);input.readOnly=true;action(line,L('Copy ')+label.toLowerCase(),async()=>{if(!navigator.clipboard)throw Error(L('Select and copy the displayed address.'));await navigator.clipboard.writeText(full);status(L('Link copied.'));});}adv.append(line);}action(adv,L('Download storefront QR'),async()=>{const response=await fetch('/api/v1'+url+'/pcom/storefront/qr',{headers:{Authorization:'Bearer '+token}});if(!response.ok)throw Error(L('QR unavailable'));const blob=await response.blob(),href=URL.createObjectURL(blob),a=node('a',L('Download'));a.href=href;a.download='tentaship-storefront.svg';a.click();setTimeout(()=>URL.revokeObjectURL(href),1000);});}}
 form(adv,L('Rename catalogue'),[[L('Name'),d.name]],([name])=>api(path,'PATCH',{name,expected_revision:d.revision}));
 adv.append(node('p',L('Publishing shares this draft with guests; it does not activate payments. Institutional eligibility applies.')));
 action(adv,L('Publish current draft'),async()=>{await api(path+'/publish','POST',{expected_revision:d.revision});await renderSimple();status(L('Published. Open your storefront and share the direct link or QR.'));});
@@ -525,11 +690,24 @@ function shareCard(root,{full,target,url}){
  const c=node('section');c.className='record share-card';c.setAttribute('aria-label',L('Share your business'));
  c.append(node('h3',L('Share your business')),node('p',active.name));
  const img=node('canvas');img.setAttribute('role','img');img.setAttribute('aria-label',L('QR code that opens ')+active.name+L(' menu directly'));img.width=240;img.height=240;img.className='share-qr';c.append(img);
+ const dest=node('p',L('This code opens: ')+full);dest.className='qr-destination';c.append(dest);
+ const opts=node('fieldset');opts.className='qr-options';opts.append(node('legend',L('Customise your code')));
+ const qrColor=field(opts,L('Code colour'),'#000000',[['#000000',L('Black')],['#0b3d91',L('Dark blue')],['#14532d',L('Dark green')],['#7f1d1d',L('Dark red')]]);
+ const qrSize=field(opts,L('Size for saving and printing'),'768',[['512',L('Small')],['768',L('Medium')],['1200',L('Large')]]);
+ const showName=field(opts,L('Show the business name under the code'),'',null,'checkbox');showName.checked=true;
+ qrColor.onchange=()=>redraw();showName.onchange=()=>redraw();opts.append(node('p',L('Only dark colours on white are offered so phones can always scan the code. The code itself never changes.')));c.append(opts);
  const inp=field(c,L('Shareable menu link'),full);inp.readOnly=true;
  const qr=async()=>{const r=await fetch('/api/v1'+url+'/pcom/storefront/qr',{headers:{Authorization:'Bearer '+token}});if(!r.ok)throw Error(L('QR unavailable'));return r.blob();};
- qr().then(async b=>{const doc=new DOMParser().parseFromString(await b.text(),'image/svg+xml'),vb=(doc.documentElement.getAttribute('viewBox')||'').split(' ').map(Number),d=doc.querySelector('path')?.getAttribute('d');if(vb.length!==4||!d||!/^[Mhvz0-9 .\-]+$/.test(d))throw Error('bad');const x=img.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,240,240);x.scale(240/vb[2],240/vb[3]);x.fillStyle='#000';x.fill(new Path2D(d));}).catch(()=>{img.setAttribute('aria-label',L('QR unavailable'));});
+ let qrShape=null;const paintQr=(cv,size,color,caption)=>{const x=cv.getContext('2d'),extra=caption?Math.round(size*.14):0;cv.width=size;cv.height=size+extra;x.setTransform(1,0,0,1,0,0);x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);x.save();x.scale(size/qrShape.vb[2],size/qrShape.vb[3]);x.fillStyle=color;x.fill(new Path2D(qrShape.d));x.restore();if(caption){x.fillStyle='#000';x.font='600 '+Math.round(size*.06)+'px system-ui,sans-serif';x.textAlign='center';x.fillText(caption.slice(0,40),size/2,size+Math.round(extra*.62));}};
+ const redraw=()=>{if(qrShape)paintQr(img,240,qrColor.value,showName.checked?active.name:'');};
+ qr().then(async b=>{const doc=new DOMParser().parseFromString(await b.text(),'image/svg+xml'),vb=(doc.documentElement.getAttribute('viewBox')||'').split(' ').map(Number),d=doc.querySelector('path')?.getAttribute('d');if(vb.length!==4||!d||!/^[Mhvz0-9 .\-]+$/.test(d))throw Error('bad');qrShape={vb,d};redraw();}).catch(()=>{img.setAttribute('aria-label',L('QR unavailable'));});
  action(c,L('Copy link'),async()=>{if(!navigator.clipboard)throw Error(L('Select and copy the displayed address.'));await navigator.clipboard.writeText(full);status(L('Link copied.'));});
  action(c,L('Download QR'),async()=>{const blob=await qr(),href=URL.createObjectURL(blob),a2=node('a',L('Download'));a2.href=href;a2.download='menu-qr.svg';a2.click();setTimeout(()=>URL.revokeObjectURL(href),1000);});
+ action(c,L('Save as picture (PNG)'),async()=>{if(!qrShape)throw Error(L('QR unavailable'));const cv=document.createElement('canvas');paintQr(cv,Number(qrSize.value),qrColor.value,showName.checked?active.name:'');const blob=await new Promise(r=>cv.toBlob(r,'image/png'));const href=URL.createObjectURL(blob),a2=node('a',L('Download'));a2.href=href;a2.download='menu-qr.png';a2.click();setTimeout(()=>URL.revokeObjectURL(href),1000);});
+ action(c,L('Print QR sheet'),async()=>{if(!qrShape)throw Error(L('QR unavailable'));const cv=document.createElement('canvas');paintQr(cv,Number(qrSize.value),qrColor.value,showName.checked?active.name:'');const sheet=node('div');sheet.id='qr-print';const pic=document.createElement('img');pic.alt=L('QR code that opens ')+active.name+L(' menu directly');pic.src=cv.toDataURL('image/png');sheet.append(pic,node('p',L('Scan to see our menu')),node('p',full));document.body.append(sheet);document.body.classList.add('printing-qr');const done=()=>{sheet.remove();document.body.classList.remove('printing-qr');removeEventListener('afterprint',done);};addEventListener('afterprint',done);if(typeof print==='function')print();else done();});
+ // R03K: visibility is independent of the code. A published menu is always reachable by its QR/link; Discover listing is a separate owner choice.
+ if(active.role==='owner')api(url+'/pcom/discovery').then(dv=>{const box=node('div');box.className='qr-visibility';box.append(node('h4',L('Who can find your menu')));const status2=node('p',dv.enabled?L('Your menu is reachable by your QR code or link, and is also listed in Discover.'):L('Your menu is reachable only by your QR code or link. It is not listed in Discover.'));box.append(status2);
+  const b=node('button',dv.enabled?L('Stop listing in Discover'):L('Also list in Discover'));b.type='button';b.onclick=()=>run(async()=>{await api(url+'/pcom/discovery','PUT',{enabled:!dv.enabled,expected_revision:dv.revision});await renderSimple();status(dv.enabled?L('Removed from Discover. Your QR code and link still work.'):L('Listed in Discover.'));});box.append(b);c.append(box);}).catch(()=>{});
  const wa=node('a',L('Share on WhatsApp'));wa.className='button-link';wa.href='https://wa.me/?text='+encodeURIComponent(active.name+' — '+full);wa.target='_blank';wa.rel='noopener noreferrer';c.append(wa);
  const pv=node('a',L('Preview menu'));pv.className='button-link';pv.href=target;pv.target='_blank';pv.rel='noopener';c.append(pv);
  c.append(node('p',L('This link and QR code stay the same when you change products, prices, pictures or menu content. Sharing on WhatsApp opens WhatsApp, outside Tentaship.')));
@@ -538,14 +716,19 @@ function shareCard(root,{full,target,url}){
 async function menuView(root,x){
  const {url,path,d,catId}=x;const [sf,modes,p,pub]=await Promise.all([api(url+'/pcom/storefront'),api(path+'/request-modes'),api(url+'/pcom'),loadPublication(url)]);
  const canPublish=typeof pub?.can_publish==='boolean'?pub.can_publish:Boolean(p.local_capabilities?.publication);
- if(previewing!==null)return previewView(root,{...x,pub,canPublish},previewing);
- const live=d.status==='published',n=d.draft.entries.filter(e=>(e.state||'active')==='active').length;
- root.append(node('h3',L('Your menu')),node('p',live?L('Your menu is live. Customers can browse it without an account.'):L('Your menu is not published yet. Customers cannot see it.')),node('p',n+L(' items in this catalogue')));
- const bound=sf.configured&&sf.catalogue_id===catId,target=bound?sf.path:'/store/'+catId;
+ if(publicViewing)return publicView(root,{...x,sf,pub,canPublish});
+ if(previewing!==null)return previewView(root,{...x,sf,pub,canPublish},previewing);
+ const live=d.status==='published';
+ const bound=sf.configured&&sf.catalogue_id===catId,target=bound?sf.path:'/store/'+catId,liveIds=bound&&sf.public?new Set(sf.items.map(i=>i.id)):null;
+ perspectiveBar(root,'manage');
+ root.append(node('h3',L('Your menu')),node('p',live?L('Your menu is live. Customers can browse it without an account.'):L('Your menu is not published yet. Customers cannot see it.')),countsLine(productCounts(d.draft.entries,liveIds),Boolean(liveIds)));
  if(bound&&sf.public)shareCard(root,{full:new URL(sf.alias_path||sf.path,window.location.origin).href,target:sf.path,url});
  else if(live){const a=node('a',L('Preview customer menu'));a.href=target;a.target='_blank';a.rel='noopener';root.append(a);const full=new URL(target,window.location.origin).href,inp=field(root,L('Shareable menu link'),full);inp.readOnly=true;action(root,L('Copy link'),async()=>{if(!navigator.clipboard)throw Error(L('Select and copy the displayed address.'));await navigator.clipboard.writeText(full);status(L('Link copied.'));});}
  if(!bound)root.append(node('p',L('For a permanent short link and QR code, reserve a storefront address in Catalogue › Publishing and storefront settings.')),(()=>{const b=node('button',L('Set up your business link'));b.type='button';b.onclick=()=>{advOpen=true;tab='catalogue';editing='';run(renderSimple);};return b;})());
+ if(pub)decisionNotices(root,pub);
  action(root,L('Preview menu'),async()=>{previewing='menu';await renderSimple();});
+ // R03H: ordering preferences can be set while the menu is still private; they take effect only once the menu is published.
+ {const ord=await api(path+'/ordering').catch(()=>null);if(ord&&active.role==='owner'&&!p.local_capabilities?.orders)root.append(node('p',L('Order requests become available once ordering is enabled for your business.')));else if(ord&&active.role==='owner'){if(!live)root.append(node('p',L('You can set how customers order now. It only takes effect once you publish your menu.')));form(root,L('Ordering preferences'),[[L('Accept order requests'),ord.enabled?'yes':'no',yesNo]],([v])=>api(path+'/ordering','PUT',{enabled:v==='yes'}));}}
  if(canPublish){action(root,live?L('Update menu with latest changes'):L('Publish menu'),async()=>{await api(path+'/publish','POST',{expected_revision:d.revision});await renderSimple();status(L('Menu published. Customers now see the latest items.'));});}
  else root.append(node('p',L('Publication approval is required before customers can see your menu. You can keep preparing items now.')));
  if(pub)publicationPanel(root,{url,path,catId,pub});
@@ -580,6 +763,11 @@ async function renderContact(root,url){
   f.append(pin,here,clr,consent);
   const sl=field(f,L('Show location and directions to customers'),'',null,'checkbox');
   sl.checked=!!c.show_location;sl.setAttribute('role','switch');
+  // R03J: optional Google Maps check link, built from the address or pin with the same fixed template the Worker uses. Nothing is stored or sent to Google by Tentaship.
+  const mapLine=node('p'),mapA=node('a',L('Check this place on Google Maps (opens a new tab)'));mapA.target='_blank';mapA.rel='noopener noreferrer';mapA.className='link-button';mapLine.append(mapA);
+  const paintMap=()=>{const la=lat.value.trim(),lo=lon.value.trim(),ad2=ad.value.trim();const q=la&&lo&&/^-?\d{1,3}(\.\d{1,6})?$/.test(la)&&/^-?\d{1,3}(\.\d{1,6})?$/.test(lo)?Number(la).toFixed(6)+','+Number(lo).toFixed(6):ad2?encodeURIComponent(ad2):'';mapLine.hidden=!q;if(q)mapA.href='https://www.google.com/maps/search/?api=1&query='+q;};
+  ad.oninput=paintMap;mapA.onclick=paintMap;mapA.onfocus=paintMap;paintMap();f.append(mapLine);
+  f.append(node('p',L('Switching this on means you agree that customers can see your business address and a Google Maps link. Leave it off if you work from home.')));
   return ()=>({expected_revision:c.revision,whatsapp:waValue(),show_whatsapp:swa.checked,address:ad.value.trim()||null,latitude_e6:COORD(lat.value,90),longitude_e6:COORD(lon.value,180),show_location:sl.checked});
  },d=>api(url+'/pcom/contact','PUT',d));
 }
@@ -643,36 +831,66 @@ async function renderQuotations(root,url){
 }
 
 // TCDC-FINAL-R01C: one merchant inbox over the existing authoritative records (commercial requests and their message threads, plus orders needing action). No messaging store of its own; no external delivery.
-const INBOX_FILTERS=[['all','All'],['new','Needs reply'],['quote','Quotations'],['booking','Bookings'],['question','Questions'],['order','New orders'],['history','History']];
-let inboxFilter='all';
+const INBOX_FILTERS=[['all','All'],['unread','Unread'],['new','Needs reply'],['quote','Quotations'],['booking','Bookings'],['question','Questions'],['order','New orders'],['history','History']];
+let inboxFilter='all',inboxQuery='';
 const REQUEST_LABEL={quote:'Quotation',appointment:'Appointment',table:'Table booking',room:'Room booking',product:'Product question'};
+// R03I: chat-style list. Unread = still needs a reply AND not opened on this device (ids only, kept in this browser, cleared on sign-out).
+// No delivery or read receipts exist for customers, so none are shown.
+const SEEN_KEY='tcdc.seen.v1';
+const seenSet=biz=>{try{return new Set((JSON.parse(localStorage.getItem(SEEN_KEY)||'{}')[biz]||[]).filter(x=>/^[a-f0-9]{32}$/.test(x)));}catch{return new Set();}};
+const markSeen=(biz,id)=>{try{const all=JSON.parse(localStorage.getItem(SEEN_KEY)||'{}'),cur=new Set(all[biz]||[]);cur.add(id);all[biz]=[...cur].slice(-500);localStorage.setItem(SEEN_KEY,JSON.stringify(all));}catch{}};
+const stamp=t=>t?new Date(t*1000).toLocaleString(undefined,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}):'';
 async function renderInbox(root,url,prod){
- root.append(node('h3',L('Messages')),node('p',L('Customer quotations, bookings, questions and new orders in one list. Replies stay in the same conversation as the request. No email or text messages are sent.')));
- const bar=node('div');bar.className='segmented';bar.setAttribute('role','group');bar.setAttribute('aria-label',L('Filter messages'));
- // Buttons exist immediately; counts are filled in once the records have loaded.
- const btns=INBOX_FILTERS.map(([v,t])=>{const b=action(bar,L(t),async()=>{inboxFilter=v;await renderSimple();});b.setAttribute('aria-pressed',String(inboxFilter===v));b.dataset.filter=v;return [v,t,b];});
- root.append(bar);action(root,L('Refresh messages'),renderSimple);
+ const head=node('div');head.className='inbox-head';head.append(node('h3',L('Messages')));
+ const burger=node('button','\u2630');burger.type='button';burger.className='inbox-burger';burger.setAttribute('aria-label',L('Filter messages'));burger.setAttribute('aria-haspopup','true');burger.setAttribute('aria-expanded','false');
+ head.append(burger);root.append(head);
+ const sw=document.createElement('input');sw.type='search';sw.className='inbox-search';sw.maxLength=60;sw.setAttribute('aria-label',L('Search messages'));sw.placeholder=L('Search messages');sw.value=inboxQuery;root.append(sw);
+ const menu=node('div');menu.className='inbox-menu';menu.hidden=true;menu.setAttribute('role','group');menu.setAttribute('aria-label',L('Filter messages'));root.append(menu);
+ burger.onclick=()=>{menu.hidden=!menu.hidden;burger.setAttribute('aria-expanded',String(!menu.hidden));};
+ const btns=INBOX_FILTERS.map(([v,t])=>{const b=action(menu,L(t),async()=>{inboxFilter=v;await renderSimple();});b.setAttribute('aria-pressed',String(inboxFilter===v));b.dataset.filter=v;return [v,t,b];});
+ action(menu,L('Refresh messages'),renderSimple);
+ root.append(node('p',L('Replies stay in the same conversation as the request. No email or text messages are sent.')));
  const reqs=(await api(url+'/commercial-requests')).items,orders=prod?(await api(url+'/orders')).items.filter(o=>o.state==='submitted'):[];
  const group=r=>r.kind==='quote'?'quote':['appointment','table','room'].includes(r.kind)?'booking':'question';
- // "Needs reply" = still waiting for the merchant; "History" = already answered or closed. Derived from authoritative request state, not a read receipt.
- const all=[...reqs.map(r=>({t:r.created_at||0,g:group(r),open:r.state==='submitted',r})),...orders.map(o=>({t:o.created_at||0,g:'order',open:true,o}))];
- const inGroup=(x,v)=>v==='all'||(v==='new'?x.open:v==='history'?!x.open:x.g===v);
+ const seen=seenSet(active.id);
+ const all=[...reqs.map(r=>({id:r.id,t:r.updated_at||r.created_at||0,g:group(r),open:r.state==='submitted',r,title:L(REQUEST_LABEL[r.kind]||r.kind)+' '+r.id.slice(0,8),preview:(r.payload?.lines?.[0]?.name||r.payload?.requirements||r.payload?.note||r.payload?.label||'')+'',sub:r.state.replaceAll('_',' ')})),...orders.map(o=>({id:o.id,t:o.created_at||0,g:'order',open:true,o,title:L('New order')+' '+o.id.slice(0,8),preview:L('Waiting for you to accept or reject.'),sub:''}))];
+ for(const x of all)x.unread=x.open&&!seen.has(x.id);
+ const inGroup=(x,v)=>v==='all'||(v==='new'?x.open:v==='history'?!x.open:v==='unread'?x.unread:x.g===v);
  for(const [v,t,b] of btns)b.textContent=L(t)+' ('+all.filter(x=>inGroup(x,v)).length+')';
- const rows=all.filter(x=>inGroup(x,inboxFilter)).sort((a,b)=>(b.open-a.open)||(b.t-a.t));
- const needs=reqs.filter(r=>r.state==='submitted').length+orders.length;
- root.append(node('p',needs?needs+' '+L('waiting for your reply or decision'):L('Nothing is waiting for you.')));
- if(!rows.length)root.append(node('p',L('No messages in this view.')));
- for(const x of rows){
-  if(x.o){const a=node('article');a.className='record';a.dataset.kind='order';a.dataset.open='1';a.append(node('h4',L('New order')+' '+x.o.id.slice(0,8)),node('p',L('Waiting for you to accept or reject.')));action(a,L('Open orders'),async()=>{tab='orders';await renderSimple();});root.append(a);continue;}
-  const r=x.r;
-  if(r.kind==='quote'){quoteCard(root,url,r);continue;}
-  const a=node('article');a.className='record';a.dataset.kind=x.g;if(x.open){a.dataset.open='1';const nb=node('span',L('Needs reply'));nb.className='chip chip-new';a.append(nb);}a.append(node('h4',L(REQUEST_LABEL[r.kind]||r.kind)+' '+r.id.slice(0,8)+' · '+r.state.replaceAll('_',' ')));
-  const lines=r.payload?.lines||[r.payload||{}];for(const l of lines)if(l.name||l.label)a.append(node('p',(l.name||l.label)+(l.quantity?' × '+l.quantity:'')));
-  if(r.payload?.requirements||r.payload?.note)a.append(node('p',r.payload.requirements||r.payload.note));
-  conversation(a,url,r);
-  if(x.g==='booking')action(a,L('Manage booking'),async()=>{tab='appointments';await renderSimple();});
-  root.append(a);
- }
+ const q=()=>sw.value.trim().toLowerCase();
+ const list=node('ul');list.className='inbox-list';list.setAttribute('aria-label',L('Messages'));
+ const summary=node('p');summary.className='inbox-summary';summary.setAttribute('role','status');
+ root.append(summary,list);
+ const draw=()=>{
+  inboxQuery=sw.value;list.replaceChildren();
+  const rows=all.filter(x=>inGroup(x,inboxFilter)&&(!q()||(x.title+' '+x.preview+' '+x.sub).toLowerCase().includes(q()))).sort((a,b)=>(b.unread-a.unread)||(b.open-a.open)||(b.t-a.t));
+  const unread=all.filter(x=>x.unread).length;
+  summary.textContent=(unread?unread+' '+L('unread on this device')+' · ':'')+(all.filter(x=>x.open).length?all.filter(x=>x.open).length+' '+L('waiting for your reply or decision'):L('Nothing is waiting for you.'));
+  if(!rows.length){list.append(node('li',L('No messages in this view.')));return;}
+  for(const x of rows){
+   const li=node('li');li.className='inbox-row';li.dataset.kind=x.g;if(x.unread)li.dataset.unread='1';
+   const hd=node('button');hd.type='button';hd.className='inbox-item';hd.setAttribute('aria-expanded','false');
+   const dot=node('span');dot.className='inbox-dot';dot.setAttribute('aria-hidden','true');
+   const tx=node('span');tx.className='inbox-text';const t1=node('b',x.title+(x.unread?' · '+L('Unread'):''));const t2=node('small',(x.preview||x.sub).slice(0,80));tx.append(t1,t2);
+   const tm=node('time',stamp(x.t));tm.className='inbox-time';if(x.t)tm.dateTime=new Date(x.t*1000).toISOString();
+   hd.append(dot,tx,tm);li.append(hd);
+   const body=node('div');body.className='inbox-body';body.hidden=true;li.append(body);
+   let built=false;
+   hd.onclick=()=>{const show=body.hidden;body.hidden=!show;hd.setAttribute('aria-expanded',String(show));if(!show)return;markSeen(active.id,x.id);li.removeAttribute('data-unread');t1.textContent=x.title;
+    if(built)return;built=true;
+    if(x.o){body.append(node('p',L('Waiting for you to accept or reject.')));action(body,L('Open orders'),async()=>{tab='orders';await renderSimple();});return;}
+    const r=x.r;
+    if(r.kind==='quote'){quoteCard(body,url,r);return;}
+    body.append(node('p',L(REQUEST_LABEL[r.kind]||r.kind)+' · '+x.sub));
+    const lines=r.payload?.lines||[r.payload||{}];for(const l of lines)if(l.name||l.label)body.append(node('p',(l.name||l.label)+(l.quantity?' × '+l.quantity:'')));
+    if(r.payload?.requirements||r.payload?.note)body.append(node('p',r.payload.requirements||r.payload.note));
+    conversation(body,url,r);
+    if(x.g==='booking')action(body,L('Manage booking'),async()=>{tab='appointments';await renderSimple();});
+   };
+   list.append(li);
+  }
+ };
+ sw.oninput=draw;draw();
 }
 // Attendance (merchant only): strings come from the shared localization registry (i18n.js / i18n-attendance.js).
 const ATT=new Proxy({},{get:(_,k)=>typeof k==='string'?TCDC_I18N.t('att.'+k):undefined});
@@ -783,15 +1001,15 @@ async function renderAppointments(root,url){
 }
 
 const amount=v=>{if(!/^\d{1,13}$/.test(v)||Number(v)>1e12)throw Error(L('Enter a valid whole minor-unit amount'));return Number(v);};
-async function openWorkspace(p,restoreTab){view().replaceChildren();active=p;tab=restoreTab||'home';catId='';locId='';editing='';previewing=null;catFilter='all';entryQuery='';entryLimit=25;thumbCache.clear();$('simple-title').textContent=p.name;signedInScreen('simple-workspace');await renderSimple();}
+async function openWorkspace(p,restoreTab){view().replaceChildren();active=p;tab=restoreTab||'home';catId='';catPicked=false;catCards=false;catManage='';catArmed='';publicViewing=false;locId='';editing='';previewing=null;catFilter='all';entryQuery='';entryLimit=25;thumbCache.clear();$('simple-title').textContent=p.name;signedInScreen('simple-workspace');await renderSimple();}
 const SUBTABS={discover:'home',locations:'more',stock:'more',alerts:'more',growth:'more',plan:'more',profile:'more',history:'more',help:'more',contact:'more',hours:'more',cases:'more',notices:'more',attendance:'appointments'};
 const WS_KEY='tcdc.workspace.v1';
 const saveWs=()=>{try{if(active)localStorage.setItem(WS_KEY,JSON.stringify({p:active.id,t:tab}));}catch{}};
 const loadWs=()=>{try{const v=JSON.parse(localStorage.getItem(WS_KEY)||'null');return v&&/^[a-f0-9]{32}$/.test(v.p)&&/^[a-z_]{1,24}$/.test(v.t)?v:null;}catch{return null;}};
-const clearWs=()=>{try{localStorage.removeItem(WS_KEY);}catch{}};
+const clearWs=()=>{try{localStorage.removeItem(WS_KEY);localStorage.removeItem(SEEN_KEY);}catch{}};
 let historyReplay=false;const workspaceTabs=new Set(['home','discover','catalogue','menu','orders','appointments','quotations','more','locations','stock','alerts','growth','plan','profile','history','help','contact','hours','cases','notices','attendance']);
  window.addEventListener('popstate',e=>{const w=e.state?.tcdcWorkspace;if(!active||!w||w.p!==active.id||!workspaceTabs.has(w.t)||busy)return;historyReplay=true;run(async()=>{try{tab=w.t;editing='';previewing=null;await renderSimple();}finally{historyReplay=false;}});});
- async function renderSimple(){saveWs();const started=performance.now();if(active&&!historyReplay){const w={p:active.id,t:tab};if(history.state?.tcdcWorkspace?.p!==w.p||history.state?.tcdcWorkspace?.t!==w.t)history.pushState({...history.state,tcdcWorkspace:w},'');}
+ async function renderSimple(){saveWs();const clock=()=>typeof performance!=='undefined'&&performance.now?performance.now():Date.now(),started=clock();if(active&&!historyReplay&&typeof history?.pushState==='function'){const w={p:active.id,t:tab};if(history.state?.tcdcWorkspace?.p!==w.p||history.state?.tcdcWorkspace?.t!==w.t)history.pushState({...history.state,tcdcWorkspace:w},'');}
  const root=view();root.setAttribute('aria-busy','true');
  const loading=node('div');loading.className='loading skeleton';loading.setAttribute('role','status');loading.setAttribute('aria-label',L('Loading…'));for(let i=0;i<3;i++)loading.append(node('div'));
  const work=renderTab();root.append(loading);
@@ -801,16 +1019,29 @@ let historyReplay=false;const workspaceTabs=new Set(['home','discover','catalogu
   const box=node('section');box.className='record panel-error';box.setAttribute('role','alert');
   box.append(node('h3',L('This section could not load')),node('p',e.message==='not_found'?L('This section is not available for this business or on the current service version. Your other sections are not affected.'):TCDC_I18N.errorText(e)),node('p',L('Nothing was changed. You can try again.')));
   action(box,L('Try again'),renderSimple);root.append(box);status('');
- }finally{loading.remove();root.removeAttribute('aria-busy');performance.measure?.('tcdc-workspace-render',{start:started,end:performance.now()});}
+ }finally{loading.remove();root.removeAttribute('aria-busy');try{if(typeof performance!=='undefined')performance.measure?.('tcdc-workspace-render',{start:started,end:clock()});}catch{}}
 }
 // MVP-FINAL-01/02/04: opening hours, customer cases and platform notices. Existing APIs only; server text is rendered as text.
 async function renderHours(root,url){
  const h=await api(url+'/pcom/hours'),NAMES=[L('Monday'),L('Tuesday'),L('Wednesday'),L('Thursday'),L('Friday'),L('Saturday'),L('Sunday')];
  root.append(node('h3',L('Opening hours')),node('p',L('Shown to customers for information. They do not stop orders or requests.')));
  if(h.verified)root.append(node('p',L('Your business has a Tentaship verification badge. Only an administrator can change it.')));
+ // R03M: one compact row per day (switch + two times); closed days hide their times; quick buttons copy a day to the others.
  customForm(root,L('Weekly hours (your local time)'),f=>{
-  const rows=NAMES.map((n,d)=>{const cur=h.days&&h.days[d],closed=field(f,n+' — '+L('closed'),'',null,'checkbox'),open=field(f,n+' — '+L('opens'),cur&&!cur.closed?cur.open:'08:00',null,'time'),close=field(f,n+' — '+L('closes'),cur&&!cur.closed?cur.close:'18:00',null,'time');closed.checked=cur?!!cur.closed:d===6;return {d,closed,open,close};});
-  return ()=>({expected_revision:h.revision,days:rows.map(r=>r.closed.checked?{day:r.d,closed:true}:{day:r.d,closed:false,open:r.open.value,close:r.close.value})});
+  const grid=node('div');grid.className='hours-grid';
+  const rows=NAMES.map((n,d)=>{const cur=h.days&&h.days[d],row=node('div');row.className='hours-row';row.dataset.day=String(d);
+   row.append(node('strong',n));
+   const closed=field(row,L('Closed'),'',null,'checkbox'),open=field(row,L('Opens'),cur&&!cur.closed?cur.open:'08:00',null,'time'),close=field(row,L('Closes'),cur&&!cur.closed?cur.close:'18:00',null,'time');
+   open.setAttribute('aria-label',n+' — '+L('opens'));close.setAttribute('aria-label',n+' — '+L('closes'));closed.setAttribute('aria-label',n+' — '+L('closed'));
+   closed.checked=cur?!!cur.closed:d===6;
+   const sync=()=>{open.parentElement.hidden=closed.checked;close.parentElement.hidden=closed.checked;};closed.onchange=sync;sync();
+   grid.append(row);return {d,closed,open,close,sync};});
+  f.append(grid);
+  const quick=node('div');quick.className='quick-actions';
+  const copy=(label,from,to)=>{const b=node('button',label);b.type='button';b.onclick=()=>{const src=rows[from];for(const r of rows.filter(x=>to.includes(x.d))){r.closed.checked=src.closed.checked;r.open.value=src.open.value;r.close.value=src.close.value;r.sync();}status(L('Copied. Save to keep the changes.'));};quick.append(b);};
+  copy(L('Copy Monday to Tuesday–Friday'),0,[1,2,3,4]);copy(L('Copy Monday to every day'),0,[1,2,3,4,5,6]);
+  f.append(quick,node('p',L('Each day has one opening window that ends before midnight.')));
+  return ()=>{for(const r of rows)if(!r.closed.checked&&r.open.value&&r.close.value&&r.close.value<=r.open.value)throw Error(NAMES[r.d]+': '+L('closing time must be after opening time.'));return {expected_revision:h.revision,days:rows.map(r=>r.closed.checked?{day:r.d,closed:true}:{day:r.d,closed:false,open:r.open.value,close:r.close.value})};};
  },d=>api(url+'/pcom/hours','PUT',d));
 }
 async function renderCases(root,url){
@@ -847,6 +1078,7 @@ async function renderSettings(root,url,classification,prod,svc){
   for(const [k,v] of [[L('Business name'),active.name],[L('Category'),L(ACTIVITY_LABEL[p.classification.activity]||p.classification.activity)],[L('Workspace'),p.classification.workspace],[L('Country'),p.classification.country]])dl.append(node('dt',k),node('dd',v));
   root.append(dl);
   const pub=await loadPublication(url);if(pub)publicationPanel(root,{url,pub,catId:''});
+  if(active.role==='owner')form(root,L('Business name'),[[L('Business name'),active.name]],async([name])=>{const r=await api(url+'/pcom/name','PUT',{name:name.trim()});active.name=r.name;});
   if(active.role==='owner')form(root,L('Change workspace'),[[L('Workspace'),p.classification.workspace,[['personal',L('Personal')],['microbusiness',L('Microbusiness')],['business',L('Business')],['enterprise',L('Enterprise')]]]],async([workspace])=>{const next=await api(url+'/pcom','PUT',{...p.classification,workspace,expected_revision:p.revision});active.participation=next;});
   return;
  }
@@ -875,11 +1107,12 @@ async function renderSettings(root,url,classification,prod,svc){
   root.append(rv);
   const al=await api(url+'/pcom/alerts'),ar=node('section');ar.className='record';ar.append(node('h4',L('Recent alerts')));
   if(!al.items.length)ar.append(node('p',L('No alerts yet.')));
-  for(const a of al.items.slice(0,20))ar.append(node('p',a.kind+' · '+a.state.replaceAll('_',' ')+' · '+new Date(a.due_at*1000).toLocaleString()));
+  for(const a of al.items.slice(0,20))ar.append(node('p',alertText(a)+' · '+new Date(a.due_at*1000).toLocaleString()));
   root.append(ar);return;
  }
  if(tab==='help'){
   root.append(node('h3',L('Help')));
+  {const sp=node('article');sp.className='record';sp.append(node('h4',L('Questions for Tentaship?')),node('p',L('Support is in Account settings and covers all your businesses.')));action(sp,L('Open Account settings'),async()=>{$('open-account').click();});root.append(sp);}
   for(const [h,t] of [[L('Sold out or removed items'),L('Mark an item sold out from its menu. Remove it from your menu to hide it. Nothing is deleted and your history is kept.')],[L('Publishing'),L('Your business and first menu are checked once by Tentaship. Later products, prices, stock and menu updates never need review.')],[L('Customers and messages'),L('Customer questions, quotations and bookings appear under Messages. Alerts are shown here only; no email or text messages are sent.')],[L('Your plan'),L('The free plan has no card, no payment and no subscription.')]]){const a=node('article');a.className='record';a.append(node('h4',h),node('p',t));root.append(a);}
   return;
  }
@@ -892,11 +1125,11 @@ function navIcon(b,v){
  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('class','nav-ico');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');
  const path=document.createElementNS(NS,'path');path.setAttribute('d',NAV_ICONS[v]||NAV_ICONS.menu);svg.append(path);b.append(svg);
 }
-async function renderTab(){const root=view();if(tab!=='orders')stopOrderRefresh();root.replaceChildren();root.dataset.module=tab;$('locations').hidden=true;const trail=node('div');trail.className='workspace-breadcrumb';const back=action(trail,L('My businesses'),()=>list());back.className='link-back';trail.append(node('span',' / '+active.name));root.append(trail);const nav=$('simple-nav');nav.replaceChildren();if(SUBTABS[tab]==='more'&&tab!=='more'){const bk=node('button',L('Back to settings'));bk.type='button';bk.className='link-back';bk.onclick=()=>run(async()=>{tab='more';await renderSimple();});root.append(bk);}const url=base();const classification=active.participation.classification;const N=k=>TCDC_I18N.t('shell.'+k);const prod=['products','mixed'].includes(classification.activity),svc=['services','mixed'].includes(classification.activity),quote=classification.activity==='quotations';const catLabel=classification.activity==='products'?L('Products'):classification.activity==='services'?L('Services'):N('catalogue');const tabs=[['home',N('home')],['catalogue',catLabel],['menu',L('Menu')],...(prod?[['orders',N('orders')]]:[]),...(svc?[['appointments',N('appointments')]]:[]),['quotations',quote?L('Quotations'):L('Messages')],['more',L('More')]];const shown=SUBTABS[tab]||tab;if(!tabs.some(([v])=>v===shown))tabs.splice(tabs.length-1,0,[tab,tab==='orders'?N('orders'):N('appointments')]);for(const [v,t] of tabs){const b=action(nav,t,async()=>{tab=v;editing='';await renderSimple();});navIcon(b,v);if(shown===v)b.setAttribute('aria-current','page');}
+async function renderTab(){const root=view();if(tab!=='orders')stopOrderRefresh();root.replaceChildren();root.dataset.module=tab;$('locations').hidden=true;const trail=node('div');trail.className='workspace-breadcrumb';const back=action(trail,L('My businesses'),()=>list());back.className='link-back';back.setAttribute('aria-label',L('Back to My businesses'));trail.append(node('span',' / '+active.name));root.append(trail);const nav=$('simple-nav');nav.replaceChildren();if(SUBTABS[tab]==='more'&&tab!=='more'){const bk=node('button',L('Back to settings'));bk.type='button';bk.className='link-back';bk.onclick=()=>run(async()=>{tab='more';await renderSimple();});root.append(bk);}const url=base();const classification=active.participation.classification;const N=k=>TCDC_I18N.t('shell.'+k);const prod=['products','mixed'].includes(classification.activity),svc=['services','mixed'].includes(classification.activity),quote=classification.activity==='quotations';const catLabel=classification.activity==='products'?L('Products'):classification.activity==='services'?L('Services'):N('catalogue');const tabs=[['home',N('home')],['catalogue',catLabel],['menu',L('Menu')],...(prod?[['orders',N('orders')]]:[]),...(svc?[['appointments',N('appointments')]]:[]),['quotations',quote?L('Quotations'):L('Messages')],['more',L('More')]];const shown=SUBTABS[tab]||tab;if(!tabs.some(([v])=>v===shown))tabs.splice(tabs.length-1,0,[tab,tab==='orders'?N('orders'):N('appointments')]);for(const [v,t] of tabs){const b=action(nav,t,async()=>{tab=v;editing='';await renderSimple();});navIcon(b,v);if(shown===v)b.setAttribute('aria-current','page');}
 if(tab==='locations'){$('simple-workspace').append($('locations'));await locations(active);return;}
  if(tab==='home'||tab==='discover'){const switcher=node('div');switcher.className='segmented';for(const [v,label] of [['home','Dashboard'],['discover','Discover']]){const b=action(switcher,L(label),async()=>{tab=v;await renderSimple();});b.setAttribute('aria-pressed',String(tab===v));}root.append(switcher);}
  if(tab==='discover'){const search=node('form'),q=node('input'),submit=node('button',L('Search')),results=node('section');q.type='search';q.maxLength=120;q.placeholder=L('Search businesses');q.setAttribute('aria-label',L('Search businesses'));submit.type='submit';const country=node('input');country.maxLength=2;country.placeholder=L('Country code');country.setAttribute('aria-label',L('Country code'));const activity=node('select');for(const [v,label] of [['','All activities'],['products','Products'],['services','Services'],['mixed','Products and services'],['quotations','Quotations']]){const o=node('option',L(label));o.value=v;activity.append(o);}search.append(q,country,activity,submit);const featured=node('section');root.append(featured,search,results);let cursor=null;const safeLink=(label,path)=>{const a=node('a',label);if(typeof path==='string'&&/^\/(?!\/)[a-zA-Z0-9/_-]+$/.test(path)){a.href=path;a.target='_blank';a.rel='noopener';}return a;};async function find(more=false){if(!more){cursor=null;results.replaceChildren();}results.querySelector('[data-discover-more]')?.remove();const params=new URLSearchParams({q:q.value.trim(),country:country.value.trim().toUpperCase(),activity:activity.value});if(cursor)params.set('after',cursor);const response=await fetch('/api/v1/public/discovery?'+params,{cache:'no-store'});if(!response.ok)throw Error('network_unreachable');const data=await response.json();for(const b of data.items){const card=node('article');card.className='record';card.append(safeLink(b.name,b.path),node('p',b.country+' · '+b.activity));results.append(card);}cursor=data.next_cursor;if(cursor){const next=action(results,L('Load more'),()=>find(true));next.dataset.discoverMore='1';}if(!results.children.length)results.append(node('p',L('No businesses match yet')));}search.onsubmit=e=>{e.preventDefault();run(()=>find());};await Promise.all([find(),(async()=>{try{const r=await fetch('/api/v1/public/promotions',{cache:'no-store'});if(!r.ok)return;const d=await r.json();for(const p of (d.promotions||[]).slice(0,5)){if(!/^\/promo-media\/[a-f0-9]{32}$/.test(p.media_url)||!['image','video'].includes(p.kind))continue;const card=node('article');card.className='record';const media=node(p.kind==='video'?'video':'img');media.src=p.media_url;if(p.kind==='video'){media.controls=true;media.preload='none';media.playsInline=true;}else{media.alt=p.alt_text||'';media.loading='lazy';}media.className='promo-visual';card.append(media,node('h3',p.title),node('p',p.body||''),safeLink(p.button_label,p.target_path));featured.append(card);}}catch{}})()]);return;}
- if(tab==='home'){const [eligibility,store,d,alerts,catalogues]=await Promise.all([api(url+'/pcom'),api(url+'/pcom/storefront'),api(url+'/overview'),api(url+'/pcom/alerts/unread'),api(url+'/catalogues')]);const unreadAlerts=alerts.unread;const setup=node('section');setup.className='record setup-card';const cl=catalogues.items.filter(c=>c.status!=='archived');const steps=[[L('Add your first product or service'),cl.length>0,()=>{tab='catalogue';editing='new';}],[L('Reserve your storefront address'),Boolean(store.configured),()=>{tab='catalogue';catId=store.catalogue_id||'';}],[L('Business approved for publishing'),Boolean(eligibility.local_capabilities.publication),()=>{tab='catalogue';}],[L('Menu published'),Boolean(store.public),()=>{tab='menu';}]];const done=steps.filter(x=>x[1]).length;setup.append(node('h3',L('Set up your storefront')),node('p',done+' / '+steps.length+' '+L('steps done')));const bar=node('progress');bar.max=steps.length;bar.value=done;bar.setAttribute('aria-label',L('Setup progress'));setup.append(bar);const ol=node('ol');ol.className='setup-steps';for(const [t,ok] of steps){const li=node('li',(ok?'✓ ':'○ ')+t);li.dataset.done=ok?'1':'0';ol.append(li);}setup.append(ol);const nx=steps.find(x=>!x[1]);if(nx)action(setup,nx[0],async()=>{nx[2]();await renderSimple();});else if(store.public){const a=node('a',L('Open customer storefront'));a.href=store.path;setup.append(a);}root.append(setup);const g=node('div');g.className='metrics';root.dataset.dashboard=classification.activity;root.append(node('h3',prod&&!svc?L('Your product dashboard'):svc&&!prod?L('Your service dashboard'):quote?L('Your quotation dashboard'):L('Your business dashboard')));const tiles=prod&&!svc?[[L('Published menus'),d.published_catalogues],[L('New orders'),d.attention.new_orders],[L('Customer questions'),d.attention.new_requests],[L('Low stock'),d.attention.low_stock],[L('Unread alerts'),unreadAlerts]]:svc&&!prod?[[L('Published services'),d.published_catalogues],[L('New booking requests'),d.attention.new_requests],[L('Unread alerts'),unreadAlerts]]:quote?[[L('Published catalogues'),d.published_catalogues],[L('New quotation requests'),d.attention.new_requests],[L('Unread alerts'),unreadAlerts]]:[[L('Published catalogues'),d.published_catalogues],[L('New orders'),d.attention.new_orders],[L('New requests'),d.attention.new_requests],[L('Low stock'),d.attention.low_stock],[L('Unread alerts'),unreadAlerts]];for(const [label,n] of tiles){const m=node('div');m.className='metric';m.append(node('span',label),node('strong',n));g.append(m);}root.append(g);if(unreadAlerts>0)action(root,L('Open alerts'),async()=>{tab='alerts';await renderSimple();});
+ if(tab==='home'){const [eligibility,store,d,alerts,catalogues]=await Promise.all([api(url+'/pcom'),api(url+'/pcom/storefront'),api(url+'/overview'),api(url+'/pcom/alerts/unread'),api(url+'/catalogues')]);const unreadAlerts=alerts.unread;const setup=node('section');setup.className='record setup-card';const cl=catalogues.items.filter(c=>c.status!=='archived');const steps=[[L('Add your first product or service'),cl.length>0,()=>{tab='catalogue';editing='new';}],[L('Reserve your storefront address'),Boolean(store.configured),()=>{tab='catalogue';catId=store.catalogue_id||'';}],[L('Business approved for publishing'),Boolean(eligibility.local_capabilities.publication),()=>{tab='catalogue';}],[L('Menu published'),Boolean(store.public),()=>{tab='menu';}]];const done=steps.filter(x=>x[1]).length;setup.append(node('h3',L('Set up your storefront')),node('p',done+' / '+steps.length+' '+L('steps done')));const bar=node('progress');bar.max=steps.length;bar.value=done;bar.setAttribute('aria-label',L('Setup progress'));setup.append(bar);const ol=node('ol');ol.className='setup-steps';for(const [t,ok] of steps){const li=node('li',(ok?'✓ ':'○ ')+t);li.dataset.done=ok?'1':'0';ol.append(li);}setup.append(ol);const nx=steps.find(x=>!x[1]);if(nx)action(setup,nx[0],async()=>{nx[2]();await renderSimple();});else if(store.public){const a=node('a',L('Open customer storefront'));a.href=store.path;setup.append(a);}{const hp=await loadPublication(url);if(hp)decisionNotices(root,hp);}root.append(setup);const g=node('div');g.className='metrics';root.dataset.dashboard=classification.activity;root.append(node('h3',prod&&!svc?L('Your product dashboard'):svc&&!prod?L('Your service dashboard'):quote?L('Your quotation dashboard'):L('Your business dashboard')));const tiles=prod&&!svc?[[L('Published menus'),d.published_catalogues],[L('New orders'),d.attention.new_orders],[L('Customer questions'),d.attention.new_requests],[L('Low stock'),d.attention.low_stock],[L('Unread alerts'),unreadAlerts]]:svc&&!prod?[[L('Published services'),d.published_catalogues],[L('New booking requests'),d.attention.new_requests],[L('Unread alerts'),unreadAlerts]]:quote?[[L('Published catalogues'),d.published_catalogues],[L('New quotation requests'),d.attention.new_requests],[L('Unread alerts'),unreadAlerts]]:[[L('Published catalogues'),d.published_catalogues],[L('New orders'),d.attention.new_orders],[L('New requests'),d.attention.new_requests],[L('Low stock'),d.attention.low_stock],[L('Unread alerts'),unreadAlerts]];for(const [label,n] of tiles){const m=node('div');m.className='metric';m.append(node('span',label),node('strong',n));g.append(m);}root.append(g);if(unreadAlerts>0)action(root,L('Open alerts'),async()=>{tab='alerts';await renderSimple();});
  if(prod||svc){const add=action(root,L(svc&&!prod?'Add service':'Add product'),async()=>{tab='catalogue';editing='new';await renderSimple();});add.classList.add('primary');add.style.width='100%';}
  {const list=node('ul');list.className='r02-rows';const row=(title,sub,fn,href)=>{const li=node('li'),a=node(href?'a':'button');a.className='r02-row';if(href)a.href=href;else a.type='button';const ic=node('span');ic.className='r02-ico';ic.setAttribute('aria-hidden','true');const tx=node('span');tx.className='r02-txt';tx.append(node('b',title),node('small',sub));a.append(ic,tx);if(fn)a.onclick=()=>run(fn);li.append(a);list.append(li);};
   if(store.public&&store.path)row(L('View storefront'),L('Preview your published menu'),null,store.path);
@@ -905,7 +1138,7 @@ if(tab==='locations'){$('simple-workspace').append($('locations'));await locatio
   root.append(list);}
  return;}
 if(['more','profile','plan','growth','history','help'].includes(tab)){await renderSettings(root,url,classification,prod,svc);return;}
-if(tab==='contact'){await renderContact(root,url);return;}if(tab==='hours'){await renderHours(root,url);return;}if(tab==='cases'){await renderCases(root,url);return;}if(tab==='notices'){await renderNotices(root,url);return;}if(tab==='alerts'){const d=await api(url+'/pcom/alerts/unread');root.append(node('h3',L('Alerts (')+d.unread+' unread)'),node('p',L('Local inbox. Refresh for new events; no email, SMS or push delivery. Latest 100 unread events; mark read to reveal older unread events.')));action(root,L('Refresh alerts'),renderSimple);if(d.items.some(x=>!x.is_read))action(root,L('Mark all shown as read'),async()=>{for(const x of d.items.filter(y=>!y.is_read))await api(url+'/pcom/alerts','POST',{id:x.id});await renderSimple();});for(const a of d.items){const row=node('article');row.className='record';row.append(node('h4',a.kind+' · '+a.state.replaceAll('_',' ')),node('p',L('Reference ')+a.subject_id.slice(0,8)+' · '+new Date(a.due_at*1000).toLocaleString()));if(!a.is_read)action(row,L('Mark read'),async()=>{await api(url+'/pcom/alerts','POST',{id:a.id});await renderSimple();});root.append(row);}return;}
+if(tab==='contact'){await renderContact(root,url);return;}if(tab==='hours'){await renderHours(root,url);return;}if(tab==='cases'){await renderCases(root,url);return;}if(tab==='notices'){await renderNotices(root,url);return;}if(tab==='alerts'){const d=await api(url+'/pcom/alerts/unread');root.append(node('h3',L('Alerts (')+d.unread+' unread)'),node('p',L('Local inbox. Refresh for new events; no email, SMS or push delivery. Latest 100 unread events; mark read to reveal older unread events.')));action(root,L('Refresh alerts'),renderSimple);if(d.items.some(x=>!x.is_read))action(root,L('Mark all shown as read'),async()=>{for(const x of d.items.filter(y=>!y.is_read))await api(url+'/pcom/alerts','POST',{id:x.id});await renderSimple();});for(const a of d.items){const row=node('article');row.className='record';row.append(node('h4',alertText(a)),node('p',L('Reference ')+a.subject_id.slice(0,8)+' · '+new Date(a.due_at*1000).toLocaleString()));if(!a.is_read)action(row,L('Mark read'),async()=>{await api(url+'/pcom/alerts','POST',{id:a.id});await renderSimple();});root.append(row);}return;}
 if(tab==='orders'){await renderOrders(root,url);return;}const svcNav=(cur)=>{const bar=node('div');bar.className='segmented';bar.setAttribute('role','group');bar.setAttribute('aria-label',L('Appointment views'));for(const [v,t] of [['appointments',L('Schedule')],['attendance',ATT.tab]]){const b=action(bar,t,async()=>{tab=v;await renderSimple();});if(v===cur)b.setAttribute('aria-pressed','true');else b.setAttribute('aria-pressed','false');}root.append(bar);};if(tab==='appointments'){svcNav('appointments');await renderAppointments(root,url);return;}if(tab==='attendance'){svcNav('attendance');await renderAttendance(root,url);return;}if(tab==='quotations'){if(quote)await renderQuotations(root,url);else await renderInbox(root,url,prod);return;}
 const cats=(await api(url+'/catalogues')).items.filter(c=>c.status!=='archived');
 if(!cats.length){
@@ -914,7 +1147,8 @@ if(!cats.length){
  root.append(node('p',L('Add your first product to create your menu.')));action(root,L('Add product'),async()=>{tab='catalogue';editing='new';await renderSimple();});return;
 }
 catId=cats.some(c=>c.id===catId)?catId:cats[0].id;
-if(cats.length>1){const picker=field(root,L('Catalogue'),catId,cats.map(c=>[c.id,c.name]));picker.onchange=()=>run(async()=>{catId=picker.value;editing='';await renderSimple();});}
+if(tab==='catalogue'&&((cats.length>1&&!catPicked)||catCards)){await catalogueCards(root,{url,cats,classification});return;}
+if(cats.length>1&&tab!=='catalogue'){const picker=field(root,L('Catalogue'),catId,cats.map(c=>[c.id,c.name]));picker.onchange=()=>run(async()=>{catId=picker.value;editing='';await renderSimple();});}
 const path=url+'/catalogues/'+catId,d=await api(path);
 if(tab==='menu'){await menuView(root,{url,path,d,catId,classification});return;}
 if(tab==='catalogue'){await catalogueHome(root,{url,path,d,catId,cats,classification});return;}

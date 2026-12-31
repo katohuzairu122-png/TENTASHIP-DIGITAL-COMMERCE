@@ -17,7 +17,7 @@ import {getContact,putContact,publicContact,publicLinks,guestOrderLinks,shareDel
 import {guestMessages,merchantMessages,guestPostMessage,merchantPostMessage} from './request-messages-d1.mjs';
 import {financeView,changeFinance,checkoutView,changeCheckoutProgress,submitPersonalCheckout,recoverPersonalCheckout,merchantCheckoutSettings} from './checkout-finance-http-d1.mjs';
 import {bindCapacity,parseCapacity,capacitySnapshot,reconcileCapacity} from './capacity-d1.mjs';
-import {accountView,profileList,createProfile,profileView,profileLocations,addLocation,renameLocation,retireLocation,merchantInbox,merchantEntitlement,changeWorkspace} from './onboarding-d1.mjs';
+import {accountView,updateAccount,profileList,createProfile,profileView,profileLocations,addLocation,renameLocation,retireLocation,renameBusiness,merchantInbox,merchantEntitlement,changeWorkspace} from './onboarding-d1.mjs';
 import {readCatalogue,createCatalogue,updateCatalogue,createEntry,replaceBaseDetails,publicCatalogue,publicPersonalCatalogue,storefrontView,configureStorefront,resolveAlias} from './catalogue-authoring-d1.mjs';
 import {stockView,initializeStock,reconcileStock} from './inventory-authoring-d1.mjs';
 import {overview} from './merchant-overview-d1.mjs';
@@ -146,7 +146,7 @@ function authoringRoute(path,method){
  if(qr){const [,b,q,analytics]=qr;if(!q&&method==='POST')return ['POST',['catalogue_id','kind','label','branch_id?','target_id?'],(db,key,d,ip,t)=>createQR(db,t,b,d),201];if(q&&!analytics&&method==='PATCH')return ['PATCH',['status','expected_revision'],(db,key,d,ip,t)=>changeQR(db,t,b,q,d)];return ['GET',[],(db,key,d,ip,t)=>qrView(db,t,b,q??null,!!analytics)];}
 
  if(path==='/api/v1/pcom/register')return ['POST',[...profileFields,'email','password'],async(db,k,d,ip,t,m,df)=>{const r=await createProfile(db,null,d,ip,true);if(r?.account_id)await sendRegistrationVerification(db,r.account_id,ip,m,df);return r;},201];
- if(path==='/api/v1/pcom/account')return ['GET',[],(db,k,d,ip,t)=>accountView(db,t)];
+ if(path==='/api/v1/pcom/account')return method==='PUT'?['PUT',['account_name','phone'],(db,k,d,ip,t)=>updateAccount(db,t,d)]:['GET',[],(db,k,d,ip,t)=>accountView(db,t)];
  if(path==='/api/v1/pcom/profiles')return method==='POST'?['POST',profileFields,(db,k,d,ip,t)=>createProfile(db,t,d,ip),'created']:['GET',[],async(db,k,d,ip,t)=>annotateProfiles(db,await profileList(db,t))];
  const ops=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/(alerts\/unread|alerts|entitlements)$/.exec(path);
  if(ops){const [,b,kind]=ops;if(kind==='entitlements')return ['GET',[],(db,k,d,ip,t)=>merchantEntitlement(db,t,b)];
@@ -155,8 +155,9 @@ function authoringRoute(path,method){
  }
  const loca=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/locations\/([a-f0-9]{32})\/(rename|retire)$/.exec(path);
  if(loca&&method==='POST'){const [,b,br,act]=loca;return act==='rename'?['POST',['private_label'],(db,k,d,ip,t)=>renameLocation(db,t,b,br,d)]:['POST',[],(db,k,d,ip,t)=>retireLocation(db,t,b,br)];}
- const p=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/(pcom|pcom\/locations|pcom\/storefront|overview)$/.exec(path);
+ const p=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/(pcom|pcom\/name|pcom\/locations|pcom\/storefront|overview)$/.exec(path);
  if(p){const [,b,kind]=p;if(kind==='overview')return ['GET',[],(db,k,d,ip,t)=>overview(db,t,b)];
+  if(kind==='pcom/name')return ['PUT',['name'],(db,k,d,ip,t)=>renameBusiness(db,t,b,d)];
   if(kind==='pcom')return method==='PUT'?['PUT',['legal_identity','workspace','operating_model','activity','country','expected_revision'],(db,k,d,ip,t)=>changeWorkspace(db,t,b,d)]:['GET',[],(db,k,d,ip,t)=>profileView(db,t,b)];
   if(kind==='pcom/locations')return method==='POST'?['POST',['kind','private_label','timezone'],(db,k,d,ip,t)=>addLocation(db,t,b,d),201]:['GET',[],(db,k,d,ip,t)=>profileLocations(db,t,b)];
   return method==='PUT'?['PUT',['catalogue_id','alias','expected_revision'],(db,k,d,ip,t)=>configureStorefront(db,t,b,d)]:['GET',[],(db,k,d,ip,t)=>storefrontView(db,t,b)];
@@ -517,7 +518,7 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(['invalid_checkout_quote','invalid_fulfilment','invalid_finance_event','invalid_customer_details','invalid_customer_phone','explicit_checkout_consent_required'].includes(code))return reply(400,{error:code});
     if(['checkout_mode_disabled','checkout_terms_changed','delivery_zone_unavailable','delivery_zone_not_applicable','delivery_currency_mismatch','checkout_amount_limit','finance_unavailable_or_balance_exceeded','fulfilment_unavailable_or_stale','delivery_unavailable_or_stale'].includes(code))return reply(409,{error:code});
     if(['invalid_name','invalid_timezone','invalid_classification','invalid_country_code','invalid_phone','invalid_request_key','invalid_location','invalid_industry','invalid_entry_kind','invalid_product_details','invalid_local_image_reference','invalid_upload','invalid_raster','encoded_image_size_limit','unsupported_product_details','invalid_storefront_alias','unsupported_stock_configuration'].includes(code))return reply(400,{error:code});
-    if(['profile_unavailable','request_key_conflict','location_unavailable','location_in_use','catalogue_unavailable','entry_media_limit','publication_unavailable','storefront_unavailable','stock_unavailable','not_found_or_stale_revision'].includes(code))return reply(409,{error:code});
+    if(['profile_unavailable','business_unavailable','request_key_conflict','location_unavailable','location_in_use','catalogue_unavailable','entry_media_limit','publication_unavailable','storefront_unavailable','stock_unavailable','not_found_or_stale_revision'].includes(code))return reply(409,{error:code});
     if(['invalid_settings','invalid_delivery_fee','invalid_delivery_zones','invalid_delivery_zone','invalid_request','invalid_quote','unsupported_quote_line','invalid_offer','invalid_contract_amounts','invalid_reschedule'].includes(code))return reply(400,{error:code});
     if(['settings_unavailable','quote_unavailable','quote_offer_unavailable_or_stale','request_unavailable_or_stale','booking_unavailable_or_stale','reschedule_unavailable_or_stale','quote_conversion_unavailable','price_changed','unsupported_request_transition'].includes(code))return reply(409,{error:code});
     if(['invalid_group_kind','duplicate_variant','invalid_schedule','invalid_qr','invalid_context','invalid_status'].includes(code))return reply(400,{error:code});

@@ -5,6 +5,15 @@ the merchant responds and creates the order. Local synthetic only; not a hosted 
 import re
 import sys, os, json, pathlib
 from playwright.sync_api import sync_playwright, expect
+
+def expand_rows(page):
+    # R03I: Messages is a collapsed chat-style list; open every row so its conversation / quotation controls are present.
+    page.wait_for_timeout(300)
+    for _ in range(20):
+        closed = page.locator('.inbox-item[aria-expanded=false]')
+        if closed.count() == 0: break
+        closed.first.click()
+
 base, out = sys.argv[1], pathlib.Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True)
 img = pathlib.Path(__file__).parent / 'r02' / 'images'
 browser_name = os.environ.get('TCDC_BROWSER', 'chromium')
@@ -90,7 +99,7 @@ with sync_playwright() as p:
     c.get_by_role('button', name='Send to business').click(); expect(c.locator('#item-dialog')).to_contain_text('Sent. The business will reply')
     c.screenshot(path=str(out / 'c5-sent.png')); c.get_by_role('button', name='Close').click()
     # Merchant sees the item-linked message and replies with an offer.
-    m.get_by_role('button', name='Orders', exact=True).click(); m.get_by_role('button', name='Messages', exact=True).click(); m.wait_for_timeout(300)
+    m.get_by_role('button', name='Orders', exact=True).click(); m.get_by_role('button', name='Messages', exact=True).click(); m.wait_for_timeout(300); expand_rows(m)
     m.get_by_role('button', name='Conversation with the customer').first.click(); expect(m.get_by_text('No messages yet.').first).to_be_visible()
     m.get_by_label('Reply to the customer').first.fill('We can do that today.'); m.get_by_role('button', name='Send reply').first.click()
     expect(m.get_by_text('You: We can do that today.').first).to_be_visible(timeout=8000); check('merchant can converse with the customer from Messages', True)
@@ -102,13 +111,13 @@ with sync_playwright() as p:
     c.get_by_role('button', name='My requests').click(); expect(c.locator('#my-dialog')).to_contain_text('The business sent an offer.'); c.screenshot(path=str(out / 'c6-offer-received.png'))
     c.get_by_label('Counter-offer (KWD)').fill('2.600'); c.get_by_role('button', name='Send counter-offer').click()
     expect(c.locator('#my-dialog')).to_contain_text('waiting for the business'); c.screenshot(path=str(out / 'c7-countered.png')); c.get_by_role('button', name='Close').first.click()
-    m.get_by_role('button', name='Orders', exact=True).click(); m.get_by_role('button', name='Messages', exact=True).click(); m.wait_for_timeout(300)
+    m.get_by_role('button', name='Orders', exact=True).click(); m.get_by_role('button', name='Messages', exact=True).click(); m.wait_for_timeout(300); expand_rows(m)
     expect(m.locator('#simple-view')).to_contain_text('Customer counter-offer: KWD 2.600'); m.screenshot(path=str(out / 'm8-counter.png'))
     form = m.locator('form').filter(has=m.get_by_role('heading', name='Send quotation'))
     form.get_by_label('Terms').fill('Agreed at 2.600 KWD'); form.get_by_label('Total for Cappuccino').fill('2.600'); form.get_by_role('button', name='Save send quotation').click(); expect(m.locator('#status')).to_have_text('Saved.')
     c.get_by_role('button', name='My requests').click(); c.get_by_role('button', name='Accept offer').click(); expect(c.locator('#my-dialog')).to_contain_text('You accepted the offer.')
     c.get_by_role('button', name='Confirm order request').click(); expect(c.locator('#my-dialog')).to_contain_text('Order confirmed by you'); c.screenshot(path=str(out / 'c8-confirmed.png'))
-    m.get_by_role('button', name='Orders', exact=True).click(); m.get_by_role('button', name='Messages', exact=True).click(); m.wait_for_timeout(300)
+    m.get_by_role('button', name='Orders', exact=True).click(); m.get_by_role('button', name='Messages', exact=True).click(); m.wait_for_timeout(300); expand_rows(m)
     m.get_by_role('button', name='Create order from authorized quotation').click(); expect(m.locator('#status')).to_have_text('Order created. Review before accepting.')
     expect(m.locator('#simple-view')).to_contain_text('Order'); m.screenshot(path=str(out / 'm9-order.png'))
     c.get_by_role('button', name='Close').first.click(); c.get_by_role('button', name='My requests').click(); expect(c.locator('#my-dialog')).to_contain_text('Your order was created'); c.screenshot(path=str(out / 'c9-order-visible.png'))

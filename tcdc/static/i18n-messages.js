@@ -2293,3 +2293,140 @@ TCDC_I18N.errorMessages([
 ]);
 TCDC_I18N.messages([["Account creation could not be completed. If you already have an account, sign in or reset your password.","Impossible de créer le compte. Si vous avez déjà un compte, connectez-vous ou réinitialisez votre mot de passe.","تعذّر إنشاء الحساب. إذا كان لديك حساب بالفعل، فسجّل الدخول أو أعد تعيين كلمة المرور."]]);
 TCDC_I18N.messages([["Restoring your session…","Restauration de votre session…","جارٍ استعادة جلستك…"]]);
+TCDC_I18N.messages([
+["Your account details","Les détails de votre compte","تفاصيل حسابك"],
+["These details are shared by all your businesses and used to pre-fill a new one. Each business keeps its own name, currency, locations and catalogues.","Ces informations sont communes à toutes vos entreprises et préremplissent une nouvelle entreprise. Chaque entreprise garde son propre nom, sa devise, ses lieux et ses catalogues.","هذه التفاصيل مشتركة بين جميع أنشطتك التجارية وتُستخدم لتعبئة نشاط جديد مسبقًا. يحتفظ كل نشاط باسمه وعملته ومواقعه وكتالوجاته."],
+["Phone number (with country code, like +256…)","Numéro de téléphone (avec indicatif du pays, comme +256…)","رقم الهاتف (مع رمز الدولة، مثل +256…)"],
+["Save account details","Enregistrer les détails du compte","حفظ تفاصيل الحساب"],
+["My businesses","Mes entreprises","أنشطتي التجارية"],
+["Load more","Afficher plus","عرض المزيد"],
+["No businesses match yet","Aucune entreprise ne correspond pour l'instant","لا توجد أنشطة تجارية مطابقة حتى الآن"],
+["Search businesses","Rechercher des entreprises","ابحث عن أنشطة تجارية"],
+["Back to My businesses","Retour à Mes entreprises","العودة إلى أنشطتي التجارية"],
+["Account details saved.","Détails du compte enregistrés.","تم حفظ تفاصيل الحساب."]
+]);
+TCDC_I18N.messages([
+["All catalogues","Tous les catalogues","كل الكتالوجات"],
+["Archive catalogue","Archiver le catalogue","أرشفة الكتالوج"],
+["Catalogue archived. It is no longer shown to customers.","Catalogue archivé. Il n'est plus visible par les clients.","تمت أرشفة الكتالوج. لم يعد ظاهرًا للعملاء."],
+["Catalogue created.","Catalogue créé.","تم إنشاء الكتالوج."],
+["Catalogue name saved.","Nom du catalogue enregistré.","تم حفظ اسم الكتالوج."],
+["Confirm: archive this catalogue (cannot be undone)","Confirmer : archiver ce catalogue (irréversible)","تأكيد: أرشفة هذا الكتالوج (لا يمكن التراجع)"],
+["Manage","Gérer","إدارة"],
+["New catalogue name","Nom du nouveau catalogue","اسم الكتالوج الجديد"],
+["Not published","Non publié","غير منشور"],
+["View catalogue","Voir le catalogue","عرض الكتالوج"],
+["Your catalogues","Vos catalogues","كتالوجاتك"],
+["Your only catalogue cannot be archived. Create another one first.","Votre seul catalogue ne peut pas être archivé. Créez-en un autre d'abord.","لا يمكن أرشفة كتالوجك الوحيد. أنشئ كتالوجًا آخر أولًا."]
+]);
+TCDC_I18N.messages([
+["Customers cannot see this menu yet. Nothing here is public until it is approved and published.","Les clients ne peuvent pas encore voir ce menu. Rien n'est public tant qu'il n'est pas approuvé et publié.","لا يستطيع العملاء رؤية هذه القائمة بعد. لا شيء عام حتى تتم الموافقة عليها ونشرها."],
+["Private preview","Aperçu privé","معاينة خاصة"],
+["Public customer view","Vue publique du client","العرض العام للعميل"],
+["Public view","Vue publique","العرض العام"],
+["Public view — this is the page exactly as a customer who is not signed in receives it.","Vue publique — c'est la page telle que la reçoit un client non connecté.","العرض العام — هذه هي الصفحة تمامًا كما يستلمها عميل غير مسجّل الدخول."],
+["The public page could not be loaded right now. Try again in a moment.","La page publique n'a pas pu être chargée pour le moment. Réessayez dans un instant.","تعذّر تحميل الصفحة العامة الآن. حاول مرة أخرى بعد قليل."],
+["View as","Afficher comme","عرض كـ"],
+["on your live menu","sur votre menu en ligne","في قائمتك المنشورة"],
+["removed from menu","retiré(s) du menu","أُزيلت من القائمة"],
+["sold out","épuisé(s)","نفدت"]
+]);
+TCDC_I18N.messages([
+["Accept order requests","Accepter les demandes de commande","قبول طلبات الشراء"],
+["Approval does not publish anything. You choose when to publish your menu.","L'approbation ne publie rien. Vous choisissez quand publier votre menu.","الموافقة لا تنشر أي شيء. أنت من يختار متى تنشر قائمتك."],
+["Ordering preferences","Préférences de commande","تفضيلات الطلب"],
+["You can set how customers order now. It only takes effect once you publish your menu.","Vous pouvez dès maintenant choisir comment les clients commandent. Cela ne prend effet qu'une fois votre menu publié.","يمكنك الآن تحديد كيفية طلب العملاء. لا يسري ذلك إلا بعد نشر قائمتك."],
+["your business","votre entreprise","نشاطك التجاري"],
+["your first menu","votre premier menu","قائمتك الأولى"],
+["your category change","votre changement de catégorie","تغيير فئتك"],
+["your request","votre demande","طلبك"]
+]);
+TCDC_I18N.messages([
+["Order requests become available once ordering is enabled for your business.","Les demandes de commande seront disponibles une fois la commande activée pour votre entreprise.","ستتوفر طلبات الشراء بعد تفعيل الطلب لنشاطك التجاري."]
+]);
+TCDC_I18N.messages([
+["Replies stay in the same conversation as the request. No email or text messages are sent.","Les réponses restent dans la même conversation que la demande. Aucun e-mail ni SMS n'est envoyé.","تبقى الردود في نفس محادثة الطلب. لا تُرسل رسائل بريد إلكتروني أو نصية."],
+["Search messages","Rechercher des messages","البحث في الرسائل"],
+["Unread","Non lu","غير مقروءة"],
+["unread on this device","non lu(s) sur cet appareil","غير مقروءة على هذا الجهاز"]
+]);
+TCDC_I18N.messages([
+["Add delivery area","Ajouter une zone de livraison","إضافة منطقة توصيل"],
+["Area name","Nom de la zone","اسم المنطقة"],
+["Check this place on Google Maps (opens a new tab)","Vérifier ce lieu sur Google Maps (ouvre un nouvel onglet)","تحقق من هذا المكان على خرائط جوجل (يفتح في علامة تبويب جديدة)"],
+["Collection and delivery","Retrait et livraison","الاستلام والتوصيل"],
+["Customers can collect from you","Les clients peuvent venir retirer chez vous","يمكن للعملاء الاستلام منك"],
+["Customers pay cash. Tentaship does not take any payment online.","Les clients paient en espèces. Tentaship ne prend aucun paiement en ligne.","يدفع العملاء نقدًا. لا تقبل Tentaship أي دفع عبر الإنترنت."],
+["Delivery areas with their own fee (optional)","Zones de livraison avec leur propre tarif (facultatif)","مناطق توصيل برسوم خاصة (اختياري)"],
+["Delivery currency","Devise de livraison","عملة التوصيل"],
+["Delivery settings saved.","Paramètres de livraison enregistrés.","تم حفظ إعدادات التوصيل."],
+["Enter a fee for each delivery area, or 0 for free.","Saisissez un tarif pour chaque zone, ou 0 pour gratuit.","أدخل رسومًا لكل منطقة، أو 0 للمجاني."],
+["Fee for this area","Tarif pour cette zone","رسوم هذه المنطقة"],
+["Give each delivery area a name.","Donnez un nom à chaque zone de livraison.","أعطِ كل منطقة توصيل اسمًا."],
+["Leave blank for free delivery","Laissez vide pour une livraison gratuite","اتركه فارغًا للتوصيل المجاني"],
+["Remove area","Supprimer la zone","إزالة المنطقة"],
+["Save delivery settings","Enregistrer les paramètres de livraison","حفظ إعدادات التوصيل"],
+["Standard delivery fee","Frais de livraison standard","رسوم التوصيل القياسية"],
+["Switching this on means you agree that customers can see your business address and a Google Maps link. Leave it off if you work from home.","Activer cette option signifie que vous acceptez que les clients voient l'adresse de votre entreprise et un lien Google Maps. Laissez-la désactivée si vous travaillez depuis chez vous.","تفعيل هذا الخيار يعني موافقتك على أن يرى العملاء عنوان نشاطك ورابط خرائط جوجل. اتركه معطلًا إذا كنت تعمل من المنزل."],
+["You can deliver to customers","Vous pouvez livrer les clients","يمكنك التوصيل إلى العملاء"]
+]);
+TCDC_I18N.messages([
+["Also list in Discover","Lister aussi dans Découvrir","إدراجها أيضًا في اكتشف"],
+["Black","Noir","أسود"],
+["Code colour","Couleur du code","لون الرمز"],
+["Customise your code","Personnaliser votre code","تخصيص رمزك"],
+["Dark blue","Bleu foncé","أزرق داكن"],
+["Dark green","Vert foncé","أخضر داكن"],
+["Dark red","Rouge foncé","أحمر داكن"],
+["Large","Grand","كبير"],
+["Listed in Discover.","Listé dans Découvrir.","تم الإدراج في اكتشف."],
+["Medium","Moyen","متوسط"],
+["Only dark colours on white are offered so phones can always scan the code. The code itself never changes.","Seules les couleurs foncées sur fond blanc sont proposées pour que les téléphones puissent toujours scanner le code. Le code lui-même ne change jamais.","تُعرض الألوان الداكنة على الأبيض فقط ليتمكن الهاتف دائمًا من مسح الرمز. الرمز نفسه لا يتغير أبدًا."],
+["Print QR sheet","Imprimer la feuille du code QR","طباعة ورقة رمز QR"],
+["Removed from Discover. Your QR code and link still work.","Retiré de Découvrir. Votre code QR et votre lien fonctionnent toujours.","تمت الإزالة من اكتشف. لا يزال رمز QR ورابطك يعملان."],
+["Save as picture (PNG)","Enregistrer comme image (PNG)","حفظ كصورة (PNG)"],
+["Scan to see our menu","Scannez pour voir notre menu","امسح لعرض قائمتنا"],
+["Show the business name under the code","Afficher le nom de l'entreprise sous le code","إظهار اسم النشاط تحت الرمز"],
+["Size for saving and printing","Taille pour l'enregistrement et l'impression","الحجم للحفظ والطباعة"],
+["Small","Petit","صغير"],
+["Stop listing in Discover","Ne plus lister dans Découvrir","إيقاف الإدراج في اكتشف"],
+["This code opens: ","Ce code ouvre : ","يفتح هذا الرمز: "],
+["Who can find your menu","Qui peut trouver votre menu","من يمكنه العثور على قائمتك"],
+["Your menu is reachable by your QR code or link, and is also listed in Discover.","Votre menu est accessible par votre code QR ou lien, et il est aussi listé dans Découvrir.","قائمتك متاحة عبر رمز QR أو الرابط، ومدرجة أيضًا في اكتشف."],
+["Your menu is reachable only by your QR code or link. It is not listed in Discover.","Votre menu n'est accessible que par votre code QR ou lien. Il n'est pas listé dans Découvrir.","قائمتك متاحة فقط عبر رمز QR أو الرابط. وهي غير مدرجة في اكتشف."]
+]);
+TCDC_I18N.messages([
+["All notifications marked as read.","Toutes les notifications sont marquées comme lues.","تم وضع علامة مقروءة على جميع الإشعارات."],
+["Mark all as read","Tout marquer comme lu","تحديد الكل كمقروء"],
+["Nothing new.","Rien de nouveau.","لا جديد."],
+["Notifications across your businesses","Notifications de toutes vos entreprises","إشعارات جميع أنشطتك التجارية"],
+["Some businesses could not be checked. Open them to see their notifications.","Certaines entreprises n'ont pas pu être vérifiées. Ouvrez-les pour voir leurs notifications.","تعذّر فحص بعض الأنشطة التجارية. افتحها لرؤية إشعاراتها."],
+["new","nouveau(x)","جديد"],
+["unread","non lu(s)","غير مقروءة"],
+["Order","Commande","طلب"],
+["Customer request","Demande client","طلب عميل"],
+["Delivery update","Mise à jour de livraison","تحديث التوصيل"],
+["Appointment reminder","Rappel de rendez-vous","تذكير بموعد"],
+["Update","Mise à jour","تحديث"]
+]);
+TCDC_I18N.messages([
+["Closed","Fermé","مغلق"],
+["Closes","Ferme","يغلق"],
+["Copied. Save to keep the changes.","Copié. Enregistrez pour conserver les modifications.","تم النسخ. احفظ للاحتفاظ بالتغييرات."],
+["Copy Monday to Tuesday–Friday","Copier lundi vers mardi–vendredi","نسخ الإثنين إلى الثلاثاء–الجمعة"],
+["Copy Monday to every day","Copier lundi vers tous les jours","نسخ الإثنين إلى كل الأيام"],
+["Email Tentaship support","Écrire au support Tentaship","مراسلة دعم Tentaship"],
+["Guides, policies and how to report a problem are in the Help centre. For anything else, email Tentaship support. Do not send passwords or private access codes.","Les guides, les politiques et la façon de signaler un problème sont dans le centre d'aide. Pour le reste, écrivez au support Tentaship. N'envoyez jamais de mots de passe ni de codes d'accès privés.","الأدلة والسياسات وكيفية الإبلاغ عن مشكلة موجودة في مركز المساعدة. لأي شيء آخر راسل دعم Tentaship. لا ترسل كلمات المرور أو رموز الوصول الخاصة."],
+["Help and support","Aide et assistance","المساعدة والدعم"],
+["Questions for Tentaship?","Des questions pour Tentaship ?","أسئلة إلى Tentaship؟"],
+["Open Account settings","Ouvrir les paramètres du compte","فتح إعدادات الحساب"],
+["Open the Help centre","Ouvrir le centre d'aide","فتح مركز المساعدة"],
+["Opens","Ouvre","يفتح"],
+["Support applies to your account and all your businesses.","L'assistance s'applique à votre compte et à toutes vos entreprises.","الدعم يشمل حسابك وجميع أنشطتك التجارية."],
+["Support is in Account settings and covers all your businesses.","L'assistance se trouve dans les paramètres du compte et couvre toutes vos entreprises.","الدعم موجود في إعدادات الحساب ويغطي جميع أنشطتك التجارية."],
+["closing time must be after opening time.","l'heure de fermeture doit être après l'heure d'ouverture.","يجب أن يكون وقت الإغلاق بعد وقت الفتح."],
+["Each day has one opening window that ends before midnight.","Chaque jour a une seule plage d'ouverture qui se termine avant minuit.","لكل يوم فترة فتح واحدة تنتهي قبل منتصف الليل."]
+]);
+TCDC_I18N.messages([
+["Country code","Code pays","رمز البلد"]
+]);

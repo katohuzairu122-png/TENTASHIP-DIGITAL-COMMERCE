@@ -49,7 +49,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 page.get_by_label('Email address', exact=True).fill(d['email']);page.get_by_label('Password', exact=True).fill(d['password']);page.get_by_role('button',name='Sign in to existing account').click()
                 expect(page.locator('#profiles')).to_be_visible();expect(page.get_by_role('heading',name='Your commerce workspace')).to_be_visible();expect(page.get_by_role('button',name='Sign out')).to_be_visible()
                 page.get_by_role('button',name='Open business').first.click();page.locator('#simple-nav').get_by_role('button',name='More',exact=True).click();page.get_by_role('button',name='Locations',exact=True).click()
-                expect(page.locator('#locations')).to_be_visible();expect(page.locator('#profiles')).to_be_hidden();expect(page.locator('#simple-workspace')).to_be_hidden()
+                expect(page.locator('#locations')).to_be_visible();expect(page.locator('#profiles')).to_be_hidden();expect(page.locator('#simple-workspace #locations')).to_be_visible()  # R03C: locations open inside the persistent business workspace
                 page.get_by_role('button',name='My businesses', exact=True).click();expect(page.locator('#profiles')).to_be_visible();expect(page.locator('#locations')).to_be_hidden()
                 page.get_by_role('button',name='Add another business').click();expect(page.locator('#setup')).to_be_visible();expect(page.locator('#profiles')).to_be_hidden()
                 page.get_by_role('button',name='My businesses', exact=True).click();expect(page.locator('#profiles')).to_be_visible();expect(page.locator('#setup')).to_be_hidden()
