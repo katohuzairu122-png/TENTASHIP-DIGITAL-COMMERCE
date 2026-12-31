@@ -2293,3 +2293,14 @@ TCDC_I18N.errorMessages([
 ]);
 TCDC_I18N.messages([["Account creation could not be completed. If you already have an account, sign in or reset your password.","Impossible de créer le compte. Si vous avez déjà un compte, connectez-vous ou réinitialisez votre mot de passe.","تعذّر إنشاء الحساب. إذا كان لديك حساب بالفعل، فسجّل الدخول أو أعد تعيين كلمة المرور."]]);
 TCDC_I18N.messages([["Restoring your session…","Restauration de votre session…","جارٍ استعادة جلستك…"]]);
+TCDC_I18N.messages([
+["Your account details","Les détails de votre compte","تفاصيل حسابك"],
+["These details are shared by all your businesses and used to pre-fill a new one. Each business keeps its own name, currency, locations and catalogues.","Ces informations sont communes à toutes vos entreprises et préremplissent une nouvelle entreprise. Chaque entreprise garde son propre nom, sa devise, ses lieux et ses catalogues.","هذه التفاصيل مشتركة بين جميع أنشطتك التجارية وتُستخدم لتعبئة نشاط جديد مسبقًا. يحتفظ كل نشاط باسمه وعملته ومواقعه وكتالوجاته."],
+["Phone number (with country code, like +256…)","Numéro de téléphone (avec indicatif du pays, comme +256…)","رقم الهاتف (مع رمز الدولة، مثل +256…)"],
+["Save account details","Enregistrer les détails du compte","حفظ تفاصيل الحساب"],
+["My businesses","Mes entreprises","أنشطتي التجارية"],
+["Load more","Afficher plus","عرض المزيد"],
+["No businesses match yet","Aucune entreprise ne correspond pour l'instant","لا توجد أنشطة تجارية مطابقة حتى الآن"],
+["Search businesses","Rechercher des entreprises","ابحث عن أنشطة تجارية"],
+["Account details saved.","Détails du compte enregistrés.","تم حفظ تفاصيل الحساب."]
+]);
