@@ -271,10 +271,11 @@ html{scroll-padding-top:64px}
 .tcdc-loader{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:60;pointer-events:none;width:112px;height:112px;display:grid;place-items:center;border-radius:50%;background:#0b1f2eee;box-shadow:0 6px 28px #0008}
 .tcdc-loader[hidden]{display:none}
 .tcdc-loader svg circle[r="17"]{transform-origin:625px 603px;animation:tcdc-orbit 1.1s linear infinite}
-.tcdc-loader svg circle[r="29"],.tcdc-loader svg rect{animation:tcdc-pulse 1.1s ease-in-out infinite}
+.tcdc-loader svg :is(g[fill] > path,g[fill] > rect,g[fill] > circle[r="29"],path[stroke="#041A2E"]){transform-origin:625px 603px;animation:tcdc-basket-heartbeat 1.1s ease-in-out infinite}
+@keyframes tcdc-basket-heartbeat{0%,24%,48%,100%{transform:scale(1)}12%{transform:scale(1.12)}36%{transform:scale(1.07)}}
 @keyframes tcdc-orbit{to{transform:rotate(360deg)}}
 @keyframes tcdc-pulse{50%{opacity:.25}}
-@media(prefers-reduced-motion:reduce){.tcdc-loader svg circle[r="17"]{animation:tcdc-pulse 2s ease-in-out infinite}}
+@media(prefers-reduced-motion:reduce){.tcdc-loader svg *{animation:none!important}}
 .tcdc-loader svg.tcdc-brand-mark{width:80px;height:80px;max-width:none}
 /* Perceived performance: instant press feedback and placeholders while content loads. */
 button:not(:disabled):active,a.primary:active{transform:scale(.97)}
