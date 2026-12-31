@@ -95,7 +95,7 @@ jobs:
         env:
           TCDC_D1_BROWSER: '1'
         run: |
-          npm install --no-save --package-lock=false --ignore-scripts miniflare@4.20250404.0 playwright@1.51.0
+          npm install --no-save --package-lock=false --ignore-scripts miniflare@4.20250404.0 qrcode-generator@1.4.4 jsqr@1.4.0 playwright@1.51.0
           node --test cloudflare/rehearsal/perspectives-browser.test.mjs cloudflare/rehearsal/decisions-browser.test.mjs cloudflare/rehearsal/inbox-browser.test.mjs
       - name: Attendance workspace, guest tracking and responsive checks against D1
         env:
