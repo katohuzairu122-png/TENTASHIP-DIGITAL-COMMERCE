@@ -452,3 +452,8 @@ button.r02-row::after{margin-left:auto;flex:none}[dir=rtl] button.r02-row::after
 .pcom-shell .qr-visibility{margin-top:12px;padding-top:8px;border-top:1px solid rgba(255,255,255,.12)}
 #qr-print{display:none}
 @media print{body.printing-qr>*:not(#qr-print){display:none!important}body.printing-qr #qr-print{display:block!important;text-align:center;color:#000;background:#fff}body.printing-qr #qr-print img{width:80mm;height:auto}body.printing-qr #qr-print p{font:16pt system-ui,sans-serif;word-break:break-all}}
+
+/* R03L: account-wide notifications */
+.pcom-shell .account-notices{margin:12px 0}.pcom-shell .notice-list{list-style:none;margin:0;padding:0}
+.pcom-shell .notice-item{display:flex;flex-direction:column;align-items:flex-start;width:100%;min-height:52px;padding:8px 4px;background:none;border:0;border-bottom:1px solid rgba(255,255,255,.12);color:inherit;text-align:start;cursor:pointer}
+.pcom-shell .notice-item small{opacity:.75}.pcom-shell .unread-badge{margin-inline-start:auto}

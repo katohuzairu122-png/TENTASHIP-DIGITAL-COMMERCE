@@ -2395,3 +2395,17 @@ TCDC_I18N.messages([
 ["Your menu is reachable by your QR code or link, and is also listed in Discover.","Votre menu est accessible par votre code QR ou lien, et il est aussi listé dans Découvrir.","قائمتك متاحة عبر رمز QR أو الرابط، ومدرجة أيضًا في اكتشف."],
 ["Your menu is reachable only by your QR code or link. It is not listed in Discover.","Votre menu n'est accessible que par votre code QR ou lien. Il n'est pas listé dans Découvrir.","قائمتك متاحة فقط عبر رمز QR أو الرابط. وهي غير مدرجة في اكتشف."]
 ]);
+TCDC_I18N.messages([
+["All notifications marked as read.","Toutes les notifications sont marquées comme lues.","تم وضع علامة مقروءة على جميع الإشعارات."],
+["Mark all as read","Tout marquer comme lu","تحديد الكل كمقروء"],
+["Nothing new.","Rien de nouveau.","لا جديد."],
+["Notifications across your businesses","Notifications de toutes vos entreprises","إشعارات جميع أنشطتك التجارية"],
+["Some businesses could not be checked. Open them to see their notifications.","Certaines entreprises n'ont pas pu être vérifiées. Ouvrez-les pour voir leurs notifications.","تعذّر فحص بعض الأنشطة التجارية. افتحها لرؤية إشعاراتها."],
+["new","nouveau(x)","جديد"],
+["unread","non lu(s)","غير مقروءة"],
+["Order","Commande","طلب"],
+["Customer request","Demande client","طلب عميل"],
+["Delivery update","Mise à jour de livraison","تحديث التوصيل"],
+["Appointment reminder","Rappel de rendez-vous","تذكير بموعد"],
+["Update","Mise à jour","تحديث"]
+]);

@@ -77,7 +77,32 @@ function accountProfile(){
 }
 function accountScreen(){const root=$('account-list');root.replaceChildren();root.append(accountProfile(),...accountSecurity());signedInScreen('account');}
 function enrolmentOnly(){const root=$('profile-list');root.replaceChildren();const n=node('p',L('Set up two-step verification to continue. Your session can do nothing else until it is on.'));n.id='mfa-required-notice';root.append(n,accountSecurity()[1]);signedInScreen('profiles');$('back-profiles').hidden=true;$('open-account').hidden=true;}
-async function list(preferred){const d=await api('/pcom/profiles');const root=$('profile-list');root.replaceChildren();for(const p of d.items){const a=node('article');a.className='record tcdc-profile-card business-card';const st=p.publication_status||'draft';
+// R03L: account-wide notifications. Combines each business's own unread alerts (existing per-business route, tenant-checked server side);
+// there is no account-level store, nothing is pushed, and at most ten businesses are read when the list is opened.
+const ALERT_KIND={order:'Order',request:'Customer request',fulfilment:'Delivery update',reminder:'Appointment reminder'};
+const ALERT_TAB={order:'orders',request:'quotations',fulfilment:'orders',reminder:'appointments'};
+const alertText=a=>L(ALERT_KIND[a.kind]||'Update')+' · '+a.state.replaceAll('_',' ');
+async function accountNotices(profiles){
+ document.getElementById('account-notices')?.remove();
+ const mine=profiles.filter(p=>['owner','manager'].includes(p.role)).slice(0,10);if(!mine.length)return;
+ const got=await Promise.allSettled(mine.map(p=>api('/businesses/'+p.id+'/pcom/alerts/unread')));
+ const rows=[];let failed=0;
+ got.forEach((g,i)=>{if(g.status!=='fulfilled'){failed++;return;}for(const a of g.value.items||[])if(!a.is_read)rows.push({p:mine[i],a});});
+ const counts=new Map(mine.map((p,i)=>[p.id,got[i].status==='fulfilled'?got[i].value.unread:0]));
+ for(const card of document.querySelectorAll('#profile-list .business-card')){const n=counts.get(card.dataset.business)||0;if(n){const b=node('span',n+' '+L('new'));b.className='chip chip-new unread-badge';card.querySelector('.biz-top')?.append(b);}}
+ const box=node('section');box.id='account-notices';box.className='record account-notices';box.setAttribute('aria-label',L('Notifications across your businesses'));
+ const total=[...counts.values()].reduce((x,y)=>x+y,0);
+ box.append(node('h3',L('Notifications across your businesses')));
+ const sum=node('p',total?total+' '+L('unread'):L('Nothing new.'));sum.setAttribute('role','status');box.append(sum);
+ if(failed)box.append(node('p',L('Some businesses could not be checked. Open them to see their notifications.')));
+ rows.sort((x,y)=>y.a.due_at-x.a.due_at);
+ const list=node('ul');list.className='notice-list';
+ for(const {p,a} of rows.slice(0,15)){const li=node('li');const b=node('button');b.type='button';b.className='notice-item';b.append(node('b',p.name),node('span',alertText(a)),node('small',new Date(a.due_at*1000).toLocaleString(undefined,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})));b.onclick=()=>run(()=>openWorkspace(p,ALERT_TAB[a.kind]||'home'));li.append(b);list.append(li);}
+ box.append(list);
+ if(rows.length)action(box,L('Mark all as read'),async()=>{for(const {p,a} of rows)await api('/businesses/'+p.id+'/pcom/alerts','POST',{id:a.id});await accountNotices(profiles);status(L('All notifications marked as read.'));});
+ $('add-profile').before(box);
+}
+async function list(preferred){const d=await api('/pcom/profiles');const root=$('profile-list');root.replaceChildren();for(const p of d.items){const a=node('article');a.className='record tcdc-profile-card business-card';a.dataset.business=p.id;const st=p.publication_status||'draft';
   const icon=node('span',[...String(p.name)][0]||'•');icon.className='biz-icon';icon.setAttribute('aria-hidden','true');
   const chip=node('span',L(STATUS_LABEL[st]||'Draft'));chip.className='status-chip chip-'+st;
   const text=node('div');text.className='biz-text';text.append(node('h3',p.name),node('p',(p.role==='owner'?L('Owner'):L('Manager'))+' · '+L(ACTIVITY_LABEL[p.participation.classification.activity]||'Products')));
@@ -85,7 +110,7 @@ async function list(preferred){const d=await api('/pcom/profiles');const root=$(
   const row=node('div');row.className='biz-actions';
   if(['owner','manager'].includes(p.role)){const open=node('button',L('Open business'));open.type='button';open.className='primary';open.onclick=()=>run(()=>openWorkspace(p));row.append(open);}
   a.append(row);root.append(a);}
- if(!d.items.length)root.append(node('p',L('No PCOM profiles yet. Create one to begin.')));if(preferred){const p=d.items.find(x=>x.id===preferred);if(p){await openWorkspace(p,loadWs()?.p===p.id?loadWs().t:undefined);return;}}active=null;selected=null;view().replaceChildren();$('location-list').replaceChildren();signedInScreen('profiles');}
+ if(!d.items.length)root.append(node('p',L('No PCOM profiles yet. Create one to begin.')));if(preferred){const p=d.items.find(x=>x.id===preferred);if(p){await openWorkspace(p,loadWs()?.p===p.id?loadWs().t:undefined);return;}}active=null;selected=null;view().replaceChildren();$('location-list').replaceChildren();signedInScreen('profiles');accountNotices(d.items).catch(()=>{});}
 async function locations(p,moveFocus=true){selected=p;const d=await api('/businesses/'+p.id+'/pcom/locations');$('location-profile').textContent=p.name;const root=$('location-list');root.replaceChildren();for(const l of d.items){const a=node('article');a.className='record';if(l.retired)a.dataset.retired='1';a.append(node('h3',l.private_label==='Default operational location'?L('Main location'):l.private_label),node('p',L((LOCATION_KINDS.find(k=>k[0]===l.kind)||[0,l.kind.replaceAll('_',' ')])[1])+' · '+l.timezone.replaceAll('_',' ')+(l.is_default?' · '+L('Default'):'')+(l.retired?' · '+L('Retired'):'')),node('p',L('Private to your business')));
  if(p.role==='owner'&&!l.retired){const nm=field(a,L('Location name (private)'),l.private_label);nm.maxLength=120;nm.setAttribute('aria-label',L('Location name (private)')+': '+l.private_label);
   action(a,L('Save name'),async()=>{if(!nm.value.trim()||nm.value.trim()===l.private_label)return;await api('/businesses/'+p.id+'/pcom/locations/'+l.id+'/rename','POST',{private_label:nm.value});await locations(p,false);status(L('Location name saved.'));});
@@ -1060,7 +1085,7 @@ async function renderSettings(root,url,classification,prod,svc){
   root.append(rv);
   const al=await api(url+'/pcom/alerts'),ar=node('section');ar.className='record';ar.append(node('h4',L('Recent alerts')));
   if(!al.items.length)ar.append(node('p',L('No alerts yet.')));
-  for(const a of al.items.slice(0,20))ar.append(node('p',a.kind+' · '+a.state.replaceAll('_',' ')+' · '+new Date(a.due_at*1000).toLocaleString()));
+  for(const a of al.items.slice(0,20))ar.append(node('p',alertText(a)+' · '+new Date(a.due_at*1000).toLocaleString()));
   root.append(ar);return;
  }
  if(tab==='help'){
@@ -1090,7 +1115,7 @@ if(tab==='locations'){$('simple-workspace').append($('locations'));await locatio
   root.append(list);}
  return;}
 if(['more','profile','plan','growth','history','help'].includes(tab)){await renderSettings(root,url,classification,prod,svc);return;}
-if(tab==='contact'){await renderContact(root,url);return;}if(tab==='hours'){await renderHours(root,url);return;}if(tab==='cases'){await renderCases(root,url);return;}if(tab==='notices'){await renderNotices(root,url);return;}if(tab==='alerts'){const d=await api(url+'/pcom/alerts/unread');root.append(node('h3',L('Alerts (')+d.unread+' unread)'),node('p',L('Local inbox. Refresh for new events; no email, SMS or push delivery. Latest 100 unread events; mark read to reveal older unread events.')));action(root,L('Refresh alerts'),renderSimple);if(d.items.some(x=>!x.is_read))action(root,L('Mark all shown as read'),async()=>{for(const x of d.items.filter(y=>!y.is_read))await api(url+'/pcom/alerts','POST',{id:x.id});await renderSimple();});for(const a of d.items){const row=node('article');row.className='record';row.append(node('h4',a.kind+' · '+a.state.replaceAll('_',' ')),node('p',L('Reference ')+a.subject_id.slice(0,8)+' · '+new Date(a.due_at*1000).toLocaleString()));if(!a.is_read)action(row,L('Mark read'),async()=>{await api(url+'/pcom/alerts','POST',{id:a.id});await renderSimple();});root.append(row);}return;}
+if(tab==='contact'){await renderContact(root,url);return;}if(tab==='hours'){await renderHours(root,url);return;}if(tab==='cases'){await renderCases(root,url);return;}if(tab==='notices'){await renderNotices(root,url);return;}if(tab==='alerts'){const d=await api(url+'/pcom/alerts/unread');root.append(node('h3',L('Alerts (')+d.unread+' unread)'),node('p',L('Local inbox. Refresh for new events; no email, SMS or push delivery. Latest 100 unread events; mark read to reveal older unread events.')));action(root,L('Refresh alerts'),renderSimple);if(d.items.some(x=>!x.is_read))action(root,L('Mark all shown as read'),async()=>{for(const x of d.items.filter(y=>!y.is_read))await api(url+'/pcom/alerts','POST',{id:x.id});await renderSimple();});for(const a of d.items){const row=node('article');row.className='record';row.append(node('h4',alertText(a)),node('p',L('Reference ')+a.subject_id.slice(0,8)+' · '+new Date(a.due_at*1000).toLocaleString()));if(!a.is_read)action(row,L('Mark read'),async()=>{await api(url+'/pcom/alerts','POST',{id:a.id});await renderSimple();});root.append(row);}return;}
 if(tab==='orders'){await renderOrders(root,url);return;}const svcNav=(cur)=>{const bar=node('div');bar.className='segmented';bar.setAttribute('role','group');bar.setAttribute('aria-label',L('Appointment views'));for(const [v,t] of [['appointments',L('Schedule')],['attendance',ATT.tab]]){const b=action(bar,t,async()=>{tab=v;await renderSimple();});if(v===cur)b.setAttribute('aria-pressed','true');else b.setAttribute('aria-pressed','false');}root.append(bar);};if(tab==='appointments'){svcNav('appointments');await renderAppointments(root,url);return;}if(tab==='attendance'){svcNav('attendance');await renderAttendance(root,url);return;}if(tab==='quotations'){if(quote)await renderQuotations(root,url);else await renderInbox(root,url,prod);return;}
 const cats=(await api(url+'/catalogues')).items.filter(c=>c.status!=='archived');
 if(!cats.length){
