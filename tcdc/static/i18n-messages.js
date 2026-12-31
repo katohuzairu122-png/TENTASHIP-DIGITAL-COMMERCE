@@ -2302,5 +2302,6 @@ TCDC_I18N.messages([
 ["Load more","Afficher plus","عرض المزيد"],
 ["No businesses match yet","Aucune entreprise ne correspond pour l'instant","لا توجد أنشطة تجارية مطابقة حتى الآن"],
 ["Search businesses","Rechercher des entreprises","ابحث عن أنشطة تجارية"],
+["Back to My businesses","Retour à Mes entreprises","العودة إلى أنشطتي التجارية"],
 ["Account details saved.","Détails du compte enregistrés.","تم حفظ تفاصيل الحساب."]
 ]);
