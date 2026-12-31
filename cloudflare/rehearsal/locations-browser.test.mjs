@@ -34,6 +34,7 @@ async function signIn(page,url){
  await page.fill('#email',cred.email);await page.fill('#password',cred.password);await page.click('#login button[type=submit]');
  await page.waitForSelector('#access',{state:'hidden',timeout:10000});
 }
+const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){if(await fn())return;await new Promise(r=>setTimeout(r,100));}throw new Error('condition not met in time');};
 const skip={skip:process.env.TCDC_D1_BROWSER!=='1'};
 test('R03J delivery card and map link',skip,async t=>{
  const {chromium}=require('playwright');const {url,db}=await harness(t);
@@ -59,7 +60,7 @@ test('R03J delivery card and map link',skip,async t=>{
  await card.getByRole('button',{name:'Add delivery area'}).click();
  await card.getByLabel('Area name').first().fill('Ntinda Market');await card.getByLabel('Fee for this area').first().fill('3000');
  await card.getByRole('button',{name:'Save delivery settings'}).click();
- await page.waitForFunction(()=>document.querySelector('#status')?.textContent.includes('Delivery settings saved'),null,{timeout:8000});
+ await until(async()=>(await page.locator('#status').innerText()).includes('Delivery settings saved'));
  const saved=await call('/businesses/'+biz+'/pcom/checkout','GET',undefined,tok);
  assert.equal(saved.delivery,true);assert.equal(saved.delivery_fee_minor,5000);assert.equal(saved.delivery_currency,'UGX');
  assert.deepEqual(saved.delivery_zones.map(z=>[z.code,z.label,z.amount_minor]),[['ntinda-market','Ntinda Market',3000]]);

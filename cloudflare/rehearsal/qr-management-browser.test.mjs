@@ -35,6 +35,7 @@ async function signIn(page,url){
  await page.fill('#email',cred.email);await page.fill('#password',cred.password);await page.click('#login button[type=submit]');
  await page.waitForSelector('#access',{state:'hidden',timeout:10000});
 }
+const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){if(await fn())return;await new Promise(r=>setTimeout(r,100));}throw new Error('condition not met in time');};
 const skip={skip:process.env.TCDC_D1_BROWSER!=='1'};
 test('R03K QR management',skip,async t=>{
  const {chromium}=require('playwright');const {url,db}=await harness(t);
@@ -68,7 +69,7 @@ test('R03K QR management',skip,async t=>{
  const [svg]=await Promise.all([page.waitForEvent('download'),card.getByRole('button',{name:'Download QR'}).click()]);assert.equal(svg.suggestedFilename(),'menu-qr.svg');
  // print sheet is built and removed again
  await page.evaluate(()=>{window.print=()=>{window.__sheet=!!document.querySelector('#qr-print img')&&document.body.classList.contains('printing-qr');dispatchEvent(new Event('afterprint'));};});
- await card.getByRole('button',{name:'Print QR sheet'}).click();await page.waitForFunction(()=>window.__sheet!==undefined);
+ await card.getByRole('button',{name:'Print QR sheet'}).click();await until(async()=>(await page.evaluate(()=>window.__sheet))!==undefined);
  assert.equal(await page.evaluate(()=>window.__sheet),true);assert.equal(await page.locator('#qr-print').count(),0);
  // visibility is independent: QR-only by default, Discover is a separate choice and the code keeps working
  await card.getByText('reachable only by your QR code or link').waitFor();

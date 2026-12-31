@@ -33,6 +33,7 @@ async function signIn(page,url){
  await page.fill('#email',cred.email);await page.fill('#password',cred.password);await page.click('#login button[type=submit]');
  await page.waitForSelector('#access',{state:'hidden',timeout:10000});
 }
+const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){if(await fn())return;await new Promise(r=>setTimeout(r,100));}throw new Error('condition not met in time');};
 const skip={skip:process.env.TCDC_D1_BROWSER!=='1'};
 test('R03I messages list',skip,async t=>{
  const {chromium}=require('playwright');const {url,db}=await harness(t);
@@ -59,7 +60,7 @@ test('R03I messages list',skip,async t=>{
  assert.equal(await page.locator('.inbox-menu').isHidden(),true);
  await page.locator('.inbox-burger').click();await page.locator('.inbox-menu button[data-filter=history]').click();
  await page.locator('.inbox-row').first().waitFor();assert.equal(await page.locator('.inbox-row').count(),1);
- await page.locator('.inbox-burger').click();await page.locator('.inbox-menu button[data-filter=all]').click();await page.waitForFunction(()=>document.querySelector('.inbox-menu button[data-filter=all]')?.getAttribute('aria-pressed')==='true'&&document.querySelectorAll('.inbox-row').length===3);
+ await page.locator('.inbox-burger').click();await page.locator('.inbox-menu button[data-filter=all]').click();await until(async()=>(await page.locator('.inbox-menu button[data-filter=all]').getAttribute('aria-pressed'))==='true'&&(await page.locator('.inbox-row').count())===3);
  // search
  await page.locator('.inbox-search').fill('chapati');assert.equal(await page.locator('.inbox-row').count(),1);
  await page.locator('.inbox-search').fill('');assert.equal(await page.locator('.inbox-row').count(),3);
