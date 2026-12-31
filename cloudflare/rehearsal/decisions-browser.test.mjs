@@ -55,7 +55,10 @@ test('R03H decisions are shown, approval never publishes, ordering can be set be
  await page.locator('#simple-nav').getByRole('button',{name:'Menu',exact:true}).click();
  await page.getByRole('heading',{name:'Your menu'}).waitFor();
  await page.getByText('Order requests become available once ordering is enabled').waitFor();
- assert.equal(await page.locator('form',{hasText:'Ordering preferences'}).count(),0);
+ // Migration 0050: before approval the page offers only the recorded wish (never the ordering switch itself)
+ await page.locator('form',{hasText:'Ordering preferences'}).waitFor();
+ assert.equal(await page.getByLabel('I want to accept order requests').count(),1);
+ assert.equal(await page.getByText('This only records your wish').count(),1);
  await db.prepare('UPDATE pcom_profiles SET contact_review=1,identity_review=1,eligibility_review=1,publication=1,orders=1 WHERE business_id=?').bind(biz).run();
  await page.locator('#simple-nav').getByRole('button',{name:'Home',exact:true}).click();await page.locator('#simple-nav').getByRole('button',{name:'Menu',exact:true}).click();
  await page.getByRole('heading',{name:'Your menu'}).waitFor();
