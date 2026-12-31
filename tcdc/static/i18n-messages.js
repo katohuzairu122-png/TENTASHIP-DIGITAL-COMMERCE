@@ -2427,3 +2427,6 @@ TCDC_I18N.messages([
 ["closing time must be after opening time.","l'heure de fermeture doit être après l'heure d'ouverture.","يجب أن يكون وقت الإغلاق بعد وقت الفتح."],
 ["Each day has one opening window that ends before midnight.","Chaque jour a une seule plage d'ouverture qui se termine avant minuit.","لكل يوم فترة فتح واحدة تنتهي قبل منتصف الليل."]
 ]);
+TCDC_I18N.messages([
+["Country code","Code pays","رمز البلد"]
+]);
