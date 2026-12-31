@@ -2370,3 +2370,28 @@ TCDC_I18N.messages([
 ["Switching this on means you agree that customers can see your business address and a Google Maps link. Leave it off if you work from home.","Activer cette option signifie que vous acceptez que les clients voient l'adresse de votre entreprise et un lien Google Maps. Laissez-la désactivée si vous travaillez depuis chez vous.","تفعيل هذا الخيار يعني موافقتك على أن يرى العملاء عنوان نشاطك ورابط خرائط جوجل. اتركه معطلًا إذا كنت تعمل من المنزل."],
 ["You can deliver to customers","Vous pouvez livrer les clients","يمكنك التوصيل إلى العملاء"]
 ]);
+TCDC_I18N.messages([
+["Also list in Discover","Lister aussi dans Découvrir","إدراجها أيضًا في اكتشف"],
+["Black","Noir","أسود"],
+["Code colour","Couleur du code","لون الرمز"],
+["Customise your code","Personnaliser votre code","تخصيص رمزك"],
+["Dark blue","Bleu foncé","أزرق داكن"],
+["Dark green","Vert foncé","أخضر داكن"],
+["Dark red","Rouge foncé","أحمر داكن"],
+["Large","Grand","كبير"],
+["Listed in Discover.","Listé dans Découvrir.","تم الإدراج في اكتشف."],
+["Medium","Moyen","متوسط"],
+["Only dark colours on white are offered so phones can always scan the code. The code itself never changes.","Seules les couleurs foncées sur fond blanc sont proposées pour que les téléphones puissent toujours scanner le code. Le code lui-même ne change jamais.","تُعرض الألوان الداكنة على الأبيض فقط ليتمكن الهاتف دائمًا من مسح الرمز. الرمز نفسه لا يتغير أبدًا."],
+["Print QR sheet","Imprimer la feuille du code QR","طباعة ورقة رمز QR"],
+["Removed from Discover. Your QR code and link still work.","Retiré de Découvrir. Votre code QR et votre lien fonctionnent toujours.","تمت الإزالة من اكتشف. لا يزال رمز QR ورابطك يعملان."],
+["Save as picture (PNG)","Enregistrer comme image (PNG)","حفظ كصورة (PNG)"],
+["Scan to see our menu","Scannez pour voir notre menu","امسح لعرض قائمتنا"],
+["Show the business name under the code","Afficher le nom de l'entreprise sous le code","إظهار اسم النشاط تحت الرمز"],
+["Size for saving and printing","Taille pour l'enregistrement et l'impression","الحجم للحفظ والطباعة"],
+["Small","Petit","صغير"],
+["Stop listing in Discover","Ne plus lister dans Découvrir","إيقاف الإدراج في اكتشف"],
+["This code opens: ","Ce code ouvre : ","يفتح هذا الرمز: "],
+["Who can find your menu","Qui peut trouver votre menu","من يمكنه العثور على قائمتك"],
+["Your menu is reachable by your QR code or link, and is also listed in Discover.","Votre menu est accessible par votre code QR ou lien, et il est aussi listé dans Découvrir.","قائمتك متاحة عبر رمز QR أو الرابط، ومدرجة أيضًا في اكتشف."],
+["Your menu is reachable only by your QR code or link. It is not listed in Discover.","Votre menu n'est accessible que par votre code QR ou lien. Il n'est pas listé dans Découvrir.","قائمتك متاحة فقط عبر رمز QR أو الرابط. وهي غير مدرجة في اكتشف."]
+]);

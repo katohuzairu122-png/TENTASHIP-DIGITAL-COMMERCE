@@ -446,3 +446,9 @@ button.r02-row::after{margin-left:auto;flex:none}[dir=rtl] button.r02-row::after
 .pcom-shell .inbox-text{flex:1 1 auto;min-width:0;display:flex;flex-direction:column}.pcom-shell .inbox-text b,.pcom-shell .inbox-text small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pcom-shell .inbox-row[data-unread] .inbox-text b{font-weight:700}.pcom-shell .inbox-time{flex:0 0 auto;font-size:12px;opacity:.75}
 .pcom-shell .inbox-body{padding:4px 4px 12px 24px}.pcom-shell .inbox-body[hidden]{display:none}
+
+/* R03K: QR options and print sheet */
+.pcom-shell .qr-options{margin:10px 0;border:1px solid rgba(255,255,255,.18);border-radius:8px;padding:8px 10px}.pcom-shell .qr-destination{word-break:break-all;font-size:13px;opacity:.85}
+.pcom-shell .qr-visibility{margin-top:12px;padding-top:8px;border-top:1px solid rgba(255,255,255,.12)}
+#qr-print{display:none}
+@media print{body.printing-qr>*:not(#qr-print){display:none!important}body.printing-qr #qr-print{display:block!important;text-align:center;color:#000;background:#fff}body.printing-qr #qr-print img{width:80mm;height:auto}body.printing-qr #qr-print p{font:16pt system-ui,sans-serif;word-break:break-all}}
