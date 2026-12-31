@@ -28,6 +28,13 @@ export async function accountView(db,token){
  const r=await db.prepare("SELECT s.user_id,a.display_name,a.declared_phone FROM ("+auth+") s LEFT JOIN pcom_accounts a ON a.user_id=s.user_id").bind(await hashToken(token)).first();need(r,'authentication_required');
  return {enrolled:r.display_name!==null,account_name:r.display_name??null,phone:r.declared_phone??null,contact_verified:false};
 }
+// One authoritative account profile (name and declared phone). Businesses never copy it back: it only pre-fills new ones.
+export async function updateAccount(db,token,d){
+ const name=label(d.account_name);need(typeof d.phone==='string'&&/^\+[1-9][0-9]{7,14}$/.test(d.phone),'invalid_phone');
+ const r=await db.prepare("UPDATE pcom_accounts SET display_name=?,declared_phone=? WHERE user_id=(SELECT user_id FROM sessions WHERE token_hash=? AND expires_at>unixepoch() AND "+GUARD+")").bind(name,d.phone,await hashToken(token)).run();
+ need(r.meta.changes===1,'authentication_required');
+ return accountView(db,token);
+}
 export async function profileList(db,token){
  const h=await hashToken(token);
  const r=await atomic(db,[db.prepare(auth).bind(h),db.prepare("SELECT b.id,b.name,m.role,p.*,EXISTS(SELECT 1 FROM pcom_locations l WHERE l.business_id=b.id AND l.is_default=1) managed FROM businesses b JOIN memberships m ON m.business_id=b.id JOIN pcom_profiles p ON p.business_id=b.id JOIN ("+auth+") s ON s.user_id=m.user_id WHERE m.role IN ('owner','manager') ORDER BY b.id LIMIT 100").bind(h)]);

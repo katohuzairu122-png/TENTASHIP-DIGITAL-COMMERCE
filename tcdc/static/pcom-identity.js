@@ -64,7 +64,18 @@ function accountSecurity(){
  a.append(ver,verBtn,f,all);const m=node('article');m.className='record tcdc-profile-card';m.id='account-mfa';m.append(mfa);return [a,m];
 }
 // Enrolment-only session (owner/manager without a factor): the server accepts nothing but two-step setup, so only that card is shown.
-function accountScreen(){const root=$('account-list');root.replaceChildren();root.append(...accountSecurity());signedInScreen('account');}
+// One account profile for every business: name and phone. Businesses keep their own identity, currency, locations and catalogues.
+function accountProfile(){
+ const a=node('article');a.className='record tcdc-profile-card';a.id='account-profile';a.append(node('h3',L('Your account details')),node('p',L('These details are shared by all your businesses and used to pre-fill a new one. Each business keeps its own name, currency, locations and catalogues.')));
+ const f=node('form');f.className='merchant-form';
+ const mk=(label,type,auto,max)=>{const l=node('label',label),i=document.createElement('input');i.type=type;i.required=true;i.maxLength=max;i.autocomplete=auto;l.append(i);f.append(l);return i;};
+ const nm=mk(L('Your name'),'text','name',120),ph=mk(L('Phone number (with country code, like +256…)'),'tel','tel',16);
+ const save=node('button',L('Save account details'));save.className='primary';f.append(save);
+ api('/pcom/account').then(d=>{nm.value=d.account_name||'';ph.value=d.phone||'';if(!d.enrolled)a.hidden=true;}).catch(()=>{});
+ f.onsubmit=e=>{e.preventDefault();run(async()=>{const d=await api('/pcom/account','PUT',{account_name:nm.value.trim(),phone:ph.value.trim().replace(/[\s()-]/g,'')});nm.value=d.account_name;ph.value=d.phone;status(L('Account details saved.'));});};
+ a.append(f);return a;
+}
+function accountScreen(){const root=$('account-list');root.replaceChildren();root.append(accountProfile(),...accountSecurity());signedInScreen('account');}
 function enrolmentOnly(){const root=$('profile-list');root.replaceChildren();const n=node('p',L('Set up two-step verification to continue. Your session can do nothing else until it is on.'));n.id='mfa-required-notice';root.append(n,accountSecurity()[1]);signedInScreen('profiles');$('back-profiles').hidden=true;$('open-account').hidden=true;}
 async function list(preferred){const d=await api('/pcom/profiles');const root=$('profile-list');root.replaceChildren();for(const p of d.items){const a=node('article');a.className='record tcdc-profile-card business-card';const st=p.publication_status||'draft';
   const icon=node('span',[...String(p.name)][0]||'•');icon.className='biz-icon';icon.setAttribute('aria-hidden','true');
