@@ -16,7 +16,7 @@ function askPassword(){return new Promise(res=>{const d=node('dialog');d.classNa
 function signedInScreen(screen,moveFocus=true){
  $('open-account').hidden=false;const ls=$('lang-slot');if(screen==='account')$('account-language').append(ls);
  document.body.classList.add('pcom-signed-in');$('pcom-page-title').textContent=TCDC_I18N.t('shell.pageWorkspace');
- $('session-actions').hidden=screen==='simple-workspace'||screen==='locations';$('back-profiles').hidden=screen==='profiles';
+ $('session-actions').hidden=false;$('back-profiles').hidden=screen==='profiles';
  for(const id of ['profiles','simple-workspace','locations','setup','account'])$(id).hidden=id!==screen;
  if(moveFocus){const heading=$({profiles:'profiles-title','simple-workspace':'simple-title',locations:'locations-title',setup:'setup-title',account:'account-title'}[screen]);heading.focus({preventScroll:true});window.scrollTo(0,0);}
 }
@@ -802,7 +802,7 @@ const loadWs=()=>{try{const v=JSON.parse(localStorage.getItem(WS_KEY)||'null');r
 const clearWs=()=>{try{localStorage.removeItem(WS_KEY);}catch{}};
 let historyReplay=false;const workspaceTabs=new Set(['home','discover','catalogue','menu','orders','appointments','quotations','more','locations','stock','alerts','growth','plan','profile','history','help','contact','hours','cases','notices','attendance']);
  window.addEventListener('popstate',e=>{const w=e.state?.tcdcWorkspace;if(!active||!w||w.p!==active.id||!workspaceTabs.has(w.t)||busy)return;historyReplay=true;run(async()=>{try{tab=w.t;editing='';previewing=null;await renderSimple();}finally{historyReplay=false;}});});
- async function renderSimple(){saveWs();const started=performance.now();if(active&&!historyReplay){const w={p:active.id,t:tab};if(history.state?.tcdcWorkspace?.p!==w.p||history.state?.tcdcWorkspace?.t!==w.t)history.pushState({...history.state,tcdcWorkspace:w},'');}
+ async function renderSimple(){saveWs();const clock=()=>typeof performance!=='undefined'&&performance.now?performance.now():Date.now(),started=clock();if(active&&!historyReplay&&typeof history?.pushState==='function'){const w={p:active.id,t:tab};if(history.state?.tcdcWorkspace?.p!==w.p||history.state?.tcdcWorkspace?.t!==w.t)history.pushState({...history.state,tcdcWorkspace:w},'');}
  const root=view();root.setAttribute('aria-busy','true');
  const loading=node('div');loading.className='loading skeleton';loading.setAttribute('role','status');loading.setAttribute('aria-label',L('Loading…'));for(let i=0;i<3;i++)loading.append(node('div'));
  const work=renderTab();root.append(loading);
@@ -812,7 +812,7 @@ let historyReplay=false;const workspaceTabs=new Set(['home','discover','catalogu
   const box=node('section');box.className='record panel-error';box.setAttribute('role','alert');
   box.append(node('h3',L('This section could not load')),node('p',e.message==='not_found'?L('This section is not available for this business or on the current service version. Your other sections are not affected.'):TCDC_I18N.errorText(e)),node('p',L('Nothing was changed. You can try again.')));
   action(box,L('Try again'),renderSimple);root.append(box);status('');
- }finally{loading.remove();root.removeAttribute('aria-busy');performance.measure?.('tcdc-workspace-render',{start:started,end:performance.now()});}
+ }finally{loading.remove();root.removeAttribute('aria-busy');try{if(typeof performance!=='undefined')performance.measure?.('tcdc-workspace-render',{start:started,end:clock()});}catch{}}
 }
 // MVP-FINAL-01/02/04: opening hours, customer cases and platform notices. Existing APIs only; server text is rendered as text.
 async function renderHours(root,url){
