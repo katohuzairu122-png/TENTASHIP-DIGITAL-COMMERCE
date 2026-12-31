@@ -2305,3 +2305,17 @@ TCDC_I18N.messages([
 ["Back to My businesses","Retour à Mes entreprises","العودة إلى أنشطتي التجارية"],
 ["Account details saved.","Détails du compte enregistrés.","تم حفظ تفاصيل الحساب."]
 ]);
+TCDC_I18N.messages([
+["All catalogues","Tous les catalogues","كل الكتالوجات"],
+["Archive catalogue","Archiver le catalogue","أرشفة الكتالوج"],
+["Catalogue archived. It is no longer shown to customers.","Catalogue archivé. Il n'est plus visible par les clients.","تمت أرشفة الكتالوج. لم يعد ظاهرًا للعملاء."],
+["Catalogue created.","Catalogue créé.","تم إنشاء الكتالوج."],
+["Catalogue name saved.","Nom du catalogue enregistré.","تم حفظ اسم الكتالوج."],
+["Confirm: archive this catalogue (cannot be undone)","Confirmer : archiver ce catalogue (irréversible)","تأكيد: أرشفة هذا الكتالوج (لا يمكن التراجع)"],
+["Manage","Gérer","إدارة"],
+["New catalogue name","Nom du nouveau catalogue","اسم الكتالوج الجديد"],
+["Not published","Non publié","غير منشور"],
+["View catalogue","Voir le catalogue","عرض الكتالوج"],
+["Your catalogues","Vos catalogues","كتالوجاتك"],
+["Your only catalogue cannot be archived. Create another one first.","Votre seul catalogue ne peut pas être archivé. Créez-en un autre d'abord.","لا يمكن أرشفة كتالوجك الوحيد. أنشئ كتالوجًا آخر أولًا."]
+]);

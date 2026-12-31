@@ -91,7 +91,7 @@ async function locations(p,moveFocus=true){selected=p;const d=await api('/busine
   action(a,L('Save name'),async()=>{if(!nm.value.trim()||nm.value.trim()===l.private_label)return;await api('/businesses/'+p.id+'/pcom/locations/'+l.id+'/rename','POST',{private_label:nm.value});await locations(p,false);status(L('Location name saved.'));});
   if(!l.is_default){let armed=false;const rb=node('button',L('Retire location'));rb.type='button';rb.className='danger';rb.onclick=()=>run(async()=>{if(!armed){armed=true;rb.textContent=L('Confirm: retire this location (cannot be undone)');status(L('A location with stock, QR codes, bookings, orders, requests or staff cannot be retired.'));return;}await api('/businesses/'+p.id+'/pcom/locations/'+l.id+'/retire','POST',{});await locations(p,false);status(L('Location retired.'));});a.append(rb);}else a.append(node('p',L('The default location cannot be retired.')));}
  root.append(a);}if(d.legacy_branches_require_review)root.append(node('p',L('Existing legacy locations require a separate privacy review.')));$('location-form').hidden=p.role!=='owner'||d.legacy_branches_require_review;if(active&&tab==='locations'){$('locations').hidden=false;if(moveFocus)$('locations-title').focus({preventScroll:true});}else signedInScreen('locations',moveFocus);}
-let photosFor='',stockQuery='',active=null,tab='home',catId='',locId='',productionOnly=false,entryQuery='',entryLimit=25,editing='',catFilter='all',advOpen=false,lastCurrency='',previewing=null;
+let photosFor='',stockQuery='',active=null,tab='home',catId='',locId='',productionOnly=false,entryQuery='',entryLimit=25,editing='',catFilter='all',advOpen=false,lastCurrency='',previewing=null,catPicked=false,catCards=false,catManage='',catArmed='';
 const view=()=>$('simple-view');
 const base=()=>'/businesses/'+active.id;
 function action(parent,label,fn){const b=node('button',label);b.type='button';b.onclick=()=>run(fn);parent.append(b);return b;}
@@ -474,6 +474,38 @@ function fitPreview(stage,frame){
  if(desktop&&w<1100){const k=w/1100;frame.style.width='1100px';frame.style.height=Math.round(h/k)+'px';frame.style.transform='scale('+k+')';frame.style.transformOrigin='top left';stage.style.height=h+'px';}
  else{frame.style.width='';frame.style.height=h+'px';frame.style.transform='';frame.style.transformOrigin='';stage.style.height='';}
 }
+// R03F: each catalogue is its own card. Reordering is not offered: the server keeps no catalogue order (needs an Owner-approved migration).
+async function catalogueCards(root,x){
+ const {url,cats,classification}=x,svc=classification.activity==='services';
+ const head=node('div');head.className='p-head';head.append(node('h3',L('Your catalogues')));
+ const add=node('form');add.className='merchant-form';const nl=node('label',L('New catalogue name')),ni=document.createElement('input');ni.type='text';ni.required=true;ni.maxLength=120;nl.append(ni);const ab=node('button',L('Create catalogue'));ab.className='primary';add.append(nl,ab);
+ add.onsubmit=e=>{e.preventDefault();run(async()=>{const c=await api(url+'/catalogues','POST',{name:ni.value.trim()});catId=c.id;catPicked=true;catCards=false;editing='';await renderSimple();status(L('Catalogue created.'));});};
+ root.append(head);
+ const list=node('ul');list.className='p-list catalogue-cards';
+ for(const c of cats){
+  const li=node('li');li.className='record catalogue-card';li.dataset.catalogue=c.id;
+  const st=c.status==='published'?L('Published'):L('Not published');
+  li.append(node('h4',c.name),node('p',st));
+  const row=node('div');row.className='p-actions';
+  const open=(then)=>run(async()=>{catId=c.id;catPicked=true;catCards=false;editing=then==='add'?'new':'';catManage='';await renderSimple();});
+  const viewBtn=node('button',L('View catalogue'));viewBtn.type='button';viewBtn.onclick=()=>open('view');
+  const addp=node('button',L(svc?'Add service':'Add product'));addp.type='button';addp.onclick=()=>open('add');
+  const mg=node('button',L('Manage'));mg.type='button';mg.setAttribute('aria-expanded',String(catManage===c.id));mg.onclick=()=>run(async()=>{catManage=catManage===c.id?'':c.id;catArmed='';await renderSimple();});
+  row.append(viewBtn,addp,mg);li.append(row);
+  if(catManage===c.id){
+   const panel=node('div');panel.className='catalogue-manage';
+   const rf=node('form');rf.className='merchant-form';const rl=node('label',L('Catalogue name')),ri=document.createElement('input');ri.type='text';ri.required=true;ri.maxLength=120;ri.value=c.name;rl.append(ri);const rs=node('button',L('Save name'));rs.className='primary';rf.append(rl,rs);
+   rf.onsubmit=e=>{e.preventDefault();run(async()=>{const nm=ri.value.trim();if(nm&&nm!==c.name)await api(url+'/catalogues/'+c.id,'PATCH',{expected_revision:c.revision,name:nm});catManage='';await renderSimple();status(L('Catalogue name saved.'));});};
+   panel.append(rf);
+   if(cats.length>1){const arch=node('button',catArmed===c.id?L('Confirm: archive this catalogue (cannot be undone)'):L('Archive catalogue'));arch.type='button';arch.className='danger';
+    arch.onclick=()=>run(async()=>{if(catArmed!==c.id){catArmed=c.id;await renderSimple();return;}await api(url+'/catalogues/'+c.id+'/archive','POST',{expected_revision:c.revision});if(catId===c.id)catId='';catManage='';catArmed='';await renderSimple();status(L('Catalogue archived. It is no longer shown to customers.'));});panel.append(arch);}
+   else panel.append(node('p',L('Your only catalogue cannot be archived. Create another one first.')));
+   li.append(panel);
+  }
+  list.append(li);
+ }
+ root.append(list,add);
+}
 async function catalogueHome(root,x){
  const {url,path,d,catId}=x,entries=d.draft.entries;
  const [sf,pub]=await Promise.all([path?api(url+'/pcom/storefront').catch(()=>null):Promise.resolve(null),loadPublication(url)]);
@@ -483,7 +515,7 @@ async function catalogueHome(root,x){
  if(previewing!==null)return previewView(root,x,previewing);
  if(photosFor){const target=entries.find(e=>e.id===photosFor);if(target)return photoManager(root,x,target);photosFor='';}
  if(editing){const target=editing==='new'?null:entries.find(e=>e.id===editing);if(editing==='new'||target)return productEditor(root,x,target||null);editing='';}
- const head=node('div');head.className='p-head';head.append(node('h3',L(x.classification.activity==='services'?'My services':'My products')));
+ const head=node('div');head.className='p-head';head.append(node('h3',L(x.classification.activity==='services'?'My services':'My products')));if(path&&x.cats){const all=node('button',L('All catalogues'));all.type='button';all.className='link-back';all.onclick=()=>run(async()=>{catCards=true;catManage='';await renderSimple();});head.append(all);}
  const add=node('button',L(x.classification.activity==='services'?'Add service':'Add product'));add.type='button';add.className='primary';add.onclick=()=>run(async()=>{editing='new';await renderSimple();});head.append(add);root.append(head);
  if(!entries.length){
   const empty=node('section');empty.className='record p-empty';empty.append(node('h4',L(x.classification.activity==='services'?'Add your first service':'Add your first product')),node('p',L('A picture, a name and a price is all you need. It takes about 30 seconds.')));root.append(empty);
@@ -794,7 +826,7 @@ async function renderAppointments(root,url){
 }
 
 const amount=v=>{if(!/^\d{1,13}$/.test(v)||Number(v)>1e12)throw Error(L('Enter a valid whole minor-unit amount'));return Number(v);};
-async function openWorkspace(p,restoreTab){view().replaceChildren();active=p;tab=restoreTab||'home';catId='';locId='';editing='';previewing=null;catFilter='all';entryQuery='';entryLimit=25;thumbCache.clear();$('simple-title').textContent=p.name;signedInScreen('simple-workspace');await renderSimple();}
+async function openWorkspace(p,restoreTab){view().replaceChildren();active=p;tab=restoreTab||'home';catId='';catPicked=false;catCards=false;catManage='';catArmed='';locId='';editing='';previewing=null;catFilter='all';entryQuery='';entryLimit=25;thumbCache.clear();$('simple-title').textContent=p.name;signedInScreen('simple-workspace');await renderSimple();}
 const SUBTABS={discover:'home',locations:'more',stock:'more',alerts:'more',growth:'more',plan:'more',profile:'more',history:'more',help:'more',contact:'more',hours:'more',cases:'more',notices:'more',attendance:'appointments'};
 const WS_KEY='tcdc.workspace.v1';
 const saveWs=()=>{try{if(active)localStorage.setItem(WS_KEY,JSON.stringify({p:active.id,t:tab}));}catch{}};
@@ -926,7 +958,8 @@ if(!cats.length){
  root.append(node('p',L('Add your first product to create your menu.')));action(root,L('Add product'),async()=>{tab='catalogue';editing='new';await renderSimple();});return;
 }
 catId=cats.some(c=>c.id===catId)?catId:cats[0].id;
-if(cats.length>1){const picker=field(root,L('Catalogue'),catId,cats.map(c=>[c.id,c.name]));picker.onchange=()=>run(async()=>{catId=picker.value;editing='';await renderSimple();});}
+if(tab==='catalogue'&&((cats.length>1&&!catPicked)||catCards)){await catalogueCards(root,{url,cats,classification});return;}
+if(cats.length>1&&tab!=='catalogue'){const picker=field(root,L('Catalogue'),catId,cats.map(c=>[c.id,c.name]));picker.onchange=()=>run(async()=>{catId=picker.value;editing='';await renderSimple();});}
 const path=url+'/catalogues/'+catId,d=await api(path);
 if(tab==='menu'){await menuView(root,{url,path,d,catId,classification});return;}
 if(tab==='catalogue'){await catalogueHome(root,{url,path,d,catId,cats,classification});return;}

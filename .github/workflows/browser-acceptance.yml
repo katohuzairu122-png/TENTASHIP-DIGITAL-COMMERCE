@@ -31,6 +31,9 @@ jobs:
         run: python -c "from playwright.sync_api import sync_playwright; import os; p=sync_playwright().start(); open(os.environ['GITHUB_ENV'],'a').write('CHROMIUM_PATH='+p.chromium.executable_path+'\n'); p.stop()"
       - name: Merchant workspace
         run: python scripts/pcom_b03_final_browser.py
+      - name: Catalogue cards (R03F)
+        if: always() && !cancelled() && steps.browser_setup.outcome == 'success'
+        run: python scripts/r03f_catalogue_cards_browser.py
       - name: Customer checkout
         if: always() && !cancelled() && steps.browser_setup.outcome == 'success'
         run: python scripts/pcom_b05_browser.py
