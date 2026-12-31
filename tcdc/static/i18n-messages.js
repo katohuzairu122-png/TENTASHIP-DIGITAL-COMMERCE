@@ -2331,3 +2331,16 @@ TCDC_I18N.messages([
 ["removed from menu","retiré(s) du menu","أُزيلت من القائمة"],
 ["sold out","épuisé(s)","نفدت"]
 ]);
+TCDC_I18N.messages([
+["Accept order requests","Accepter les demandes de commande","قبول طلبات الشراء"],
+["Approval does not publish anything. You choose when to publish your menu.","L'approbation ne publie rien. Vous choisissez quand publier votre menu.","الموافقة لا تنشر أي شيء. أنت من يختار متى تنشر قائمتك."],
+["Ordering preferences","Préférences de commande","تفضيلات الطلب"],
+["You can set how customers order now. It only takes effect once you publish your menu.","Vous pouvez dès maintenant choisir comment les clients commandent. Cela ne prend effet qu'une fois votre menu publié.","يمكنك الآن تحديد كيفية طلب العملاء. لا يسري ذلك إلا بعد نشر قائمتك."],
+["your business","votre entreprise","نشاطك التجاري"],
+["your first menu","votre premier menu","قائمتك الأولى"],
+["your category change","votre changement de catégorie","تغيير فئتك"],
+["your request","votre demande","طلبك"]
+]);
+TCDC_I18N.messages([
+["Order requests become available once ordering is enabled for your business.","Les demandes de commande seront disponibles une fois la commande activée pour votre entreprise.","ستتوفر طلبات الشراء بعد تفعيل الطلب لنشاطك التجاري."]
+]);
