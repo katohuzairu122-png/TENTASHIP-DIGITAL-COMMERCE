@@ -756,36 +756,66 @@ async function renderQuotations(root,url){
 }
 
 // TCDC-FINAL-R01C: one merchant inbox over the existing authoritative records (commercial requests and their message threads, plus orders needing action). No messaging store of its own; no external delivery.
-const INBOX_FILTERS=[['all','All'],['new','Needs reply'],['quote','Quotations'],['booking','Bookings'],['question','Questions'],['order','New orders'],['history','History']];
-let inboxFilter='all';
+const INBOX_FILTERS=[['all','All'],['unread','Unread'],['new','Needs reply'],['quote','Quotations'],['booking','Bookings'],['question','Questions'],['order','New orders'],['history','History']];
+let inboxFilter='all',inboxQuery='';
 const REQUEST_LABEL={quote:'Quotation',appointment:'Appointment',table:'Table booking',room:'Room booking',product:'Product question'};
+// R03I: chat-style list. Unread = still needs a reply AND not opened on this device (ids only, kept in this browser, cleared on sign-out).
+// No delivery or read receipts exist for customers, so none are shown.
+const SEEN_KEY='tcdc.seen.v1';
+const seenSet=biz=>{try{return new Set((JSON.parse(localStorage.getItem(SEEN_KEY)||'{}')[biz]||[]).filter(x=>/^[a-f0-9]{32}$/.test(x)));}catch{return new Set();}};
+const markSeen=(biz,id)=>{try{const all=JSON.parse(localStorage.getItem(SEEN_KEY)||'{}'),cur=new Set(all[biz]||[]);cur.add(id);all[biz]=[...cur].slice(-500);localStorage.setItem(SEEN_KEY,JSON.stringify(all));}catch{}};
+const stamp=t=>t?new Date(t*1000).toLocaleString(undefined,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}):'';
 async function renderInbox(root,url,prod){
- root.append(node('h3',L('Messages')),node('p',L('Customer quotations, bookings, questions and new orders in one list. Replies stay in the same conversation as the request. No email or text messages are sent.')));
- const bar=node('div');bar.className='segmented';bar.setAttribute('role','group');bar.setAttribute('aria-label',L('Filter messages'));
- // Buttons exist immediately; counts are filled in once the records have loaded.
- const btns=INBOX_FILTERS.map(([v,t])=>{const b=action(bar,L(t),async()=>{inboxFilter=v;await renderSimple();});b.setAttribute('aria-pressed',String(inboxFilter===v));b.dataset.filter=v;return [v,t,b];});
- root.append(bar);action(root,L('Refresh messages'),renderSimple);
+ const head=node('div');head.className='inbox-head';head.append(node('h3',L('Messages')));
+ const burger=node('button','\u2630');burger.type='button';burger.className='inbox-burger';burger.setAttribute('aria-label',L('Filter messages'));burger.setAttribute('aria-haspopup','true');burger.setAttribute('aria-expanded','false');
+ head.append(burger);root.append(head);
+ const sw=document.createElement('input');sw.type='search';sw.className='inbox-search';sw.maxLength=60;sw.setAttribute('aria-label',L('Search messages'));sw.placeholder=L('Search messages');sw.value=inboxQuery;root.append(sw);
+ const menu=node('div');menu.className='inbox-menu';menu.hidden=true;menu.setAttribute('role','group');menu.setAttribute('aria-label',L('Filter messages'));root.append(menu);
+ burger.onclick=()=>{menu.hidden=!menu.hidden;burger.setAttribute('aria-expanded',String(!menu.hidden));};
+ const btns=INBOX_FILTERS.map(([v,t])=>{const b=action(menu,L(t),async()=>{inboxFilter=v;await renderSimple();});b.setAttribute('aria-pressed',String(inboxFilter===v));b.dataset.filter=v;return [v,t,b];});
+ action(menu,L('Refresh messages'),renderSimple);
+ root.append(node('p',L('Replies stay in the same conversation as the request. No email or text messages are sent.')));
  const reqs=(await api(url+'/commercial-requests')).items,orders=prod?(await api(url+'/orders')).items.filter(o=>o.state==='submitted'):[];
  const group=r=>r.kind==='quote'?'quote':['appointment','table','room'].includes(r.kind)?'booking':'question';
- // "Needs reply" = still waiting for the merchant; "History" = already answered or closed. Derived from authoritative request state, not a read receipt.
- const all=[...reqs.map(r=>({t:r.created_at||0,g:group(r),open:r.state==='submitted',r})),...orders.map(o=>({t:o.created_at||0,g:'order',open:true,o}))];
- const inGroup=(x,v)=>v==='all'||(v==='new'?x.open:v==='history'?!x.open:x.g===v);
+ const seen=seenSet(active.id);
+ const all=[...reqs.map(r=>({id:r.id,t:r.updated_at||r.created_at||0,g:group(r),open:r.state==='submitted',r,title:L(REQUEST_LABEL[r.kind]||r.kind)+' '+r.id.slice(0,8),preview:(r.payload?.lines?.[0]?.name||r.payload?.requirements||r.payload?.note||r.payload?.label||'')+'',sub:r.state.replaceAll('_',' ')})),...orders.map(o=>({id:o.id,t:o.created_at||0,g:'order',open:true,o,title:L('New order')+' '+o.id.slice(0,8),preview:L('Waiting for you to accept or reject.'),sub:''}))];
+ for(const x of all)x.unread=x.open&&!seen.has(x.id);
+ const inGroup=(x,v)=>v==='all'||(v==='new'?x.open:v==='history'?!x.open:v==='unread'?x.unread:x.g===v);
  for(const [v,t,b] of btns)b.textContent=L(t)+' ('+all.filter(x=>inGroup(x,v)).length+')';
- const rows=all.filter(x=>inGroup(x,inboxFilter)).sort((a,b)=>(b.open-a.open)||(b.t-a.t));
- const needs=reqs.filter(r=>r.state==='submitted').length+orders.length;
- root.append(node('p',needs?needs+' '+L('waiting for your reply or decision'):L('Nothing is waiting for you.')));
- if(!rows.length)root.append(node('p',L('No messages in this view.')));
- for(const x of rows){
-  if(x.o){const a=node('article');a.className='record';a.dataset.kind='order';a.dataset.open='1';a.append(node('h4',L('New order')+' '+x.o.id.slice(0,8)),node('p',L('Waiting for you to accept or reject.')));action(a,L('Open orders'),async()=>{tab='orders';await renderSimple();});root.append(a);continue;}
-  const r=x.r;
-  if(r.kind==='quote'){quoteCard(root,url,r);continue;}
-  const a=node('article');a.className='record';a.dataset.kind=x.g;if(x.open){a.dataset.open='1';const nb=node('span',L('Needs reply'));nb.className='chip chip-new';a.append(nb);}a.append(node('h4',L(REQUEST_LABEL[r.kind]||r.kind)+' '+r.id.slice(0,8)+' · '+r.state.replaceAll('_',' ')));
-  const lines=r.payload?.lines||[r.payload||{}];for(const l of lines)if(l.name||l.label)a.append(node('p',(l.name||l.label)+(l.quantity?' × '+l.quantity:'')));
-  if(r.payload?.requirements||r.payload?.note)a.append(node('p',r.payload.requirements||r.payload.note));
-  conversation(a,url,r);
-  if(x.g==='booking')action(a,L('Manage booking'),async()=>{tab='appointments';await renderSimple();});
-  root.append(a);
- }
+ const q=()=>sw.value.trim().toLowerCase();
+ const list=node('ul');list.className='inbox-list';list.setAttribute('aria-label',L('Messages'));
+ const summary=node('p');summary.className='inbox-summary';summary.setAttribute('role','status');
+ root.append(summary,list);
+ const draw=()=>{
+  inboxQuery=sw.value;list.replaceChildren();
+  const rows=all.filter(x=>inGroup(x,inboxFilter)&&(!q()||(x.title+' '+x.preview+' '+x.sub).toLowerCase().includes(q()))).sort((a,b)=>(b.unread-a.unread)||(b.open-a.open)||(b.t-a.t));
+  const unread=all.filter(x=>x.unread).length;
+  summary.textContent=(unread?unread+' '+L('unread on this device')+' · ':'')+(all.filter(x=>x.open).length?all.filter(x=>x.open).length+' '+L('waiting for your reply or decision'):L('Nothing is waiting for you.'));
+  if(!rows.length){list.append(node('li',L('No messages in this view.')));return;}
+  for(const x of rows){
+   const li=node('li');li.className='inbox-row';li.dataset.kind=x.g;if(x.unread)li.dataset.unread='1';
+   const hd=node('button');hd.type='button';hd.className='inbox-item';hd.setAttribute('aria-expanded','false');
+   const dot=node('span');dot.className='inbox-dot';dot.setAttribute('aria-hidden','true');
+   const tx=node('span');tx.className='inbox-text';const t1=node('b',x.title+(x.unread?' · '+L('Unread'):''));const t2=node('small',(x.preview||x.sub).slice(0,80));tx.append(t1,t2);
+   const tm=node('time',stamp(x.t));tm.className='inbox-time';if(x.t)tm.dateTime=new Date(x.t*1000).toISOString();
+   hd.append(dot,tx,tm);li.append(hd);
+   const body=node('div');body.className='inbox-body';body.hidden=true;li.append(body);
+   let built=false;
+   hd.onclick=()=>{const show=body.hidden;body.hidden=!show;hd.setAttribute('aria-expanded',String(show));if(!show)return;markSeen(active.id,x.id);li.removeAttribute('data-unread');t1.textContent=x.title;
+    if(built)return;built=true;
+    if(x.o){body.append(node('p',L('Waiting for you to accept or reject.')));action(body,L('Open orders'),async()=>{tab='orders';await renderSimple();});return;}
+    const r=x.r;
+    if(r.kind==='quote'){quoteCard(body,url,r);return;}
+    body.append(node('p',L(REQUEST_LABEL[r.kind]||r.kind)+' · '+x.sub));
+    const lines=r.payload?.lines||[r.payload||{}];for(const l of lines)if(l.name||l.label)body.append(node('p',(l.name||l.label)+(l.quantity?' × '+l.quantity:'')));
+    if(r.payload?.requirements||r.payload?.note)body.append(node('p',r.payload.requirements||r.payload.note));
+    conversation(body,url,r);
+    if(x.g==='booking')action(body,L('Manage booking'),async()=>{tab='appointments';await renderSimple();});
+   };
+   list.append(li);
+  }
+ };
+ sw.oninput=draw;draw();
 }
 // Attendance (merchant only): strings come from the shared localization registry (i18n.js / i18n-attendance.js).
 const ATT=new Proxy({},{get:(_,k)=>typeof k==='string'?TCDC_I18N.t('att.'+k):undefined});
@@ -901,7 +931,7 @@ const SUBTABS={discover:'home',locations:'more',stock:'more',alerts:'more',growt
 const WS_KEY='tcdc.workspace.v1';
 const saveWs=()=>{try{if(active)localStorage.setItem(WS_KEY,JSON.stringify({p:active.id,t:tab}));}catch{}};
 const loadWs=()=>{try{const v=JSON.parse(localStorage.getItem(WS_KEY)||'null');return v&&/^[a-f0-9]{32}$/.test(v.p)&&/^[a-z_]{1,24}$/.test(v.t)?v:null;}catch{return null;}};
-const clearWs=()=>{try{localStorage.removeItem(WS_KEY);}catch{}};
+const clearWs=()=>{try{localStorage.removeItem(WS_KEY);localStorage.removeItem(SEEN_KEY);}catch{}};
 let historyReplay=false;const workspaceTabs=new Set(['home','discover','catalogue','menu','orders','appointments','quotations','more','locations','stock','alerts','growth','plan','profile','history','help','contact','hours','cases','notices','attendance']);
  window.addEventListener('popstate',e=>{const w=e.state?.tcdcWorkspace;if(!active||!w||w.p!==active.id||!workspaceTabs.has(w.t)||busy)return;historyReplay=true;run(async()=>{try{tab=w.t;editing='';previewing=null;await renderSimple();}finally{historyReplay=false;}});});
  async function renderSimple(){saveWs();const clock=()=>typeof performance!=='undefined'&&performance.now?performance.now():Date.now(),started=clock();if(active&&!historyReplay&&typeof history?.pushState==='function'){const w={p:active.id,t:tab};if(history.state?.tcdcWorkspace?.p!==w.p||history.state?.tcdcWorkspace?.t!==w.t)history.pushState({...history.state,tcdcWorkspace:w},'');}

@@ -31,7 +31,7 @@ with sync_playwright() as p:
         expect(m.locator('.metrics')).to_contain_text('Unread alerts'); check('%d: unread alerts are shown on Home' % width, True); shot(m, 'f2-home-%d.png' % width)
         check('%d: dashboard is specific to the business activity' % width, m.locator('#simple-view[data-dashboard]').count() == 1 and re.search(r'Your (product|service|business|quotation) dashboard', m.locator('#simple-view').inner_text()) is not None)
         m.get_by_role('button', name='Messages', exact=True).click(); expect(m.get_by_role('heading', name='Messages')).to_be_visible()
-        check('%d: unified inbox offers All, Quotations, Bookings, Questions and Orders' % width, all(m.locator('.segmented button[data-filter=%s]' % f).count() == 1 for f in ('all', 'quote', 'booking', 'question', 'order')) and no_overflow(m)); shot(m, 'f2b-messages-%d.png' % width)
+        check('%d: unified inbox offers All, Quotations, Bookings, Questions and Orders' % width, all(m.locator('.inbox-menu button[data-filter=%s]' % f).count() == 1 for f in ('all', 'quote', 'booking', 'question', 'order')) and no_overflow(m)); shot(m, 'f2b-messages-%d.png' % width)
         m.get_by_role('button', name='More', exact=True).click(); expect(m.get_by_role('heading', name='Business settings')).to_be_visible()
         hub = [b.inner_text() for b in m.locator('#simple-view .more-list button').all()]
         print('DETAIL settings hub', width, hub, 'overflow' if not no_overflow(m) else 'fits', flush=True)

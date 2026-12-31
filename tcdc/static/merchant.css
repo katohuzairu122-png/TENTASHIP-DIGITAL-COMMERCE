@@ -435,3 +435,14 @@ button.r02-row::after{margin-left:auto;flex:none}[dir=rtl] button.r02-row::after
 .admin-console #main:has(#workspace:not([hidden]))>.tcdc-workspace-links{margin:8px 0;padding-bottom:8px}
 .admin-console .admin-toolbar{margin:6px 0}
 .admin-console #admin-role{margin:0}
+
+/* R03I: chat-style message list */
+.pcom-shell .inbox-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.pcom-shell .inbox-head h3{margin:0}
+.pcom-shell .inbox-burger{min-width:44px;min-height:44px;font-size:20px}.pcom-shell .inbox-search{width:100%;box-sizing:border-box;min-height:44px;margin:8px 0}
+.pcom-shell .inbox-menu{display:flex;flex-direction:column;gap:6px;margin:0 0 10px}.pcom-shell .inbox-menu[hidden]{display:none}.pcom-shell .inbox-menu button{min-height:44px;text-align:start}
+.pcom-shell .inbox-list{list-style:none;margin:0;padding:0}.pcom-shell .inbox-row{border-bottom:1px solid rgba(255,255,255,.12)}
+.pcom-shell .inbox-item{display:flex;align-items:center;gap:10px;width:100%;min-height:56px;padding:8px 4px;background:none;border:0;color:inherit;text-align:start;cursor:pointer}
+.pcom-shell .inbox-dot{flex:0 0 10px;height:10px;border-radius:50%;background:transparent}.pcom-shell .inbox-row[data-unread] .inbox-dot{background:#8fb8ff}
+.pcom-shell .inbox-text{flex:1 1 auto;min-width:0;display:flex;flex-direction:column}.pcom-shell .inbox-text b,.pcom-shell .inbox-text small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pcom-shell .inbox-row[data-unread] .inbox-text b{font-weight:700}.pcom-shell .inbox-time{flex:0 0 auto;font-size:12px;opacity:.75}
+.pcom-shell .inbox-body{padding:4px 4px 12px 24px}.pcom-shell .inbox-body[hidden]{display:none}

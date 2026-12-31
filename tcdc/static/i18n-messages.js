@@ -2344,3 +2344,9 @@ TCDC_I18N.messages([
 TCDC_I18N.messages([
 ["Order requests become available once ordering is enabled for your business.","Les demandes de commande seront disponibles une fois la commande activée pour votre entreprise.","ستتوفر طلبات الشراء بعد تفعيل الطلب لنشاطك التجاري."]
 ]);
+TCDC_I18N.messages([
+["Replies stay in the same conversation as the request. No email or text messages are sent.","Les réponses restent dans la même conversation que la demande. Aucun e-mail ni SMS n'est envoyé.","تبقى الردود في نفس محادثة الطلب. لا تُرسل رسائل بريد إلكتروني أو نصية."],
+["Search messages","Rechercher des messages","البحث في الرسائل"],
+["Unread","Non lu","غير مقروءة"],
+["unread on this device","non lu(s) sur cet appareil","غير مقروءة على هذا الجهاز"]
+]);
