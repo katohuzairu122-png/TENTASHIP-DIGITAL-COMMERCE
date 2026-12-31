@@ -13,6 +13,7 @@ import {confirmInstitutionalEnrollment} from './institutional-enrollment-d1.mjs'
 import {startInstitutionalFactor,confirmInstitutionalFactor,loginInstitutional,institutionalSessionStatus,logoutInstitutional,institutionalPublicStatus,activateNamedAuthority,listOwnerAdministrators,changeOwnerAdministrator} from './institutional-mfa-d1.mjs';
 import {revokeConversionConsent} from './quote-conversion-d1.mjs';
 import {quoteCheckout,checkoutOptions} from './quote-checkout-d1.mjs';
+import {getProfileDetails,putProfileDetails,publicProfile,getCatalogueOrder,putCatalogueOrder,listNotices,markNoticeRead,getOrderingPreference,putOrderingPreference} from './profile-extras-d1.mjs';
 import {getContact,putContact,publicContact,publicLinks,guestOrderLinks,shareDeliveryLocation,guestDeliveryLocationStatus,merchantOrderLinks} from './contact-links-d1.mjs';
 import {guestMessages,merchantMessages,guestPostMessage,merchantPostMessage} from './request-messages-d1.mjs';
 import {financeView,changeFinance,checkoutView,changeCheckoutProgress,submitPersonalCheckout,recoverPersonalCheckout,merchantCheckoutSettings} from './checkout-finance-http-d1.mjs';
@@ -285,6 +286,14 @@ function commerceRoute(path,method){
  if(aAnn)return aAnn[1]?(method==='POST'?['POST',['action','expected_revision'],(db,k,d,ip,t)=>TS.changeAnnouncement(db,k,t,aAnn[1],d)]:null):method==='POST'?['POST',['audience','title','body'],(db,k,d,ip,t)=>TS.createAnnouncement(db,k,t,d),201]:['GET',[],(db,k,d,ip,t)=>TS.listAnnouncements(db,k,t)];
  const contactCfg=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/contact$/.exec(path);
  if(contactCfg)return method==='PUT'?['PUT',['expected_revision','whatsapp','show_whatsapp','address','latitude_e6','longitude_e6','show_location'],(db,k,d,ip,t)=>putContact(db,t,contactCfg[1],d)]:['GET',[],(db,k,d,ip,t)=>getContact(db,t,contactCfg[1])];
+ const profileDet=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/profile-details$/.exec(path);
+ if(profileDet)return method==='PUT'?['PUT',['expected_revision','description','accent','map_link'],(db,k,d,ip,t)=>putProfileDetails(db,t,profileDet[1],d)]:['GET',[],(db,k,d,ip,t)=>getProfileDetails(db,t,profileDet[1])];
+ const catOrder=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/catalogue-order$/.exec(path);
+ if(catOrder)return method==='PUT'?['PUT',['order'],(db,k,d,ip,t)=>putCatalogueOrder(db,t,catOrder[1],d)]:['GET',[],(db,k,d,ip,t)=>getCatalogueOrder(db,t,catOrder[1])];
+ const decNotices=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/notices$/.exec(path);
+ if(decNotices)return method==='POST'?['POST',['id'],(db,k,d,ip,t)=>markNoticeRead(db,t,decNotices[1],d)]:['GET',[],(db,k,d,ip,t)=>listNotices(db,t,decNotices[1])];
+ const ordPref=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/ordering-preference$/.exec(path);
+ if(ordPref)return method==='PUT'?['PUT',['expected_revision','wants_orders'],(db,k,d,ip,t)=>putOrderingPreference(db,t,ordPref[1],d)]:['GET',[],(db,k,d,ip,t)=>getOrderingPreference(db,t,ordPref[1])];
  const storeLinks=/^\/api\/v1\/public\/stores\/([a-f0-9]{32})\/contact-links$/.exec(path);
  if(storeLinks)return ['POST',['topic','item_id?'],(db,k,d,ip)=>publicLinks(db,storeLinks[1],d,ip)];
  const orderLinks=/^\/api\/v1\/public\/orders\/([a-f0-9]{32})\/contact-links$/.exec(path);
@@ -457,7 +466,7 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
       const businessName=(await db.prepare("SELECT b.name FROM catalogues c JOIN businesses b ON b.id=c.business_id WHERE c.id=?").bind(snap.id).first())?.name??null;
       const bizId=(await db.prepare("SELECT business_id FROM catalogues WHERE id=?").bind(snap.id).first())?.business_id;
       const trust=bizId?{...(await TS.publicTrust(db,bizId)),business_id:bizId}:null;
-      const html=renderMenuPage({snap:{...snap,entries},kind,id,item,businessName,contact:await publicContact(db,snap.id),trust});
+      const html=renderMenuPage({snap:{...snap,entries},kind,id,item,businessName,contact:await publicContact(db,snap.id),profile:await publicProfile(db,snap.id),trust});
       return new Response(req.method==='HEAD'?null:html,{status:200,headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
     }
     if(url.pathname==='/api/v1/health'){if(!['GET','HEAD'].includes(req.method))return reply(405,{error:'method_not_allowed'},{Allow:'GET, HEAD'});return reply(200,{service:'TCDC',status:'ok'});}
@@ -511,8 +520,8 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(code==='transition_not_allowed')return reply(409,{error:code});
     if(code==='institutional_enrollment_unavailable')return reply(400,{error:'invalid_enrollment'});
     if(['consent_not_revocable','invalid_revision','invalid_request_token'].includes(code))return reply(409,{error:'consent_not_revocable'});
-    if(['invalid_contact','invalid_location','invalid_contact_topic','consent_required'].includes(code))return reply(400,{error:code});
-    if(['contact_stale','contact_unavailable','delivery_location_conflict'].includes(code))return reply(409,{error:code});
+    if(['invalid_contact','invalid_location','invalid_contact_topic','consent_required','invalid_profile','invalid_order','invalid_notice','invalid_preference'].includes(code))return reply(400,{error:code});
+    if(['contact_stale','contact_unavailable','delivery_location_conflict','profile_stale','preference_stale'].includes(code))return reply(409,{error:code});
     if(code==='invalid_message')return reply(400,{error:code});
     if(['message_limit','request_not_open'].includes(code))return reply(409,{error:code});
     if(['invalid_checkout_quote','invalid_fulfilment','invalid_finance_event','invalid_customer_details','invalid_customer_phone','explicit_checkout_consent_required'].includes(code))return reply(400,{error:code});

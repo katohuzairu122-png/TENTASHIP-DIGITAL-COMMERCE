@@ -2430,3 +2430,35 @@ TCDC_I18N.messages([
 TCDC_I18N.messages([
 ["Country code","Code pays","رمز البلد"]
 ]);
+TCDC_I18N.messages([
+["Accent colour","Couleur d'accent","لون التمييز"],
+["Blue","Bleu","أزرق"],
+["Catalogue order saved.","Ordre des catalogues enregistré.","تم حفظ ترتيب الكتالوجات."],
+["Check the description (up to 300 characters) and the map link. Only a Google Maps link starting with https:// is accepted.","Vérifiez la description (300 caractères maximum) et le lien de carte. Seul un lien Google Maps commençant par https:// est accepté.","تحقق من الوصف (حتى 300 حرف) ورابط الخريطة. يُقبل فقط رابط خرائط Google يبدأ بـ https://."],
+["For example: Fresh bread baked every morning.","Par exemple : pain frais cuit chaque matin.","مثال: خبز طازج يُخبز كل صباح."],
+["Google Maps link (optional)","Lien Google Maps (facultatif)","رابط خرائط Google (اختياري)"],
+["Green","Vert","أخضر"],
+["I want to accept order requests","Je souhaite accepter les demandes de commande","أريد قبول طلبات الشراء"],
+["Mark as read","Marquer comme lu","تحديد كمقروء"],
+["New review decisions","Nouvelles décisions de vérification","قرارات مراجعة جديدة"],
+["Orange","Orange","برتقالي"],
+["Paste a link from Google Maps. Customers who open your location get this link. Leave it empty to use the automatic one.","Collez un lien depuis Google Maps. Les clients qui ouvrent votre emplacement reçoivent ce lien. Laissez vide pour utiliser le lien automatique.","الصق رابطًا من خرائط Google. سيحصل العملاء الذين يفتحون موقعك على هذا الرابط. اتركه فارغًا لاستخدام الرابط التلقائي."],
+["Public profile","Profil public","الملف العام"],
+["Public profile saved.","Profil public enregistré.","تم حفظ الملف العام."],
+["Purple","Violet","بنفسجي"],
+["Short description (shown on your menu page)","Courte description (affichée sur votre page de menu)","وصف قصير (يظهر في صفحة قائمتك)"],
+["Teal (default)","Turquoise (par défaut)","تركوازي (افتراضي)"],
+["The catalogue order could not be saved. Reopen this page and try again.","L'ordre des catalogues n'a pas pu être enregistré. Rouvrez cette page et réessayez.","تعذّر حفظ ترتيب الكتالوجات. أعد فتح هذه الصفحة وحاول مجددًا."],
+["The colour is chosen from a ready-made list and used for buttons and filters on your menu page. Your description is shown as plain text.","La couleur est choisie dans une liste prédéfinie et utilisée pour les boutons et filtres de votre page de menu. Votre description est affichée en texte brut.","يُختار اللون من قائمة جاهزة ويُستخدم للأزرار والمرشحات في صفحة قائمتك. يظهر وصفك كنص عادي."],
+["These details changed on another device. Reopen this page and try again.","Ces informations ont changé sur un autre appareil. Rouvrez cette page et réessayez.","تغيّرت هذه التفاصيل على جهاز آخر. أعد فتح هذه الصفحة وحاول مجددًا."],
+["This only records your wish. Order requests can be switched on after your business is approved.","Cela enregistre seulement votre souhait. Les demandes de commande pourront être activées une fois votre entreprise approuvée.","هذا يسجّل رغبتك فقط. يمكن تفعيل طلبات الشراء بعد اعتماد نشاطك التجاري."],
+["This setting changed on another device. Reopen this page and try again.","Ce paramètre a changé sur un autre appareil. Rouvrez cette page et réessayez.","تغيّر هذا الإعداد على جهاز آخر. أعد فتح هذه الصفحة وحاول مجددًا."]
+]);
+TCDC_I18N.errorMessages([
+["invalid_profile","Check the description (up to 300 characters) and the map link. Only a Google Maps link starting with https:// is accepted.","Vérifiez la description (300 caractères maximum) et le lien de carte. Seul un lien Google Maps commençant par https:// est accepté.","تحقق من الوصف (حتى 300 حرف) ورابط الخريطة. يُقبل فقط رابط خرائط Google يبدأ بـ https://."],
+["profile_stale","These details changed on another device. Reopen this page and try again.","Ces informations ont changé sur un autre appareil. Rouvrez cette page et réessayez.","تغيّرت هذه التفاصيل على جهاز آخر. أعد فتح هذه الصفحة وحاول مجددًا."],
+["preference_stale","This setting changed on another device. Reopen this page and try again.","Ce paramètre a changé sur un autre appareil. Rouvrez cette page et réessayez.","تغيّر هذا الإعداد على جهاز آخر. أعد فتح هذه الصفحة وحاول مجددًا."],
+["invalid_order","The catalogue order could not be saved. Reopen this page and try again.","L'ordre des catalogues n'a pas pu être enregistré. Rouvrez cette page et réessayez.","تعذّر حفظ ترتيب الكتالوجات. أعد فتح هذه الصفحة وحاول مجددًا."],
+["invalid_notice","This notice could not be found.","Cet avis est introuvable.","تعذّر العثور على هذا الإشعار."],
+["invalid_preference","The setting could not be saved. Check it and try again.","Le paramètre n'a pas pu être enregistré. Vérifiez-le et réessayez.","تعذّر حفظ الإعداد. تحقق منه وحاول مجددًا."]
+]);

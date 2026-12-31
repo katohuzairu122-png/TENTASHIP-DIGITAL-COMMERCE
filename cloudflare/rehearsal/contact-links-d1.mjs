@@ -74,9 +74,9 @@ export async function putContact(db,token,business,d){
 
 // ---- public projection for the storefront page (owner-chosen visibility only) ----
 export async function publicContact(db,catalogue){
-  const r=await db.prepare("SELECT k.show_whatsapp,k.show_location,k.address_text,k.latitude_e6,k.longitude_e6 FROM catalogues c JOIN business_contacts k ON k.business_id=c.business_id WHERE c.id=? AND c.status='published' AND "+GUARD).bind(catalogue).first();
+  const r=await db.prepare("SELECT k.show_whatsapp,k.show_location,k.address_text,k.latitude_e6,k.longitude_e6,d.map_link FROM catalogues c JOIN business_contacts k ON k.business_id=c.business_id LEFT JOIN business_profile_details d ON d.business_id=c.business_id WHERE c.id=? AND c.status='published' AND "+GUARD).bind(catalogue).first();
   if(!r)return {whatsapp:false,location:null};
-  const loc=r.show_location&&(r.address_text||r.latitude_e6!=null)?{address:r.address_text??'',directions_url:directionsLink(r.latitude_e6,r.longitude_e6,r.address_text),place_url:placeLink(r.latitude_e6,r.longitude_e6,r.address_text)}:null;
+  const loc=r.show_location&&(r.address_text||r.latitude_e6!=null)?{address:r.address_text??'',directions_url:directionsLink(r.latitude_e6,r.longitude_e6,r.address_text),place_url:r.map_link||placeLink(r.latitude_e6,r.longitude_e6,r.address_text)}:null;
   return {whatsapp:!!r.show_whatsapp,location:loc};
 }
 
