@@ -1,0 +1,425 @@
+{
+ "rows": [
+  {
+   "kind": "PASS",
+   "key": "setup",
+   "label": "menu exposes a quote endpoint and version",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "quote-ok",
+   "label": "a normal estimate is accepted",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "quote-tamper",
+   "label": "client-supplied price fields are rejected or ignored; the server total is unchanged",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "quote-zero-qty",
+   "label": "estimate refuses zero qty",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "quote-negative-qty",
+   "label": "estimate refuses negative qty",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "quote-huge-qty",
+   "label": "estimate refuses huge qty",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "quote-fraction-qty",
+   "label": "estimate refuses fraction qty",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "quote-unknown-item",
+   "label": "estimate refuses unknown item",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "quote-duplicate-lines",
+   "label": "estimate refuses duplicate lines",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "quote-stale-version",
+   "label": "estimate refuses stale version",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "quote-no-lines",
+   "label": "estimate refuses no lines",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "quote-string-qty",
+   "label": "estimate refuses string qty",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "NOTE",
+   "key": "checkout-mode",
+   "label": "this storefront returns a checkout block",
+   "ok": true,
+   "detail": "true"
+  },
+  {
+   "kind": "PASS",
+   "key": "order-no-consent",
+   "label": "an order without consent is refused",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "order-bad-amount",
+   "label": "an order whose consent amount was altered is refused",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "order-weak-token",
+   "label": "a short or guessable tracking key is refused",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "order-create",
+   "label": "a valid order is created",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "order-idempotent",
+   "label": "repeating the same submission returns the same order and creates no duplicate",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "order-idem-conflict",
+   "label": "the same key with different content is refused",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "order-no-secret-echo",
+   "label": "the order response never echoes the private tracking key",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "track-ok",
+   "label": "the right key shows the order",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "track-no-key",
+   "label": "tracking refuses no key",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "track-wrong-key",
+   "label": "tracking refuses wrong key",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "track-other-order-key",
+   "label": "tracking refuses other order key",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "track-malformed-key",
+   "label": "tracking refuses malformed key",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "track-guessed-id",
+   "label": "tracking refuses guessed id",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "track-key-in-url",
+   "label": "the private key in a URL query is NOT accepted",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "track-uniform",
+   "label": "wrong key and unknown id give the same status (no order-existence oracle)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "cancel-wrong-key",
+   "label": "cancelling with the wrong key is refused",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "hdr-nosniff-menu",
+   "label": "menu sets X-Content-Type-Options: nosniff",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "hdr-csp-menu",
+   "label": "menu sets a Content-Security-Policy without unsafe-eval",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "hdr-nosniff-track-page",
+   "label": "track-page sets X-Content-Type-Options: nosniff",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "hdr-csp-track-page",
+   "label": "track-page sets a Content-Security-Policy without unsafe-eval",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "hdr-nostore-track-page",
+   "label": "track-page is not cached (no-store)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "hdr-referrer",
+   "label": "track-page sends no referrer (header or meta tag)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "hdr-nosniff-track-api",
+   "label": "track-api sets X-Content-Type-Options: nosniff",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "hdr-nostore-track-api",
+   "label": "track-api is not cached (no-store)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "hdr-nosniff-quote-api",
+   "label": "quote-api sets X-Content-Type-Options: nosniff",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "hdr-nostore-quote-api",
+   "label": "quote-api is not cached (no-store)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "merchant-anon",
+   "label": "merchant order list refuses anonymous callers",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "merchant-bad-token",
+   "label": "merchant order list refuses a made-up token",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "tenant-own-ok",
+   "label": "a second merchant can read their own (empty) order list",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "tenant-list",
+   "label": "another merchant cannot list this business (GET)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "tenant-detail",
+   "label": "another merchant cannot detail this business (GET)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "tenant-accept",
+   "label": "another merchant cannot accept this business (POST)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "tenant-overview",
+   "label": "another merchant cannot overview this business (GET)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "tenant-stock",
+   "label": "another merchant cannot stock this business (GET)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "tenant-catalogues",
+   "label": "another merchant cannot catalogues this business (GET)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "NOTE",
+   "key": "owner-accept",
+   "label": "control: the owner accepts the order",
+   "ok": true,
+   "detail": "200"
+  },
+  {
+   "kind": "PASS",
+   "key": "tenant-finance-control",
+   "label": "control: the same declaration is valid for the owner (proves the request body is well formed)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "NOTE",
+   "key": "finance-view",
+   "label": "owner finance view after both attempts",
+   "ok": true,
+   "detail": "{\"order_id\":\"ce20ce5740104f3aa77cda7945174e83\",\"order_state\":\"accepted\",\"order_revision\":2,\"currency\":\"KWD\",\"minor_unit_digits\":3,\"subtotal_minor\":1500,\"delivery_fee_minor\":0,\"amount_due_minor\":1500,\"unrecorded_amount_due_minor\":1400,\"collectible_amount_minor\":1400,\"declared_received_minor\":100,\"dec"
+  },
+  {
+   "kind": "PASS",
+   "key": "tenant-finance",
+   "label": "another merchant cannot record a payment declaration on this business (refused, and only the owner declaration exists)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "body-oversize",
+   "label": "an oversized public body is refused",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "body-dup-keys",
+   "label": "duplicate JSON keys are refused",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "body-content-type",
+   "label": "a non-JSON content type is refused",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "PASS",
+   "key": "method-get-orders",
+   "label": "GET on the order-creation endpoint is not an order",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "NOTE",
+   "key": "rate-limit-estimate",
+   "label": "60 rapid estimate requests from one loopback client",
+   "ok": true,
+   "detail": "none limited: estimates are read-only calculations and are not throttled by the application"
+  },
+  {
+   "kind": "PASS",
+   "key": "order-rate-limit",
+   "label": "a burst of 40 orders from one client is throttled (HTTP 429 after about 30 per 15 minutes per client address)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "kind": "NOTE",
+   "key": "order-spam",
+   "label": "per-client throttle only",
+   "ok": true,
+   "detail": "25 accepted, 15 limited. The limiter (auth_limits, keyed by client address) does not stop a distributed flood and there is no cap on open unanswered orders per business; edge rate limiting and a per-business cap are not verified or implemented."
+  },
+  {
+   "kind": "NOTE",
+   "key": "browser-storage",
+   "label": "My orders keeps the private key in localStorage when ticked",
+   "ok": true,
+   "detail": "a page-script attack (XSS) could read it; mitigated by escaped output, CSP and the ability to Forget. The box is ticked by default: Owner decision"
+  }
+ ],
+ "failed": 0
+}
