@@ -51,9 +51,9 @@ test('R03 closure screens use the stored data',skip,async t=>{
  await db.prepare("INSERT INTO publication_reviews(id,business_id,kind,status,profile_revision,snapshot,snapshot_sha256,revision,request_hash,submitted_by,created_at) VALUES(?,?,'first_business','pending',1,'{}',?,1,'rh9',?,unixepoch())").bind('9'.repeat(32),biz,'0'.repeat(64),uid).run();
  await db.prepare("UPDATE publication_reviews SET status='corrections',decided_at=unixepoch(),decided_by='op',decision_reason='add a clearer photo' WHERE id=?").bind('9'.repeat(32)).run();
  await page.reload({waitUntil:'domcontentloaded'});await page.waitForSelector('#access',{state:'hidden',timeout:10000}).catch(()=>{});
- // account-wide list shows the decision
+ // account-wide list shows the decision in its kind-specific wording (R04)
  await page.locator('#account-notices').waitFor({timeout:15000});
- await until(async()=>(await page.locator('#account-notices').innerText()).includes('Review decision'));
+ await until(async()=>(await page.locator('#account-notices').innerText()).includes('Corrections requested'));
  await page.getByRole('button',{name:'Open business'}).first().click();
  await page.locator('#simple-nav').waitFor();
  // Home shows the stored decision with a read mark
