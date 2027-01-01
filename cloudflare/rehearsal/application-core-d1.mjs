@@ -31,7 +31,7 @@ import {createGroup,linkCollection,renameEntry,uploadCatalogueImage,cleanupUnref
 import {qrView,createQR,changeQR,resolveQR} from './qr-d1.mjs';
 import {renderMenuPage} from './menu-page-d1.mjs';
 import {annotateProfiles,publicationStatus,submitReview,setEntryState,duplicateEntry,previewMenu,listReviews,readReview,decideReview} from './publication-governance-d1.mjs';
-import {renderCommerce} from './storefront-commerce-d1.mjs';
+import {renderCommerce,orderingOpen} from './storefront-commerce-d1.mjs';
 import {discoverStoreRequests,bookingResources} from './booking-submission-d1.mjs';
 import {requestAlerts} from './request-http-d1.mjs';
 import {attendanceAnalytics} from './booking-attendance-analytics-d1.mjs';
@@ -466,7 +466,8 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
       const businessName=(await db.prepare("SELECT b.name FROM catalogues c JOIN businesses b ON b.id=c.business_id WHERE c.id=?").bind(snap.id).first())?.name??null;
       const bizId=(await db.prepare("SELECT business_id FROM catalogues WHERE id=?").bind(snap.id).first())?.business_id;
       const trust=bizId?{...(await TS.publicTrust(db,bizId)),business_id:bizId}:null;
-      const html=renderMenuPage({snap:{...snap,entries},kind,id,item,businessName,contact:await publicContact(db,snap.id),profile:await publicProfile(db,snap.id),trust});
+      const basket=kind!=='q'&&await orderingOpen(db,snap,kind,id)?(kind==='shop'?{endpoint:'/api/v1/public/pcom/storefront/'+id+'/quote',href:'/shop/'+id+'/checkout'}:{endpoint:'/api/v1/public/commerce/store/'+snap.id+'/quote',href:'/commerce/store/'+snap.id}):null;
+      const html=renderMenuPage({snap:{...snap,entries},kind,id,item,businessName,contact:await publicContact(db,snap.id),profile:await publicProfile(db,snap.id),trust,basket});
       return new Response(req.method==='HEAD'?null:html,{status:200,headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
     }
     if(url.pathname==='/api/v1/health'){if(!['GET','HEAD'].includes(req.method))return reply(405,{error:'method_not_allowed'},{Allow:'GET, HEAD'});return reply(200,{service:'TCDC',status:'ok'});}

@@ -291,6 +291,10 @@ button[aria-busy=true]::after{content:"";display:inline-block;width:.8em;height:
 .menu-store[data-accent=forest]{--r-accent:#8fdc7a}.menu-store[data-accent=ocean]{--r-accent:#6cc4f2}.menu-store[data-accent=plum]{--r-accent:#d9a0f2}.menu-store[data-accent=sunset]{--r-accent:#ffb36b}
 .menu-store .store-about{margin:.25rem 0 0;max-width:46ch;color:var(--r-muted);font-size:.95rem}
 
+/* R01B: direct add-to-basket on the menu; same 44px target as the other card buttons. */
+.menu-store .btn-add{min-height:44px;font-weight:600}
+.menu-store .btn-add.added{outline:2px solid var(--r-accent);outline-offset:2px}
+.menu-store .basket-count{display:inline-block;min-width:1.4em;margin-left:6px;padding:0 6px;border-radius:999px;background:var(--r-accent);color:#06261f;font-size:.8em;line-height:1.5;text-align:center}
 /* R04: global administration switch; preserve the environment label. */
 .tcdc-institutional .admin-top-switch{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .tcdc-institutional .admin-top-switch nav{margin:0;gap:4px}
@@ -300,3 +304,14 @@ button[aria-busy=true]::after{content:"";display:inline-block;width:.8em;height:
 @media(max-width:400px){.tcdc-institutional .admin-top-switch{justify-content:flex-start}}
 .audit-entry{padding:12px 0;border-bottom:1px solid var(--r-line)}
 .audit-entry p{margin:4px 0}.audit-entry details{font-size:.85rem;color:var(--r-muted)}
+
+/* R01G: same-device My orders list. */
+.my-orders{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:8px}
+.my-orders li{display:flex;gap:8px;flex-wrap:wrap}
+.my-orders li button:first-child{flex:1 1 220px;min-height:44px;text-align:left}
+.my-orders li button:last-child{min-height:44px}
+.remember{display:flex;gap:8px;align-items:flex-start;margin:10px 0}
+
+/* R01J: unanswered-order reminder (in-app). */
+.overdue-note{margin:8px 0;padding:10px 12px;border:1px solid #d9a441;border-radius:10px;background:rgba(217,164,65,.12)}
+.record .overdue{font-weight:700;color:#d9a441}
