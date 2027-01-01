@@ -1,0 +1,81 @@
+"""TCDC-CUSTOMER-ORDER-R01 block 1: baseline of the EXISTING customer ordering journey against the Customer Ordering PDD.
+LOCAL synthetic Worker only (scripts/r02/serve.mjs approved seed checkout); loopback only; Chromium/Firefox/WebKit via TCDC_BROWSER.
+Usage: python3 scripts/customer_order_baseline.py <serve-log-file> <outdir>
+Two kinds of result are printed and written to <outdir>/baseline.json:
+  ENGINE  - behaviour the PDD says to REUSE. A failed ENGINE check is a regression and makes the script exit 1.
+  GAP     - PDD expectation observed as not (yet) met. A GAP is a finding, never a failure.
+Timings are single-run loopback measurements of a synthetic page, not production or network performance."""
+import json, os, re, sys, time
+from playwright.sync_api import sync_playwright, expect
+
+log = open(sys.argv[1]).read().splitlines(); out = sys.argv[2]; os.makedirs(out, exist_ok=True)
+world = json.loads(log[0]); base = world['base']; biz = world['business']
+rows = []; timings = {}
+def engine(key, label, ok): rows.append({'kind': 'ENGINE', 'key': key, 'label': label, 'ok': bool(ok)}); print(('PASS ' if ok else 'FAIL ') + 'ENGINE ' + key + ' ' + label)
+def gap(key, label, met, note=''): rows.append({'kind': 'GAP', 'key': key, 'label': label, 'met': bool(met), 'note': note}); print(('MET  ' if met else 'GAP  ') + key + ' ' + label + (' — ' + note if note and not met else ''))
+def ms(t): return int((time.time() - t) * 1000)
+
+with sync_playwright() as p:
+    browser = getattr(p, os.environ.get('TCDC_BROWSER', 'chromium')).launch(**({'executable_path': '/opt/pw-browsers/chromium'} if os.environ.get('TCDC_BROWSER', 'chromium') == 'chromium' else {}))
+    errors = []
+    cust = browser.new_context(viewport={'width': 390, 'height': 844}).new_page(); cust.on('pageerror', lambda e: errors.append(str(e)))
+    api = []; cust.on('request', lambda r: api.append(r.method + ' ' + r.url.replace(base, '')) if '/api/' in r.url else None)
+
+    # R01A/B: discover and the published menu
+    cust.goto(base + '/discover', wait_until='domcontentloaded')
+    gap('R01A-1', 'Discover offers category shortcuts (business cards are not covered: the fixture business is not discovery-listed)', 'Explore categories' in cust.inner_text('body'), 'category shortcut row not found')
+    t = time.time(); cust.goto(base + '/s/coffee-house', wait_until='domcontentloaded'); timings['menu_page_load_ms'] = ms(t)
+    url_menu = cust.url; menu_text = cust.inner_text('body')
+    engine('menu', 'published personal storefront renders items, prices and images', 'Cappuccino' in menu_text and 'KWD 1.500' in menu_text and cust.locator('img').count() >= 1)
+    gap('R01B-1', 'Product cards on the menu page offer a direct add-to-basket action', cust.get_by_role('button', name='Add to basket').count() > 0, 'the menu page only offers View item / Ask availability; adding to a basket happens on the separate compare-and-basket page')
+    gap('R01B-2', 'Product images are lazy-loaded', cust.locator('img').count() > 0 and cust.locator('img[loading=lazy]').count() == cust.locator('img').count())
+    gap('R01B-3', 'Catalogue is paginated or windowed for large collections', 'Load more' in menu_text or cust.locator('[data-page], .pager').count() > 0, 'all published items render in one list; not measured beyond the 4-item seed')
+
+    # R01C/D: basket, estimate, checkout on the checkout route
+    cust.goto(base + '/shop/' + biz + '/checkout', wait_until='domcontentloaded'); checkout_url = cust.url
+    api.clear(); t = time.time(); cust.get_by_role('button', name='Add to basket').first.click(); cust.get_by_role('button', name=re.compile('^Remove')).first.wait_for(timeout=5000); timings['add_to_basket_dom_ms'] = ms(t)
+    engine('basket-local', 'adding to the basket makes no API call (local state)', not api)
+    cust.get_by_role('button', name='Add to basket').nth(1).click() if cust.get_by_role('button', name='Add to basket').count() > 1 else None
+    cust.select_option('#checkout-mode', 'collection')
+    api.clear(); t = time.time(); cust.get_by_role('button', name='Prepare guest checkout estimate').click(); cust.get_by_text('No order placed', exact=False).first.wait_for(timeout=8000); timings['estimate_ms'] = ms(t)
+    engine('estimate', 'server-side estimate is returned without placing an order or reserving stock', 'No stock reserved or payment taken' in cust.inner_text('body') and any('/quote' in a for a in api))
+    cust.fill('#customer-name', 'Synthetic Customer'); cust.fill('#customer-phone', '+256700000000'); cust.check('#checkout-consent')
+    gap('R01D-1', 'Checkout avoids technical wording (no "guest checkout estimate" / "order request")', not re.search(r'estimate|guest checkout|order request', cust.inner_text('body'), re.I), 'labels such as "Prepare guest checkout estimate" and "Submit order request" are visible')
+    api.clear(); t = time.time(); cust.get_by_role('button', name='Submit order request').click(); cust.get_by_text('Private tracking key', exact=False).first.wait_for(timeout=10000); timings['submit_order_ms'] = ms(t)
+    cust.get_by_text('Payment: unrecorded', exact=False).first.wait_for(timeout=8000)
+    engine('order-created', 'one idempotent order is created (submitted, payment unrecorded, cash only)', any('/orders' in a and a.startswith('POST') for a in api) and 'submitted' in cust.inner_text('body') and 'Payment: unrecorded' in cust.inner_text('body'))
+    steps = {'menu': url_menu, 'checkout': cust.url}
+    gap('R01D-2', 'Product, basket, checkout and confirmation are separate addressable pages', len({u.split('?')[0] for u in [url_menu, checkout_url, cust.url]}) >= 4, 'menu is /shop/{id}; basket, estimate, checkout and confirmation all share /shop/{id}/checkout; only tracking is separate')
+    gap('R01D-3', 'Order confirmation shows a private key to save (not only a link)', 'Private tracking key' in cust.inner_text('body'))
+
+    # R01H: tracking page from the same tab
+    t = time.time(); cust.get_by_role('link', name=re.compile('Open your order confirmation')).first.click(); cust.wait_for_load_state('domcontentloaded'); timings['tracking_nav_ms'] = ms(t)
+    cust.get_by_text('Order progress', exact=False).first.wait_for(timeout=8000); track_text = cust.inner_text('body')
+    engine('tracking', 'tracking page opens from the confirmation without re-entering the key in this tab', 'Butter croissant' in track_text or 'submitted' in track_text.lower() or 'Order' in track_text)
+    gap('R01G-1', 'A "My orders" list with Active / Completed / Cancelled is available to the customer', bool(re.search(r'Active|Completed|Cancelled', track_text)) and 'My orders' in track_text, 'tracking is per order and per tab; there is no customer order list (PDD requires an Owner decision on accounts versus same-device list)')
+    gap('R01H-1', 'Tracking shows a step timeline (received, confirmed, preparing, ready, completed)', 'Order progress' in track_text and all(w in track_text for w in ['Order received', 'Confirmed by business', 'Preparing', 'Ready for collection', 'Completed']), 'timeline missing or worded differently')
+
+    # R01I: merchant Orders workspace uses the signed-in business context and accepts the order
+    mer = browser.new_context(viewport={'width': 390, 'height': 844}).new_page(); mer.on('pageerror', lambda e: errors.append(str(e)))
+    mer.goto(base + '/merchant/personal', wait_until='domcontentloaded'); mer.fill('#email', world['email']); mer.fill('#password', world['password']); mer.locator('#email').press('Enter')
+    mer.get_by_role('button', name='Open business').first.click(); mer.locator('#simple-nav').wait_for()
+    t = time.time(); mer.locator('#simple-nav').get_by_role('button', name=re.compile('^Orders')).click(); mer.get_by_role('button', name='Accept order').first.wait_for(timeout=10000); timings['merchant_orders_tab_ms'] = ms(t)
+    visible = mer.inner_text('#simple-view')
+    engine('merchant-orders', 'Orders workspace needs no business ID or session token and filters New / Confirmed / Processing / Completed / Cancelled', all(w in visible for w in ['New (', 'Confirmed (', 'Processing (', 'Completed (', 'Cancelled (']) and mer.locator('input[placeholder*="token" i], input[name*=token i], input[id*="business-id" i], input[id*=session i]').count() == 0)
+    mer.get_by_role('button', name='Accept order').first.click(); mer.get_by_text('Confirmed (1)').first.wait_for(timeout=10000)
+    engine('merchant-accept', 'merchant acceptance moves the order to Confirmed', 'Confirmed (1)' in mer.inner_text('#simple-view'))
+    gap('R01I-1', 'Merchant order cards use plain status wording (no raw state names)', not re.search(r'\brejected\b|\bunrecorded\b', mer.inner_text('#simple-view')), 'raw words such as "rejected", "cancelled" and "Payment: unrecorded" appear on order cards')
+    # customer sees the committed change
+    cust.reload(wait_until='domcontentloaded'); cust.wait_for_timeout(800)
+    engine('customer-sees-accept', 'customer tracking reflects the merchant acceptance', re.search(r'accept|confirm', cust.inner_text('body'), re.I))
+    upd = re.sub(r'\s+', ' ', cust.inner_text('body')); upd = upd[upd.find('Updates'):] if 'Updates' in upd else ''
+    gap('R01J-1', 'Customer sees a dated in-app update entry for the merchant acceptance', bool(re.search(r'accept|confirm', upd, re.I)), 'the tracking page Updates list shows no entry for the acceptance (in-app only is the recommended notification scope)')
+    engine('no-errors', 'no page errors during the whole journey', not errors)
+    cust.screenshot(path=os.path.join(out, 'customer-tracking.png')); mer.screenshot(path=os.path.join(out, 'merchant-orders.png'))
+    browser.close()
+
+json.dump({'browser': os.environ.get('TCDC_BROWSER', 'chromium'), 'timings_ms': timings, 'results': rows}, open(os.path.join(out, 'baseline.json'), 'w'), indent=2)
+print('TIMINGS_MS', json.dumps(timings))
+fails = [r for r in rows if r['kind'] == 'ENGINE' and not r['ok']]
+print('ENGINE %d/%d passed; GAPS %d of %d open' % (sum(1 for r in rows if r['kind'] == 'ENGINE' and r['ok']), sum(1 for r in rows if r['kind'] == 'ENGINE'), sum(1 for r in rows if r['kind'] == 'GAP' and not r['met']), sum(1 for r in rows if r['kind'] == 'GAP')))
+sys.exit(1 if fails else 0)

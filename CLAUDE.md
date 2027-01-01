@@ -453,3 +453,6 @@ See `docs/TCDC-MERCHANT-UX-R03-CLOSURE-0050.md`. Migration 0050 (pinned; preserv
 
 ## Staging re-pin for 0050 (prepared, not executed)
 See `docs/TCDC-STAGING-REPIN-50.md`. The staging pipeline now ends at 50 receipts and accepts ledgers 43, 46–49 or 50. The production pipeline is unchanged (exactly 0001–0049; a 50-migration package is refused). Nothing is run until the R03 work reaches `main`, CI is green and the Owner dispatches the protected staging workflow. Production NO-GO.
+
+## TCDC-CUSTOMER-ORDER-R01 — Customer ordering (provisional; block 1 baseline only, nothing deployed)
+See `docs/TCDC-CUSTOMER-ORDER-R01-BASELINE.md`. Reuse the existing storefront, basket, estimate, order, quotation, booking, tracking and merchant Orders engines; build no parallel ordering, inventory, quotation, scheduling or payment system. `scripts/customer_order_baseline.sh` separates ENGINE checks (regression, exit 1) from PDD GAP observations (never fail). Customers stay account-free; a customer order list, extra merchant roles (cashier, preparation, delivery) and external customer notifications are Owner decisions and must not be added without them. Offline payment only; migrations 0001–0050 unchanged; production NO-GO.
