@@ -1,7 +1,7 @@
 # Release pin for the reviewed 24h Access staging release. Plain KEY=VALUE, sourced by the staging scripts. Contains no secret.
-# Reviewed main merge f3f4a30 (PR #148, administrator console pages); hosted release-package job 163026342988 (run 52678426323) built the bundle twice with identical output, 33 assets and 49 migrations. No migration beyond 0049.
-SOURCE_COMMIT=f3f4a303cda67f4dbf71fd2c04290fc96fa2fdeb
-BUNDLE_SHA256=6e224445b5aaea87b473224f1292be38f0a8121187a6b83e573db89c43c27b93
+# Reviewed main merge 678b774 (PR #168, customer order R02 + migration 0051); hosted release-package job 164521159637 reproduced the Worker bundle twice (identical) and matched the local build. Contains no secrets.
+SOURCE_COMMIT=678b774df9c209fc220bf6c9f343eb077d9c8dec
+BUNDLE_SHA256=5f899a1ffe00d3bec495beb9100862dba0b54f825f4bfcd045f7dc3b8538e76e
 ASSET_COUNT=33
 MIGRATION_0044_SHA256=b3d6b5c7dea699c1e32485a6ebcac27bbce2061c7976ae42dd5e287ad2a33896
 MIGRATION_0045_SHA256=fa0a8b3d7db86eba908f771cacabc4cdeae6b08ab94fbca452c22362f6a59cb1
