@@ -271,3 +271,5 @@
  if(/\/item\/[a-f0-9]{32}$/.test(location.pathname)&&cards.length===1)itemDialog(JSON.parse(cards[0].c.dataset.info),null,null);
  loadConfig();
 })();
+// R02G: language switcher and page translation (fixed interface text only; merchant and customer text is marked data-user and never translated).
+(()=>{const I=window.TCDC_I18N;if(!I)return;const slot=document.getElementById('lang-slot');if(slot)I.mountSwitcher(slot);I.translatePage();})();

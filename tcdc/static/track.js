@@ -10,7 +10,7 @@ function recall(){try{const v=JSON.parse(sessionStorage.getItem(KEY)||'null');re
 async function get(path,secret){const r=await fetch(path,{headers:{Authorization:'Bearer '+secret},cache:'no-store'});return r.ok?r.json():null}
 function paint(d,checkout){
   cur=d;rev=d.revision;$('order-card').hidden=false;$('intro').hidden=true;$('recover').open=false;
-  $('oc-business').textContent=d.business_name||'Your business';$('oc-ref').textContent='Order #'+d.id.slice(0,8).toUpperCase()+' · full reference '+d.id;
+  $('oc-business').textContent=d.business_name||'Your business';{const r=$('oc-ref');r.replaceChildren(el('span','Order #'+d.id.slice(0,8).toUpperCase()),el('span',' · '),el('span','Full reference: '),Object.assign(el('span',d.id),{}));r.lastChild.setAttribute('data-user','');}
   const chip=$('oc-chip');chip.textContent=CHIP[d.state]||d.state.replaceAll('_',' ');chip.className='chip chip-'+d.state;
   const lines=$('oc-lines');lines.replaceChildren();
   for(const l of d.estimate.lines||[]){const li=el('li',null,'oc-line'),pic=el('div',null,'oc-pic');if(l.image){const i=document.createElement('img');i.src=l.image;i.alt=l.name;i.width=64;i.height=64;i.loading='lazy';i.onerror=()=>{i.remove();pic.textContent=(l.name||'?').charAt(0).toUpperCase()};pic.append(i)}else pic.textContent=(l.name||'?').charAt(0).toUpperCase();
