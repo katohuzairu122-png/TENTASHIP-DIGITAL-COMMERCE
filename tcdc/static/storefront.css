@@ -326,3 +326,8 @@ main[data-view="browse"] .v-basket-only,main[data-view="browse"] .v-checkout-onl
 .nav-row a{display:inline-flex;align-items:center;min-height:44px;padding:0 16px}
 .nav-row a.btn{background:#24dca7;color:#081c29;border-radius:10px;font-weight:700;text-decoration:none}
 .nav-row a[aria-disabled="true"]{opacity:.5;pointer-events:none}
+/* R02H: comfortable touch targets for the customer pages and language switch */
+.remember{display:flex;align-items:center;gap:.6rem;min-height:44px}
+.remember input[type=checkbox]{width:22px;height:22px;flex:none}
+.lang-slot{margin:1rem 0}.lang-switch{display:flex;align-items:center;gap:.6rem}
+.lang-switch select{min-height:44px;padding:.4rem .6rem}
