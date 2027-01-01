@@ -72,7 +72,7 @@ with sync_playwright() as p:
     mine_text = tab2.inner_text('body'); gap('R01G-1', 'A "My orders" list with Active / Completed / Cancelled is available to the customer', 'Active (1)' in mine_text and 'Coffee' in mine_text, 'there is no customer order list on this device')
     tab2.locator('#mine-groups ul.my-orders li button').first.click(); tab2.get_by_text('Order progress', exact=False).first.wait_for(timeout=8000)
     engine('my-orders-open', 'opening an order from My orders shows its timeline without re-entering the key', 'Order received' in tab2.inner_text('body'))
-    tab2.once('dialog', lambda d: d.accept()); tab2.get_by_role('button', name='Forget all orders on this device').click(); tab2.wait_for_timeout(500)
+    tab2.once('dialog', lambda d: d.accept()); tab2.get_by_role('button', name='Forget all orders on this device').click(); tab2.locator('#mine').wait_for(state='hidden', timeout=5000)
     engine('my-orders-forget', 'Forget removes the device list', tab2.evaluate("localStorage.getItem('tcdc-my-orders')") in ('[]', None) and tab2.locator('#mine').is_hidden())
     tab2.close()
     gap('R01H-1', 'Tracking shows a step timeline (received, confirmed, preparing, ready, completed)', 'Order progress' in track_text and all(w in track_text for w in ['Order received', 'Confirmed by business', 'Preparing', 'Ready for collection', 'Completed']), 'timeline missing or worded differently')
