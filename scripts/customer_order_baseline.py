@@ -79,6 +79,12 @@ with sync_playwright() as p:
     t = time.time(); mer.locator('#simple-nav').get_by_role('button', name=re.compile('^Orders')).click(); mer.get_by_role('button', name='Accept order').first.wait_for(timeout=10000); timings['merchant_orders_tab_ms'] = ms(t)
     visible = mer.inner_text('#simple-view')
     engine('merchant-orders', 'Orders workspace needs no business ID or session token and filters New / Confirmed / Processing / Completed / Cancelled', all(w in visible for w in ['New (', 'Confirmed (', 'Processing (', 'Completed (', 'Cancelled (']) and mer.locator('input[placeholder*="token" i], input[name*=token i], input[id*="business-id" i], input[id*=session i]').count() == 0)
+    # R01J block 5: unanswered-order reminder. Age is derived at read time; the clock is moved forward in the page to prove the 30 minute rule without waiting.
+    engine('order-waiting-age', 'a new order shows how long it has waited for an answer', 'Waiting for your answer' in mer.inner_text('#simple-view') and 'New orders waiting over 30 minutes' not in mer.inner_text('#simple-view'))
+    mer.evaluate("(()=>{const n=Date.now.bind(Date);Date.now=()=>n()+31*60000})()"); mer.get_by_role('button', name='Refresh now').click(); mer.get_by_text('New orders waiting over 30 minutes', exact=False).first.wait_for(timeout=10000)
+    mer.get_by_text('Please reply soon', exact=False).first.wait_for(timeout=10000)
+    late = mer.inner_text('#simple-view'); engine('order-overdue-reminder', 'an order unanswered for over 30 minutes raises an in-app reminder and says nothing is sent by email, SMS or push', 'Please reply soon' in late and 'does not send email, SMS or push' in late)
+    mer.evaluate("(()=>{const n=Date.now.bind(Date);Date.now=()=>n()-31*60000})()")
     mer.get_by_role('button', name='Accept order').first.click(); mer.get_by_text('Confirmed (1)').first.wait_for(timeout=10000)
     engine('merchant-accept', 'merchant acceptance moves the order to Confirmed', 'Confirmed (1)' in mer.inner_text('#simple-view'))
     gap('R01I-1', 'Merchant order cards use plain status wording (no raw state names)', not re.search(r'\brejected\b|\bunrecorded\b', mer.inner_text('#simple-view')), 'raw words such as "rejected", "cancelled" and "Payment: unrecorded" appear on order cards')
@@ -87,6 +93,11 @@ with sync_playwright() as p:
     engine('customer-sees-accept', 'customer tracking reflects the merchant acceptance', re.search(r'accept|confirm', cust.inner_text('body'), re.I))
     upd = re.sub(r'\s+', ' ', cust.inner_text('body')); upd = upd[upd.find('Updates'):] if 'Updates' in upd else ''
     gap('R01J-1', 'Customer sees a dated in-app update entry for the merchant acceptance', bool(re.search(r'accept|confirm', upd, re.I)), 'the tracking page Updates list shows no entry for the acceptance (in-app only is the recommended notification scope)')
+    # R01J: the device list flags an order whose status changed since the customer last looked. The list was forgotten above, so rebuild one entry as it would have been saved at order time (status 'submitted').
+    sess = json.loads(cust.evaluate("sessionStorage.getItem('tcdc-order-track')")); tab3 = cust.context.new_page(); tab3.on('pageerror', lambda e: errors.append(str(e))); tab3.goto(base + '/track-order', wait_until='domcontentloaded')
+    tab3.evaluate("(o)=>{sessionStorage.clear();localStorage.setItem('tcdc-my-orders',JSON.stringify([{id:o.id,secret:o.secret,ts:Date.now(),seen:'submitted'}]))}", sess); tab3.reload(wait_until='domcontentloaded')
+    tab3.get_by_text('Status updated', exact=False).first.wait_for(timeout=8000); engine('my-orders-updated', 'My orders flags an order whose status changed since it was last opened', 'Status updated' in tab3.inner_text('#mine-groups'))
+    tab3.close()
     engine('no-errors', 'no page errors during the whole journey', not errors)
     cust.screenshot(path=os.path.join(out, 'customer-tracking.png')); mer.screenshot(path=os.path.join(out, 'merchant-orders.png'))
     browser.close()

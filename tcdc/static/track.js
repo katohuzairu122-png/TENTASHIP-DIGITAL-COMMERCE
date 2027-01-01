@@ -30,7 +30,7 @@ async function load(id,secret,cancel=false){
     if(!r.ok)throw Error('Order unavailable or cancellation not allowed. Refresh status.');
     remember(id,secret);const full=cancel?await get('/api/v1/public/orders/'+id,secret):d;
     const checkout=await get('/api/v1/public/orders/'+id+'/pcom-checkout',secret);
-    paint(full||d,checkout);
+    paint(full||d,checkout);markSeen(id,(full||d).state);
     const al=await get('/api/v1/public/orders/'+id+'/alerts',secret),ul=$('alerts');ul.replaceChildren(...((al?.items)||[]).map(a=>el('li',(a.kind==='order'?'Order ':a.kind.replaceAll('_',' ')+': ')+(CHIP[a.state]||a.state.replaceAll('_',' ')).toLowerCase()+' · '+new Date(a.due_at*1000).toLocaleString())));
     const c=await fetch('/api/v1/public/orders/'+id+'/contact-links',{method:'POST',headers:{Authorization:'Bearer '+secret,'Content-Type':'application/json'},body:'{"topic":"order_reference"}'}).then(x=>x.ok?x.json():null).catch(()=>null);
     if(c?.url&&/^https:\/\/wa\.me\//.test(c.url)){const a=$('oc-contact');a.href=c.url;a.hidden=false}
@@ -57,13 +57,15 @@ $('receipt-btn').onclick=async()=>{const v=recall();if(!v)return;const r=await g
 const MINE='tcdc-my-orders',GROUPS=[['Active',['submitted','accepted','in_progress','ready']],['Completed',['fulfilled']],['Cancelled or declined',['rejected','cancelled']]];
 function mineList(){try{const l=JSON.parse(localStorage.getItem(MINE)||'[]');return Array.isArray(l)?l.filter(x=>x&&/^[a-f0-9]{32}$/.test(x.id)&&/^[a-f0-9]{64}$/.test(x.secret)).slice(0,20):[]}catch{return[]}}
 function mineSave(l){try{localStorage.setItem(MINE,JSON.stringify(l))}catch{}}
+// R01J: remember the last status the customer actually looked at, so the list can flag an order whose status changed since then (in-app only).
+function markSeen(id,state){const l=mineList();const x=l.find(y=>y.id===id);if(x&&x.seen!==state){x.seen=state;mineSave(l)}}
 async function mineStatus(x){try{const r=await fetch('/api/v1/public/orders/'+x.id,{headers:{Authorization:'Bearer '+x.secret},cache:'no-store'});return r.ok?await r.json():null}catch{return undefined}}
 async function paintMine(){
   const list=mineList(),box=$('mine');box.hidden=!list.length;if(!list.length)return;const g=$('mine-groups');g.replaceChildren(el('p','Loading your orders…','note'));
   const rows=[];for(let i=0;i<list.length;i+=4)rows.push(...await Promise.all(list.slice(i,i+4).map(async x=>({x,d:await mineStatus(x)}))));
   g.replaceChildren();
   for(const [title,states] of GROUPS){const part=rows.filter(r=>r.d&&states.includes(r.d.state));if(!part.length)continue;g.append(el('h3',title+' ('+part.length+')'));const ul=el('ul',null,'my-orders');
-    for(const {x,d} of part){const li=el('li'),b=el('button',(d.business_name||'Your business')+' · #'+d.id.slice(0,8).toUpperCase()+' · '+(CHIP[d.state]||d.state)),rm=el('button','Remove');b.type=rm.type='button';rm.setAttribute('aria-label','Remove order '+d.id.slice(0,8).toUpperCase()+' from this device');
+    for(const {x,d} of part){const li=el('li'),b=el('button',(d.business_name||'Your business')+' · #'+d.id.slice(0,8).toUpperCase()+' · '+(CHIP[d.state]||d.state)+(x.seen&&x.seen!==d.state&&!(recall()&&recall().id===x.id)?' · Status updated':'')),rm=el('button','Remove');b.type=rm.type='button';rm.setAttribute('aria-label','Remove order '+d.id.slice(0,8).toUpperCase()+' from this device');
       b.onclick=()=>{remember(x.id,x.secret);cur=null;load(x.id,x.secret);window.scrollTo({top:0,behavior:'smooth'})};rm.onclick=()=>{mineSave(mineList().filter(y=>y.id!==x.id));paintMine()};li.append(b,rm);ul.append(li)}g.append(ul)}
   const gone=rows.filter(r=>r.d===null);if(gone.length){g.append(el('h3','No longer available ('+gone.length+')'));const ul=el('ul',null,'my-orders');for(const {x} of gone){const li=el('li'),rm=el('button','Remove #'+x.id.slice(0,8).toUpperCase()+' from this device');rm.type='button';rm.onclick=()=>{mineSave(mineList().filter(y=>y.id!==x.id));paintMine()};li.append(rm);ul.append(li)}g.append(ul)}
   if(rows.some(r=>r.d===undefined))g.append(el('p','Some orders could not be checked because there is no connection.','note'));
