@@ -21,6 +21,8 @@ for b in "env.DB (tentaship-commerce-db-staging)" "env.MEDIA (tentaship-commerce
 if [ "${TCDC_PILOT_EMAIL_ENABLED:-}" = true ]; then
   for b in env.EMAIL TCDC_EMAIL_MODE TCDC_PILOT_EMAIL_RECIPIENTS; do grep -qF "$b" "$RUN_DIR/dry-run.log" || die "pilot email binding missing in dry run"; done
 fi
+if [ "${TCDC_EMAIL_NOTIFICATIONS_ENABLED:-}" = true ]; then grep -qF TCDC_EMAIL_NOTIFICATIONS_ENABLED "$RUN_DIR/dry-run.log" || die "email notification variable missing in the dry run"; fi
+if [ "${TCDC_PUSH_ENABLED:-}" = true ]; then for b in TCDC_PUSH_ENABLED TCDC_VAPID_PUBLIC_KEY TCDC_VAPID_SUBJECT; do grep -qF "$b" "$RUN_DIR/dry-run.log" || die "push variable $b missing in the dry run"; done; fi
 if [ "${TCDC_RESEND_EMAIL_ENABLED:-}" = true ]; then
   for b in TCDC_EMAIL_MODE TCDC_EMAIL_FROM TCDC_PUBLIC_ORIGIN; do grep -qF "$b" "$RUN_DIR/dry-run.log" || die "resend variable $b missing in the dry run"; done
   ! grep -qF "env.EMAIL" "$RUN_DIR/dry-run.log" || die "resend must not be combined with the Cloudflare email binding"
@@ -33,5 +35,8 @@ node "$HERE/d1json.mjs" "$RUN_DIR/secrets.out" secretnames >"$RUN_DIR/SECRET_NAM
 if [ "${TCDC_RESEND_EMAIL_ENABLED:-}" = true ]; then
   # Fail closed: the provider is only enabled when the Worker already holds its own API key (names only; values are never read).
   case " $(cat "$RUN_DIR/SECRET_NAMES") " in *" TCDC_RESEND_API_KEY "*) ok "resend: TCDC_RESEND_API_KEY exists on the Worker (name only)";; *) die "resend is enabled but the Worker has no TCDC_RESEND_API_KEY secret; the Owner must add it first";; esac
+fi
+if [ "${TCDC_PUSH_ENABLED:-}" = true ]; then
+  case " $(cat "$RUN_DIR/SECRET_NAMES") " in *" TCDC_VAPID_PRIVATE_JWK "*) ok "push: TCDC_VAPID_PRIVATE_JWK exists on the Worker (name only)";; *) die "push is enabled but the Worker has no TCDC_VAPID_PRIVATE_JWK secret; the Owner must add it first";; esac
 fi
 ok "existing Worker secrets recorded by name: $(wc -w <"$RUN_DIR/SECRET_NAMES" | tr -d ' ') (values are never read)"; touch "$RUN_DIR/deploy.ready"

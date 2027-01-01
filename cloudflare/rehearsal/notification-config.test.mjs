@@ -1,0 +1,9 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {configureNotifications} from '../../scripts/notification-config/config.mjs';
+const KEY='B'+'A'.repeat(86);
+const base=()=>({vars:{TCDC_RUNTIME:'restricted-staging-v1',TCDC_EMAIL_MODE:'resend'}});
+test('everything stays off by default',()=>{const c=base();assert.deepEqual(configureNotifications(c,{}),{email:false,push:false});assert.deepEqual(Object.keys(c.vars).sort(),['TCDC_EMAIL_MODE','TCDC_RUNTIME']);});
+test('email notifications need the resend mailer',()=>{const c={vars:{TCDC_RUNTIME:'restricted-staging-v1'}};assert.throws(()=>configureNotifications(c,{TCDC_EMAIL_NOTIFICATIONS_ENABLED:'true'}));const d=base();assert.equal(configureNotifications(d,{TCDC_EMAIL_NOTIFICATIONS_ENABLED:'true'}).email,true);assert.equal(d.vars.TCDC_EMAIL_NOTIFICATIONS_ENABLED,'true');});
+test('push needs a well-formed public key and only writes non-secret variables',()=>{assert.throws(()=>configureNotifications(base(),{TCDC_PUSH_ENABLED:'true'}));assert.throws(()=>configureNotifications(base(),{TCDC_PUSH_ENABLED:'true',TCDC_VAPID_PUBLIC_KEY:'short'}));const c=base();assert.equal(configureNotifications(c,{TCDC_PUSH_ENABLED:'true',TCDC_VAPID_PUBLIC_KEY:KEY,TCDC_VAPID_PRIVATE_JWK:'{"d":"x"}'}).push,true);assert.ok(!JSON.stringify(c).includes('"d"'));assert.equal(c.vars.TCDC_VAPID_SUBJECT,'https://commerce-staging.tentaship.com');});
+test('SMS is refused and odd flag values are rejected',()=>{assert.throws(()=>configureNotifications(base(),{TCDC_SMS_ENABLED:'true'}),/not authorized/);assert.throws(()=>configureNotifications(base(),{TCDC_PUSH_ENABLED:'yes'}));});
+test('push is not available outside restricted staging',()=>{const c={vars:{TCDC_RUNTIME:'public-production-v1'}};assert.throws(()=>configureNotifications(c,{TCDC_PUSH_ENABLED:'true',TCDC_VAPID_PUBLIC_KEY:KEY}));});

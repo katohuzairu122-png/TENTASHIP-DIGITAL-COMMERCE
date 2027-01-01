@@ -787,7 +787,7 @@ async function menuView(root,x){
  const bound=sf.configured&&sf.catalogue_id===catId,target=bound?sf.path:'/store/'+catId,liveIds=bound&&sf.public?new Set(sf.items.map(i=>i.id)):null;
  perspectiveBar(root,'manage');
  root.append(node('h3',L('Your menu')),node('p',live?L('Your menu is live. Customers can browse it without an account.'):L('Your menu is not published yet. Customers cannot see it.')),countsLine(productCounts(d.draft.entries,liveIds),Boolean(liveIds)));
- if(bound&&sf.public)shareCard(root,{full:new URL(sf.alias_path||sf.path,window.location.origin).href,target:sf.path,url});
+ if(bound&&sf.public)shareCard(root,{full:new URL(sf.business_link_path||sf.alias_path||sf.path,window.location.origin).href,target:sf.path,url});
  else if(live){const a=node('a',L('Preview customer menu'));a.href=target;a.target='_blank';a.rel='noopener';root.append(a);const full=new URL(target,window.location.origin).href,inp=field(root,L('Shareable menu link'),full);inp.readOnly=true;action(root,L('Copy link'),async()=>{if(!navigator.clipboard)throw Error(L('Select and copy the displayed address.'));await navigator.clipboard.writeText(full);status(L('Link copied.'));});}
  if(!bound)root.append(node('p',L('For a permanent short link and QR code, reserve a storefront address in Catalogue › Publishing and storefront settings.')),(()=>{const b=node('button',L('Set up your business link'));b.type='button';b.onclick=()=>{advOpen=true;tab='catalogue';editing='';run(renderSimple);};return b;})());
  await storedNotices(root,url);if(pub)decisionNotices(root,pub);

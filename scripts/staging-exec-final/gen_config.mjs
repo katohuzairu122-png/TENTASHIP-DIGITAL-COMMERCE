@@ -6,6 +6,7 @@ import {readFileSync,writeFileSync,mkdirSync,copyFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {configurePilotEmail} from '../pilot-email/config.mjs';
 import {configureResendEmail} from '../resend-email/config.mjs';
+import {configureNotifications} from '../notification-config/config.mjs';
 const [src,out,bundle]=process.argv.slice(2);
 const ns=process.env.TCDC_NAMESPACE||'',aud=process.env.TCDC_ACCESS_AUD||'';
 if(!src||!out||!bundle||!/^[a-f0-9]{32}$/.test(ns)||!/^[A-Za-z0-9._-]{16,128}$/.test(aud)){console.error('usage/format error: need dirs, bundle, TCDC_NAMESPACE (32 hex), TCDC_ACCESS_AUD');process.exit(2)}
@@ -26,5 +27,6 @@ const cfg={name:w.name,main:'./worker/index.mjs',no_bundle:true,compatibility_da
  triggers:{crons:[]},observability:{enabled:false}};
 try{configurePilotEmail(cfg,process.env,src);}catch{console.error('STOP: invalid pilot email configuration');process.exit(2);}
 try{configureResendEmail(cfg,process.env);}catch{console.error('STOP: invalid resend email configuration');process.exit(2);}
+try{configureNotifications(cfg,process.env);}catch(e){console.error('STOP: invalid notification configuration: '+e.message);process.exit(2);}
 writeFileSync(join(out,'wrangler.jsonc'),JSON.stringify(cfg,null,1)+'\n');
 console.log(allowed.length+' assets; config written (no secrets, no routes)');

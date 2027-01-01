@@ -365,3 +365,4 @@ main[data-view="basket"] .nav-row a:not(.btn){justify-self:center}main[data-view
 main[data-view="checkout"] .bk-qty,main[data-view="checkout"] #clear{display:none}
 main[data-view="checkout"] .bk-row{padding:8px}
 
+.order-now{background:var(--mint,#3ad7b6);color:#062b24;border:0;border-radius:999px;padding:10px 18px;font-weight:700;text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
