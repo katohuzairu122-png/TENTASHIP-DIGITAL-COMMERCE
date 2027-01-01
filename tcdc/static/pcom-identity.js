@@ -147,11 +147,17 @@ async function decodePhoto(file){
  }catch(e){URL.revokeObjectURL(url);throw e;}
 }
 // R02B: a <=320 px companion thumbnail (same format preference, <=64 KiB) travels with the picture; it is looked up by the picture's base64 string.
-const THUMBS=new Map();
+const THUMBS=new Map();const type_of=b=>b&&b.type;
 async function makeThumb(canvas,key){
  try{const f=Math.min(1,320/canvas.width,320/canvas.height),t=node('canvas');t.width=Math.max(1,Math.floor(canvas.width*f));t.height=Math.max(1,Math.floor(canvas.height*f));t.getContext('2d',{alpha:false}).drawImage(canvas,0,0,t.width,t.height);
   for(const [type,q] of [['image/webp',0.75],['image/jpeg',0.78]]){const blob=await new Promise(r=>t.toBlob(r,type,q));if(blob&&blob.type===type&&blob.size<=60*1024){THUMBS.set(key,await imageData(blob));if(THUMBS.size>40)THUMBS.delete(THUMBS.keys().next().value);return;}}
  }catch{/* no thumbnail: the full picture is used */}
+}
+// A server that only accepts PNG (the local Python fallback) refuses WebP/JPEG; keep a lazy PNG of the same picture and retry once with it (no thumbnail).
+const PNG_FALLBACK=new Map();
+async function postPicture(url,getRev,name,b64){
+ try{return await api(url,'POST',uploadBody(await getRev(),name,b64));}
+ catch(e){const f=PNG_FALLBACK.get(b64);if(!f||!/upload|raster|image/i.test(String(e&&e.message)))throw e;const png=await f();if(!png)throw e;return api(url,'POST',{expected_revision:await getRev(),alt:name,base64:png});}
 }
 const uploadBody=(rev,name,b64)=>({expected_revision:rev,alt:name,base64:b64,...(THUMBS.has(b64)?{thumbnail_base64:THUMBS.get(b64)}:{})});
 // Decode supported raster formats in the browser and send a metadata-free bounded WebP, JPEG or PNG.
@@ -177,7 +183,7 @@ async function browserPhoto(file){
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,type,q));
     if(blob&&blob.type===type&&blob.size<=480*1024){out=blob;break;}
    }
-   if(out){const data=await imageData(out);await makeThumb(canvas,data);return data;}
+   if(out){const data=await imageData(out);await makeThumb(canvas,data);if(type_of(out)!=='image/png')PNG_FALLBACK.set(data,async()=>{let f=1;for(let i=0;i<14;i++){const c=node('canvas');c.width=Math.max(1,Math.floor(canvas.width*f));c.height=Math.max(1,Math.floor(canvas.height*f));c.getContext('2d',{alpha:false}).drawImage(canvas,0,0,c.width,c.height);const png=await new Promise(r=>c.toBlob(r,'image/png'));if(png&&png.size<=480*1024)return imageData(png);f*=0.85;}return null;});if(PNG_FALLBACK.size>10)PNG_FALLBACK.delete(PNG_FALLBACK.keys().next().value);return data;}
    scale*=0.85;
   }
   throw Error(L('The converted photo is too large. Select a smaller photo.'));
@@ -252,7 +258,7 @@ async function replacePicture(path,id,name,b64){
  let cur=await freshEntry(path,id);if(!cur.entry)throw Error('not_found');
  const before=(cur.entry.details?.media||[]).length;
  if(before>=PHOTO_LIMIT)throw Error('entry_media_limit');
- await api(path+'/entries/'+id+'/images','POST',uploadBody(cur.revision,name,b64));
+ await postPicture(path+'/entries/'+id+'/images',()=>cur.revision,name,b64);
  cur=await freshEntry(path,id);const media=cur.entry.details?.media||[];
  const added=media[media.length-1],rest=media.slice(0,-1),next=[added,...rest.slice(before?1:0)];
  if(next.length!==media.length||next[0]!==media[0])await putDetails(path,id,cur.revision,cur.entry.details,{media:next});
@@ -261,7 +267,7 @@ async function replacePicture(path,id,name,b64){
 async function addPhoto(path,id,name,b64){
  const cur=await freshEntry(path,id);if(!cur.entry)throw Error('not_found');
  if((cur.entry.details?.media||[]).length>=PHOTO_LIMIT)throw Error('entry_media_limit');
- await api(path+'/entries/'+id+'/images','POST',uploadBody(cur.revision,name,b64));
+ await postPicture(path+'/entries/'+id+'/images',()=>cur.revision,name,b64);
 }
 // Product photos screen: cover first, reorder, replace description, remove, add from gallery or camera with per-file progress.
 // Reordering, alt text and removal are one validated PUT of references that already exist; removal detaches the photo from the draft only
@@ -429,7 +435,7 @@ function productEditor(root,x,entry){
     if(!path){stage=L('creating your catalogue');const c=await api(url+'/catalogues','POST',{name:L('My products')});catId=c.id;path=url+'/catalogues/'+c.id;}
     id=(await api(path+'/entries','POST',{name:nm,kind:kind.value})).id;
     stage=L('saving details');await putDetails(path,id,await rev(),{},changes({}));
-    if(b64){stage=L('saving the picture');await api(path+'/entries/'+id+'/images','POST',uploadBody(await rev(),nm,b64));}
+    if(b64){stage=L('saving the picture');await postPicture(path+'/entries/'+id+'/images',rev,nm,b64);}
     if(onHand!==null){stage=L('setting the stock quantity');const locs=await api(url+'/pcom/locations'),loc=locs.items.find(l=>l.is_default)||locs.items[0];if(!loc)throw Error('not_found');await api(url+'/branches/'+loc.id+'/inventory','POST',{catalogue_id:catId,entry_id:id,on_hand:onHand,threshold:0});}
    }else{
     let c=await freshEntry(path,id);if(!c.entry)throw Error('not_found');
