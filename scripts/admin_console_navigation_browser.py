@@ -7,6 +7,7 @@ trust=[dict(id=b['id'],name=b['name'],live=False,governance_state='normal',verif
 def handler(route):
     req=route.request
     path=req.url.split('admin.example.test',1)[-1].split('?')[0]
+    if req.method=='GET' and path.startswith('/api/'):state['reads']=state.get('reads',0)+1
     if path.startswith('/platform/governance'): return route.fulfill(status=200,content_type='text/html',body=(root/'governance.html').read_text())
     if path.startswith('/platform'): return route.fulfill(status=200,content_type='text/html',body=(root/'platform.html').read_text())
     if path.startswith('/assets/'):
@@ -80,6 +81,13 @@ with sync_playwright() as pw:
     p.go_back();expect(p.locator('#profile-centre')).to_be_visible();p.go_forward()
     expect(p.locator('#business-governance')).to_be_visible()
     expect(p.locator('#trust-centre')).to_be_hidden()
+    # Navigating between already-loaded workspaces must not perform fresh network reads.
+    reads=state.get('reads',0); timing=[]
+    for target in ('review-centre','trust-centre','business-governance'):
+        started=time.perf_counter();go(target);expect(p.locator('#'+target)).to_be_visible()
+        timing.append(round((time.perf_counter()-started)*1000,1))
+    assert state.get('reads',0)==reads,'workspace navigation unexpectedly made API calls'
+    print('Synthetic admin click-to-visible (ms; includes Playwright overhead):',timing,flush=True)
     p.locator('#business-search').fill('salon')
     expect(p.locator('#businesses article')).to_have_count(2)
     expect(p.locator('#businesses article').filter(has_text='Synthetic Bakery')).to_be_hidden()

@@ -2465,3 +2465,6 @@ TCDC_I18N.errorMessages([
 
 // R04: keep the badge distinct from publication approval.
 TCDC_I18N.messages([["Business verification","Vérification de l'entreprise","التحقق من النشاط التجاري"],["Publication approval","Approbation de la publication","الموافقة على النشر"],["Verified","Vérifié","تم التحقق"],["Badge revoked","Badge révoqué","تم إلغاء الشارة"],["Not yet verified","Pas encore vérifié","لم يتم التحقق بعد"],["Verification unavailable","Vérification indisponible","التحقق غير متاح"]]);
+
+// R04 approval notification wording.
+TCDC_I18N.messages([["Your business has been approved. Submit your first menu for approval before going live.","Votre entreprise a été approuvée. Soumettez votre premier menu pour approbation avant la mise en ligne.","تمت الموافقة على نشاطك التجاري. أرسل قائمتك الأولى للموافقة عليها قبل النشر."],["Your first menu has been approved. Check publication status and publish when ready.","Votre premier menu a été approuvé. Vérifiez le statut de publication et publiez quand vous êtes prêt.","تمت الموافقة على قائمتك الأولى. تحقق من حالة النشر وانشرها عندما تكون جاهزًا."],["Your business category change has been approved.","Le changement de catégorie de votre entreprise a été approuvé.","تمت الموافقة على تغيير فئة نشاطك التجاري."]]);
