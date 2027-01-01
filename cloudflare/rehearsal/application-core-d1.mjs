@@ -52,6 +52,7 @@ import {
 } from './discovery-d1.mjs';
 
 import {imageMime} from './image-formats.mjs';
+import {getOrderLimit,putOrderLimit} from './order-limits-d1.mjs';
 import {downloadStorefrontQR}
 from './storefront-qr-d1.mjs';
 
@@ -289,6 +290,8 @@ function commerceRoute(path,method){
  if(contactCfg)return method==='PUT'?['PUT',['expected_revision','whatsapp','show_whatsapp','address','latitude_e6','longitude_e6','show_location'],(db,k,d,ip,t)=>putContact(db,t,contactCfg[1],d)]:['GET',[],(db,k,d,ip,t)=>getContact(db,t,contactCfg[1])];
  const profileDet=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/profile-details$/.exec(path);
  if(profileDet)return method==='PUT'?['PUT',['expected_revision','description','accent','map_link'],(db,k,d,ip,t)=>putProfileDetails(db,t,profileDet[1],d)]:['GET',[],(db,k,d,ip,t)=>getProfileDetails(db,t,profileDet[1])];
+ const ordLimit=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/order-limit$/.exec(path);
+ if(ordLimit)return method==='PUT'?['PUT',['open_limit','expected_revision'],(db,k,d,ip,t)=>putOrderLimit(db,t,ordLimit[1],d)]:['GET',[],(db,k,d,ip,t)=>getOrderLimit(db,t,ordLimit[1])];
  const catOrder=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/catalogue-order$/.exec(path);
  if(catOrder)return method==='PUT'?['PUT',['order'],(db,k,d,ip,t)=>putCatalogueOrder(db,t,catOrder[1],d)]:['GET',[],(db,k,d,ip,t)=>getCatalogueOrder(db,t,catOrder[1])];
  const decNotices=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/notices$/.exec(path);
@@ -506,6 +509,9 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
   }catch(e){
     if(e instanceof HttpFault)return reply(e.status,{error:e.message});
     const code=e?.message;
+    if(code==='open_order_limit')return reply(429,{error:'business_busy',message:'This business has reached the number of open orders it can handle right now. Please try again a little later.',retry:true});
+    if(['invalid_order_limit'].includes(code))return reply(400,{error:code});
+    if(code==='order_limit_stale')return reply(409,{error:code});
     if(code==='quote_unavailable_or_stale')return reply(409,{error:code});
     if(code==='invalid_counteroffer')return reply(400,{error:code});
     if(['invalid_currency','invalid_reconciliation'].includes(code))return reply(400,{error:code});

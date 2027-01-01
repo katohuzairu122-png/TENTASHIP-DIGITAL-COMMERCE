@@ -74,6 +74,9 @@ async function submit(db,key,d,ip,checkout){
   const fp=sha(canon(checkout?['pcom_checkout',key,payload]:['store',key,order]));
   await limitRequests(db,'order-submit:'+trustedOrigin(ip),30);
   const old=await existing(db,hash,fp);if(old)return old;
+  // R02F distributed-abuse buckets (proposed defaults, pending Owner review): per destination and platform-wide, so many clients cannot collectively flood one business
+  // or the platform. Retries of an existing order (above) are never throttled by them.
+  await limitRequests(db,'order-submit-dest:'+key,240);await limitRequests(db,'order-submit-global',3000);
   // Read immutable publication then verify its version and exact bytes again
   // inside the write transaction. No price or total from caller is trusted.
   const source=checkout?
