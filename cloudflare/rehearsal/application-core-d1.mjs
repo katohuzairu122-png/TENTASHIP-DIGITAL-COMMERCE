@@ -462,10 +462,11 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
       const html=await loadAsset('requests.html');
       return new Response(req.method==='HEAD'?null:html,{status:200,headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
     }
-    const commerce=/^\/commerce\/store\/([a-f0-9]{32})$/.exec(url.pathname),checkout=/^\/shop\/([a-f0-9]{32})\/checkout$/.exec(url.pathname);
+    // R02C: basket and checkout are separate pages (same data and element ids; the view only selects which panels are shown).
+    const commerce=/^\/commerce\/store\/([a-f0-9]{32})(?:\/(basket|checkout))?$/.exec(url.pathname),checkout=/^\/shop\/([a-f0-9]{32})\/(basket|checkout)$/.exec(url.pathname);
     if(commerce||checkout){
       if(!['GET','HEAD'].includes(req.method))return reply(405,{error:'method_not_allowed'},{Allow:'GET, HEAD'});
-      const html=await renderCommerce(db,checkout?'shop':'store',(checkout||commerce)[1]);
+      const html=await renderCommerce(db,checkout?'shop':'store',(checkout||commerce)[1],(checkout||commerce)[2]??'browse');
       return new Response(req.method==='HEAD'?null:html,{status:200,headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
     }
     const page=/^\/(store|shop|q)\/([a-f0-9]{32})(?:\/item\/([a-f0-9]{32}))?$/.exec(url.pathname);
@@ -479,7 +480,7 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
       const businessName=(await db.prepare("SELECT b.name FROM catalogues c JOIN businesses b ON b.id=c.business_id WHERE c.id=?").bind(snap.id).first())?.name??null;
       const bizId=(await db.prepare("SELECT business_id FROM catalogues WHERE id=?").bind(snap.id).first())?.business_id;
       const trust=bizId?{...(await TS.publicTrust(db,bizId)),business_id:bizId}:null;
-      const basket=kind!=='q'&&await orderingOpen(db,snap,kind,id)?(kind==='shop'?{endpoint:'/api/v1/public/pcom/storefront/'+id+'/quote',href:'/shop/'+id+'/checkout'}:{endpoint:'/api/v1/public/commerce/store/'+snap.id+'/quote',href:'/commerce/store/'+snap.id}):null;
+      const basket=kind!=='q'&&await orderingOpen(db,snap,kind,id)?(kind==='shop'?{endpoint:'/api/v1/public/pcom/storefront/'+id+'/quote',href:'/shop/'+id+'/basket'}:{endpoint:'/api/v1/public/commerce/store/'+snap.id+'/quote',href:'/commerce/store/'+snap.id+'/basket'}):null;
       const html=renderMenuPage({snap:{...snap,entries},kind,id,item,businessName,contact:await publicContact(db,snap.id),profile:await publicProfile(db,snap.id),trust,basket});
       return new Response(req.method==='HEAD'?null:html,{status:200,headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
     }

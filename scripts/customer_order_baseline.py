@@ -35,16 +35,21 @@ with sync_playwright() as p:
     if cust.get_by_role('button', name='Add to basket').count() > 0:
         api.clear(); cust.get_by_role('button', name='Add to basket').first.click(); cust.get_by_text('added to your basket', exact=False).first.wait_for(timeout=5000)
         badge = cust.locator('#basket-count').inner_text(); no_api = not [c for c in api if 'basket' in c.lower()] and not api
-        cust.locator('.bottom-nav [data-nav=basket]').click(); cust.wait_for_url(re.compile('/checkout$'), timeout=8000)
+        cust.locator('.bottom-nav [data-nav=basket]').click(); cust.wait_for_url(re.compile('/basket$'), timeout=8000)
         in_basket = cust.get_by_role('button', name=re.compile('^Remove')).count() == 1
-        engine('menu-add', 'menu Add to basket updates the count, makes no API call and lands in the checkout basket', badge == '1' and no_api and in_basket)
+        engine('menu-add', 'menu Add to basket updates the count, makes no API call and lands in the basket page', badge == '1' and no_api and in_basket)
         cust.evaluate('sessionStorage.clear()'); cust.goto(url_menu, wait_until='domcontentloaded')
 
-    # R01C/D: basket, estimate, checkout on the checkout route
-    cust.goto(base + '/shop/' + biz + '/checkout', wait_until='domcontentloaded'); checkout_url = cust.url
-    api.clear(); t = time.time(); cust.get_by_role('button', name='Add to basket').first.click(); cust.get_by_role('button', name=re.compile('^Remove')).first.wait_for(timeout=5000); timings['add_to_basket_dom_ms'] = ms(t)
+    # R01C/D + R02C: items are added on the menu, reviewed on the basket page, then checkout is a separate page
+    cust.goto(url_menu, wait_until='domcontentloaded')
+    api.clear(); t = time.time(); cust.get_by_role('button', name='Add to basket').first.click(); cust.get_by_text('added to your basket', exact=False).first.wait_for(timeout=5000); timings['add_to_basket_dom_ms'] = ms(t)
     engine('basket-local', 'adding to the basket makes no API call (local state)', not api)
-    cust.get_by_role('button', name='Add to basket').nth(1).click() if cust.get_by_role('button', name='Add to basket').count() > 1 else None
+    if cust.get_by_role('button', name='Add to basket').count() > 1: cust.get_by_role('button', name='Add to basket').nth(1).click()
+    cust.locator('.bottom-nav [data-nav=basket]').click(); cust.wait_for_url(re.compile('/basket$'), timeout=8000); basket_url = cust.url
+    cust.get_by_role('button', name=re.compile('^Remove')).first.wait_for(timeout=5000)
+    engine('basket-page', 'the basket is its own page: no menu, no checkout form, a Continue to checkout link', cust.locator('#checkout-mode').is_hidden() and cust.locator('#search').is_hidden() and cust.locator('#to-checkout').is_visible())
+    cust.locator('#to-checkout').click(); cust.wait_for_url(re.compile('/checkout$'), timeout=8000); checkout_url = cust.url
+    engine('checkout-page', 'checkout is a separate page that keeps the basket, with a Back to basket link and no menu', cust.locator('#back-to-basket').is_visible() and cust.locator('#search').is_hidden() and cust.get_by_role('button', name=re.compile('^Remove')).count() >= 1)
     cust.select_option('#checkout-mode', 'collection')
     api.clear(); t = time.time(); cust.get_by_role('button', name='Review my total').click(); cust.get_by_text('No order placed', exact=False).first.wait_for(timeout=8000); timings['estimate_ms'] = ms(t)
     engine('estimate', 'server-side estimate is returned without placing an order or reserving stock', 'Nothing is reserved or paid yet' in cust.inner_text('body') and any('/quote' in a for a in api))
@@ -53,8 +58,8 @@ with sync_playwright() as p:
     api.clear(); t = time.time(); cust.get_by_role('button', name='Place order').click(); cust.get_by_text('Private tracking key', exact=False).first.wait_for(timeout=10000); timings['submit_order_ms'] = ms(t)
     cust.get_by_text('pay the business directly', exact=False).first.wait_for(timeout=8000)
     engine('order-created', 'one idempotent order is created (waiting for the business, pay the business directly, cash only)', any('/orders' in a and a.startswith('POST') for a in api) and 'Waiting for the business to confirm' in cust.inner_text('body') and 'pay the business directly' in cust.inner_text('body'))
-    steps = {'menu': url_menu, 'checkout': cust.url}
-    gap('R01D-2', 'Product, basket, checkout and confirmation are separate addressable pages', len({u.split('?')[0] for u in [url_menu, checkout_url, cust.url]}) >= 4, 'menu is /shop/{id}; basket, estimate, checkout and confirmation all share /shop/{id}/checkout; only tracking is separate')
+    steps = {'menu': url_menu, 'basket': basket_url, 'checkout': cust.url}
+    gap('R01D-2', 'Product, basket, checkout and confirmation are separate addressable pages', len({u.split('?')[0] for u in [url_menu, basket_url, checkout_url]}) >= 3, 'menu, basket and checkout are separate pages (R02C); the confirmation is shown on the checkout page and tracking has its own page')
     gap('R01D-3', 'Order confirmation shows a private key to save (not only a link)', 'Private tracking key' in cust.inner_text('body'))
 
     # R01H: tracking page from the same tab
