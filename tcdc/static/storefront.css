@@ -361,3 +361,7 @@ main[data-view="basket"] h2,main[data-view="checkout"] h2,main[data-view="checko
 @media (min-width:700px){main[data-view="basket"],main[data-view="checkout"]{max-width:600px;margin-inline:auto}}
 main[data-view="basket"] .nav-row a:not(.btn){padding:10px}
 main[data-view="basket"] .nav-row a:not(.btn){justify-self:center}main[data-view="basket"] #clear{display:block;margin-inline:auto}
+/* Checkout shows the basket as a read-only summary; editing happens on the basket page. */
+main[data-view="checkout"] .bk-qty,main[data-view="checkout"] #clear{display:none}
+main[data-view="checkout"] .bk-row{padding:8px}
+
