@@ -53,6 +53,7 @@ import {
 
 import {imageMime} from './image-formats.mjs';
 import {getOrderLimit,putOrderLimit} from './order-limits-d1.mjs';
+import {listSubscriptions,subscribe as notifySubscribe,verify as notifyVerify,revoke as notifyRevoke,dispatchDue,disabledNotifier,merchantNotificationSummary} from './notifications-d1.mjs';
 import {downloadStorefrontQR}
 from './storefront-qr-d1.mjs';
 
@@ -328,6 +329,14 @@ function commerceRoute(path,method){
  if(guestDetail)return ['GET',[],(db,k,d,ip,t)=>(guestDetail[2]==='finance'?financeView:checkoutView)(db,t,null,guestDetail[1])];
  const merchant=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/orders(?:\/([a-f0-9]{32})(\/transition)?)?$/.exec(path);
  if(merchant){const [,b,o,transition]=merchant;return transition?['POST',['state','expected_revision','branch_id?'],(db,k,d,ip,t)=>transitionMerchantOrder(db,t,b,o,d)]:['GET',[],(db,k,d,ip,t)=>merchantOrders(db,t,b,o??null)];}
+ // R02K: account-free order notifications. Every route needs the order's private tracking key; channels are disabled unless a provider adapter is injected.
+ const notify=/^\/api\/v1\/public\/orders\/([a-f0-9]{32})\/notifications(\/verify|\/revoke)?$/.exec(path);
+ if(notify){const [,o,act]=notify;
+  if(act==='/verify')return method==='POST'?['POST',['channel','code'],(db,k,d,ip,t)=>notifyVerify(db,t,o,d)]:null;
+  if(act==='/revoke')return method==='POST'?['POST',['channel'],(db,k,d,ip,t)=>notifyRevoke(db,t,o,d)]:null;
+  return method==='POST'?['POST',['channel','destination','consent'],(db,k,d,ip,t,m,df,r,nf)=>notifySubscribe(db,t,o,d,nf),201]:['GET',[],(db,k,d,ip,t,m,df,r,nf)=>listSubscriptions(db,t,o,nf)];}
+ const merchantNotify=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/notifications\/summary$/.exec(path);
+ if(merchantNotify&&method==='GET')return ['GET',[],(db,k,d,ip,t)=>merchantNotificationSummary(db,t,merchantNotify[1])];
  const guest=/^\/api\/v1\/public\/orders\/([a-f0-9]{32})(\/cancel|\/alerts)?$/.exec(path);
  if(guest){const [,o,action]=guest;return action==='/cancel'?['POST',['expected_revision'],(db,k,d,ip,t)=>cancelGuestOrder(db,t,o,d.expected_revision)]:['GET',[],(db,k,d,ip,t)=>action==='/alerts'?guestOrderAlerts(db,t,o):guestOrder(db,t,o)];}
  const store=/^\/api\/v1\/public\/commerce\/store\/([a-f0-9]{32})\/(quote|orders)$/.exec(path);
@@ -350,7 +359,7 @@ const institutional={
  '/api/v1/institutional/owner/administrators/change':['POST',['action','account_id?','expected_revision?','email?','label?','role?','reason','password','code'],(db,k,d,ip,t)=>changeOwnerAdministrator(db,k,t,d,ip)]
 };
 // Explicitly inject trusted origin at transport boundary. Never trust request headers for IP.
-export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=null,purgeReplicas=null,authorizeStaging=null,mailer=disabledMailer,defer=null,mfaRing=null,capacity=null}){
+export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=null,purgeReplicas=null,authorizeStaging=null,mailer=disabledMailer,defer=null,mfaRing=null,notifier=disabledNotifier(),capacity=null}){
  bindCapacity(db,capacity??parseCapacity({}));
  const restricted=environment==='restricted-staging'||environment==='restricted-production';
  const publicProduction=environment==='public-production';
@@ -498,7 +507,9 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     }
     if(url.pathname==='/api/v1/auth/sessions/revoke-all'||/^\/api\/v1\/businesses\/[a-f0-9]{32}\/pcom\/locations\/[a-f0-9]{32}\/retire$/.test(url.pathname))await requireRecentAuth(db,token);
     const d=route[1].length?await body(req,route[1],route[4]):{};
-    const result=await route[2](db,custody,d,ip,token,mailer,defer,mfaRing??custody);
+    const result=await route[2](db,custody,d,ip,token,mailer,defer,mfaRing??custody,notifier);
+    // R02K: a committed merchant order change already has its outbox rows (trigger); send best effort after the response, never blocking or failing the action.
+    if(defer&&method==='POST'&&/^\/api\/v1\/businesses\/[a-f0-9]{32}\/orders\//.test(url.pathname)){try{defer(dispatchDue(db,notifier,{limit:10}).catch(()=>{}));}catch{/* best effort */}}
     if(result&&Array.isArray(result.purge)){const m=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/media\/cleanup$/.exec(url.pathname);result.replicas_purged=m&&purgeReplicas?await purgeReplicas(m[1],result.purge,result.purge_keys||[]):0;delete result.purge;delete result.purge_keys;}
     const extra={};
     if(url.pathname==='/api/v1/auth/login'&&result?.access_token&&!result.scope)extra['Set-Cookie']=sessionCookie(url,result.access_token,28800);
@@ -510,7 +521,8 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(e instanceof HttpFault)return reply(e.status,{error:e.message});
     const code=e?.message;
     if(code==='open_order_limit')return reply(429,{error:'business_busy',message:'This business has reached the number of open orders it can handle right now. Please try again a little later.',retry:true});
-    if(['invalid_order_limit'].includes(code))return reply(400,{error:code});
+    if(['invalid_order_limit','invalid_destination','invalid_channel','invalid_code','consent_required'].includes(code))return reply(400,{error:code});
+    if(code==='channel_unavailable')return reply(409,{error:code,message:'This way of getting updates is not available yet.'});
     if(code==='order_limit_stale')return reply(409,{error:code});
     if(code==='quote_unavailable_or_stale')return reply(409,{error:code});
     if(code==='invalid_counteroffer')return reply(400,{error:code});
