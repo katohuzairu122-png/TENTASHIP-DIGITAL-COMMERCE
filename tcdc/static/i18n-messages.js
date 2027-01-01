@@ -1,6 +1,17 @@
 // Message catalogue for the personal workspace and guest flows (en source, fr, ar). Provisional; no native-speaker review.
 // Source strings are the English literals used by the UI; untranslated strings fall back to English.
 TCDC_I18N.messages([
+["Start preparing","Commencer la préparation","ابدأ التحضير"],
+["Mark ready","Marquer comme prête","تحديد كجاهز"],
+["Mark completed","Marquer comme terminée","تحديد كمكتمل"],
+["Decline order","Refuser la commande","رفض الطلب"],
+["Cancel order","Annuler la commande","إلغاء الطلب"],
+["Waiting ","En attente depuis ","في الانتظار منذ "],
+["Not paid yet (the customer pays the business)","Pas encore payée (le client paie directement l'entreprise)","لم تُدفع بعد (يدفع العميل للنشاط مباشرة)"],
+["Not ready yet","Pas encore prête","ليس جاهزًا بعد"],
+["On its way","En route","في الطريق"],
+["Handed over","Remise au client","تم التسليم"],
+["Delivery failed","Livraison échouée","فشل التوصيل"],
 ["Free to get started. No subscription or payment card required.", "Gratuit pour commencer. Aucun abonnement ni carte de paiement requis.", "مجاني للبدء. لا حاجة لاشتراك أو بطاقة دفع."],
 ["Customer cases", "Litiges clients", "حالات العملاء"],
 ["Customers can open a case about an order or booking. Reply promptly; an administrator only steps in if the case is not resolved. Tentaship does not promise a refund.", "Les clients peuvent ouvrir un dossier sur une commande ou une réservation. Répondez rapidement ; un administrateur n'intervient que si le dossier n'est pas résolu. Tentaship ne promet aucun remboursement.", "يمكن للعملاء فتح حالة بشأن طلب أو حجز. ردّ بسرعة؛ لا يتدخل المسؤول إلا إذا لم تُحل الحالة. لا تعد Tentaship بأي استرداد."],

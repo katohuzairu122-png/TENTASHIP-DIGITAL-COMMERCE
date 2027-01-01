@@ -54,8 +54,8 @@ $('receipt-btn').onclick=async()=>{const v=recall();if(!v)return;const r=await g
   const t=receiptText(r);$('rc-text').textContent=t;paintReceipt(r);$('receipt').hidden=false;$('rc-save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/plain'}));a.download=r.reference+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
   if(navigator.share){$('rc-share').hidden=false;$('rc-share').onclick=()=>navigator.share({title:r.reference,text:t}).catch(()=>{})}$('receipt').scrollIntoView()};
 // R01G: same-device "My orders". Reads only what this browser saved with the customer's opt-in; no account, no server-side list.
-const MINE='tcdc-my-orders',GROUPS=[['Active',['submitted','accepted','in_progress','ready']],['Completed',['fulfilled']],['Cancelled or declined',['rejected','cancelled']]];
-function mineList(){try{const l=JSON.parse(localStorage.getItem(MINE)||'[]');return Array.isArray(l)?l.filter(x=>x&&/^[a-f0-9]{32}$/.test(x.id)&&/^[a-f0-9]{64}$/.test(x.secret)).slice(0,20):[]}catch{return[]}}
+const MINE='tcdc-my-orders',OPTOUT='tcdc-my-orders-optout',KEEP_DAYS=30,GROUPS=[['Active',['submitted','accepted','in_progress','ready']],['Completed',['fulfilled']],['Cancelled or declined',['rejected','cancelled']]];
+function mineList(){try{const l=JSON.parse(localStorage.getItem(MINE)||'[]');return Array.isArray(l)?l.filter(x=>x&&/^[a-f0-9]{32}$/.test(x.id)&&/^[a-f0-9]{64}$/.test(x.secret)&&(!x.ts||Date.now()-x.ts<KEEP_DAYS*864e5)).slice(0,20):[]}catch{return[]}}
 function mineSave(l){try{localStorage.setItem(MINE,JSON.stringify(l))}catch{}}
 // R01J: remember the last status the customer actually looked at, so the list can flag an order whose status changed since then (in-app only).
 function markSeen(id,state){const l=mineList();const x=l.find(y=>y.id===id);if(x&&x.seen!==state){x.seen=state;mineSave(l)}}
@@ -70,6 +70,7 @@ async function paintMine(){
   const gone=rows.filter(r=>r.d===null);if(gone.length){g.append(el('h3','No longer available ('+gone.length+')'));const ul=el('ul',null,'my-orders');for(const {x} of gone){const li=el('li'),rm=el('button','Remove #'+x.id.slice(0,8).toUpperCase()+' from this device');rm.type='button';rm.onclick=()=>{mineSave(mineList().filter(y=>y.id!==x.id));paintMine()};li.append(rm);ul.append(li)}g.append(ul)}
   if(rows.some(r=>r.d===undefined))g.append(el('p','Some orders could not be checked because there is no connection.','note'));
 }
+{const c=$('mine-optin');if(c){try{c.checked=localStorage.getItem(OPTOUT)!=='1';}catch{}c.onchange=()=>{try{if(c.checked)localStorage.removeItem(OPTOUT);else localStorage.setItem(OPTOUT,'1');}catch{}};}}
 $('mine-forget').onclick=()=>{if(confirm('Remove all saved orders from this device? Your orders are not cancelled.')){mineSave([]);paintMine()}};
 paintMine();
 const v=recall();if(v){$('status').textContent='Loading your order…';load(v.id,v.secret)}
