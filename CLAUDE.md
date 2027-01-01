@@ -453,3 +453,7 @@ See `docs/TCDC-MERCHANT-UX-R03-CLOSURE-0050.md`. Migration 0050 (pinned; preserv
 
 ## Staging re-pin for 0050 (prepared, not executed)
 See `docs/TCDC-STAGING-REPIN-50.md`. The staging pipeline now ends at 50 receipts and accepts ledgers 43, 46–49 or 50. The production pipeline is unchanged (exactly 0001–0049; a 50-migration package is refused). Nothing is run until the R03 work reaches `main`, CI is green and the Owner dispatches the protected staging workflow. Production NO-GO.
+
+## TCDC-MERCHANT-ADMIN-UX-R04 — corrective acceptance
+
+Keep verification badges, first-business publication and first-menu approval independent and authoritative. Show badge state and publication state side by side from server reads; never infer permission to trade from a badge. Return a stale submitted profile for correction and require a new current merchant submission; never remove a revision guard or alter a historical snapshot. Use a fixed shared loading mark with inner-dot motion only; stop on settled network work and respect reduced motion. Administrative navigation, audit labels and upload feedback are presentation changes, not new authority. Keep staging and production release checks and all prior migrations intact. Announcement expiry requires a separate additive migration with a 7-day default and a reviewed release re-pin; do not apply it until authorized.

@@ -267,12 +267,10 @@ html{scroll-padding-top:64px}
 .promo-admin-item{margin:12px 0;padding:14px}
 .promo-admin-item h4{margin:0}
 
-/* Loading indicator: centered brand mark, surrounding dots turn and the cart pulses. It never blocks taps. */
+/* R04: only the inner dots orbit. Cart, speech bubble and container stay fixed. */
 .tcdc-loader{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:60;pointer-events:none;width:112px;height:112px;display:grid;place-items:center;border-radius:50%;background:#0b1f2eee;box-shadow:0 6px 28px #0008}
 .tcdc-loader[hidden]{display:none}
 .tcdc-loader svg circle[r="17"]{transform-origin:625px 603px;animation:tcdc-orbit 1.1s linear infinite}
-.tcdc-loader svg :is(g[fill] > path,g[fill] > rect,g[fill] > circle[r="29"],path[stroke="#041A2E"]){transform-origin:625px 603px;animation:tcdc-basket-heartbeat 1.1s ease-in-out infinite}
-@keyframes tcdc-basket-heartbeat{0%,24%,48%,100%{transform:scale(1)}12%{transform:scale(1.12)}36%{transform:scale(1.07)}}
 @keyframes tcdc-orbit{to{transform:rotate(360deg)}}
 @keyframes tcdc-pulse{50%{opacity:.25}}
 @media(prefers-reduced-motion:reduce){.tcdc-loader svg *{animation:none!important}}
@@ -292,3 +290,13 @@ button[aria-busy=true]::after{content:"";display:inline-block;width:.8em;height:
 /* R03 closure: business accent from a fixed palette (no merchant CSS) and the short business description */
 .menu-store[data-accent=forest]{--r-accent:#8fdc7a}.menu-store[data-accent=ocean]{--r-accent:#6cc4f2}.menu-store[data-accent=plum]{--r-accent:#d9a0f2}.menu-store[data-accent=sunset]{--r-accent:#ffb36b}
 .menu-store .store-about{margin:.25rem 0 0;max-width:46ch;color:var(--r-muted);font-size:.95rem}
+
+/* R04: global administration switch; preserve the environment label. */
+.tcdc-institutional .admin-top-switch{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.tcdc-institutional .admin-top-switch nav{margin:0;gap:4px}
+.tcdc-institutional .admin-top-switch nav a{font-size:.82rem;padding:4px 8px;min-height:44px}
+.tcdc-institutional .admin-top-switch nav a[aria-current=page]{border-color:var(--r-accent);font-weight:700}
+.tcdc-institutional .admin-top-switch .tcdc-brand-environment{font-size:.68rem}
+@media(max-width:400px){.tcdc-institutional .admin-top-switch{justify-content:flex-start}}
+.audit-entry{padding:12px 0;border-bottom:1px solid var(--r-line)}
+.audit-entry p{margin:4px 0}.audit-entry details{font-size:.85rem;color:var(--r-muted)}

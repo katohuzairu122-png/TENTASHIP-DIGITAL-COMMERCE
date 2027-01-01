@@ -98,7 +98,7 @@ try:
         check('Control Console opens for the named operator', page.locator('#workspace').is_visible())
         shot(page, 'a06-console.png')
         page.reload(); expect(page.locator('#workspace')).to_be_visible(timeout=25000); check('a reload keeps the administrator signed in', not page.locator('#access-panel').is_visible())
-        page.get_by_role('button', name='Sign out').click(); expect(page.locator('#access-panel')).to_be_visible(timeout=15000)
+        admin_go(page, 'system-controls'); page.get_by_role('button', name='Sign out of this session').click(); expect(page.locator('#access-panel')).to_be_visible(timeout=15000)
         page.reload(); page.wait_for_timeout(1500); check('sign out survives a reload', page.locator('#access-panel').is_visible() and not page.locator('#workspace').is_visible())
         check('legacy access stays hidden after named authority is on', not page.locator('#legacy-access').is_visible())
         s, d = api('/api/v1/institutional/status'); check('public status reports named authority on, legacy off', s == 200 and d == {'named_authority': True, 'legacy_access_available': False})
@@ -110,7 +110,7 @@ try:
         expect(page.locator('#review-centre')).to_be_visible(timeout=25000); expect(page.locator('#review-counts')).to_contain_text('Pending 1', timeout=25000)
         page.get_by_role('button', name='Review business — Alpha Coffee House').click(); expect(page.locator('#review-detail')).to_contain_text('First business publication', timeout=20000)
         page.locator('#review-detail').get_by_label('Decision reason').fill('Synthetic acceptance approval'); page.locator('#review-detail').get_by_role('button', name='Approve', exact=True).click()
-        expect(page.locator('#review-detail')).to_have_text('', timeout=25000); expect(page.locator('#status')).to_have_text('Approved. The business can now publish.', timeout=25000); check('approval shows a clear confirmation message', True); page.get_by_role('button', name='Refresh all').click(); expect(page.locator('#review-counts')).to_contain_text('Approved 1', timeout=25000)
+        expect(page.locator('#review-detail')).to_have_text('', timeout=25000); expect(page.locator('#status')).to_have_text('Business approved. The merchant can prepare and submit the first menu for review.', timeout=25000); check('approval shows a clear confirmation message', True); page.reload(); expect(page.locator('#workspace')).to_be_visible(timeout=25000); expect(page.locator('#review-counts')).to_contain_text('Approved 1', timeout=25000)
         check('named administrator approved the first business publication', True)
         shot(page, 'a07-approved.png')
         # 5. Governance workspace with the same named identity
@@ -127,7 +127,7 @@ try:
         # 6. recovery: owner-run recovery ends the session, the old password stops working, MFA stays mandatory
         owner('reset-limits')  # harness only: the per-account limit (10 per 15 min) is covered by unit tests; this run makes more than 10 sign-ins
         rev = owner('revision', acc)['revision']; rec = owner('recover', acc, rev)
-        page.get_by_role('button', name='Refresh all').click(); expect(page.locator('#status')).to_contain_text('session has ended', timeout=15000)
+        page.evaluate("""() => {window.scrollTo(0,0); const start=new Event('touchstart',{bubbles:true}); Object.defineProperty(start,'touches',{value:[{clientX:100,clientY:100}]}); document.body.dispatchEvent(start); const end=new Event('touchend',{bubbles:true}); Object.defineProperty(end,'changedTouches',{value:[{clientX:100,clientY:240}]}); document.body.dispatchEvent(end);}"""); expect(page.locator('#status')).to_contain_text('session has ended', timeout=15000)
         check('recovery ended the live administrator session', True)
         page.get_by_role('button', name='Sign out').click() if page.get_by_role('button', name='Sign out').is_visible() else None
         page.get_by_role('button', name='Sign in', exact=True).click(); page.locator('#institutional-email').fill(EMAIL); page.locator('#institutional-password').fill(PW); page.get_by_label('Authenticator code', exact=True).fill(code_for(seed)); page.get_by_role('button', name='Sign in with MFA').click()

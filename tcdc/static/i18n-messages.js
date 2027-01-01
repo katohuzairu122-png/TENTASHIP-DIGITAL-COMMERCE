@@ -2462,3 +2462,6 @@ TCDC_I18N.errorMessages([
 ["invalid_notice","This notice could not be found.","Cet avis est introuvable.","تعذّر العثور على هذا الإشعار."],
 ["invalid_preference","The setting could not be saved. Check it and try again.","Le paramètre n'a pas pu être enregistré. Vérifiez-le et réessayez.","تعذّر حفظ الإعداد. تحقق منه وحاول مجددًا."]
 ]);
+
+// R04: keep the badge distinct from publication approval.
+TCDC_I18N.messages([["Business verification","Vérification de l'entreprise","التحقق من النشاط التجاري"],["Publication approval","Approbation de la publication","الموافقة على النشر"],["Verified","Vérifié","تم التحقق"],["Badge revoked","Badge révoqué","تم إلغاء الشارة"],["Not yet verified","Pas encore vérifié","لم يتم التحقق بعد"],["Verification unavailable","Vérification indisponible","التحقق غير متاح"]]);
