@@ -2,6 +2,9 @@
 // Source strings are the English literals used by the UI; untranslated strings fall back to English.
 TCDC_I18N.messages([
 // R02G customer pages (provisional, unreviewed by native speakers)
+["Report this business", "Signaler cette entreprise", "الإبلاغ عن هذا النشاط"],
+["Private order lookup", "Recherche privée de commande", "البحث الخاص عن طلب"],
+["When you order, Tentaship can keep the order and its private key in this browser so you can find it again. It is never sent anywhere else, and no account is needed. Saved orders are removed automatically after 30 days.", "Lorsque vous commandez, Tentaship peut conserver la commande et sa clé privée dans ce navigateur afin que vous puissiez la retrouver. Elles ne sont jamais envoyées ailleurs et aucun compte n'est nécessaire. Les commandes enregistrées sont supprimées automatiquement après 30 jours.", "عند إرسال طلبك يمكن لـ Tentaship حفظ الطلب ومفتاحه الخاص في هذا المتصفح لتجده مجددًا. لا يُرسلان إلى أي جهة أخرى ولا حاجة إلى حساب. تُحذف الطلبات المحفوظة تلقائيًا بعد 30 يومًا."],
 ["Add to basket", "Ajouter au panier", "أضف إلى السلة"],
 ["All items", "Tous les articles", "كل الأصناف"],
 ["Ask availability", "Demander la disponibilité", "اسأل عن التوفر"],

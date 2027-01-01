@@ -27,7 +27,7 @@
  function one(s){
   const m=msg[locale];if(!m)return s;if(Object.hasOwn(m,s))return m[s];
   if(!prefixes)prefixes=Object.keys(msg.fr).filter(k=>/[ :(#]$/.test(k)).sort((a,b)=>b.length-a.length);
-  const k=prefixes.find(x=>s.startsWith(x));return k?m[k]+s.slice(k.length):s;
+  const k=prefixes.find(x=>s.startsWith(x));if(!k)return s;const rest=s.slice(k.length);return m[k]+(Object.hasOwn(m,rest)?m[rest]:rest);
  }
  function tr(s,vars){return typeof s==='string'&&locale!=='en'?fill(one(s),vars):typeof s==='string'?fill(s,vars):s;}
  // Composite strings built by the UI ("Order ab12 \u00b7 submitted"): translate each fragment; state words by exact match.
