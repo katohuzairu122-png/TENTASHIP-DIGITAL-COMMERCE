@@ -358,3 +358,6 @@ main[data-view="basket"] h2,main[data-view="checkout"] h2,main[data-view="checko
 .oc-tx{flex:1 1 120px;min-width:0;display:grid}.oc-tx small{color:var(--r-muted)}.oc-upd{flex-basis:100%;color:var(--r-accent);font-size:.85rem}
 .my-orders li .oc-rm{flex:none;background:transparent;border:0;color:var(--r-muted);text-decoration:underline;font-size:.85rem}
 .menu-store .trust-row{padding-inline:16px}
+@media (min-width:700px){main[data-view="basket"],main[data-view="checkout"]{max-width:600px;margin-inline:auto}}
+main[data-view="basket"] .nav-row a:not(.btn){padding:10px}
+main[data-view="basket"] .nav-row a:not(.btn){justify-self:center}main[data-view="basket"] #clear{display:block;margin-inline:auto}
