@@ -19,7 +19,7 @@ def verify_fresh():
         with transaction(c,'tcdc_ipt02_fresh',write=True):
             assert migrate_in_transaction(c)==51
             assert c.execute('SELECT count(*) FROM schema_migrations').fetchone()[0]==51
-            assert c.execute("SELECT count(*) FROM pg_tables WHERE schemaname=current_schema() AND tablename<>'schema_migrations'").fetchone()[0]==143
+            assert c.execute("SELECT count(*) FROM pg_tables WHERE schemaname=current_schema() AND tablename<>'schema_migrations'").fetchone()[0]==148
             assert c.execute("SELECT count(*) FROM information_schema.triggers WHERE trigger_schema=current_schema()").fetchone()[0]==159
             assert c.execute("SELECT json_valid('bad'),json_valid('{\"x\":1}'),tcdc_nocase('ABCÉ')").fetchone()==(False,True,'abcÉ')
         def fail():
@@ -36,7 +36,7 @@ def transfer(cfg,order_id,order_secret,request_id,request_secret):
     with sqlite3.connect(cfg.database) as source,connect() as c:
         source.execute('PRAGMA query_only=ON');source.execute('BEGIN')
         result=copy_synthetic(c,source)
-        assert result['tables']==143 and result['counts']['pcom_alerts']>=1 and result['counts']['pcom_checkout_orders']>=1 and result['counts']['pcom_service_allocations']>=1
+        assert result['tables']==148 and result['counts']['pcom_alerts']>=1 and result['counts']['pcom_checkout_orders']>=1 and result['counts']['pcom_service_allocations']>=1
         from tcdc.pg_runtime import PgTestConfig
         from tcdc.orders import Orders
         from tcdc.requests import Requests
