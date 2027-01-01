@@ -11,6 +11,13 @@ export async function seed({call,tk,b,br,biz,img,db}){
     await call(cp+'/entries/'+e+'/images','POST',{expected_revision:await rev(),alt:name,base64:img(pic)},tk,201);
     if(qty!==null)await call(biz+'/branches/'+br+'/inventory','POST',{catalogue_id:cat,entry_id:e,on_hand:qty,threshold:1},tk,201);
   }
+  // Optional load fixture for performance measurement only: R02_EXTRA_ITEMS=N adds N synthetic priced products with the same picture. Default seed is unchanged.
+  const extra=Math.min(Number(process.env.R02_EXTRA_ITEMS||0)||0,500);
+  for(let i=1;i<=extra;i++){
+    const e=(await call(cp+'/entries','POST',{name:'Synthetic item '+String(i).padStart(3,'0'),kind:'product'},tk,201)).id;
+    await call(cp+'/entries/'+e+'/details','PUT',{expected_revision:await rev(),details:{description:'Synthetic load item '+i+'.',price:{currency:'KWD',amount_minor:500+i},specifications:{Availability:'In stock'}}},tk,200);
+    await call(cp+'/entries/'+e+'/images','POST',{expected_revision:await rev(),alt:'Synthetic item '+i,base64:img('cappuccino')},tk,201);
+  }
   await db.prepare('UPDATE pcom_profiles SET contact_review=1,identity_review=1,eligibility_review=1,publication=1,orders=1,requests=1 WHERE business_id=?').bind(b).run();await db.prepare(APPROVE_SQL).bind(b).run();
   await call(biz+'/pcom/storefront','PUT',{catalogue_id:cat,alias:'coffee-house',expected_revision:(await call(biz+'/pcom/storefront','GET',undefined,tk,200)).revision},tk,200);
   await call(cp+'/publish','POST',{expected_revision:await rev()},tk,200);
