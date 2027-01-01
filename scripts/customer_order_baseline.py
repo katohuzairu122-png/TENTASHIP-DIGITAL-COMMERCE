@@ -31,6 +31,15 @@ with sync_playwright() as p:
     gap('R01B-2', 'Product images are lazy-loaded', cust.locator('img').count() > 0 and cust.locator('img[loading=lazy]').count() == cust.locator('img').count())
     gap('R01B-3', 'Catalogue is paginated or windowed for large collections', 'Load more' in menu_text or cust.locator('[data-page], .pager').count() > 0, 'all published items render in one list; not measured beyond the 4-item seed')
 
+    # R01B block 2: direct add-to-basket on the menu page (no API call; same basket the checkout page reads)
+    if cust.get_by_role('button', name='Add to basket').count() > 0:
+        api.clear(); cust.get_by_role('button', name='Add to basket').first.click(); cust.get_by_text('added to your basket', exact=False).first.wait_for(timeout=5000)
+        badge = cust.locator('#basket-count').inner_text(); no_api = not [c for c in api if 'basket' in c.lower()] and not api
+        cust.locator('.bottom-nav [data-nav=basket]').click(); cust.wait_for_url(re.compile('/checkout$'), timeout=8000)
+        in_basket = cust.get_by_role('button', name=re.compile('^Remove')).count() == 1
+        engine('menu-add', 'menu Add to basket updates the count, makes no API call and lands in the checkout basket', badge == '1' and no_api and in_basket)
+        cust.evaluate('sessionStorage.clear()'); cust.goto(url_menu, wait_until='domcontentloaded')
+
     # R01C/D: basket, estimate, checkout on the checkout route
     cust.goto(base + '/shop/' + biz + '/checkout', wait_until='domcontentloaded'); checkout_url = cust.url
     api.clear(); t = time.time(); cust.get_by_role('button', name='Add to basket').first.click(); cust.get_by_role('button', name=re.compile('^Remove')).first.wait_for(timeout=5000); timings['add_to_basket_dom_ms'] = ms(t)

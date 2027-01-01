@@ -47,3 +47,11 @@ Quotation journey presentation, service-booking journey (needs a service fixture
 Block 2 — separate, addressable product, basket and checkout pages with a direct add-to-basket action and plain wording (R01B/C/D), reusing the existing basket, estimate and order endpoints. It edits `menu-page-d1.mjs` and `commerce.js`; start after PR #163 (R04) merges to avoid overlapping edits.
 
 No production, staging, migration, payment or external change was made.
+
+
+## Block 2 (R01B) — direct add-to-basket on the menu (IMPLEMENTED — VALIDATION PENDING)
+- The menu card shows **Add to basket** only for plain, priced, available products while ordering is genuinely open (same eligibility the checkout page enforces; `orderingOpen` shares one query with the basket page). Items with options, made-to-order, sold-out, quote-only and services keep View item / Ask / Request offer.
+- Adding writes the same `sessionStorage` basket the checkout page reads (no API call, no stock hold, no personal data); the Basket tab shows a count and opens the checkout basket. The server still re-prices every line at estimate time.
+- Not included: product and checkout on separate pages and plain wording (block 3); pagination/windowing of large menus (R01B-3 stays an open gap: needs a large-catalogue fixture to measure before building); options picker on the menu.
+- Evidence (local synthetic): new `menu-basket-render.test.mjs` 3/3; baseline ENGINE 10/10 in Chromium, Firefox and WebKit; `menu-storefront` 4/4, `commerce-integrity` 3/3, `atomic-commerce` 3/3, `native-worker` 2/2, `pwa-assets`, `route-audit` pass. Hosted CI and physical-device checks pending.
+- Risk: an older page with a basket stored under the same endpoint and publication version is merged, not overwritten (by entry and quantity); a publication change resets it by key, as before.

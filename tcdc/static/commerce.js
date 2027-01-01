@@ -246,12 +246,18 @@
   }else d.append(el('p','Browse without an account. Prices and availability are set by the business. Nothing is paid online and nothing is final until the business confirms it.'));
   d.append(out);const foot=el('div','','dlg-actions');closeBtn(foot,d);d.append(foot);open(d,opener);
  }
- root.addEventListener('click',ev=>{const b=ev.target.closest('button[data-act]');if(!b)return;const card=b.closest('.menu-card'),info=JSON.parse(card.dataset.info);itemDialog(info,b,b.dataset.act==='view'?null:b.dataset.act);});
+ // R01B: direct add-to-basket on the menu. Same sessionStorage key and line shape the basket page reads; the server still re-prices every line at estimate time.
+ const bEnd=root.dataset.basketEndpoint,bKey=bEnd?'tcdc-basket:'+bEnd+':'+version:null;
+ const bGet=()=>{try{const v=JSON.parse(sessionStorage.getItem(bKey)||'[]');return Array.isArray(v)?v.filter(l=>l&&/^[a-f0-9]{32}$/.test(l.entry_id)&&l.variant_sku===null&&Number.isInteger(l.quantity)&&l.quantity>=1&&l.quantity<=100).slice(0,50):[];}catch{return[];}};
+ function bCount(){const n=bKey?bGet().reduce((a,l)=>a+l.quantity,0):0,c=$('basket-count');if(c){c.hidden=!n;c.textContent=n?String(n):'';}const nav=document.querySelector('.bottom-nav [data-nav="basket"]');if(nav)nav.setAttribute('aria-label',n?'Basket, '+n+(n===1?' item':' items'):'Basket');}
+ function bAdd(info,btn){if(!bKey||!info.addable)return;const l=bGet(),row=l.find(x=>x.entry_id===info.id);if(row){if(row.quantity>=100){$('menu-count').textContent='You can add at most 100 of one item.';return;}row.quantity+=1;}else if(l.length>=50){$('menu-count').textContent='Your basket is full.';return;}else l.push({entry_id:info.id,variant_sku:null,quantity:1});try{sessionStorage.setItem(bKey,JSON.stringify(l));}catch{$('menu-count').textContent='Your browser could not keep the basket. Open the basket page instead.';return;}bCount();$('menu-count').textContent=info.name+' added to your basket.';btn.classList.add('added');setTimeout(()=>btn.classList.remove('added'),1200);}
+ root.addEventListener('click',ev=>{const b=ev.target.closest('button[data-act]');if(!b)return;const card=b.closest('.menu-card'),info=JSON.parse(card.dataset.info);if(b.dataset.act==='add'){bAdd(info,b);return;}itemDialog(info,b,b.dataset.act==='view'?null:b.dataset.act);});
+ bCount();
  $('open-contact').addEventListener('click',e=>infoDialog(e.currentTarget,true));
  {const w=$('open-wa'),g=$('open-dir');if(w)w.addEventListener('click',()=>waLink(w,'/api/v1/public/stores/'+cat+'/contact-links',{topic:'general'},null,$('menu-count')));if(g)g.addEventListener('click',()=>leave(g,'Google Maps',root.dataset.dir));}
  $('open-details').addEventListener('click',e=>infoDialog(e.currentTarget,false));
  $('share-store').addEventListener('click',async e=>{const url=location.origin+location.pathname;try{if(navigator.share){await navigator.share({title:document.title,url});return;}await navigator.clipboard.writeText(url);e.currentTarget.textContent='Link copied';setTimeout(()=>{e.currentTarget.textContent='Share';},2000);}catch{e.currentTarget.textContent='Copy the address bar';}});
- for(const b of document.querySelectorAll('.bottom-nav button'))b.addEventListener('click',()=>{const k=b.dataset.nav;if(k==='requests')requestsDialog(b);else if(k==='details')infoDialog(b,false);else if(k==='basket')location.assign('/commerce/store/'+cat);else window.scrollTo({top:0,behavior:'smooth'});});
+ for(const b of document.querySelectorAll('.bottom-nav button'))b.addEventListener('click',()=>{const k=b.dataset.nav;if(k==='requests')requestsDialog(b);else if(k==='details')infoDialog(b,false);else if(k==='basket')location.assign(root.dataset.basketHref||'/commerce/store/'+cat);else window.scrollTo({top:0,behavior:'smooth'});});
  if(/\/item\/[a-f0-9]{32}$/.test(location.pathname)&&cards.length===1)itemDialog(cards[0].info,null,null);
  loadConfig();
 })();
