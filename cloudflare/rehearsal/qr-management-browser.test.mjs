@@ -56,7 +56,7 @@ test('R03K QR management',skip,async t=>{
  await page.locator('#simple-nav').getByRole('button',{name:'Menu',exact:true}).click();
  const card=page.locator('.share-card');await card.waitFor({timeout:15000});
  // destination is shown in words
- assert.match(await card.locator('.qr-destination').innerText(),/This code opens: https?:\/\/.+\/s\/qrm-cafe/);
+ assert.match(await card.locator('.qr-destination').innerText(),/This code opens: https?:\/\/.+\/b\/qrm-cafe/);
  // customise: dark blue, large, name shown; then save PNG and decode it
  await card.getByLabel('Code colour').selectOption('#0b3d91');await card.getByLabel('Size for saving and printing').selectOption('1200');
  const [dl]=await Promise.all([page.waitForEvent('download'),card.getByRole('button',{name:'Save as picture (PNG)'}).click()]);

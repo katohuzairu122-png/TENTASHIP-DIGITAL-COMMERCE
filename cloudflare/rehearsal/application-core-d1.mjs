@@ -471,7 +471,7 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
       return new Response(req.method==='HEAD'?null:html,{status:200,headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
     }
     const page=/^\/(store|shop|q)\/([a-f0-9]{32})(?:\/item\/([a-f0-9]{32}))?$/.exec(url.pathname);
-    const alias=/^\/s\/([a-z0-9][a-z0-9-]{1,38}[a-z0-9])$/.exec(url.pathname);
+    const alias=/^\/[sb]\/([a-z0-9][a-z0-9-]{1,38}[a-z0-9])$/.exec(url.pathname);
     if(page||alias){
       if(!['GET','HEAD'].includes(req.method))return reply(405,{error:'method_not_allowed'},{Allow:'GET, HEAD'});
       if(alias){const b=await resolveAlias(db,alias[1]);return new Response(null,{status:302,headers:{...headers,Location:'/shop/'+b}});}

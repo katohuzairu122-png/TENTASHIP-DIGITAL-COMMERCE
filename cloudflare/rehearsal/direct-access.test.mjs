@@ -28,7 +28,7 @@ test('three businesses, one account: distinct stable links and QR codes open onl
   }
   const html={};
   for(const l of links){
-    const short=await call('/s/'+l.alias);assert.equal(short.status,302);assert.equal(short.headers.get('location'),'/shop/'+l.b,'short link goes straight to that business, never via discovery');
+    const bshort=await call('/b/'+l.alias);assert.equal(bshort.status,302);assert.equal(bshort.headers.get('location'),'/shop/'+l.b,'/b/ is an equivalent alias of /s/');const short=await call('/s/'+l.alias);assert.equal(short.status,302);assert.equal(short.headers.get('location'),'/shop/'+l.b,'short link goes straight to that business, never via discovery');
     const page=await call('/shop/'+l.b);assert.equal(page.status,200);html[l.b]=await page.text();
     assert.ok(html[l.b].includes(l.item)&&html[l.b].includes(l.name),l.name+' page shows its own business and item');
     const qr=await call(l.base+'/pcom/storefront/qr','GET',undefined,tk);assert.equal(qr.status,200);assert.equal(qr.headers.get('content-type'),'image/svg+xml; charset=utf-8');l.qr=await qr.text();assert.ok(l.qr.startsWith('<svg'));
@@ -45,7 +45,7 @@ test('three businesses, one account: distinct stable links and QR codes open onl
   assert.ok([401,404].includes((await call(l0.base+'/pcom/storefront/qr')).status));
   // Suspension (publication flag withdrawn by the institution) closes every direct path for that business only.
   await f.db.prepare('UPDATE pcom_profiles SET publication=0 WHERE business_id=?').bind(links[1].b).run();
-  assert.equal((await call('/shop/'+links[1].b)).status,404);assert.equal((await call('/s/'+links[1].alias)).status,404);assert.equal((await call('/shop/'+links[1].b+'/item/'+'0'.repeat(32))).status,404);
+  assert.equal((await call('/shop/'+links[1].b)).status,404);assert.equal((await call('/s/'+links[1].alias)).status,404);assert.equal((await call('/b/'+links[1].alias)).status,404);assert.equal((await call('/shop/'+links[1].b+'/item/'+'0'.repeat(32))).status,404);
   assert.equal((await call(links[1].base+'/pcom/storefront/qr','GET',undefined,tk)).status,404,'no QR for a suspended menu');
   assert.equal((await call('/shop/'+links[0].b)).status,200,'other businesses unaffected');assert.equal((await call('/shop/'+links[2].b)).status,200);
   // The direct page does not demand registration or send customers to discovery.

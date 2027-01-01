@@ -106,7 +106,7 @@ const owner=AUTH.replace("m.role IN ('owner','manager')","m.role='owner'");
 export async function storefrontView(db,token,b){
  requireId(b);const h=await hashToken(token),r=await atomic(db,[db.prepare("SELECT p.business_id FROM pcom_profiles p WHERE p.business_id=? AND EXISTS("+AUTH+")").bind(b,b,h),db.prepare("SELECT s.catalogue_id,s.revision,s.current_alias,CASE WHEN p.publication=1 AND c.status='published' THEN v.snapshot ELSE NULL END snapshot FROM pcom_storefronts s JOIN pcom_profiles p ON p.business_id=s.business_id JOIN catalogues c ON c.business_id=s.business_id AND c.id=s.catalogue_id LEFT JOIN catalogue_versions v ON v.business_id=c.business_id AND v.catalogue_id=c.id AND v.version=c.public_version WHERE s.business_id=? AND EXISTS("+AUTH+")").bind(b,b,h)]);
  need(r[0].results.length===1);const s=r[1].results[0];if(!s)return {configured:false,revision:0,public:false};
- return {configured:true,revision:s.revision,catalogue_id:s.catalogue_id,alias:s.current_alias,path:'/shop/'+b,alias_path:'/s/'+s.current_alias,public:!!s.snapshot,items:s.snapshot?JSON.parse(s.snapshot).entries.map(e=>({id:e.id,name:e.name,path:'/shop/'+b+'/item/'+e.id})):[]};
+ return {configured:true,revision:s.revision,catalogue_id:s.catalogue_id,alias:s.current_alias,path:'/shop/'+b,alias_path:'/s/'+s.current_alias,business_link_path:'/b/'+s.current_alias,public:!!s.snapshot,items:s.snapshot?JSON.parse(s.snapshot).entries.map(e=>({id:e.id,name:e.name,path:'/shop/'+b+'/item/'+e.id})):[]};
 }
 export async function configureStorefront(db,token,b,d){
  requireId(b);requireId(d.catalogue_id);const alias=d.alias,h=await hashToken(token),a=randomId();

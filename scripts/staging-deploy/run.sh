@@ -17,6 +17,8 @@ case "${TCDC_PILOT_EMAIL_ENABLED:-}" in
 esac
 case "${TCDC_RESEND_EMAIL_ENABLED:-}" in ""|true|false) ;; *) echo "STOP: invalid resend enable flag"; exit 1;; esac
 if [ "${TCDC_RESEND_EMAIL_ENABLED:-}" = true ] && [ "${TCDC_PILOT_EMAIL_ENABLED:-}" = true ]; then echo "STOP: resend and the Cloudflare pilot mailer cannot both be enabled"; exit 1; fi
+for f in TCDC_EMAIL_NOTIFICATIONS_ENABLED TCDC_PUSH_ENABLED TCDC_SMS_ENABLED; do case "${!f:-}" in ""|true|false) ;; *) echo "STOP: invalid $f flag"; exit 1;; esac; done
+[ "${TCDC_SMS_ENABLED:-}" != true ] || { echo "STOP: SMS is not authorized (no provider or spend limit approved)"; exit 1; }
 unset TCDC_PILOT_EMAIL_READ_TOKEN
 bash "$D/10_preflight.sh"; bash "$D/15_prepare.sh"; bash "$D/20_backup.sh"
 if [ "$MODE" = deploy ]; then bash "$D/30_migrate.sh"; bash "$D/40_deploy.sh"; bash "$D/50_accept.sh"; fi
