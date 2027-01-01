@@ -308,7 +308,7 @@ button[aria-busy=true]::after{content:"";display:inline-block;width:.8em;height:
 /* R01G: same-device My orders list. */
 .my-orders{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:8px}
 .my-orders li{display:flex;gap:8px;flex-wrap:wrap}
-.my-orders li button:first-child{flex:1 1 220px;min-height:44px;text-align:left}
+.my-orders li button:first-child{flex:1 1 220px;min-height:44px;text-align:start}
 .my-orders li button:last-child{min-height:44px}
 .remember{display:flex;gap:8px;align-items:flex-start;margin:10px 0}
 
@@ -318,3 +318,50 @@ button[aria-busy=true]::after{content:"";display:inline-block;width:.8em;height:
 
 /* R01K: let the browser skip layout and paint of off-screen menu cards (menus can hold up to 200 items). */
 .menu-store .menu-card{content-visibility:auto;contain-intrinsic-size:auto 300px}
+/* R02C: basket and checkout are separate pages over the same element ids; data-view only selects which panels are visible. */
+main[data-view="basket"] .v-browse,main[data-view="basket"] .v-checkout,main[data-view="basket"] .v-checkout-only{display:none}
+main[data-view="checkout"] .v-browse,main[data-view="checkout"] .v-basket-only{display:none}
+main[data-view="browse"] .v-basket-only,main[data-view="browse"] .v-checkout-only{display:none}
+.nav-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.nav-row a{display:inline-flex;align-items:center;min-height:44px;padding:0 16px}
+.nav-row a.btn{background:#24dca7;color:#081c29;border-radius:10px;font-weight:700;text-decoration:none}
+.nav-row a[aria-disabled="true"]{opacity:.5;pointer-events:none}
+/* R02H: comfortable touch targets for the customer pages and language switch */
+.remember{display:flex;align-items:center;gap:.6rem;min-height:44px}
+.remember input[type=checkbox]{width:22px;height:22px;flex:none}
+.lang-slot{margin:1rem 0}.lang-switch{display:flex;align-items:center;gap:.6rem}
+.lang-switch select{min-height:44px;padding:.4rem .6rem}
+
+/* R02 visual refinement: compact picture-first basket rows (logical properties so RTL mirrors correctly). */
+.r02-hero{padding:8px 0}.r02-hero h1{font-size:1.35rem;margin:0}
+main[data-view="basket"] .panel,main[data-view="checkout"] .panel{padding:12px;margin-block:8px}
+.bk{display:grid;gap:8px}
+.bk-row{position:relative;display:flex;align-items:center;gap:12px;padding:10px;background:var(--r-card2);border-radius:14px;min-width:0;max-width:100%}
+.bk-pic{flex:0 0 64px;width:64px;height:64px;border-radius:12px;overflow:hidden;background:var(--r-card);display:grid;place-items:center}
+.bk-pic img{width:100%;height:100%;object-fit:cover;display:block}.bk-pic .ph{font-size:1.6rem;color:var(--r-muted)}
+.bk-info{flex:1;min-width:0}.bk-name{margin:0;padding-inline-end:36px;font-weight:600;line-height:1.3}.bk-price{margin:2px 0 6px;color:var(--r-accent);font-weight:600}
+.bk-qty{display:inline-flex;align-items:center;gap:6px;direction:ltr}
+.bk-qty button{flex:none;width:44px;height:44px;min-width:44px;border-radius:50%;padding:0;font-size:1.3rem;line-height:1;display:grid;place-items:center}
+.bk-qty output{min-width:1.5em;text-align:center;font-weight:600}
+.bk-rm{position:absolute;top:2px;inset-inline-end:2px;width:44px;height:44px;min-width:44px;padding:0;background:transparent;border:0;color:var(--r-muted);display:grid;place-items:center}
+.bk-sub{display:flex;justify-content:space-between;align-items:center;margin:12px 4px;font-size:1.05rem}.bk-sub:empty{display:none}.bk-sub b{color:var(--r-accent)}
+main[data-view="basket"] .nav-row:not(.v-checkout-only){display:grid;gap:8px;text-align:center}main[data-view="basket"] .nav-row .btn{display:block;padding:14px;border-radius:999px;background:var(--r-accent);color:#062a24;font-weight:700;text-decoration:none}
+.linklike{background:transparent;border:0;color:var(--r-muted);text-decoration:underline;min-height:44px}
+html[dir="rtl"] .bk-row,html[dir="rtl"] .bk-sub{direction:rtl}
+[data-user]{unicode-bidi:isolate}
+.r02-secondary summary{min-height:44px;color:var(--r-muted);cursor:pointer}.r02-secondary:not([open]){padding-block:4px}
+main[data-view="basket"] h2,main[data-view="checkout"] h2,main[data-view="checkout"] h3{font-size:1.15rem;margin:4px 0 8px}
+.lang-slot label{white-space:nowrap}
+.my-orders li{flex-wrap:nowrap;align-items:center}
+.my-orders li .oc-card{flex:1 1 auto;display:flex;align-items:center;gap:12px;min-width:0;text-align:start;padding:10px 12px;border-radius:14px;background:var(--r-card2);flex-wrap:wrap}
+.oc-av{flex:0 0 40px;width:40px;height:40px;border-radius:50%;background:var(--r-accent);color:#062a24;display:grid;place-items:center;font-weight:700}
+.oc-tx{flex:1 1 120px;min-width:0;display:grid}.oc-tx small{color:var(--r-muted)}.oc-upd{flex-basis:100%;color:var(--r-accent);font-size:.85rem}
+.my-orders li .oc-rm{flex:none;background:transparent;border:0;color:var(--r-muted);text-decoration:underline;font-size:.85rem}
+.menu-store .trust-row{padding-inline:16px}
+@media (min-width:700px){main[data-view="basket"],main[data-view="checkout"]{max-width:600px;margin-inline:auto}}
+main[data-view="basket"] .nav-row a:not(.btn){padding:10px}
+main[data-view="basket"] .nav-row a:not(.btn){justify-self:center}main[data-view="basket"] #clear{display:block;margin-inline:auto}
+/* Checkout shows the basket as a read-only summary; editing happens on the basket page. */
+main[data-view="checkout"] .bk-qty,main[data-view="checkout"] #clear{display:none}
+main[data-view="checkout"] .bk-row{padding:8px}
+

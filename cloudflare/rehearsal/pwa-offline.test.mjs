@@ -16,3 +16,11 @@ test('offline navigation returns a static no-store notice; other requests and or
   for(const x of [ev('https://tentaship.uk/api/v1/x','cors'),ev('https://tentaship.uk/discover','navigate','POST'),ev('https://other.example/','navigate')]){h.fetch(x);assert.equal(x.p,undefined);}
   const i=ev('x');h.install(i);await i.p;const a=ev('x');h.activate(a);await a.p;assert.deepEqual(calls,['skip','claim'],'updates take effect on the next load');
 });
+
+test('push shows one fixed generic notice with no order data, and a tap opens My orders',async()=>{
+  const h={},shown=[],opened=[];const self={location:{origin:'https://tentaship.uk'},addEventListener:(t,f)=>{h[t]=f;},skipWaiting(){},clients:{claim(){},openWindow:u=>{opened.push(u);return Promise.resolve();}},registration:{showNotification:(t,o)=>{shown.push([t,o]);return Promise.resolve();}}};
+  vm.runInNewContext(readFileSync('tcdc/static/app-sw.js','utf8'),{self,URL,Response,fetch:()=>Promise.reject(new Error('offline'))});
+  let p;h.push({data:{text:()=>'SECRET ORDER DATA'},waitUntil:x=>{p=x;}});await p;
+  assert.equal(shown.length,1);assert.equal(shown[0][0],'Tentaship Commerce');assert.equal(shown[0][1].body,'One of your orders has an update.');assert.ok(!JSON.stringify(shown).includes('SECRET'),'push data is never shown or stored');
+  let closed=false;h.notificationclick({notification:{close:()=>{closed=true;}},waitUntil:x=>{p=x;}});await p;assert.ok(closed);assert.deepEqual(opened,['/track-order']);
+});

@@ -12,11 +12,32 @@
  function save(){try{sessionStorage.setItem(key,JSON.stringify([...basket.values()]));}catch{}}
  function status(t){$('status').textContent=t;}
  const mode=$('checkout-mode');
+ // R02E: the same-device list is on by default; the customer's choice is remembered and can be changed here or in My orders.
+ {const rb=$('remember-order');if(rb){try{if(localStorage.getItem('tcdc-my-orders-optout')==='1')rb.checked=false;}catch{}rb.addEventListener('change',()=>{try{if(rb.checked)localStorage.removeItem('tcdc-my-orders-optout');else localStorage.setItem('tcdc-my-orders-optout','1');}catch{}});}}
  function invalidate(){generation++;approved=null;if($('checkout-consent'))$('checkout-consent').checked=false;$('estimate-result').replaceChildren();if($('submit-order'))$('submit-order').disabled=true;}
- function update(){invalidate();save();const b=$('basket');b.replaceChildren();if(!basket.size)b.append(node('p','Your basket is empty.'));
- for(const [k,l] of basket){const i=itemFor(l.entry_id),v=i.variants.find(x=>x.sku===l.variant_sku);const box=node('div','');box.className='item';box.append(node('p',i.name+(v?' — '+Object.entries(v.options).map(([a,b])=>a+': '+b).join(', '):'')));const label=node('label','Quantity for '+i.name);const input=document.createElement('input');input.type='number';input.min='1';input.max='100';input.value=String(l.quantity);input.addEventListener('change',()=>{const n=Number(input.value);if(!Number.isInteger(n)||n<1||n>100){input.value=String(l.quantity);status('Enter a quantity between 1 and 100.');return;}l.quantity=n;invalidate();save();status('Basket updated.');});label.append(input);box.append(label);const rm=node('button','Remove '+i.name);rm.type='button';rm.addEventListener('click',()=>{basket.delete(k);update();status('Item removed.');});box.append(rm);b.append(box);}
- $('estimate').disabled=!basket.size;}
- function filter(){const q=$('search').value.trim().toLocaleLowerCase();let count=0;for(const i of items){const text=[i.name,i.description,...Object.values(i.attributes),...Object.values(i.specifications)].join(' ').toLocaleLowerCase();i.el.hidden=!(text.includes(q)&&(!$('category').value||i.category_id===$('category').value)&&(!$('kind').value||i.kind===$('kind').value));if(!i.el.hidden)count++;}$('results').textContent=count+' matching items';}
+ function tl(s,v){return window.TCDC_I18N?TCDC_I18N.tr(s,v):s.replace(/\{(\w+)\}/g,(m,k)=>v[k]);}
+ function fmt(n,c,d){return c+' '+(n/10**d).toLocaleString('en',{minimumFractionDigits:d,maximumFractionDigits:d});}
+ function update(){invalidate();save();const b=$('basket');b.replaceChildren();b.classList.add('bk');
+ if(!basket.size){b.append(node('p','Your basket is empty.'));}
+ let sum=0,cur='',digits=0,mixed=false,known=true;
+ for(const [k,l] of basket){const i=itemFor(l.entry_id),v=i.variants.find(x=>x.sku===l.variant_sku);
+  const row=document.createElement('div');row.className='bk-row';
+  const pic=document.createElement('div');pic.className='bk-pic';if(i.img){const im=document.createElement('img');im.src=i.img;im.alt='';im.width=72;im.height=72;im.loading='lazy';pic.append(im);}else{const ph=node('span',[...String(i.name)][0]||'•');ph.className='ph';ph.setAttribute('aria-hidden','true');pic.append(ph);}
+  const info=document.createElement('div');info.className='bk-info';const nm=node('p',i.name+(v?' — '+Object.entries(v.options).map(([a,c])=>a+': '+c).join(', '):''));nm.className='bk-name';nm.setAttribute('data-user','');
+  const pr=node('p',i.price);pr.className='bk-price';pr.setAttribute('data-user','');
+  const q=document.createElement('div');q.className='bk-qty';
+  const dec=node('button','−'),inc=node('button','+'),val=node('output',String(l.quantity));dec.type=inc.type='button';dec.setAttribute('aria-label','Decrease quantity of '+i.name);inc.setAttribute('aria-label','Increase quantity of '+i.name);val.setAttribute('aria-live','polite');
+  dec.disabled=l.quantity<=1;inc.disabled=l.quantity>=100;
+  const set=n=>{l.quantity=n;update();status('Basket updated.');};
+  dec.addEventListener('click',()=>{if(l.quantity>1)set(l.quantity-1);});inc.addEventListener('click',()=>{if(l.quantity<100)set(l.quantity+1);});
+  q.append(dec,val,inc);info.append(nm,pr,q);
+  const rm=node('button','');rm.type='button';rm.className='bk-rm';rm.setAttribute('aria-label','Remove '+i.name);rm.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
+  rm.addEventListener('click',()=>{basket.delete(k);update();status('Item removed.');});
+  row.append(pic,info,rm);b.append(row);
+  if(i.minor===null||!i.currency)known=false;else{if(cur&&cur!==i.currency)mixed=true;cur=i.currency;digits=i.digits;sum+=i.minor*l.quantity;}}
+ const st=$('subtotal');if(st){st.replaceChildren();if(basket.size&&known&&!mixed){st.append(node('span','Subtotal'),node('b',fmt(sum,cur,digits)));}}
+ $('estimate').disabled=!basket.size;{const c=$('to-checkout');if(c){c.setAttribute('aria-disabled',String(!basket.size));c.tabIndex=basket.size?0:-1;}}}
+ function filter(){const q=$('search').value.trim().toLocaleLowerCase();let count=0;for(const i of items){const text=[i.name,i.description,...Object.values(i.attributes),...Object.values(i.specifications)].join(' ').toLocaleLowerCase();i.el.hidden=!(text.includes(q)&&(!$('category').value||i.category_id===$('category').value)&&(!$('kind').value||i.kind===$('kind').value));if(!i.el.hidden)count++;}$('results').textContent=tl('{n} matching items',{n:count});}
  function comparison(){const out=$('comparison');out.replaceChildren();if(!compared.size){out.append(node('p','Select items to compare.'));return;}const grid=node('div','');grid.className='items';for(const id of compared){const i=itemFor(id), card=node('article','');card.className='item';card.append(node('h3',i.name),node('p',i.price));for(const [k,v] of Object.entries({...i.attributes,...i.specifications}))card.append(node('p',k+': '+v));grid.append(card);}out.append(grid);}
  for(const i of items){const cb=i.el.querySelector('.compare');cb.addEventListener('change',()=>{if(cb.checked){if(compared.size>=3){cb.checked=false;status('Compare at most three items.');return;}compared.add(i.entry_id);}else compared.delete(i.entry_id);comparison();});i.el.querySelector('.add')?.addEventListener('click',()=>{const sku=i.variants.length?i.el.querySelector('.variant').value:null;if(i.variants.length&&!sku){status('Choose an option for '+i.name);i.el.querySelector('.variant').focus();return;}const k=lineKey(i.entry_id,sku),old=basket.get(k);if(old&&old.quantity>=100||!old&&basket.size>=50){status('Basket limit reached.');return;}basket.set(k,{entry_id:i.entry_id,variant_sku:sku,quantity:old?old.quantity+1:1});update();status(i.name+' added to basket.');});}
  for(const id of ['search','category','kind'])$(id).addEventListener(id==='search'?'input':'change',filter);
@@ -27,9 +48,9 @@
 // R01D: plain customer wording for order states (the state names themselves are unchanged).
  const PLAIN={submitted:'Waiting for the business to confirm',accepted:'Confirmed by the business',rejected:'The business could not accept this order',in_progress:'Being prepared',ready:'Ready',fulfilled:'Completed',cancelled:'Cancelled'};
  // R01G: same-device order list. Opt-in checkbox; stores reference and private key in this browser only, at most 20 orders.
- function keepMine(o){try{const cb=$('remember-order');if(!cb||!cb.checked||!/^[a-f0-9]{32}$/.test(o.id)||!/^[a-f0-9]{64}$/.test(o.secret))return;const l=JSON.parse(localStorage.getItem('tcdc-my-orders')||'[]').filter(x=>x&&x.id!==o.id);l.unshift({id:o.id,secret:o.secret,ts:Date.now(),seen:o.state});localStorage.setItem('tcdc-my-orders',JSON.stringify(l.slice(0,20)));}catch{}}
+ function keepMine(o){try{const cb=$('remember-order');if(!cb||!cb.checked||localStorage.getItem('tcdc-my-orders-optout')==='1'||!/^[a-f0-9]{32}$/.test(o.id)||!/^[a-f0-9]{64}$/.test(o.secret))return;const l=JSON.parse(localStorage.getItem('tcdc-my-orders')||'[]').filter(x=>x&&x.id!==o.id);l.unshift({id:o.id,secret:o.secret,ts:Date.now(),seen:o.state});localStorage.setItem('tcdc-my-orders',JSON.stringify(l.slice(0,20)));}catch{}}
  function storeOrder(v){try{sessionStorage.setItem(orderKey,JSON.stringify(v));}catch{}}
- function showOrder(d){order={id:d.id,secret:(order||pending).secret,revision:d.revision,state:d.state};pending=null;storeOrder(order);keepMine(order);$('order-status').textContent='Your order was sent. Reference '+d.id+'. '+(PLAIN[d.state]||'Status: '+d.state.replaceAll('_',' '))+'.';$('tracking-key').textContent='Private tracking key. Save it to check your order later: '+order.secret;$('cancel-order').disabled=d.state!=='submitted';try{sessionStorage.setItem('tcdc-order-track',JSON.stringify({id:d.id,secret:order.secret}));}catch{}if(!$('order-confirmation-link')){const a=document.createElement('a');a.id='order-confirmation-link';a.href='/track-order';a.className='button-link primary';a.textContent='See my order';$('tracking-key').after(a);}if(mode)fetch('/api/v1/public/orders/'+d.id+'/pcom-checkout',{headers:{Authorization:'Bearer '+order.secret}}).then(r=>r.ok?r.json():null).then(x=>{if(x)$('order-status').textContent+=' Payment: pay the business directly when you get your order.';}).catch(()=>{});$('submit-order').disabled=true;}
+ function showOrder(d){order={id:d.id,secret:(order||pending).secret,revision:d.revision,state:d.state};pending=null;storeOrder(order);keepMine(order);$('order-status').textContent='Your order was sent. Reference '+d.id+'. '+(PLAIN[d.state]||'Status: '+d.state.replaceAll('_',' '))+'.';$('tracking-key').textContent='Private tracking key. Save it to check your order later: '+order.secret;$('cancel-order').disabled=d.state!=='submitted';try{sessionStorage.setItem('tcdc-order-track',JSON.stringify({id:d.id,secret:order.secret}));}catch{}if(!$('order-confirmation-link')){const a=document.createElement('a');a.id='order-confirmation-link';a.href='/track-order';a.className='button-link primary';a.textContent='See my order';$('tracking-key').after(a);const back=document.createElement('a');back.id='order-back-link';back.href=root.dataset.endpoint.startsWith('/api/v1/public/pcom/storefront/')?'/shop/'+root.dataset.endpoint.split('/')[6]:'/commerce/store/'+root.dataset.endpoint.split('/')[6];back.className='button-link';back.textContent='Back to menu';a.after(back);}if(mode)fetch('/api/v1/public/orders/'+d.id+'/pcom-checkout',{headers:{Authorization:'Bearer '+order.secret}}).then(r=>r.ok?r.json():null).then(x=>{if(x)$('order-status').textContent+=' Payment: pay the business directly when you get your order.';}).catch(()=>{});$('submit-order').disabled=true;}
  async function track(cancel=false){if(!order){$('order-status').textContent='No order in this tab.';return;}try{const r=await fetch('/api/v1/public/orders/'+order.id+(cancel?'/cancel':''),{method:cancel?'POST':'GET',headers:{'Authorization':'Bearer '+order.secret,...(cancel?{'Content-Type':'application/json'}:{})},...(cancel?{body:JSON.stringify({expected_revision:order.revision})}:{})});const d=await r.json();if(!r.ok){$('order-status').textContent='We could not check your order just now. Please try again.';return;}showOrder(d);}catch{$('order-status').textContent='No connection. Please try again.';}}
  if($('submit-order')){
  $('submit-order').addEventListener('click',async()=>{if(submitting||order||(!approved&&(!pending||pending.recover)))return;submitting=true;$('submit-order').disabled=true;try{if(!pending||pending.recover){if(mode){if(!$('checkout-consent').checked){$('order-status').textContent='Please tick the box to agree to the total shown.';$('submit-order').disabled=false;return;}approved.customer_name=$('customer-name').value;approved.customer_phone=$('customer-phone').value;approved.delivery_destination=$('delivery-destination').value;}const bytes=crypto.getRandomValues(new Uint8Array(32));const secret=pending?.secret||Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');pending={secret,payload:{...approved,request_token:secret}};storeOrder(mode?{secret,recover:true}:pending);}const r=await fetch(root.dataset.endpoint.replace(/\/quote$/,'/orders'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(pending.payload)});const d=await r.json();if(!r.ok){if([400,404,409,415].includes(r.status)){if(mode&&d.error==='idempotency_conflict'){pending={secret:pending.secret,recover:true};storeOrder(pending);await recover();return;}pending=null;storeOrder(null);invalidate();$('order-status').textContent='The business could not take this order. Reload the page and review your total again.';}else{$('order-status').textContent='Retry the same request.';$('submit-order').disabled=false;}return;}showOrder(d);basket.clear();update();}catch{$('order-status').textContent='Submission uncertain. Retry the same request.';$('submit-order').disabled=false;}finally{submitting=false;}});
@@ -37,12 +58,16 @@
  }
  async function recover(){if(!mode||!pending?.recover)return;try{const r=await fetch(root.dataset.endpoint.replace(/\/quote$/,'/recover'),{method:'POST',headers:{Authorization:'Bearer '+pending.secret}});if(r.ok){showOrder(await r.json());return;}if(r.status===404){$('order-status').textContent='No committed order found. Review the same basket and re-enter the same contact details to retry safely.';return;}throw Error();}catch{$('order-status').textContent='Recovery unavailable. Reload to check again; do not start a duplicate order.';}}
  filter();comparison();update();if(mode&&pending?.recover)recover();else if($('submit-order')&&pending){$('submit-order').disabled=false;$('order-status').textContent='Previous request unresolved. Retry the same request.';}if($('track-order')&&order)track();
+ // R02C: the checkout page works out the server-authoritative total as soon as it opens (one request; the basket survives navigation in this tab).
+ {const tc=$('to-checkout');if(tc)tc.addEventListener('click',e=>{if(!basket.size)e.preventDefault();});}
+ if(root.dataset.view==='checkout'&&basket.size&&!order&&!pending)$('estimate').click();
 })();
 // NEW-TDC-07-R02: customer menu interactions. Uses only existing public request endpoints; DOM text via textContent only.
 (()=>{
  const root=document.querySelector('#main[data-menu]');if(!root)return;
  const $=id=>document.getElementById(id),cat=root.dataset.catalogue,version=Number(root.dataset.version);
  const base='/api/v1/public/commerce/store/'+cat+'/requests',skey='tcdc-menu-req:'+cat;
+ const tl=(s,v)=>window.TCDC_I18N?TCDC_I18N.tr(s,v):s.replace(/\{(\w+)\}/g,(m,k)=>v[k]);
  const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
  // R01K: the per-card JSON is parsed only when a card is opened (up to 200 cards per menu), not at page load.
  const cards=[...document.querySelectorAll('.menu-card')].map(c=>({c,hay:c.dataset.search,cat:c.dataset.cat}));
@@ -56,7 +81,7 @@
  const human=e=>({rate_limited:'Too many requests. Please wait a minute and try again.',publication_changed:'The menu was just updated. Reload the page and try again.',quote_unavailable:'This business is not accepting requests right now.',request_unavailable_or_stale:'This request changed. Refresh and try again.',not_found:'We could not find that. Reload the page and try again.'})[e.message]||('Something went wrong. Please try again. (code: '+String(e.message).slice(0,40)+')');
  async function loadConfig(){if(config||configError)return config;try{config=await call(base);}catch{configError=true;}return config;}
  // Search and categories.
- function filter(){const q=$('menu-search').value.trim().toLowerCase();let n=0;for(const x of cards){const ok=(!activeCat||x.cat===activeCat)&&(!q||x.hay.includes(q));x.c.hidden=!ok;if(ok)n++;}$('menu-empty').hidden=n>0||!cards.length;$('menu-count').textContent=cards.length?n+(n===1?' item':' items'):'';}
+ function filter(){const q=$('menu-search').value.trim().toLowerCase();let n=0;for(const x of cards){const ok=(!activeCat||x.cat===activeCat)&&(!q||x.hay.includes(q));x.c.hidden=!ok;if(ok)n++;}$('menu-empty').hidden=n>0||!cards.length;$('menu-count').textContent=cards.length?tl(n===1?'{n} item':'{n} items',{n}):'';}
  $('menu-search').addEventListener('input',filter);
  for(const b of document.querySelectorAll('.chip'))b.addEventListener('click',()=>{activeCat=b.dataset.cat;for(const o of document.querySelectorAll('.chip'))o.setAttribute('aria-pressed',String(o===b));filter();});
  filter();
@@ -242,13 +267,14 @@
   }
  }
  function infoDialog(opener,contact){
-  const d=$('info-dialog');head(d,'info-title',contact?'Contact business':'Business details');
+  const d=$('info-dialog');head(d,'info-title','Details');contact=true;
   const out=el('p','');out.setAttribute('role','status');
   if(contact){
    d.append(el('p','Pick an item and choose Ask availability or Request more information; the business replies under My requests.'));
    if(root.dataset.wa==='1'){const w=el('button','Message on WhatsApp');w.type='button';w.addEventListener('click',()=>waLink(w,'/api/v1/public/stores/'+cat+'/contact-links',{topic:'general'},null,out));d.append(w);}
    if(root.dataset.dir){d.append(el('p',root.dataset.addr||''));const g=el('button','Directions');g.type='button';g.addEventListener('click',()=>leave(g,'Google Maps',root.dataset.dir));d.append(g);}
-  }else d.append(el('p','Browse without an account. Prices and availability are set by the business. Nothing is paid online and nothing is final until the business confirms it.'));
+  }
+  d.append(el('p','Browse without an account. Prices and availability are set by the business. Nothing is paid online and nothing is final until the business confirms it.','note'));
   d.append(out);const foot=el('div','','dlg-actions');closeBtn(foot,d);d.append(foot);open(d,opener);
  }
  // R01B: direct add-to-basket on the menu. Same sessionStorage key and line shape the basket page reads; the server still re-prices every line at estimate time.
@@ -258,11 +284,11 @@
  function bAdd(info,btn){if(!bKey||!info.addable)return;const l=bGet(),row=l.find(x=>x.entry_id===info.id);if(row){if(row.quantity>=100){$('menu-count').textContent='You can add at most 100 of one item.';return;}row.quantity+=1;}else if(l.length>=50){$('menu-count').textContent='Your basket is full.';return;}else l.push({entry_id:info.id,variant_sku:null,quantity:1});try{sessionStorage.setItem(bKey,JSON.stringify(l));}catch{$('menu-count').textContent='Your browser could not keep the basket. Open the basket page instead.';return;}bCount();$('menu-count').textContent=info.name+' added to your basket.';btn.classList.add('added');setTimeout(()=>btn.classList.remove('added'),1200);}
  root.addEventListener('click',ev=>{const b=ev.target.closest('button[data-act]');if(!b)return;const card=b.closest('.menu-card'),info=JSON.parse(card.dataset.info);if(b.dataset.act==='add'){bAdd(info,b);return;}itemDialog(info,b,b.dataset.act==='view'?null:b.dataset.act);});
  bCount();
- $('open-contact').addEventListener('click',e=>infoDialog(e.currentTarget,true));
- {const w=$('open-wa'),g=$('open-dir');if(w)w.addEventListener('click',()=>waLink(w,'/api/v1/public/stores/'+cat+'/contact-links',{topic:'general'},null,$('menu-count')));if(g)g.addEventListener('click',()=>leave(g,'Google Maps',root.dataset.dir));}
  $('open-details').addEventListener('click',e=>infoDialog(e.currentTarget,false));
  $('share-store').addEventListener('click',async e=>{const url=location.origin+location.pathname;try{if(navigator.share){await navigator.share({title:document.title,url});return;}await navigator.clipboard.writeText(url);e.currentTarget.textContent='Link copied';setTimeout(()=>{e.currentTarget.textContent='Share';},2000);}catch{e.currentTarget.textContent='Copy the address bar';}});
  for(const b of document.querySelectorAll('.bottom-nav button'))b.addEventListener('click',()=>{const k=b.dataset.nav;if(k==='requests')requestsDialog(b);else if(k==='details')infoDialog(b,false);else if(k==='basket')location.assign(root.dataset.basketHref||'/commerce/store/'+cat);else window.scrollTo({top:0,behavior:'smooth'});});
  if(/\/item\/[a-f0-9]{32}$/.test(location.pathname)&&cards.length===1)itemDialog(JSON.parse(cards[0].c.dataset.info),null,null);
  loadConfig();
 })();
+// R02G: language switcher and page translation (fixed interface text only; merchant and customer text is marked data-user and never translated).
+(()=>{const I=window.TCDC_I18N;if(!I)return;const slot=document.getElementById('lang-slot');if(slot)I.mountSwitcher(slot);I.translatePage();})();

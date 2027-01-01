@@ -35,16 +35,21 @@ with sync_playwright() as p:
     if cust.get_by_role('button', name='Add to basket').count() > 0:
         api.clear(); cust.get_by_role('button', name='Add to basket').first.click(); cust.get_by_text('added to your basket', exact=False).first.wait_for(timeout=5000)
         badge = cust.locator('#basket-count').inner_text(); no_api = not [c for c in api if 'basket' in c.lower()] and not api
-        cust.locator('.bottom-nav [data-nav=basket]').click(); cust.wait_for_url(re.compile('/checkout$'), timeout=8000)
+        cust.locator('.bottom-nav [data-nav=basket]').click(); cust.wait_for_url(re.compile('/basket$'), timeout=8000)
         in_basket = cust.get_by_role('button', name=re.compile('^Remove')).count() == 1
-        engine('menu-add', 'menu Add to basket updates the count, makes no API call and lands in the checkout basket', badge == '1' and no_api and in_basket)
+        engine('menu-add', 'menu Add to basket updates the count, makes no API call and lands in the basket page', badge == '1' and no_api and in_basket)
         cust.evaluate('sessionStorage.clear()'); cust.goto(url_menu, wait_until='domcontentloaded')
 
-    # R01C/D: basket, estimate, checkout on the checkout route
-    cust.goto(base + '/shop/' + biz + '/checkout', wait_until='domcontentloaded'); checkout_url = cust.url
-    api.clear(); t = time.time(); cust.get_by_role('button', name='Add to basket').first.click(); cust.get_by_role('button', name=re.compile('^Remove')).first.wait_for(timeout=5000); timings['add_to_basket_dom_ms'] = ms(t)
+    # R01C/D + R02C: items are added on the menu, reviewed on the basket page, then checkout is a separate page
+    cust.goto(url_menu, wait_until='domcontentloaded')
+    api.clear(); t = time.time(); cust.get_by_role('button', name='Add to basket').first.click(); cust.get_by_text('added to your basket', exact=False).first.wait_for(timeout=5000); timings['add_to_basket_dom_ms'] = ms(t)
     engine('basket-local', 'adding to the basket makes no API call (local state)', not api)
-    cust.get_by_role('button', name='Add to basket').nth(1).click() if cust.get_by_role('button', name='Add to basket').count() > 1 else None
+    if cust.get_by_role('button', name='Add to basket').count() > 1: cust.get_by_role('button', name='Add to basket').nth(1).click()
+    cust.locator('.bottom-nav [data-nav=basket]').click(); cust.wait_for_url(re.compile('/basket$'), timeout=8000); basket_url = cust.url
+    cust.get_by_role('button', name=re.compile('^Remove')).first.wait_for(timeout=5000)
+    engine('basket-page', 'the basket is its own page: no menu, no checkout form, a Continue to checkout link', cust.locator('#checkout-mode').is_hidden() and cust.locator('#search').is_hidden() and cust.locator('#to-checkout').is_visible())
+    cust.locator('#to-checkout').click(); cust.wait_for_url(re.compile('/checkout$'), timeout=8000); checkout_url = cust.url
+    engine('checkout-page', 'checkout is a separate page that keeps the basket, with a Back to basket link and no menu', cust.locator('#back-to-basket').is_visible() and cust.locator('#search').is_hidden() and cust.get_by_role('button', name=re.compile('^Remove')).count() >= 1)
     cust.select_option('#checkout-mode', 'collection')
     api.clear(); t = time.time(); cust.get_by_role('button', name='Review my total').click(); cust.get_by_text('No order placed', exact=False).first.wait_for(timeout=8000); timings['estimate_ms'] = ms(t)
     engine('estimate', 'server-side estimate is returned without placing an order or reserving stock', 'Nothing is reserved or paid yet' in cust.inner_text('body') and any('/quote' in a for a in api))
@@ -53,8 +58,8 @@ with sync_playwright() as p:
     api.clear(); t = time.time(); cust.get_by_role('button', name='Place order').click(); cust.get_by_text('Private tracking key', exact=False).first.wait_for(timeout=10000); timings['submit_order_ms'] = ms(t)
     cust.get_by_text('pay the business directly', exact=False).first.wait_for(timeout=8000)
     engine('order-created', 'one idempotent order is created (waiting for the business, pay the business directly, cash only)', any('/orders' in a and a.startswith('POST') for a in api) and 'Waiting for the business to confirm' in cust.inner_text('body') and 'pay the business directly' in cust.inner_text('body'))
-    steps = {'menu': url_menu, 'checkout': cust.url}
-    gap('R01D-2', 'Product, basket, checkout and confirmation are separate addressable pages', len({u.split('?')[0] for u in [url_menu, checkout_url, cust.url]}) >= 4, 'menu is /shop/{id}; basket, estimate, checkout and confirmation all share /shop/{id}/checkout; only tracking is separate')
+    steps = {'menu': url_menu, 'basket': basket_url, 'checkout': cust.url}
+    gap('R01D-2', 'Product, basket, checkout and confirmation are separate addressable pages', len({u.split('?')[0] for u in [url_menu, basket_url, checkout_url]}) >= 3, 'menu, basket and checkout are separate pages (R02C); the confirmation is shown on the checkout page and tracking has its own page')
     gap('R01D-3', 'Order confirmation shows a private key to save (not only a link)', 'Private tracking key' in cust.inner_text('body'))
 
     # R01H: tracking page from the same tab
@@ -67,7 +72,7 @@ with sync_playwright() as p:
     mine_text = tab2.inner_text('body'); gap('R01G-1', 'A "My orders" list with Active / Completed / Cancelled is available to the customer', 'Active (1)' in mine_text and 'Coffee' in mine_text, 'there is no customer order list on this device')
     tab2.locator('#mine-groups ul.my-orders li button').first.click(); tab2.get_by_text('Order progress', exact=False).first.wait_for(timeout=8000)
     engine('my-orders-open', 'opening an order from My orders shows its timeline without re-entering the key', 'Order received' in tab2.inner_text('body'))
-    tab2.once('dialog', lambda d: d.accept()); tab2.get_by_role('button', name='Forget all orders on this device').click(); tab2.wait_for_timeout(500)
+    tab2.once('dialog', lambda d: d.accept()); tab2.get_by_role('button', name='Forget all orders on this device').click(); tab2.locator('#mine').wait_for(state='hidden', timeout=5000)
     engine('my-orders-forget', 'Forget removes the device list', tab2.evaluate("localStorage.getItem('tcdc-my-orders')") in ('[]', None) and tab2.locator('#mine').is_hidden())
     tab2.close()
     gap('R01H-1', 'Tracking shows a step timeline (received, confirmed, preparing, ready, completed)', 'Order progress' in track_text and all(w in track_text for w in ['Order received', 'Confirmed by business', 'Preparing', 'Ready for collection', 'Completed']), 'timeline missing or worded differently')
@@ -91,6 +96,7 @@ with sync_playwright() as p:
     # customer sees the committed change
     cust.reload(wait_until='domcontentloaded'); cust.wait_for_timeout(800)
     engine('customer-sees-accept', 'customer tracking reflects the merchant acceptance', re.search(r'accept|confirm', cust.inner_text('body'), re.I))
+    engine('notify-panel-honest', 'order messages panel says email/SMS/phone notifications are not switched on and offers no form while every channel is disabled', 'are not switched on yet' in cust.inner_text('#notify') and cust.locator('#nt-channels input').count() == 0)
     upd = re.sub(r'\s+', ' ', cust.inner_text('body')); upd = upd[upd.find('Updates'):] if 'Updates' in upd else ''
     gap('R01J-1', 'Customer sees a dated in-app update entry for the merchant acceptance', bool(re.search(r'accept|confirm', upd, re.I)), 'the tracking page Updates list shows no entry for the acceptance (in-app only is the recommended notification scope)')
     # R01J: the device list flags an order whose status changed since the customer last looked. The list was forgotten above, so rebuild one entry as it would have been saved at order time (status 'submitted').

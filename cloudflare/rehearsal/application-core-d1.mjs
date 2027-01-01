@@ -51,6 +51,9 @@ import {
     searchDiscovery
 } from './discovery-d1.mjs';
 
+import {imageMime} from './image-formats.mjs';
+import {getOrderLimit,putOrderLimit} from './order-limits-d1.mjs';
+import {listSubscriptions,subscribe as notifySubscribe,verify as notifyVerify,revoke as notifyRevoke,dispatchDue,disabledNotifier,merchantNotificationSummary} from './notifications-d1.mjs';
 import {downloadStorefrontQR}
 from './storefront-qr-d1.mjs';
 
@@ -138,7 +141,7 @@ function authoringRoute(path,method){
  const cleanup=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/media\/cleanup$/.exec(path);
  if(cleanup&&method==='POST')return ['POST',[],(db,k,d,ip,t)=>cleanupUnreferencedImages(db,t,cleanup[1]),200,1024,cleanup[1]];
  const upload=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/catalogues\/([a-f0-9]{32})\/entries\/([a-f0-9]{32})\/images$/.exec(path);
- if(upload)return ['POST',['expected_revision','alt','base64'],(db,key,d,ip,t)=>uploadCatalogueImage(db,t,upload[1],upload[2],upload[3],d),201,710000,upload[1]];
+ if(upload)return ['POST',['expected_revision','alt','base64','thumbnail_base64?'],(db,key,d,ip,t)=>uploadCatalogueImage(db,t,upload[1],upload[2],upload[3],d),201,850000,upload[1]];
  const group=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/catalogues\/([a-f0-9]{32})\/(groups|collection-entries|unlink)$/.exec(path);
  if(group){const [,b,k,action]=group;return action==='groups'?['POST',['kind','name'],(db,key,d,ip,t)=>createGroup(db,t,b,k,d),201]:['POST',['collection_id','entry_id'],(db,key,d,ip,t)=>linkCollection(db,t,b,k,d,action==='unlink')];}
  const entry=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/catalogues\/([a-f0-9]{32})\/entries\/([a-f0-9]{32})$/.exec(path);
@@ -288,6 +291,8 @@ function commerceRoute(path,method){
  if(contactCfg)return method==='PUT'?['PUT',['expected_revision','whatsapp','show_whatsapp','address','latitude_e6','longitude_e6','show_location'],(db,k,d,ip,t)=>putContact(db,t,contactCfg[1],d)]:['GET',[],(db,k,d,ip,t)=>getContact(db,t,contactCfg[1])];
  const profileDet=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/profile-details$/.exec(path);
  if(profileDet)return method==='PUT'?['PUT',['expected_revision','description','accent','map_link'],(db,k,d,ip,t)=>putProfileDetails(db,t,profileDet[1],d)]:['GET',[],(db,k,d,ip,t)=>getProfileDetails(db,t,profileDet[1])];
+ const ordLimit=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/order-limit$/.exec(path);
+ if(ordLimit)return method==='PUT'?['PUT',['open_limit','expected_revision'],(db,k,d,ip,t)=>putOrderLimit(db,t,ordLimit[1],d)]:['GET',[],(db,k,d,ip,t)=>getOrderLimit(db,t,ordLimit[1])];
  const catOrder=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/catalogue-order$/.exec(path);
  if(catOrder)return method==='PUT'?['PUT',['order'],(db,k,d,ip,t)=>putCatalogueOrder(db,t,catOrder[1],d)]:['GET',[],(db,k,d,ip,t)=>getCatalogueOrder(db,t,catOrder[1])];
  const decNotices=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/notices$/.exec(path);
@@ -324,6 +329,15 @@ function commerceRoute(path,method){
  if(guestDetail)return ['GET',[],(db,k,d,ip,t)=>(guestDetail[2]==='finance'?financeView:checkoutView)(db,t,null,guestDetail[1])];
  const merchant=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/orders(?:\/([a-f0-9]{32})(\/transition)?)?$/.exec(path);
  if(merchant){const [,b,o,transition]=merchant;return transition?['POST',['state','expected_revision','branch_id?'],(db,k,d,ip,t)=>transitionMerchantOrder(db,t,b,o,d)]:['GET',[],(db,k,d,ip,t)=>merchantOrders(db,t,b,o??null)];}
+ // R02K: account-free order notifications. Every route needs the order's private tracking key; channels are disabled unless a provider adapter is injected.
+ if(path==='/api/v1/public/notifications/config'&&method==='GET')return ['GET',[],(db,k,d,ip,t,m,df,r,nf)=>({push:nf?.push?.mode==='provider'&&nf.push.publicKey?{public_key:nf.push.publicKey}:null})];
+ const notify=/^\/api\/v1\/public\/orders\/([a-f0-9]{32})\/notifications(\/verify|\/revoke)?$/.exec(path);
+ if(notify){const [,o,act]=notify;
+  if(act==='/verify')return method==='POST'?['POST',['channel','code'],(db,k,d,ip,t)=>notifyVerify(db,t,o,d)]:null;
+  if(act==='/revoke')return method==='POST'?['POST',['channel'],(db,k,d,ip,t)=>notifyRevoke(db,t,o,d)]:null;
+  return method==='POST'?['POST',['channel','destination','consent'],(db,k,d,ip,t,m,df,r,nf)=>notifySubscribe(db,t,o,d,nf),201]:['GET',[],(db,k,d,ip,t,m,df,r,nf)=>listSubscriptions(db,t,o,nf)];}
+ const merchantNotify=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/notifications\/summary$/.exec(path);
+ if(merchantNotify&&method==='GET')return ['GET',[],(db,k,d,ip,t)=>merchantNotificationSummary(db,t,merchantNotify[1])];
  const guest=/^\/api\/v1\/public\/orders\/([a-f0-9]{32})(\/cancel|\/alerts)?$/.exec(path);
  if(guest){const [,o,action]=guest;return action==='/cancel'?['POST',['expected_revision'],(db,k,d,ip,t)=>cancelGuestOrder(db,t,o,d.expected_revision)]:['GET',[],(db,k,d,ip,t)=>action==='/alerts'?guestOrderAlerts(db,t,o):guestOrder(db,t,o)];}
  const store=/^\/api\/v1\/public\/commerce\/store\/([a-f0-9]{32})\/(quote|orders)$/.exec(path);
@@ -346,7 +360,7 @@ const institutional={
  '/api/v1/institutional/owner/administrators/change':['POST',['action','account_id?','expected_revision?','email?','label?','role?','reason','password','code'],(db,k,d,ip,t)=>changeOwnerAdministrator(db,k,t,d,ip)]
 };
 // Explicitly inject trusted origin at transport boundary. Never trust request headers for IP.
-export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=null,purgeReplicas=null,authorizeStaging=null,mailer=disabledMailer,defer=null,mfaRing=null,capacity=null}){
+export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=null,purgeReplicas=null,authorizeStaging=null,mailer=disabledMailer,defer=null,mfaRing=null,notifier=disabledNotifier(),capacity=null}){
  bindCapacity(db,capacity??parseCapacity({}));
  const restricted=environment==='restricted-staging'||environment==='restricted-production';
  const publicProduction=environment==='public-production';
@@ -426,7 +440,7 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(loadMedia&&(media||privateMedia)){
       if(!['GET','HEAD'].includes(req.method))return reply(405,{error:'method_not_allowed'},{Allow:'GET, HEAD'});
       const data=await loadMedia(privateMedia?privateMedia[2]:media[1],privateMedia?privateMedia[1]:null,token);
-      return new Response(req.method==='HEAD'?null:data,{status:200,headers:{...headers,'Content-Type':'image/png','Content-Security-Policy':"default-src 'none'; sandbox"}});
+      return new Response(req.method==='HEAD'?null:data,{status:200,headers:{...headers,'Content-Type':imageMime(data instanceof Uint8Array?data:new Uint8Array(data)),'Content-Security-Policy':"default-src 'none'; sandbox"}});
     }
     // TCDC-PROMO-P3: promotion media. Public bytes only while a published promotion uses the object; the operator preview needs a named-MFA session.
     const promoPublic=/^\/promo-media\/([a-f0-9]{32})$/.exec(url.pathname),promoPreview=/^\/api\/v1\/platform\/promotion-media\/([a-f0-9]{32})$/.exec(url.pathname);
@@ -449,10 +463,11 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
       const html=await loadAsset('requests.html');
       return new Response(req.method==='HEAD'?null:html,{status:200,headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
     }
-    const commerce=/^\/commerce\/store\/([a-f0-9]{32})$/.exec(url.pathname),checkout=/^\/shop\/([a-f0-9]{32})\/checkout$/.exec(url.pathname);
+    // R02C: basket and checkout are separate pages (same data and element ids; the view only selects which panels are shown).
+    const commerce=/^\/commerce\/store\/([a-f0-9]{32})(?:\/(basket|checkout))?$/.exec(url.pathname),checkout=/^\/shop\/([a-f0-9]{32})\/(basket|checkout)$/.exec(url.pathname);
     if(commerce||checkout){
       if(!['GET','HEAD'].includes(req.method))return reply(405,{error:'method_not_allowed'},{Allow:'GET, HEAD'});
-      const html=await renderCommerce(db,checkout?'shop':'store',(checkout||commerce)[1]);
+      const html=await renderCommerce(db,checkout?'shop':'store',(checkout||commerce)[1],(checkout||commerce)[2]??'browse');
       return new Response(req.method==='HEAD'?null:html,{status:200,headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
     }
     const page=/^\/(store|shop|q)\/([a-f0-9]{32})(?:\/item\/([a-f0-9]{32}))?$/.exec(url.pathname);
@@ -466,7 +481,7 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
       const businessName=(await db.prepare("SELECT b.name FROM catalogues c JOIN businesses b ON b.id=c.business_id WHERE c.id=?").bind(snap.id).first())?.name??null;
       const bizId=(await db.prepare("SELECT business_id FROM catalogues WHERE id=?").bind(snap.id).first())?.business_id;
       const trust=bizId?{...(await TS.publicTrust(db,bizId)),business_id:bizId}:null;
-      const basket=kind!=='q'&&await orderingOpen(db,snap,kind,id)?(kind==='shop'?{endpoint:'/api/v1/public/pcom/storefront/'+id+'/quote',href:'/shop/'+id+'/checkout'}:{endpoint:'/api/v1/public/commerce/store/'+snap.id+'/quote',href:'/commerce/store/'+snap.id}):null;
+      const basket=kind!=='q'&&await orderingOpen(db,snap,kind,id)?(kind==='shop'?{endpoint:'/api/v1/public/pcom/storefront/'+id+'/quote',href:'/shop/'+id+'/basket'}:{endpoint:'/api/v1/public/commerce/store/'+snap.id+'/quote',href:'/commerce/store/'+snap.id+'/basket'}):null;
       const html=renderMenuPage({snap:{...snap,entries},kind,id,item,businessName,contact:await publicContact(db,snap.id),profile:await publicProfile(db,snap.id),trust,basket});
       return new Response(req.method==='HEAD'?null:html,{status:200,headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
     }
@@ -494,7 +509,9 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     }
     if(url.pathname==='/api/v1/auth/sessions/revoke-all'||/^\/api\/v1\/businesses\/[a-f0-9]{32}\/pcom\/locations\/[a-f0-9]{32}\/retire$/.test(url.pathname))await requireRecentAuth(db,token);
     const d=route[1].length?await body(req,route[1],route[4]):{};
-    const result=await route[2](db,custody,d,ip,token,mailer,defer,mfaRing??custody);
+    const result=await route[2](db,custody,d,ip,token,mailer,defer,mfaRing??custody,notifier);
+    // R02K: a committed merchant order change already has its outbox rows (trigger); send best effort after the response, never blocking or failing the action.
+    if(defer&&req.method==='POST'&&/^\/api\/v1\/businesses\/[a-f0-9]{32}\/orders\//.test(url.pathname)){try{defer(dispatchDue(db,notifier,{limit:10}).catch(()=>{}));}catch{/* best effort */}}
     if(result&&Array.isArray(result.purge)){const m=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/media\/cleanup$/.exec(url.pathname);result.replicas_purged=m&&purgeReplicas?await purgeReplicas(m[1],result.purge,result.purge_keys||[]):0;delete result.purge;delete result.purge_keys;}
     const extra={};
     if(url.pathname==='/api/v1/auth/login'&&result?.access_token&&!result.scope)extra['Set-Cookie']=sessionCookie(url,result.access_token,28800);
@@ -505,6 +522,10 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
   }catch(e){
     if(e instanceof HttpFault)return reply(e.status,{error:e.message});
     const code=e?.message;
+    if(code==='open_order_limit')return reply(429,{error:'business_busy',message:'This business has reached the number of open orders it can handle right now. Please try again a little later.',retry:true});
+    if(['invalid_order_limit','invalid_destination','invalid_channel','invalid_code','consent_required'].includes(code))return reply(400,{error:code});
+    if(code==='channel_unavailable')return reply(409,{error:code,message:'This way of getting updates is not available yet.'});
+    if(code==='order_limit_stale')return reply(409,{error:code});
     if(code==='quote_unavailable_or_stale')return reply(409,{error:code});
     if(code==='invalid_counteroffer')return reply(400,{error:code});
     if(['invalid_currency','invalid_reconciliation'].includes(code))return reply(400,{error:code});

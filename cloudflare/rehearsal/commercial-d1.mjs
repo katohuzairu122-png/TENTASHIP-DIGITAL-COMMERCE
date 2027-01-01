@@ -13,7 +13,8 @@ async function hashToken(token) {
 }
 function randomId(){return crypto.randomUUID().replaceAll('-','');}
 async function atomic(db,statements) {
-  const results=await db.batch(statements);
+  let results;
+  try{results=await db.batch(statements);}catch(e){if(/open_order_limit/.test(String(e?.message)+String(e?.cause?.message??'')))throw new Error('open_order_limit');throw e;}
   if(results.length!==statements.length||results.some(r=>r.success!==true)) throw new Error('storage_unavailable');
   return results;
 }

@@ -206,6 +206,6 @@ test('storefront shows an administrator badge and hours as escaped text, plus a 
   assert.equal(html.includes('Verified by Tentaship'),true);assert.match(html,/Monday: 08:00 – 18:00/);assert.match(html,/Sunday: Closed/);
   await ok('/api/v1/platform/verification/'+A,'POST',{status:'revoked',expected_revision:1,reason:'Withdrawn'},opTok);
   assert.equal((await page()).includes('Verified by Tentaship'),false,'revocation removes the badge at once');
-  const help=await w.call('/help');assert.equal(help.status,200);const hh=await help.text();assert.match(hh,/Policy pack v1\.0\. Owner-approved for activation/);assert.match(hh,/does not guarantee refunds/);
+  const help=await w.call('/help');assert.equal(help.status,200);const hh=await help.text();const hhText=hh.replace(/<[^>]+>/g,'');assert.match(hhText,/Policy pack v1\.0\. Owner-approved for activation/);assert.match(hh,/does not guarantee refunds/);
   assert.equal((await w.call('/assets/help.js')).status,200);
 });

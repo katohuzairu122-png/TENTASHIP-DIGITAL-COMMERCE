@@ -118,7 +118,7 @@ export async function duplicateEntry(db,token,b,k,e,d){
   const src=await db.prepare("SELECT e.kind,e.name,e.category_id,c.revision,det.details FROM catalogue_entries e JOIN catalogues c ON c.business_id=e.business_id AND c.id=e.catalogue_id LEFT JOIN product_details det ON det.business_id=e.business_id AND det.catalogue_id=e.catalogue_id AND det.entry_id=e.id WHERE e.business_id=? AND e.catalogue_id=? AND e.id=? AND c.status<>'archived' AND EXISTS("+AUTH+")").bind(b,k,e,b,h).first();
   need(src&&src.revision===d.expected_revision,'catalogue_unavailable');
   const details=src.details?JSON.parse(src.details):null,map=new Map();
-  if(details?.media)details.media=details.media.map(m=>{const id=randomId();map.set(m.url.slice(7),id);return {...m,url:'/media/'+id};});
+  if(details?.media){const copy=u=>{const id=randomId();map.set(u.slice(7),id);return '/media/'+id;};details.media=details.media.map(m=>({...m,url:copy(m.url),...(m.thumb?{thumb:copy(m.thumb)}:{})}));}
   const name=[...('Copy of '+src.name)].slice(0,100).join(''),id=randomId(),audit=randomId(),w="EXISTS(SELECT 1 FROM identity_audit WHERE id=? AND business_id=?)";
   const eroom=entryRoom(db),mroom=mediaRoom(db,"SELECT COALESCE(SUM(CASE WHEN length(png)=1 THEN 0 ELSE length(png) END),0)+COALESCE((SELECT SUM(r.size_bytes) FROM product_media_r2 r JOIN product_media_objects x ON x.id=r.id WHERE x.business_id=c.business_id AND x.catalogue_id=c.id AND x.entry_id='"+e+"'),0) FROM product_media_objects WHERE business_id=c.business_id AND catalogue_id=c.id AND entry_id='"+e+"'");
   const r=await atomic(db,[

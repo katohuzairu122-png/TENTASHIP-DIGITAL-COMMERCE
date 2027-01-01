@@ -86,6 +86,10 @@ class ServiceTests(unittest.TestCase):
         with connect(self.cfg.database) as source, connect(cfg.database) as dest:source.backup(dest)
         with connect(cfg.database) as c:
             self.assertEqual(c.execute('SELECT COUNT(*) FROM booking_attendance_outcomes').fetchone()[0],0)
+            # 0051 (open-order limits and notification outbox) is removed first; its tables are additive and empty in this fixture.
+            for trig in ('commerce_orders_open_cap','commerce_orders_notify'):c.execute('DROP TRIGGER '+trig)
+            for table in ('notification_receipts','notification_outbox','order_notification_subscriptions','order_limits','order_limit_default'):c.execute('DROP TABLE '+table)
+            c.execute("DELETE FROM schema_migrations WHERE version='0051_order_limits_notifications.sql'")
             # 0050 (profile details, catalogue order, decision notices, ordering preference) is removed first; its tables are additive and empty in this fixture.
             c.execute('DROP TRIGGER publication_reviews_decision_notice')
             for table in ('decision_notice_reads','decision_notices','catalogue_display_order','business_profile_details','ordering_preferences'):c.execute('DROP TABLE '+table)

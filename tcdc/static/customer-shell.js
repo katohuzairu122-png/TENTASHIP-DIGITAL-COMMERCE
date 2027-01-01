@@ -34,6 +34,8 @@
  function paint(){const nav=document.getElementById('customer-nav');if(!nav)return;const k=activeKey(location);for(const a of nav.querySelectorAll('a')){if(a.dataset.n===k)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');}}
  const run=()=>{build();paint();};
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',run);else run();
+ // R02G: language choice and page translation for the customer pages (no-ops when the i18n scripts are not loaded).
+ {const boot=()=>{const I=window.TCDC_I18N;if(!I)return;const slot=document.getElementById('lang-slot');if(slot)I.mountSwitcher(slot);I.translatePage();};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();}
  window.addEventListener('hashchange',paint);window.addEventListener('popstate',paint);window.addEventListener('pageshow',paint);
  if(window.TCDC_I18N&&window.TCDC_I18N.onChange)window.TCDC_I18N.onChange(()=>{const nav=document.getElementById('customer-nav');if(!nav)return;nav.setAttribute('aria-label',tr('Customer navigation'));nav.querySelectorAll('a').forEach((a,i)=>{a.lastChild.textContent=tr(ITEMS[i][1]);});});
 })();

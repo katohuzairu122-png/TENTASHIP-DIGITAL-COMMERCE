@@ -9,7 +9,7 @@ rows = []; bad = 0
 def check(key, label, ok, detail=''):
     global bad; rows.append({'key': key, 'label': label, 'ok': bool(ok), 'detail': detail}); bad += (not ok); print(('PASS ' if ok else 'FAIL ') + key + ' ' + label + ('' if ok else ' — ' + str(detail)[:300]))
 def note(key, label, detail): rows.append({'key': key, 'label': label, 'note': True, 'detail': detail}); print('NOTE ' + key + ' ' + label + ' — ' + str(detail)[:300])
-PAGES = [('menu', '/shop/' + biz), ('checkout', '/shop/' + biz + '/checkout'), ('track-order', '/track-order')]
+PAGES = [('menu', '/shop/' + biz), ('basket', '/shop/' + biz + '/basket'), ('checkout', '/shop/' + biz + '/checkout'), ('track-order', '/track-order')]
 AUDIT = """() => { const vis = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' };
  const name = e => (e.getAttribute('aria-label') || e.getAttribute('aria-labelledby') && [...e.getAttribute('aria-labelledby').split(' ')].map(i => (document.getElementById(i) || {}).textContent || '').join(' ') || (e.labels && [...e.labels].map(l => l.textContent).join(' ')) || e.getAttribute('title') || e.placeholder || e.textContent || '').trim();
  const unnamed = [...document.querySelectorAll('input:not([type=hidden]),select,textarea,button,a[href]')].filter(vis).filter(e => !name(e)).map(e => e.outerHTML.slice(0, 80));
