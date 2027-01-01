@@ -55,3 +55,11 @@ No production, staging, migration, payment or external change was made.
 - Not included: product and checkout on separate pages and plain wording (block 3); pagination/windowing of large menus (R01B-3 stays an open gap: needs a large-catalogue fixture to measure before building); options picker on the menu.
 - Evidence (local synthetic): new `menu-basket-render.test.mjs` 3/3; baseline ENGINE 10/10 in Chromium, Firefox and WebKit; `menu-storefront` 4/4, `commerce-integrity` 3/3, `atomic-commerce` 3/3, `native-worker` 2/2, `pwa-assets`, `route-audit` pass. Hosted CI and physical-device checks pending.
 - Risk: an older page with a basket stored under the same endpoint and publication version is merged, not overwritten (by entry and quantity); a publication change resets it by key, as before.
+
+
+## Block 3 (R01D/H) — plain checkout wording and labelled steps (IMPLEMENTED — VALIDATION PENDING)
+- The personal-storefront checkout page (Worker) now reads as three labelled steps: **Step 1 of 3: Your basket**, **Step 2 of 3: How to get it, and your total**, **Step 3 of 3: Your details and order**. Buttons: *Review my total*, *Place order*, *Check my order*, *Cancel my order*; link *Track my order*; confirmation link *See my order*.
+- Plain order status after submission (Waiting for the business to confirm / Confirmed / Being prepared / Ready / Completed / Cancelled) replaces "Fulfilment: pending · Payment: unrecorded"; payment is stated as "pay the business directly". The private tracking key is still shown once to save.
+- Unchanged: element IDs, endpoints, consent, idempotency, server-side pricing, state names. Server error codes are not shown to customers.
+- **Not done:** basket, total, details and confirmation are still one page (R01D-2 stays an open gap; splitting into separate routes needs its own design because the basket, recovery and idempotency logic share state). The Python fallback page and the older `/commerce/store` page keep their wording. Tracking page and merchant Orders wording (R01I-1) are untouched.
+- Evidence (local synthetic): baseline ENGINE 10/10 on Chromium; R01D-1 now MET; node tests menu-storefront, menu-basket-render, native-worker, order-http, mvp-journey and Python test_pcom_b05 / test_orders pass. Hosted CI, Firefox/WebKit rerun and devices pending.

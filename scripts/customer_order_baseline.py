@@ -46,19 +46,19 @@ with sync_playwright() as p:
     engine('basket-local', 'adding to the basket makes no API call (local state)', not api)
     cust.get_by_role('button', name='Add to basket').nth(1).click() if cust.get_by_role('button', name='Add to basket').count() > 1 else None
     cust.select_option('#checkout-mode', 'collection')
-    api.clear(); t = time.time(); cust.get_by_role('button', name='Prepare guest checkout estimate').click(); cust.get_by_text('No order placed', exact=False).first.wait_for(timeout=8000); timings['estimate_ms'] = ms(t)
-    engine('estimate', 'server-side estimate is returned without placing an order or reserving stock', 'No stock reserved or payment taken' in cust.inner_text('body') and any('/quote' in a for a in api))
+    api.clear(); t = time.time(); cust.get_by_role('button', name='Review my total').click(); cust.get_by_text('No order placed', exact=False).first.wait_for(timeout=8000); timings['estimate_ms'] = ms(t)
+    engine('estimate', 'server-side estimate is returned without placing an order or reserving stock', 'Nothing is reserved or paid yet' in cust.inner_text('body') and any('/quote' in a for a in api))
     cust.fill('#customer-name', 'Synthetic Customer'); cust.fill('#customer-phone', '+256700000000'); cust.check('#checkout-consent')
-    gap('R01D-1', 'Checkout avoids technical wording (no "guest checkout estimate" / "order request")', not re.search(r'estimate|guest checkout|order request', cust.inner_text('body'), re.I), 'labels such as "Prepare guest checkout estimate" and "Submit order request" are visible')
-    api.clear(); t = time.time(); cust.get_by_role('button', name='Submit order request').click(); cust.get_by_text('Private tracking key', exact=False).first.wait_for(timeout=10000); timings['submit_order_ms'] = ms(t)
-    cust.get_by_text('Payment: unrecorded', exact=False).first.wait_for(timeout=8000)
-    engine('order-created', 'one idempotent order is created (submitted, payment unrecorded, cash only)', any('/orders' in a and a.startswith('POST') for a in api) and 'submitted' in cust.inner_text('body') and 'Payment: unrecorded' in cust.inner_text('body'))
+    gap('R01D-1', 'Checkout avoids technical wording (no "guest checkout estimate" / "order request")', not re.search(r'estimate|guest checkout|order request|fulfilment', cust.inner_text('body'), re.I), 'technical wording such as "estimate", "guest checkout" or "order request" is still visible')
+    api.clear(); t = time.time(); cust.get_by_role('button', name='Place order').click(); cust.get_by_text('Private tracking key', exact=False).first.wait_for(timeout=10000); timings['submit_order_ms'] = ms(t)
+    cust.get_by_text('pay the business directly', exact=False).first.wait_for(timeout=8000)
+    engine('order-created', 'one idempotent order is created (waiting for the business, pay the business directly, cash only)', any('/orders' in a and a.startswith('POST') for a in api) and 'Waiting for the business to confirm' in cust.inner_text('body') and 'pay the business directly' in cust.inner_text('body'))
     steps = {'menu': url_menu, 'checkout': cust.url}
     gap('R01D-2', 'Product, basket, checkout and confirmation are separate addressable pages', len({u.split('?')[0] for u in [url_menu, checkout_url, cust.url]}) >= 4, 'menu is /shop/{id}; basket, estimate, checkout and confirmation all share /shop/{id}/checkout; only tracking is separate')
     gap('R01D-3', 'Order confirmation shows a private key to save (not only a link)', 'Private tracking key' in cust.inner_text('body'))
 
     # R01H: tracking page from the same tab
-    t = time.time(); cust.get_by_role('link', name=re.compile('Open your order confirmation')).first.click(); cust.wait_for_load_state('domcontentloaded'); timings['tracking_nav_ms'] = ms(t)
+    t = time.time(); cust.get_by_role('link', name=re.compile('See my order')).first.click(); cust.wait_for_load_state('domcontentloaded'); timings['tracking_nav_ms'] = ms(t)
     cust.get_by_text('Order progress', exact=False).first.wait_for(timeout=8000); track_text = cust.inner_text('body')
     engine('tracking', 'tracking page opens from the confirmation without re-entering the key in this tab', 'Butter croissant' in track_text or 'submitted' in track_text.lower() or 'Order' in track_text)
     gap('R01G-1', 'A "My orders" list with Active / Completed / Cancelled is available to the customer', bool(re.search(r'Active|Completed|Cancelled', track_text)) and 'My orders' in track_text, 'tracking is per order and per tab; there is no customer order list (PDD requires an Owner decision on accounts versus same-device list)')
