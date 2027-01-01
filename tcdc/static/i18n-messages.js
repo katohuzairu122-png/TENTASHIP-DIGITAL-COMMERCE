@@ -151,9 +151,9 @@ TCDC_I18N.messages([
 "معطّل"
 ],
 [
-"Select a PNG or JPEG up to 512 KiB",
-"Sélectionnez un PNG ou JPEG jusqu'à 512 Kio",
-"اختر صورة PNG أو JPEG حتى 512 كيلوبايت"
+"Select a PNG, JPEG or WebP up to 512 KiB",
+"Sélectionnez un PNG, JPEG ou WebP jusqu'à 512 Kio",
+"اختر صورة PNG أو JPEG أو WebP حتى 512 كيلوبايت"
 ],
 [
 "Availability window",

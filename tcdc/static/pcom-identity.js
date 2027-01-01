@@ -146,7 +146,15 @@ async function decodePhoto(file){
  return {width:img.naturalWidth,height:img.naturalHeight,source:img,close:()=>URL.revokeObjectURL(url)};
  }catch(e){URL.revokeObjectURL(url);throw e;}
 }
-// Decode supported raster formats in the browser and send a metadata-free bounded PNG.
+// R02B: a <=320 px companion thumbnail (same format preference, <=64 KiB) travels with the picture; it is looked up by the picture's base64 string.
+const THUMBS=new Map();
+async function makeThumb(canvas,key){
+ try{const f=Math.min(1,320/canvas.width,320/canvas.height),t=node('canvas');t.width=Math.max(1,Math.floor(canvas.width*f));t.height=Math.max(1,Math.floor(canvas.height*f));t.getContext('2d',{alpha:false}).drawImage(canvas,0,0,t.width,t.height);
+  for(const [type,q] of [['image/webp',0.75],['image/jpeg',0.78]]){const blob=await new Promise(r=>t.toBlob(r,type,q));if(blob&&blob.type===type&&blob.size<=60*1024){THUMBS.set(key,await imageData(blob));if(THUMBS.size>40)THUMBS.delete(THUMBS.keys().next().value);return;}}
+ }catch{/* no thumbnail: the full picture is used */}
+}
+const uploadBody=(rev,name,b64)=>({expected_revision:rev,alt:name,base64:b64,...(THUMBS.has(b64)?{thumbnail_base64:THUMBS.get(b64)}:{})});
+// Decode supported raster formats in the browser and send a metadata-free bounded WebP, JPEG or PNG.
 async function browserPhoto(file){
  if(!file)throw Error(L('Choose a PNG or JPEG photo first.'));
  if(!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error(L('Choose a PNG, JPEG or WebP photo.'));
@@ -163,9 +171,13 @@ async function browserPhoto(file){
    canvas.width=Math.max(1,Math.floor(bitmap.width*scale));canvas.height=Math.max(1,Math.floor(bitmap.height*scale));
    const ctx=canvas.getContext('2d',{alpha:false});if(!ctx)throw Error(L('Photo processing is unavailable in this browser.'));
    ctx.fillStyle='#ffffff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap.source||bitmap,0,0,canvas.width,canvas.height);
-   const png=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
-   if(!png||png.type!=='image/png')throw Error(L('The browser could not prepare a PNG. Choose another photo.'));
-   if(png.size<=480*1024)return imageData(png);
+   // R02B: smallest of WebP, JPEG (browsers that cannot encode WebP fall through) and PNG fallback; the server re-validates and rebuilds every file.
+   let out=null;
+   for(const [type,q] of [['image/webp',0.82],['image/jpeg',0.85],['image/png',undefined]]){
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,type,q));
+    if(blob&&blob.type===type&&blob.size<=480*1024){out=blob;break;}
+   }
+   if(out){const data=await imageData(out);await makeThumb(canvas,data);return data;}
    scale*=0.85;
   }
   throw Error(L('The converted photo is too large. Select a smaller photo.'));
@@ -181,7 +193,7 @@ function details(old,changes={}){const p=old.price;return {description:old.descr
 const yesNo=[['yes',L('Enabled')],['no',L('Disabled')]];
 const ACCENT_CHOICES=()=>[['ink',L('Teal (default)')],['forest',L('Green')],['ocean',L('Blue')],['plum',L('Purple')],['sunset',L('Orange')]];
 const orderTransitions={submitted:['accepted','rejected','cancelled'],accepted:['in_progress'],in_progress:['ready'],ready:['fulfilled']};
-async function imageData(file){if(!file||file.size>524288||!['image/png','image/jpeg'].includes(file.type))throw Error(L('Select a PNG or JPEG up to 512 KiB'));let binary='';for(const byte of new Uint8Array(await file.arrayBuffer()))binary+=String.fromCharCode(byte);return btoa(binary);}
+async function imageData(file){if(!file||file.size>524288||!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error(L('Select a PNG, JPEG or WebP up to 512 KiB'));let binary='';for(const byte of new Uint8Array(await file.arrayBuffer()))binary+=String.fromCharCode(byte);return btoa(binary);}
 function windowRows(f,windows,dayKey){const root=node('div');root.className='window-rows';f.append(root);function add(w={}){const row=node('fieldset');row.className='window-row';const legend=node('legend',L('Availability window'));row.append(legend);const day=field(row,L('Day'),String(w[dayKey]??0),[L('Monday'),L('Tuesday'),L('Wednesday'),L('Thursday'),L('Friday'),L('Saturday'),L('Sunday')].map((x,i)=>[String(i),x]));const clock=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');const start=field(row,L('Start (HH:MM)'),clock(w.start_minute??540));const end=field(row,L('End (HH:MM; 24:00 allowed)'),clock(w.end_minute??1020));const remove=node('button',L('Remove window'));remove.type='button';remove.onclick=()=>row.remove();row.append(remove);row.readWindow=()=>{const parse=v=>{if(!/^(?:[01]\d|2[0-3]):[0-5]\d$|^24:00$/.test(v))throw Error(L('Use HH:MM'));const [h,m]=v.split(':').map(Number);return h*60+m;};return {[dayKey]:Number(day.value),start_minute:parse(start.value),end_minute:parse(end.value)};};root.append(row);}windows.forEach(add);const b=node('button',L('Add availability window'));b.type='button';b.onclick=()=>add();f.append(b);return ()=>Array.from(root.children,x=>x.readWindow());}
 function customForm(parent,title,build,handler){const f=node('form');f.className='merchant-form';f.append(node('h4',title));const read=build(f);const save=node('button',L('Save'));save.className='primary';save.setAttribute('aria-label','Save '+title.toLowerCase());f.append(save);f.onsubmit=e=>{e.preventDefault();run(async()=>{await handler(await read());await renderSimple();status(L('Saved.'));});};parent.append(f);}
 function showPhotoFeedback(target,message,kind){
@@ -240,7 +252,7 @@ async function replacePicture(path,id,name,b64){
  let cur=await freshEntry(path,id);if(!cur.entry)throw Error('not_found');
  const before=(cur.entry.details?.media||[]).length;
  if(before>=PHOTO_LIMIT)throw Error('entry_media_limit');
- await api(path+'/entries/'+id+'/images','POST',{expected_revision:cur.revision,alt:name,base64:b64});
+ await api(path+'/entries/'+id+'/images','POST',uploadBody(cur.revision,name,b64));
  cur=await freshEntry(path,id);const media=cur.entry.details?.media||[];
  const added=media[media.length-1],rest=media.slice(0,-1),next=[added,...rest.slice(before?1:0)];
  if(next.length!==media.length||next[0]!==media[0])await putDetails(path,id,cur.revision,cur.entry.details,{media:next});
@@ -249,7 +261,7 @@ async function replacePicture(path,id,name,b64){
 async function addPhoto(path,id,name,b64){
  const cur=await freshEntry(path,id);if(!cur.entry)throw Error('not_found');
  if((cur.entry.details?.media||[]).length>=PHOTO_LIMIT)throw Error('entry_media_limit');
- await api(path+'/entries/'+id+'/images','POST',{expected_revision:cur.revision,alt:name,base64:b64});
+ await api(path+'/entries/'+id+'/images','POST',uploadBody(cur.revision,name,b64));
 }
 // Product photos screen: cover first, reorder, replace description, remove, add from gallery or camera with per-file progress.
 // Reordering, alt text and removal are one validated PUT of references that already exist; removal detaches the photo from the draft only
@@ -417,7 +429,7 @@ function productEditor(root,x,entry){
     if(!path){stage=L('creating your catalogue');const c=await api(url+'/catalogues','POST',{name:L('My products')});catId=c.id;path=url+'/catalogues/'+c.id;}
     id=(await api(path+'/entries','POST',{name:nm,kind:kind.value})).id;
     stage=L('saving details');await putDetails(path,id,await rev(),{},changes({}));
-    if(b64){stage=L('saving the picture');await api(path+'/entries/'+id+'/images','POST',{expected_revision:await rev(),alt:nm,base64:b64});}
+    if(b64){stage=L('saving the picture');await api(path+'/entries/'+id+'/images','POST',uploadBody(await rev(),nm,b64));}
     if(onHand!==null){stage=L('setting the stock quantity');const locs=await api(url+'/pcom/locations'),loc=locs.items.find(l=>l.is_default)||locs.items[0];if(!loc)throw Error('not_found');await api(url+'/branches/'+loc.id+'/inventory','POST',{catalogue_id:catId,entry_id:id,on_hand:onHand,threshold:0});}
    }else{
     let c=await freshEntry(path,id);if(!c.entry)throw Error('not_found');

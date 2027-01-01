@@ -51,6 +51,7 @@ import {
     searchDiscovery
 } from './discovery-d1.mjs';
 
+import {imageMime} from './image-formats.mjs';
 import {downloadStorefrontQR}
 from './storefront-qr-d1.mjs';
 
@@ -138,7 +139,7 @@ function authoringRoute(path,method){
  const cleanup=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/media\/cleanup$/.exec(path);
  if(cleanup&&method==='POST')return ['POST',[],(db,k,d,ip,t)=>cleanupUnreferencedImages(db,t,cleanup[1]),200,1024,cleanup[1]];
  const upload=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/catalogues\/([a-f0-9]{32})\/entries\/([a-f0-9]{32})\/images$/.exec(path);
- if(upload)return ['POST',['expected_revision','alt','base64'],(db,key,d,ip,t)=>uploadCatalogueImage(db,t,upload[1],upload[2],upload[3],d),201,710000,upload[1]];
+ if(upload)return ['POST',['expected_revision','alt','base64','thumbnail_base64?'],(db,key,d,ip,t)=>uploadCatalogueImage(db,t,upload[1],upload[2],upload[3],d),201,850000,upload[1]];
  const group=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/catalogues\/([a-f0-9]{32})\/(groups|collection-entries|unlink)$/.exec(path);
  if(group){const [,b,k,action]=group;return action==='groups'?['POST',['kind','name'],(db,key,d,ip,t)=>createGroup(db,t,b,k,d),201]:['POST',['collection_id','entry_id'],(db,key,d,ip,t)=>linkCollection(db,t,b,k,d,action==='unlink')];}
  const entry=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/catalogues\/([a-f0-9]{32})\/entries\/([a-f0-9]{32})$/.exec(path);
@@ -426,7 +427,7 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(loadMedia&&(media||privateMedia)){
       if(!['GET','HEAD'].includes(req.method))return reply(405,{error:'method_not_allowed'},{Allow:'GET, HEAD'});
       const data=await loadMedia(privateMedia?privateMedia[2]:media[1],privateMedia?privateMedia[1]:null,token);
-      return new Response(req.method==='HEAD'?null:data,{status:200,headers:{...headers,'Content-Type':'image/png','Content-Security-Policy':"default-src 'none'; sandbox"}});
+      return new Response(req.method==='HEAD'?null:data,{status:200,headers:{...headers,'Content-Type':imageMime(data instanceof Uint8Array?data:new Uint8Array(data)),'Content-Security-Policy':"default-src 'none'; sandbox"}});
     }
     // TCDC-PROMO-P3: promotion media. Public bytes only while a published promotion uses the object; the operator preview needs a named-MFA session.
     const promoPublic=/^\/promo-media\/([a-f0-9]{32})$/.exec(url.pathname),promoPreview=/^\/api\/v1\/platform\/promotion-media\/([a-f0-9]{32})$/.exec(url.pathname);

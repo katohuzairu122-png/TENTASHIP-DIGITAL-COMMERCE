@@ -3,7 +3,7 @@ import {AUTH,GUARD,atomic,hashToken,randomId,requireId} from './commercial-d1.mj
 // UAT-04Q: proposed per-product photo limit (Owner decision pending; configurable here, never above the 8-reference storage ceiling).
 export const PRODUCT_PHOTO_LIMIT=5;
 import {need,label} from './onboarding-d1.mjs';
-import {canonicalUploadPng} from './png-integrity.mjs';
+import {sanitizeUploadImage} from './image-formats.mjs';
 const catalogueFields='c.id,c.name,c.industry,c.revision,c.status,c.public_version';
 const industries=['general','restaurant','fashion','jewellery','retail','wholesale','services','hospitality'];
 import {LISTING_LIMIT} from './free-gates-d1.mjs';
@@ -61,7 +61,7 @@ function normalizeBase(d){
  // Made-to-order allocation is a separate, still unsupported port.
  need(d.production==null,'unsupported_product_details');
  const media=d.media??[];need(Array.isArray(media)&&media.length<=8,'invalid_product_details');
- const mediaIds=new Set();const normalizedMedia=media.map(m=>{need(m&&Object.keys(m).sort().join(',')==='alt,kind,url'&&m.kind==='image'&&typeof m.url==='string'&&/^\/media\/[a-f0-9]{32}$/.test(m.url)&&!mediaIds.has(m.url),'invalid_local_image_reference');mediaIds.add(m.url);return {kind:'image',url:m.url,alt:label(m.alt,200)};});
+ const mediaIds=new Set();const normalizedMedia=media.map(m=>{need(m&&['alt,kind,url','alt,kind,thumb,url'].includes(Object.keys(m).sort().join(','))&&m.kind==='image'&&typeof m.url==='string'&&/^\/media\/[a-f0-9]{32}$/.test(m.url)&&!mediaIds.has(m.url)&&(m.thumb===undefined||(typeof m.thumb==='string'&&/^\/media\/[a-f0-9]{32}$/.test(m.thumb)&&m.thumb!==m.url&&!mediaIds.has(m.thumb))),'invalid_local_image_reference');mediaIds.add(m.url);if(m.thumb)mediaIds.add(m.thumb);return {kind:'image',url:m.url,alt:label(m.alt,200),...(m.thumb?{thumb:m.thumb}:{})};});
  function pairs(x){need(x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length<=20,'invalid_product_details');const out=Object.create(null),seen=new Set();for(const [k,v] of Object.entries(x)){const key=label(k,64);need(/^[\x20-\x7e]+$/.test(key)&&!seen.has(key.toLowerCase()),'invalid_product_details');seen.add(key.toLowerCase());out[key]=label(v,300);}return out;}
  let price=null;if(d.price!=null){
   const p=d.price;need(p&&typeof p==='object'&&!Array.isArray(p)&&Object.keys(p).every(k=>['currency','amount_minor','discount_minor','bulk'].includes(k))&&Object.hasOwn(currencies,p.currency)&&integer(p.amount_minor,0,1e12),'invalid_price');
@@ -161,20 +161,26 @@ export async function uploadCatalogueImage(db,token,b,k,e,d){
  const details=row.details?JSON.parse(row.details):normalizeBase({}),id=randomId(),url='/media/'+id,a=randomId();
  need(Array.isArray(details.media)&&details.media.length<PRODUCT_PHOTO_LIMIT,'entry_media_limit');
  let raw;try{const decoded=atob(encoded);raw=Uint8Array.from(decoded,c=>c.charCodeAt(0));}catch{throw Error('invalid_upload');}
- const {png,width,height}=await canonicalUploadPng(raw);
- const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',png)),n=>n.toString(16).padStart(2,'0')).join('');
- details.media.push({kind:'image',url,alt});const doc=JSON.stringify(details);need(doc.length<=16000,'invalid_product_details');
+ // R02B: PNG (canonical re-encode), JPEG and WebP (structural rebuild, metadata dropped). The optional thumbnail is a second, independent object.
+ let img,th=null;try{img=await sanitizeUploadImage(raw);}catch(e){if(e.message==='encoded_image_size_limit')throw e;throw Error('invalid_raster');}
+ const png=img.bytes,width=img.width,height=img.height,sha=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),n=>n.toString(16).padStart(2,'0')).join('');
+ const digest=await sha(png);
+ if(d.thumbnail_base64!==undefined){const te=d.thumbnail_base64;need(typeof te==='string'&&te.length>0&&te.length<=131072&&te.length%4===0&&/^[A-Za-z0-9+/]+={0,2}$/.test(te),'invalid_upload');
+  let tr;try{tr=Uint8Array.from(atob(te),c=>c.charCodeAt(0));th=await sanitizeUploadImage(tr,480);}catch(e){throw Error('invalid_raster');}need(th.bytes.byteLength<=65536,'invalid_raster');th.id=randomId();th.url='/media/'+th.id;th.digest=await sha(th.bytes);}
+ details.media.push({kind:'image',url,alt,...(th?{thumb:th.url}:{})});const doc=JSON.stringify(details);need(doc.length<=16000,'invalid_product_details');
  // R03B custody: with an R2 binding, bytes are written to R2 FIRST (idempotent, content-addressed, read back and verified) and D1 then records only metadata
  // plus the object reference; without a binding (legacy/local) the bytes stay in D1 and are also bounded by the D1 operational ceiling.
  const store=mediaStoreOf(db),toR2=!!(store&&store.mode==='r2'&&store.bucket);
  await assertDatabaseRoom(db);
  let r2key=null;if(toR2){r2key=await r2ObjectKey(store.namespace,b,digest);}
- const room=mediaRoom(db,String(png.byteLength),!toR2),bizRoom=businessMediaRoom(db,'c.business_id',String(png.byteLength));
+ const roomBytes=png.byteLength+(th?th.bytes.byteLength:0),room=mediaRoom(db,String(roomBytes),!toR2||!!th),bizRoom=businessMediaRoom(db,'c.business_id',String(roomBytes));
  if(toR2){await refuseIfRestricted(db,'media_bytes',png.byteLength);await putCanonical(store.bucket,r2key,png,digest);}
  const r=await atomic(db,[
   db.prepare("INSERT INTO identity_audit SELECT ?,c.business_id,a.user_id,'product.image.upload',?,unixepoch() FROM catalogues c JOIN catalogue_entries e ON e.business_id=c.business_id AND e.catalogue_id=c.id LEFT JOIN product_details d ON d.business_id=e.business_id AND d.catalogue_id=e.catalogue_id AND d.entry_id=e.id JOIN ("+AUTH+") a WHERE c.business_id=? AND c.id=? AND e.id=? AND c.revision=? AND "+editable+" AND COALESCE(json_array_length(d.details,'$.media'),0)<8 AND "+room.sql+" AND "+bizRoom.sql).bind(a,id,b,h,b,k,e,d.expected_revision,...room.args,...bizRoom.args),
   db.prepare("INSERT INTO product_media_objects SELECT ?,?,?,?,?,?,?,?,unixepoch() WHERE "+witness).bind(id,b,k,e,toR2?new Uint8Array([0]).buffer:png.buffer,width,height,digest,a,b),
   ...(toR2?[db.prepare("INSERT INTO product_media_r2 SELECT ?,?,?,?,unixepoch() WHERE "+witness).bind(id,b,r2key,png.byteLength,a,b)]:[]),
+  // R02B: the thumbnail (<=64 KiB, <=480 px) is an ordinary immutable image object of the same entry, kept in D1 and counted by the same byte accounting.
+  ...(th?[db.prepare("INSERT INTO product_media_objects SELECT ?,?,?,?,?,?,?,?,unixepoch() WHERE "+witness).bind(th.id,b,k,e,th.bytes.buffer,th.width,th.height,th.digest,a,b)]:[]),
   db.prepare("INSERT INTO product_details SELECT ?,?,?,? WHERE "+witness+" ON CONFLICT(business_id,catalogue_id,entry_id) DO UPDATE SET details=excluded.details").bind(b,k,e,doc,a,b),
   db.prepare("UPDATE catalogues SET revision=revision+1 WHERE business_id=? AND id=? AND "+witness).bind(b,k,a,b),
   db.prepare("SELECT revision FROM catalogues WHERE business_id=? AND id=? AND "+witness).bind(b,k,a,b)

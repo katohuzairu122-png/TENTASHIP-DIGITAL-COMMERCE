@@ -7,13 +7,16 @@ import {readFileSync} from 'node:fs';
 import {createCipheriv,createHmac,randomBytes,scryptSync} from 'node:crypto';
 import {makeFixture,ids} from './attendance-fixture.mjs';
 import {loginInstitutional,activateNamedAuthority,changeNamedPlatform} from './institutional-mfa-d1.mjs';
+import {Miniflare} from 'miniflare';
+import {createMediaReader} from './r2-media-d1.mjs';
 import {listReviews,decideReview,readReview} from './publication-governance-d1.mjs';
 const png=readFileSync(new URL('../../scripts/r02/images/cappuccino.png',import.meta.url)).toString('base64');
 const J=async r=>({status:r.status,body:await r.json().catch(()=>null)});
 const hex=n=>n.toString(16).padStart(32,'0');
 function totp(seed,n){const b=Buffer.alloc(8);b.writeBigUInt64BE(BigInt(n));const m=createHmac('sha1',seed).update(b).digest();return String((m.readUInt32BE(m[19]&15)&0x7fffffff)%1000000).padStart(6,'0');}
-async function world(t,name){
-  const key=randomBytes(32),f=await makeFixture(t,name,{custody:key}),call=f.call;
+async function world(t,name,media=false){
+  const key=randomBytes(32);let reader=null;const r2=media?new Miniflare({modules:true,script:'export default {fetch(){return new Response("x")}}',compatibilityDate:'2025-04-01',r2Buckets:{M:name+'-r2'}}):null;if(r2)t.after(()=>r2.dispose());
+  const f=await makeFixture(t,name,{custody:key,...(media?{loadMedia:(...x)=>reader(...x)}:{})}),call=f.call;if(media)reader=createMediaReader(f.db,await r2.getR2Bucket('M'),'7'.repeat(32));
   const ok=async(p,m,d,tk,s=200)=>{const r=await J(await call(p,m,d,tk));assert.equal(r.status,s,m+' '+p+' '+JSON.stringify(r.body));return r.body;};
   const bad=async(p,m,d,tk,s,code)=>{const r=await J(await call(p,m,d,tk));assert.equal(r.status,s,m+' '+p+' '+JSON.stringify(r.body));if(code)assert.equal(r.body.error,code);return r.body;};
   // Named operator with a confirmed TOTP factor, then one-way authority activation (same path as the institutional console).
@@ -235,4 +238,30 @@ test('R04: badge remains independent, status reaches merchant, stale application
   let read=await ok(notice,'POST',{id:approval.id},tk);assert.equal(read.unread,1);assert.equal(read.items.find(x=>x.id===approval.id).is_read,true);
   read=await ok(notice,'POST',{id:approval.id},tk);assert.equal(read.unread,1,'read is idempotent');
   assert.equal((await status(w,A)).can_publish,false,'notices and read marks grant no new authority');
+});
+
+test('R02B: JPEG and WebP pictures with a thumbnail are stored, published, served with the right type and duplicated; bad files are refused',async t=>{
+  const w=await world(t,'gov-img',true),{ok,bad,tk,A,f}=w;
+  const jpg=readFileSync(new URL('../../scripts/r02/images/tiny.jpg',import.meta.url)).toString('base64'),webp=readFileSync(new URL('../../scripts/r02/images/tiny.webp',import.meta.url)).toString('base64');
+  const a=await menu(w,A,['Tea']),[tea]=a.es;
+  await f.db.prepare('UPDATE pcom_profiles SET contact_review=1,identity_review=1,eligibility_review=1,publication=1,orders=1,requests=1 WHERE business_id=?').bind(A).run();await approve(f.db,A);
+  await ok(a.cp+'/entries/'+tea+'/images','POST',{expected_revision:await a.rev(),alt:'Tea',base64:jpg,thumbnail_base64:webp},tk,201);
+  await ok(a.cp+'/entries/'+tea+'/images','POST',{expected_revision:await a.rev(),alt:'Tea two',base64:webp},tk,201);
+  await ok(a.cp+'/entries/'+tea+'/images','POST',{expected_revision:await a.rev(),alt:'Tea three',base64:png},tk,201);
+  const det=(await ok(a.cp,'GET',undefined,tk)).draft.entries.find(e=>e.id===tea).details.media;
+  assert.equal(det.length,3);assert.match(det[0].thumb,/^\/media\/[a-f0-9]{32}$/);assert.equal(det[1].thumb,undefined);
+  // refused inputs: wrong signature, SVG, oversize side, corrupt thumbnail
+  const svg=Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>').toString('base64');
+  for(const bodyB64 of [svg,Buffer.from('not an image at all').toString('base64')])await bad(a.cp+'/entries/'+tea+'/images','POST',{expected_revision:await a.rev(),alt:'x',base64:bodyB64},tk,400);
+  await bad(a.cp+'/entries/'+tea+'/images','POST',{expected_revision:await a.rev(),alt:'x',base64:jpg,thumbnail_base64:Buffer.from('junk junk junk').toString('base64')},tk,400);
+  await ok(a.cp+'/publish','POST',{expected_revision:await a.rev()},tk);
+  const get=async p=>w.call(p,'GET');
+  const main=await get(det[0].url),th=await get(det[0].thumb),second=await get(det[1].url),third=await get(det[2].url);
+  assert.equal(main.status,200,'main');assert.equal(th.status,200,'thumb '+await th.clone().text());assert.equal(main.headers.get('content-type'),'image/jpeg');assert.equal(th.headers.get('content-type'),'image/webp');assert.equal(second.headers.get('content-type'),'image/webp');assert.equal(third.headers.get('content-type'),'image/png');
+  assert.equal(main.headers.get('x-content-type-options'),'nosniff');assert.match(main.headers.get('content-security-policy'),/sandbox/);
+  const dup=await ok(a.cp+'/entries/'+tea+'/duplicate','POST',{expected_revision:await a.rev()},tk,201);
+  const copy=(await ok(a.cp,'GET',undefined,tk)).draft.entries.find(e=>e.id===dup.id).details.media;
+  assert.equal(copy.length,3);assert.ok(copy[0].thumb&&copy[0].thumb!==det[0].thumb);
+  // a draft-only (unpublished) copy is never served publicly
+  assert.equal((await get(copy[0].url)).status,404);
 });
