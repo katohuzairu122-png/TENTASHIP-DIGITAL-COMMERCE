@@ -15,10 +15,10 @@ def expect_error(fn, error):
 
 def verify_fresh():
     with connect() as c:
-        assert initialize(c,'tcdc_ipt02_fresh')==50
+        assert initialize(c,'tcdc_ipt02_fresh')==51
         with transaction(c,'tcdc_ipt02_fresh',write=True):
-            assert migrate_in_transaction(c)==50
-            assert c.execute('SELECT count(*) FROM schema_migrations').fetchone()[0]==50
+            assert migrate_in_transaction(c)==51
+            assert c.execute('SELECT count(*) FROM schema_migrations').fetchone()[0]==51
             assert c.execute("SELECT count(*) FROM pg_tables WHERE schemaname=current_schema() AND tablename<>'schema_migrations'").fetchone()[0]==143
             assert c.execute("SELECT count(*) FROM information_schema.triggers WHERE trigger_schema=current_schema()").fetchone()[0]==159
             assert c.execute("SELECT json_valid('bad'),json_valid('{\"x\":1}'),tcdc_nocase('ABCÉ')").fetchone()==(False,True,'abcÉ')

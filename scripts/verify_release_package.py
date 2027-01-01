@@ -7,7 +7,7 @@ d = Path(sys.argv[1]); man = json.loads((d / 'manifest.json').read_text())
 sha = lambda b: hashlib.sha256(b).hexdigest()
 for line in (d / 'SHA256SUMS').read_text().splitlines():
     h, name = line.split('  ', 1); assert sha((d / name).read_bytes()) == h, 'checksum mismatch ' + name
-mig = man['migrations']['sqlite']; SOURCE_ONLY = []  # migrations after the released set: in source, not yet in this pipeline's pins
+mig = man['migrations']['sqlite']; SOURCE_ONLY = ['0051_order_limits_notifications.sql']  # migrations after the released set: in source, not yet in this pipeline's pins
 names = [m['file'] for m in mig]; assert names[43:50] == ['0044_session_policy.sql', '0045_media_cleanup.sql', '0046_trust_support.sql', '0047_capacity.sql', '0048_promotions.sql', '0049_email_delivery.sql', '0050_r03_profile_notices.sql'] and names[50:] == SOURCE_ONLY[:len(names) - 50] and len(names) <= 50 + len(SOURCE_ONLY), 'migration list'
 pin = dict(l.split('=', 1) for l in Path('scripts/staging-exec-final/RELEASE.pin').read_text().splitlines() if '=' in l and not l.startswith('#'))
 assert pin['MIGRATION_0044_SHA256'] == mig[43]['sha256'], '0044 pin differs from the migration bytes'
