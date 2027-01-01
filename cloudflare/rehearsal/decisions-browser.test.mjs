@@ -97,7 +97,7 @@ test('R04 merchant fixed loader and automatic in-app approval on returning to da
  const publication=page.waitForRequest('**/api/v1'+urlPath+'/pcom/publication',{timeout:10000});
  const notices=page.waitForRequest('**/api/v1'+urlPath+'/pcom/notices',{timeout:10000});
  try{await page.getByRole('button',{name:'Open business'}).first().click();await Promise.all([publication,notices]);}finally{release();}
- await page.getByText('Publication approval: Waiting for review',{exact:false}).waitFor();
+ await page.locator('#simple-view').getByText('Publication approval: Waiting for review',{exact:false}).waitFor();
  await page.unroute('**/api/v1'+urlPath+'/overview');
  // Inspect real CSS in merchant runtime against the actual cloned mark, including reduced motion.
  const animations=async()=>page.evaluate(()=>{const mark=document.querySelector('.tcdc-brand-mark'),box=document.createElement('div');box.className='tcdc-loader';const copy=mark.cloneNode(true);box.append(copy);document.body.append(box);const arr=[getComputedStyle(copy.querySelector('circle[r="17"]')).animationName,getComputedStyle(copy.querySelector('g[fill="none"] path')).animationName,getComputedStyle(copy.querySelector('g[fill="#33EDC7"] > path')).animationName,getComputedStyle(mark.querySelector('circle[r="17"]')).animationName];box.remove();return arr;});
