@@ -96,6 +96,7 @@ with sync_playwright() as p:
     # customer sees the committed change
     cust.reload(wait_until='domcontentloaded'); cust.wait_for_timeout(800)
     engine('customer-sees-accept', 'customer tracking reflects the merchant acceptance', re.search(r'accept|confirm', cust.inner_text('body'), re.I))
+    engine('notify-panel-honest', 'order messages panel says email/SMS/phone notifications are not switched on and offers no form while every channel is disabled', 'are not switched on yet' in cust.inner_text('#notify') and cust.locator('#nt-channels input').count() == 0)
     upd = re.sub(r'\s+', ' ', cust.inner_text('body')); upd = upd[upd.find('Updates'):] if 'Updates' in upd else ''
     gap('R01J-1', 'Customer sees a dated in-app update entry for the merchant acceptance', bool(re.search(r'accept|confirm', upd, re.I)), 'the tracking page Updates list shows no entry for the acceptance (in-app only is the recommended notification scope)')
     # R01J: the device list flags an order whose status changed since the customer last looked. The list was forgotten above, so rebuild one entry as it would have been saved at order time (status 'submitted').

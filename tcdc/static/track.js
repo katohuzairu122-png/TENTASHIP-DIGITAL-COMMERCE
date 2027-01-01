@@ -32,6 +32,7 @@ async function load(id,secret,cancel=false){
     const checkout=await get('/api/v1/public/orders/'+id+'/pcom-checkout',secret);
     paint(full||d,checkout);markSeen(id,(full||d).state);
     const al=await get('/api/v1/public/orders/'+id+'/alerts',secret),ul=$('alerts');ul.replaceChildren(...((al?.items)||[]).map(a=>el('li',(a.kind==='order'?'Order ':a.kind.replaceAll('_',' ')+': ')+(CHIP[a.state]||a.state.replaceAll('_',' ')).toLowerCase()+' · '+new Date(a.due_at*1000).toLocaleString())));
+    paintNotify(id,secret);
     const c=await fetch('/api/v1/public/orders/'+id+'/contact-links',{method:'POST',headers:{Authorization:'Bearer '+secret,'Content-Type':'application/json'},body:'{"topic":"order_reference"}'}).then(x=>x.ok?x.json():null).catch(()=>null);
     if(c?.url&&/^https:\/\/wa\.me\//.test(c.url)){const a=$('oc-contact');a.href=c.url;a.hidden=false}
   }catch(e){$('alerts').replaceChildren();$('status').textContent=e.message;$('order-card').hidden=!cur;if(!cur){$('intro').hidden=false;$('recover').open=true}}
@@ -53,6 +54,25 @@ function paintReceipt(r){const d=r.minor_unit_digits,f=n=>fmt(n,r.currency,d),kv
 $('receipt-btn').onclick=async()=>{const v=recall();if(!v)return;const r=await get('/api/v1/public/orders/'+v.id+'/receipt',v.secret);if(!r){$('status').textContent='Receipt unavailable.';return}
   const t=receiptText(r);$('rc-text').textContent=t;paintReceipt(r);$('receipt').hidden=false;$('rc-save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/plain'}));a.download=r.reference+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
   if(navigator.share){$('rc-share').hidden=false;$('rc-share').onclick=()=>navigator.share({title:r.reference,text:t}).catch(()=>{})}$('receipt').scrollIntoView()};
+// R02K: optional order messages. Shown only for channels the service has actually switched on; every one needs the customer's own consent and a verified code.
+const NCH={email:['Email','Email address','you@example.com','email'],sms:['Text message','Phone number with country code','+256700000000','tel'],push:['Phone notification','Notification address (https)','https://','url']};
+async function nfetch(id,secret,path,body){try{const r=await fetch('/api/v1/public/orders/'+id+'/notifications'+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+secret,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),cache:'no-store'});return {ok:r.ok,status:r.status,data:await r.json().catch(()=>null)}}catch{return {ok:false,status:0,data:null}}}
+async function paintNotify(id,secret){
+  const box=$('notify'),wrap=$('nt-channels');if(!box)return;const r=await nfetch(id,secret,'');if(!r.ok||!r.data){box.hidden=true;return}
+  const list=r.data.channels||[],avail=list.filter(c=>c.available||c.status!=='off');box.hidden=false;wrap.replaceChildren();
+  $('nt-note').textContent=avail.length?'Choose how you would like to hear about this order. Only order updates are sent. Your private key is never included.':'Order updates appear on this page. Email, text message and phone notifications are not switched on yet.';
+  for(const c of avail){const meta=NCH[c.channel];if(!meta)continue;const fs=el('fieldset',null,'nt-ch'),lg=el('legend',meta[0]);fs.append(lg);const st=$('status');
+    if(c.status==='on'){fs.append(el('p','Updates are sent to '+(c.destination||'your chosen address')+'.','note'));const b=el('button','Stop these messages');b.type='button';b.onclick=async()=>{await nfetch(id,secret,'/revoke',{channel:c.channel});paintNotify(id,secret)};fs.append(b)}
+    else{
+      const lab=el('label',meta[1]),inp=document.createElement('input');inp.type=meta[3];inp.placeholder=meta[2];inp.autocomplete='off';inp.maxLength=200;const iid='nt-d-'+c.channel;inp.id=iid;lab.htmlFor=iid;
+      const cl=el('label',null,'remember'),cb=document.createElement('input');cb.type='checkbox';cl.append(cb,document.createTextNode(' I agree to receive updates about this order at this address.'));
+      const send=el('button','Send me a code');send.type='button';const msg=el('p',null,'note');msg.setAttribute('role','status');
+      const code=document.createElement('input');code.inputMode='numeric';code.maxLength=6;code.autocomplete='one-time-code';code.id='nt-c-'+c.channel;const cl2=el('label','6-digit code');cl2.htmlFor=code.id;const ver=el('button','Confirm code');ver.type='button';const cwrap=el('div');cwrap.hidden=c.status!=='needs_code';cwrap.append(cl2,code,ver);
+      send.onclick=async()=>{const x=await nfetch(id,secret,'',{channel:c.channel,destination:inp.value.trim(),consent:cb.checked});msg.textContent=x.ok?'We sent a code. Enter it below.':x.data?.error==='consent_required'?'Please tick the box to agree.':x.data?.error==='channel_unavailable'?'This kind of message is not available yet.':x.status===429?'Too many tries. Please wait and try again.':'Check the address and try again.';if(x.ok)cwrap.hidden=false};
+      ver.onclick=async()=>{const x=await nfetch(id,secret,'/verify',{channel:c.channel,code:code.value.trim()});if(x.ok)paintNotify(id,secret);else msg.textContent='That code did not work. Check it and try again.'};
+      fs.append(lab,inp,cl,send,msg,cwrap)}
+    wrap.append(fs)}
+}
 // R01G: same-device "My orders". Reads only what this browser saved with the customer's opt-in; no account, no server-side list.
 const MINE='tcdc-my-orders',OPTOUT='tcdc-my-orders-optout',KEEP_DAYS=30,GROUPS=[['Active',['submitted','accepted','in_progress','ready']],['Completed',['fulfilled']],['Cancelled or declined',['rejected','cancelled']]];
 function mineList(){try{const l=JSON.parse(localStorage.getItem(MINE)||'[]');return Array.isArray(l)?l.filter(x=>x&&/^[a-f0-9]{32}$/.test(x.id)&&/^[a-f0-9]{64}$/.test(x.secret)&&(!x.ts||Date.now()-x.ts<KEEP_DAYS*864e5)).slice(0,20):[]}catch{return[]}}
