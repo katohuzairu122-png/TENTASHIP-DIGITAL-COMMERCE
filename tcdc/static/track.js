@@ -53,5 +53,22 @@ function paintReceipt(r){const d=r.minor_unit_digits,f=n=>fmt(n,r.currency,d),kv
 $('receipt-btn').onclick=async()=>{const v=recall();if(!v)return;const r=await get('/api/v1/public/orders/'+v.id+'/receipt',v.secret);if(!r){$('status').textContent='Receipt unavailable.';return}
   const t=receiptText(r);$('rc-text').textContent=t;paintReceipt(r);$('receipt').hidden=false;$('rc-save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/plain'}));a.download=r.reference+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
   if(navigator.share){$('rc-share').hidden=false;$('rc-share').onclick=()=>navigator.share({title:r.reference,text:t}).catch(()=>{})}$('receipt').scrollIntoView()};
+// R01G: same-device "My orders". Reads only what this browser saved with the customer's opt-in; no account, no server-side list.
+const MINE='tcdc-my-orders',GROUPS=[['Active',['submitted','accepted','in_progress','ready']],['Completed',['fulfilled']],['Cancelled or declined',['rejected','cancelled']]];
+function mineList(){try{const l=JSON.parse(localStorage.getItem(MINE)||'[]');return Array.isArray(l)?l.filter(x=>x&&/^[a-f0-9]{32}$/.test(x.id)&&/^[a-f0-9]{64}$/.test(x.secret)).slice(0,20):[]}catch{return[]}}
+function mineSave(l){try{localStorage.setItem(MINE,JSON.stringify(l))}catch{}}
+async function mineStatus(x){try{const r=await fetch('/api/v1/public/orders/'+x.id,{headers:{Authorization:'Bearer '+x.secret},cache:'no-store'});return r.ok?await r.json():null}catch{return undefined}}
+async function paintMine(){
+  const list=mineList(),box=$('mine');box.hidden=!list.length;if(!list.length)return;const g=$('mine-groups');g.replaceChildren(el('p','Loading your orders…','note'));
+  const rows=[];for(let i=0;i<list.length;i+=4)rows.push(...await Promise.all(list.slice(i,i+4).map(async x=>({x,d:await mineStatus(x)}))));
+  g.replaceChildren();
+  for(const [title,states] of GROUPS){const part=rows.filter(r=>r.d&&states.includes(r.d.state));if(!part.length)continue;g.append(el('h3',title+' ('+part.length+')'));const ul=el('ul',null,'my-orders');
+    for(const {x,d} of part){const li=el('li'),b=el('button',(d.business_name||'Your business')+' · #'+d.id.slice(0,8).toUpperCase()+' · '+(CHIP[d.state]||d.state)),rm=el('button','Remove');b.type=rm.type='button';rm.setAttribute('aria-label','Remove order '+d.id.slice(0,8).toUpperCase()+' from this device');
+      b.onclick=()=>{remember(x.id,x.secret);cur=null;load(x.id,x.secret);window.scrollTo({top:0,behavior:'smooth'})};rm.onclick=()=>{mineSave(mineList().filter(y=>y.id!==x.id));paintMine()};li.append(b,rm);ul.append(li)}g.append(ul)}
+  const gone=rows.filter(r=>r.d===null);if(gone.length){g.append(el('h3','No longer available ('+gone.length+')'));const ul=el('ul',null,'my-orders');for(const {x} of gone){const li=el('li'),rm=el('button','Remove #'+x.id.slice(0,8).toUpperCase()+' from this device');rm.type='button';rm.onclick=()=>{mineSave(mineList().filter(y=>y.id!==x.id));paintMine()};li.append(rm);ul.append(li)}g.append(ul)}
+  if(rows.some(r=>r.d===undefined))g.append(el('p','Some orders could not be checked because there is no connection.','note'));
+}
+$('mine-forget').onclick=()=>{if(confirm('Remove all saved orders from this device? Your orders are not cancelled.')){mineSave([]);paintMine()}};
+paintMine();
 const v=recall();if(v){$('status').textContent='Loading your order…';load(v.id,v.secret)}
 })();

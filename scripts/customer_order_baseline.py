@@ -61,7 +61,15 @@ with sync_playwright() as p:
     t = time.time(); cust.get_by_role('link', name=re.compile('See my order')).first.click(); cust.wait_for_load_state('domcontentloaded'); timings['tracking_nav_ms'] = ms(t)
     cust.get_by_text('Order progress', exact=False).first.wait_for(timeout=8000); track_text = cust.inner_text('body')
     engine('tracking', 'tracking page opens from the confirmation without re-entering the key in this tab', 'Butter croissant' in track_text or 'submitted' in track_text.lower() or 'Order' in track_text)
-    gap('R01G-1', 'A "My orders" list with Active / Completed / Cancelled is available to the customer', bool(re.search(r'Active|Completed|Cancelled', track_text)) and 'My orders' in track_text, 'tracking is per order and per tab; there is no customer order list (PDD requires an Owner decision on accounts versus same-device list)')
+    # R01G block 4: same-device My orders. A second tab in the same browser has no tab session, so the list must come from the opt-in device list.
+    tab2 = cust.context.new_page(); tab2.on('pageerror', lambda e: errors.append(str(e))); tab2.goto(base + '/track-order', wait_until='domcontentloaded')
+    tab2.get_by_text('My orders on this device', exact=False).first.wait_for(timeout=8000); tab2.get_by_text('Active (1)', exact=False).first.wait_for(timeout=8000)
+    mine_text = tab2.inner_text('body'); gap('R01G-1', 'A "My orders" list with Active / Completed / Cancelled is available to the customer', 'Active (1)' in mine_text and 'Coffee' in mine_text, 'there is no customer order list on this device')
+    tab2.locator('#mine-groups ul.my-orders li button').first.click(); tab2.get_by_text('Order progress', exact=False).first.wait_for(timeout=8000)
+    engine('my-orders-open', 'opening an order from My orders shows its timeline without re-entering the key', 'Order received' in tab2.inner_text('body'))
+    tab2.once('dialog', lambda d: d.accept()); tab2.get_by_role('button', name='Forget all orders on this device').click(); tab2.wait_for_timeout(500)
+    engine('my-orders-forget', 'Forget removes the device list', tab2.evaluate("localStorage.getItem('tcdc-my-orders')") in ('[]', None) and tab2.locator('#mine').is_hidden())
+    tab2.close()
     gap('R01H-1', 'Tracking shows a step timeline (received, confirmed, preparing, ready, completed)', 'Order progress' in track_text and all(w in track_text for w in ['Order received', 'Confirmed by business', 'Preparing', 'Ready for collection', 'Completed']), 'timeline missing or worded differently')
 
     # R01I: merchant Orders workspace uses the signed-in business context and accepts the order

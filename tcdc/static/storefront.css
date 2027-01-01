@@ -304,3 +304,10 @@ button[aria-busy=true]::after{content:"";display:inline-block;width:.8em;height:
 @media(max-width:400px){.tcdc-institutional .admin-top-switch{justify-content:flex-start}}
 .audit-entry{padding:12px 0;border-bottom:1px solid var(--r-line)}
 .audit-entry p{margin:4px 0}.audit-entry details{font-size:.85rem;color:var(--r-muted)}
+
+/* R01G: same-device My orders list. */
+.my-orders{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:8px}
+.my-orders li{display:flex;gap:8px;flex-wrap:wrap}
+.my-orders li button:first-child{flex:1 1 220px;min-height:44px;text-align:left}
+.my-orders li button:last-child{min-height:44px}
+.remember{display:flex;gap:8px;align-items:flex-start;margin:10px 0}
