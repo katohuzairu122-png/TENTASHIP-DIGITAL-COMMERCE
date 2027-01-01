@@ -63,6 +63,21 @@ async function paintNotify(id,secret){
   $('nt-note').textContent=avail.length?'Choose how you would like to hear about this order. Only order updates are sent. Your private key is never included.':'Order updates appear on this page. Email, text message and phone notifications are not switched on yet.';
   for(const c of avail){const meta=NCH[c.channel];if(!meta)continue;const fs=el('fieldset',null,'nt-ch'),lg=el('legend',meta[0]);fs.append(lg);const st=$('status');
     if(c.status==='on'){fs.append(el('p','Updates are sent to '+(c.destination||'your chosen address')+'.','note'));const b=el('button','Stop these messages');b.type='button';b.onclick=async()=>{await nfetch(id,secret,'/revoke',{channel:c.channel});paintNotify(id,secret)};fs.append(b)}
+    else if(c.channel==='push'){
+      // Web Push: the browser's own permission prompt and subscription are the proof; the push carries no data, so there is no code to type.
+      const cl=el('label',null,'remember'),cb=document.createElement('input');cb.type='checkbox';cl.append(cb,document.createTextNode(' I agree to get a phone notification when this order changes.'));
+      const on=el('button','Turn on phone notifications');on.type='button';const msg=el('p',null,'note');msg.setAttribute('role','status');
+      on.onclick=async()=>{try{
+        if(!cb.checked){msg.textContent='Please tick the box to agree.';return}
+        if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){msg.textContent='This browser cannot receive phone notifications.';return}
+        const cfg=await fetch('/api/v1/public/notifications/config',{cache:'no-store'}).then(x=>x.ok?x.json():null).catch(()=>null);const key=cfg&&cfg.push&&cfg.push.public_key;if(!key){msg.textContent='This kind of message is not available yet.';return}
+        if(await Notification.requestPermission()!=='granted'){msg.textContent='Notifications are blocked in this browser. You can allow them in the browser settings.';return}
+        const reg=await navigator.serviceWorker.ready,raw=atob(key.replace(/-/g,'+').replace(/_/g,'/')),app=Uint8Array.from(raw,ch=>ch.charCodeAt(0));
+        const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:app});
+        const x=await nfetch(id,secret,'',{channel:'push',destination:sub.endpoint,consent:true});
+        if(x.ok)paintNotify(id,secret);else msg.textContent=x.data?.error==='invalid_destination'?'This browser\'s notification service is not supported.':'We could not turn this on. Please try again.';
+      }catch{msg.textContent='We could not turn this on. Please try again.'}};
+      fs.append(cl,on,msg)}
     else{
       const lab=el('label',meta[1]),inp=document.createElement('input');inp.type=meta[3];inp.placeholder=meta[2];inp.autocomplete='off';inp.maxLength=200;const iid='nt-d-'+c.channel;inp.id=iid;lab.htmlFor=iid;
       const cl=el('label',null,'remember'),cb=document.createElement('input');cb.type='checkbox';cl.append(cb,document.createTextNode(' I agree to receive updates about this order at this address.'));

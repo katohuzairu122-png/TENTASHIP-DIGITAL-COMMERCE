@@ -15,11 +15,14 @@ export const MAX_ATTEMPTS=5;
 const CODE_TTL=600,CLAIM=300;
 export const backoff=n=>Math.min(3600,60*2**n);          // 60 s, 2 min, 4 min, 8 min, 16 min
 const EMAIL=/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,}$/;
+const PUSH_HOSTS=[/^fcm\.googleapis\.com$/,/^updates\.push\.services\.mozilla\.com$/,/^updates-autopush\.(stage\.)?mozaws\.net$/,/^([a-z0-9-]+\.)?push\.apple\.com$/,/^[a-z0-9-]+\.notify\.windows\.com$/];
+// Web-push endpoints are restricted to known push-service hosts, so a stored endpoint can never make the Worker call an arbitrary URL.
+export function pushEndpointAllowed(u){try{const x=new URL(u);return x.protocol==='https:'&&!x.username&&!x.password&&(x.port===''||x.port==='443')&&PUSH_HOSTS.some(r=>r.test(x.hostname))&&u.length<=1200;}catch{return false;}}
 const destination=(channel,v)=>{
   need(typeof v==='string','invalid_destination');const s=v.trim();
   if(channel==='email'){need(s.length<=254&&EMAIL.test(s),'invalid_destination');return s.toLowerCase();}
   if(channel==='sms'){need(/^\+[1-9]\d{7,14}$/.test(s),'invalid_destination');return s;}
-  need(s.length<=1200&&/^https:\/\/[a-z0-9.-]+(:\d+)?\/[\x21-\x7e]*$/i.test(s),'invalid_destination');return s;   // web-push endpoint
+  need(s.length<=1200&&/^https:\/\/[a-z0-9.-]+(:\d+)?\/[\x21-\x7e]*$/i.test(s)&&pushEndpointAllowed(s),'invalid_destination');return s;   // web-push endpoint
 };
 const mask=(channel,d)=>channel==='email'?d.replace(/^(.).*(@.*)$/,'$1***$2'):channel==='sms'?d.slice(0,3)+'******'+d.slice(-2):'this device';
 // ---- adapters ---------------------------------------------------------------------------------------------------------------------------------------------
@@ -58,6 +61,8 @@ export async function subscribe(db,secret,order,d,notifier){
   await atomic(db,[db.prepare("INSERT INTO order_notification_subscriptions(id,business_id,order_id,channel,destination,code_hash,code_expires_at,code_attempts,consent_at,verified_at,revoked_at,created_at) SELECT ?,?,?,?,?,?,?,0,?,NULL,NULL,? WHERE "+GUARD+
     " ON CONFLICT(order_id,channel) DO UPDATE SET destination=excluded.destination,code_hash=excluded.code_hash,code_expires_at=excluded.code_expires_at,code_attempts=0,consent_at=excluded.consent_at,verified_at=CASE WHEN order_notification_subscriptions.destination=excluded.destination AND order_notification_subscriptions.revoked_at IS NULL THEN order_notification_subscriptions.verified_at ELSE NULL END,revoked_at=NULL")
     .bind(id,o.business_id,order,d.channel,dest,sha(code+':'+order+':'+d.channel),ts+CODE_TTL,ts,ts)]);
+  // Push cannot carry a code (payload-less by design). The browser's own permission prompt and the subscription it created are the proof of possession.
+  if(d.channel==='push'){await db.prepare("UPDATE order_notification_subscriptions SET verified_at=?,code_hash=NULL,code_expires_at=NULL WHERE order_id=? AND channel='push' AND revoked_at IS NULL").bind(ts,order).run();return {channel:'push',status:'on',destination:mask('push',dest)};}
   const res=await adapter.send({channel:d.channel,to:dest,kind:'verification',subject:'Tentaship confirmation code',text:'Your Tentaship confirmation code is '+code+'. It works for 10 minutes. If you did not ask for it, ignore this message.'});
   if(res.outcome!=='accepted'){await db.prepare("UPDATE order_notification_subscriptions SET code_hash=NULL WHERE order_id=? AND channel=?").bind(order,d.channel).run();throw Error('channel_unavailable');}
   return {channel:d.channel,status:'needs_code',destination:mask(d.channel,dest)};
@@ -92,7 +97,7 @@ export async function dispatchDue(db,notifier,{limit=20,now=()=>Math.floor(Date.
     const adapter=notifier?.[x.channel];
     if(!adapter||adapter.mode==='disabled'){await atomic(db,[rec('disabled','channel_disabled'),db.prepare("UPDATE notification_outbox SET status='suppressed',updated_at=? WHERE id=?").bind(t0,x.id)]);out.suppressed++;continue;}
     const m=render(x.event,x.business,ref(x.order_id));let res;
-    try{res=await adapter.send({channel:x.channel,to:x.destination,kind:'order_'+x.event,subject:m.subject,text:m.text});}catch{res={outcome:'transient_failure'};}
+    try{res=await adapter.send({channel:x.channel,to:x.destination,id:x.id,kind:'order_'+x.event,subject:m.subject,text:m.text});}catch{res={outcome:'transient_failure'};}
     const name=['synthetic','resend','provider'].includes(adapter.name)?adapter.name:'provider';
     if(res.outcome==='accepted'){await atomic(db,[rec(name,'accepted'),db.prepare("UPDATE notification_outbox SET status='sent',attempts=?,updated_at=? WHERE id=?").bind(attempt,t0,x.id)]);out.sent++;}
     else if(res.outcome==='transient_failure'&&attempt<MAX_ATTEMPTS){await atomic(db,[rec(name,'transient_failure'),db.prepare("UPDATE notification_outbox SET attempts=?,next_attempt_at=?,updated_at=? WHERE id=?").bind(attempt,t0+backoff(attempt),t0,x.id)]);out.retried++;}

@@ -19,7 +19,12 @@ export function recoveryLink(base,purpose,token){
   if(!meta||typeof token!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(token)||typeof base!=='string'||!/^https:\/\/[a-z0-9.-]+(:\d+)?$/.test(base))throw Error('invalid_mail_message');
   return base+'/merchant/personal#'+meta.fragment+'='+token;
 }
-export function composeMessage(base,{to,purpose,token,expires_at}){
+export function composeMessage(base,{to,purpose,token,expires_at,subject,text:body}){
+  // R02K: customer order updates. Closed, secret-free text produced by the notification templates; no link, no tracking key, no HTML.
+  if(purpose==='order_update'){
+    if(typeof subject!=='string'||typeof body!=='string'||!subject||!body||subject.length>120||body.length>1000||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(subject+body)||/https?:\/\//i.test(subject+body))throw Error('invalid_mail_message');
+    return {to,subject,text:body};
+  }
   if(NOTICES[purpose]){
     if(typeof base!=='string'||!/^https:\/\/[a-z0-9.-]+(:\d+)?$/.test(base))throw Error('invalid_mail_message');
     const n=NOTICES[purpose];

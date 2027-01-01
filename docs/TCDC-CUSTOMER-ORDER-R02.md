@@ -55,3 +55,14 @@ Owner acceptance checklist once staged (synthetic data only): see `docs/TCDC-CUS
 
 ## Test evidence (local)
 See the PR description and `docs/evidence-customer-order-r02/` summary if present. Commands: `node --test cloudflare/rehearsal/*.test.mjs`, `python3 -m unittest` (with `PYTHONPATH=tests`, `TCDC_D1_BROWSER` unset), `bash scripts/customer_order_baseline.sh`, `scripts/customer_order_a11y.sh`, `scripts/customer_order_screens.py`.
+
+## Notification providers (Owner decisions 2026-01-01; implemented, all OFF by default)
+| Channel | Adapter | Enabled only when | Data sent |
+|---|---|---|---|
+| Email | Existing Resend mailer (`resend-email-d1.mjs`) via closed purpose `order_update` | `TCDC_EMAIL_NOTIFICATIONS_ENABLED=true` and the Resend mailer itself is configured (`TCDC_EMAIL_MODE=resend`, key secret) | Plain-text template, business name and order reference only. No link, key or HTML; idempotent per outbox row. Staging/restricted runtimes still deliver only to their allow-list. |
+| SMS | Twilio-compatible REST adapter (`notification-providers-d1.mjs`), fixed host `api.twilio.com` | `TCDC_SMS_ENABLED=true` + secrets `TCDC_SMS_ACCOUNT_SID`, `TCDC_SMS_AUTH_TOKEN`, `TCDC_SMS_FROM` | Same template text. **Costs money per message: needs separate Owner authorization before the switch is set.** |
+| Push | Standards-based Web Push with VAPID (RFC 8030/8292), payload-less | `TCDC_PUSH_ENABLED=true` + `TCDC_VAPID_PUBLIC_KEY`, `TCDC_VAPID_PRIVATE_JWK` (secret), `TCDC_VAPID_SUBJECT` | Nothing: the service worker shows a fixed generic notice ("One of your orders has an update.") and stores nothing. Endpoints are limited to known push-service hosts. |
+
+Any missing or malformed setting leaves only that channel disabled (never an error in request handling). In-app updates on the tracking page are unchanged and always on. Push has no typed code: the browser permission prompt plus the subscription is the proof; email and SMS still require a verified code. Verified locally with injected fake `fetch` only (`notification-providers.test.mjs`): no provider was contacted, no message sent, no spend.
+
+Owner actions before any live use: choose and provision the provider accounts, save the secrets in the protected Environment (never Git), set the channel switch, and authorise SMS spend. Email volume shares the Resend plan limit (100/day); a provider 429 is retried with backoff up to 5 attempts, then recorded as failed.

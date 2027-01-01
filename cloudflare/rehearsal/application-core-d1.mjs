@@ -330,6 +330,7 @@ function commerceRoute(path,method){
  const merchant=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/orders(?:\/([a-f0-9]{32})(\/transition)?)?$/.exec(path);
  if(merchant){const [,b,o,transition]=merchant;return transition?['POST',['state','expected_revision','branch_id?'],(db,k,d,ip,t)=>transitionMerchantOrder(db,t,b,o,d)]:['GET',[],(db,k,d,ip,t)=>merchantOrders(db,t,b,o??null)];}
  // R02K: account-free order notifications. Every route needs the order's private tracking key; channels are disabled unless a provider adapter is injected.
+ if(path==='/api/v1/public/notifications/config'&&method==='GET')return ['GET',[],(db,k,d,ip,t,m,df,r,nf)=>({push:nf?.push?.mode==='provider'&&nf.push.publicKey?{public_key:nf.push.publicKey}:null})];
  const notify=/^\/api\/v1\/public\/orders\/([a-f0-9]{32})\/notifications(\/verify|\/revoke)?$/.exec(path);
  if(notify){const [,o,act]=notify;
   if(act==='/verify')return method==='POST'?['POST',['channel','code'],(db,k,d,ip,t)=>notifyVerify(db,t,o,d)]:null;
