@@ -206,3 +206,33 @@ test('enforcement: legacy operator capability change is not an approval; the dat
   await f.db.prepare("UPDATE pcom_profiles SET activity='services' WHERE business_id=?").bind(C).run();
   await bad(c.cp+'/publish','POST',{expected_revision:await c.rev()},tk,409,'publication_approval_required');
 });
+
+test('R04: badge remains independent, status reaches merchant, stale application must be returned and resubmitted',async t=>{
+  const w=await world(t,'gov-r04'),{ok,tk,A,B,f,opTok}=w;
+  await ok('/api/v1/platform/verification/'+A,'POST',{status:'verified',expected_revision:0,reason:'Synthetic badge review'},opTok);
+  let a=await status(w,A);assert.equal(a.verification_status,'verified');assert.equal(a.business,'not_submitted');assert.equal(a.can_publish,false);
+  let list=await ok('/api/v1/pcom/profiles','GET',undefined,tk);assert.equal(list.items.find(x=>x.id===A).verification_status,'verified');assert.equal(list.items.find(x=>x.id===B).verification_status,'not_verified');
+  const r=await submit(w,A,{kind:'first_business',request_key:key('1')});assert.equal((await readReview(f.db,w.key,opTok,r.id)).profile_changed,false);
+  const p=await ok('/api/v1/businesses/'+A+'/pcom','GET',undefined,tk);
+  await changeNamedPlatform(f.db,w.key,opTok,'pcom',A,{contact_review:true,identity_review:false,eligibility_review:false,publication:false,orders:false,appointments:false,requests:false,expected_revision:p.revision,reason:'Synthetic profile review update'});
+  assert.equal((await readReview(f.db,w.key,opTok,r.id)).profile_changed,true);
+  await assert.rejects(decide(w,r.id,'approve',1),/stale_review/);
+  assert.equal((await status(w,A)).business,'pending');
+  assert.equal(await f.count("SELECT COUNT(*) n FROM decision_notices WHERE business_id=?",A),0,'failed/stale approval never notifies');
+  await decide(w,r.id,'corrections',1,'Submit current business details');
+  assert.equal((await status(w,A)).business,'corrections');
+  const fresh=await submit(w,A,{kind:'first_business',request_key:key('2')});assert.equal((await readReview(f.db,w.key,opTok,fresh.id)).profile_changed,false);
+  await decide(w,fresh.id,'approve',1);a=await status(w,A);
+  assert.equal(a.business,'approved');assert.equal(a.verification_status,'verified');assert.equal(a.can_publish,false,'first menu still requires approval');
+  assert.equal((await status(w,B)).business,'not_submitted');
+  assert.equal(await f.count("SELECT COUNT(*) n FROM decision_notices WHERE business_id=?",A),2,'both decisions generate immutable notices');
+  const notice='/api/v1/businesses/'+A+'/pcom/notices';
+  const n=await ok(notice,'GET',undefined,tk);assert.equal(n.unread,2);
+  const approval=n.items.find(x=>x.outcome==='approved');assert.equal(approval.kind,'first_business');assert.equal(approval.id,fresh.id);
+  assert.equal((await ok('/api/v1/businesses/'+B+'/pcom/notices','GET',undefined,tk)).unread,0);
+  await assert.rejects(decide(w,fresh.id,'approve',1),/stale_review/);
+  assert.equal(await f.count("SELECT COUNT(*) n FROM decision_notices WHERE business_id=?",A),2,'replayed decision does not duplicate notice');
+  let read=await ok(notice,'POST',{id:approval.id},tk);assert.equal(read.unread,1);assert.equal(read.items.find(x=>x.id===approval.id).is_read,true);
+  read=await ok(notice,'POST',{id:approval.id},tk);assert.equal(read.unread,1,'read is idempotent');
+  assert.equal((await status(w,A)).can_publish,false,'notices and read marks grant no new authority');
+});

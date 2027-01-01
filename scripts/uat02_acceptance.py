@@ -35,7 +35,7 @@ def admin_login(page):
     page.locator('#institutional-email').fill(op['email']); page.locator('#institutional-password').fill(op['password']); page.get_by_label('Authenticator code', exact=True).fill(next_code())
     page.get_by_role('button', name='Sign in with MFA').click(); expect(page.locator('#review-centre')).to_be_visible(timeout=25000); expect(page.locator('#review-counts')).to_contain_text('Pending', timeout=25000)
 def admin_decide(page, label, decision, reason):
-    page.get_by_role('button', name='Refresh all').click(); page.wait_for_timeout(1500)
+    page.reload(); expect(page.locator('#review-centre')).to_be_visible(timeout=25000); expect(page.locator('#review-counts')).to_contain_text('Pending', timeout=25000)
     page.get_by_role('button', name=label).first.click(); expect(page.locator('#review-detail')).to_contain_text('Status: Pending', timeout=20000); page.wait_for_timeout(700)
     page.locator('#review-detail').get_by_label('Decision reason').fill(reason)
     page.locator('#review-detail').get_by_role('button', name=decision, exact=True).click(); expect(page.locator('#review-detail')).to_have_text('', timeout=25000); page.wait_for_timeout(1200)
@@ -95,7 +95,7 @@ with sync_playwright() as p:
     # 5. routine updates need no approval and never withdraw the menu
     kebab(m, 'Cappuccino', 'Mark as sold out'); status_is(m, 'Customers can no longer order it')
     C.goto(base + '/store/' + cat); check('sold-out change reaches the live menu with no review', 'Out of stock' in C.locator('.menu-card').filter(has_text='Cappuccino').inner_text())
-    A.get_by_role('button', name='Refresh all').click(); A.wait_for_timeout(1500)
+    A.reload(); expect(A.locator('#review-centre')).to_be_visible(timeout=25000); expect(A.locator('#review-counts')).to_contain_text('Pending', timeout=25000)
     check('routine updates created no review', 'Pending 0' in A.locator('#review-counts').inner_text())
     kebab(m, 'Butter croissant', 'Remove from menu'); status_is(m, 'Removed from your menu')
     C.goto(base + '/store/' + cat); check('removed product leaves the live menu immediately', 'Butter croissant' not in C.content() and 'Cappuccino' in C.content())
@@ -123,7 +123,7 @@ with sync_playwright() as p:
     m.get_by_label('Change business category').select_option('services'); m.get_by_role('button', name='Request category change').click(); status_is(m, 'Category change submitted')
     expect(m.locator('.review-list')).to_contain_text('Waiting for review', timeout=20000)
     m.get_by_role('button', name='My businesses', exact=True).click(); check('category stays Products while the change is pending', 'Products' in card(m, 'Alpha Coffee House').inner_text() and C.goto(base + '/store/' + cat).status == 200)
-    A.get_by_role('button', name='Refresh all').click(); A.wait_for_timeout(1500); A.screenshot(path=str(out / 'a03-category-pending.png'), full_page=True)
+    A.reload(); expect(A.locator('#review-centre')).to_be_visible(timeout=25000); expect(A.locator('#review-counts')).to_contain_text('Pending', timeout=25000); A.screenshot(path=str(out / 'a03-category-pending.png'), full_page=True)
     admin_decide(A, 'Review category — Alpha Coffee House', 'Approve', 'Synthetic category approval')
     m.reload(); sign_in(m, world['merchant']) if m.get_by_label('Email address', exact=True).count() else None
     check('after approval the category changes and incompatible products are archived with the live menu withdrawn', C.goto(base + '/store/' + cat).status == 404)

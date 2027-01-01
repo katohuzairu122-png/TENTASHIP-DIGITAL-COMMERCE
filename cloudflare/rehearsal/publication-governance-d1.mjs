@@ -34,7 +34,7 @@ async function load(db,ids){
   if(!ids.length)return new Map();
   const q=ids.map(()=>'?').join(',');
   const [p,a,r,l]=await atomic(db,[
-    db.prepare("SELECT business_id,publication,activity,revision FROM pcom_profiles WHERE business_id IN ("+q+")").bind(...ids),
+    db.prepare("SELECT p.business_id,p.publication,p.activity,p.revision,COALESCE(v.status,'not_verified') verification_status FROM pcom_profiles p LEFT JOIN business_verification v ON v.business_id=p.business_id WHERE p.business_id IN ("+q+")").bind(...ids),
     db.prepare("SELECT * FROM publication_approvals WHERE business_id IN ("+q+")").bind(...ids),
     db.prepare("SELECT * FROM publication_reviews WHERE business_id IN ("+q+") ORDER BY created_at DESC,rowid DESC LIMIT 500").bind(...ids),
     db.prepare("SELECT DISTINCT business_id FROM catalogues WHERE status='published' AND business_id IN ("+q+")").bind(...ids)
@@ -45,13 +45,13 @@ async function load(db,ids){
 // Account list: adds a merchant-visible status chip without changing the authoritative profile payload.
 export async function annotateProfiles(db,list){
   const m=await load(db,list.items.map(i=>i.id));
-  return {items:list.items.map(i=>({...i,publication_status:m.get(i.id)?.state.headline??'draft'}))};
+  return {items:list.items.map(i=>({...i,publication_status:m.get(i.id)?.state.headline??'draft',verification_status:m.get(i.id)?.p.verification_status??'not_verified',business_review_status:m.get(i.id)?.state.business??'not_submitted'}))};
 }
 export async function publicationStatus(db,token,business){
   requireId(business);const h=await hashToken(token);
   const ok=await db.prepare("SELECT 1 ok WHERE EXISTS("+AUTH+")").bind(business,h).first();need(ok,'review_unavailable');
   const x=(await load(db,[business])).get(business);need(x,'review_unavailable');
-  return {business_id:business,activity:x.p.activity,profile_revision:x.p.revision,...x.state,reviews:x.rs.slice(0,20).map(publicReview),
+  return {business_id:business,activity:x.p.activity,profile_revision:x.p.revision,verification_status:x.p.verification_status,...x.state,reviews:x.rs.slice(0,20).map(publicReview),
     notes:{scope:'Only the first business publication, the first complete menu and a change of business category are reviewed. Products, prices, stock and menu updates are not.',local_review:'synthetic_local_only'}};
 }
 export async function submitReview(db,token,business,d){
@@ -154,9 +154,9 @@ export async function listReviews(db,key,token,status=null){
 }
 export async function readReview(db,key,token,id){
   requireId(id);const s=await namedGovernanceScope(db,key,token,'pcom.write');
-  const r=await atomic(db,[db.prepare("SELECT 1 ok WHERE "+s.sql).bind(...s.args),db.prepare("SELECT r.*,b.name business_name FROM publication_reviews r JOIN businesses b ON b.id=r.business_id WHERE r.id=? AND "+s.sql).bind(id,...s.args),db.prepare("SELECT action,actor_kind,reason,created_at FROM publication_review_events WHERE review_id=? AND "+s.sql+" ORDER BY seq").bind(id,...s.args)]);
+  const r=await atomic(db,[db.prepare("SELECT 1 ok WHERE "+s.sql).bind(...s.args),db.prepare("SELECT r.*,b.name business_name,p.revision current_profile_revision FROM publication_reviews r JOIN businesses b ON b.id=r.business_id JOIN pcom_profiles p ON p.business_id=r.business_id WHERE r.id=? AND "+s.sql).bind(id,...s.args),db.prepare("SELECT action,actor_kind,reason,created_at FROM publication_review_events WHERE review_id=? AND "+s.sql+" ORDER BY seq").bind(id,...s.args)]);
   need(r[0].results.length===1,'platform_forbidden');const x=r[1].results[0];need(x,'not_found');
-  return {...publicReview(x),business_id:x.business_id,business_name:x.business_name,profile_revision:x.profile_revision,snapshot:JSON.parse(x.snapshot),snapshot_sha256:x.snapshot_sha256,events:r[2].results};
+  return {...publicReview(x),business_id:x.business_id,business_name:x.business_name,profile_revision:x.profile_revision,profile_changed:x.status==='pending'&&['first_business','category_change'].includes(x.kind)&&x.current_profile_revision!==x.profile_revision,snapshot:JSON.parse(x.snapshot),snapshot_sha256:x.snapshot_sha256,events:r[2].results};
 }
 const DECISIONS={approve:'approved',corrections:'corrections',reject:'rejected'};
 export async function decideReview(db,key,token,id,d){
