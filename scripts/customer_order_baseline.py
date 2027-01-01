@@ -29,7 +29,7 @@ with sync_playwright() as p:
     engine('menu', 'published personal storefront renders items, prices and images', 'Cappuccino' in menu_text and 'KWD 1.500' in menu_text and cust.locator('img').count() >= 1)
     gap('R01B-1', 'Product cards on the menu page offer a direct add-to-basket action', cust.get_by_role('button', name='Add to basket').count() > 0, 'the menu page only offers View item / Ask availability; adding to a basket happens on the separate compare-and-basket page')
     gap('R01B-2', 'Product images are lazy-loaded', cust.locator('img').count() > 0 and cust.locator('img[loading=lazy]').count() == cust.locator('img').count())
-    gap('R01B-3', 'Catalogue is paginated or windowed for large collections', 'Load more' in menu_text or cust.locator('[data-page], .pager').count() > 0, 'all published items render in one list; not measured beyond the 4-item seed')
+    gap('R01B-3', 'Catalogue is paginated or windowed for large collections', 'Load more' in menu_text or cust.locator('[data-page], .pager').count() > 0, 'all published items render in one list; block 6 measured a 194-item menu (the 200-entry catalogue cap) and found it acceptable, so windowing is deferred')
 
     # R01B block 2: direct add-to-basket on the menu page (no API call; same basket the checkout page reads)
     if cust.get_by_role('button', name='Add to basket').count() > 0:

@@ -81,3 +81,29 @@ No production, staging, migration, payment or external change was made.
 - fr/ar strings for the four new sentences are unreviewed.
 - Evidence (local synthetic): baseline ENGINE 15/15 on Chromium, Firefox and WebKit (adds order-waiting-age, order-overdue-reminder, my-orders-updated; the 31-minute rule is proven by moving the page clock, not by waiting); `i18n-dictionaries` 6/6 (every wrapped literal is in the catalogue); menu, native-worker, mvp-journey, pwa-assets and route-audit tests plus Python test_uat_final_r01 / test_rfinal_shell pass. One Firefox run flaked on a re-render race in the test; the test now waits for the full text. Hosted CI and devices pending.
 - Not included: reminders for quotation and booking requests (they already appear in Messages as *Needs reply*), merchant sound/vibration, escalation, push.
+
+
+## Block 6 (R01K) — measured performance (IMPLEMENTED — VALIDATION PENDING)
+**Method.** `scripts/customer_order_perf.sh <dir> [extra items] [runs]` starts a fresh local synthetic Worker (optionally with `R02_EXTRA_ITEMS=N` extra products) and measures the customer pages in Chromium on a 390×844 viewport, median of 3 runs: *loopback* (no throttling), *cpu-4x* (4× CPU slowdown) and *slow-4g* (150 ms RTT, 1.6 Mbit/s down, 4× CPU). **These are single-machine synthetic figures. They are not Lighthouse, real-device, production-network or load results, and the local server does not compress responses.**
+
+**Finding 1: the menu size is bounded.** A catalogue accepts at most **200 entries**, so 194 items (4 + 190) is the worst-case published menu.
+
+| Page (median, ms) | 4 items: loopback | 4 items: slow-4g | 194 items: loopback | 194 items: cpu-4x | 194 items: slow-4g |
+|---|---|---|---|---|---|
+| Menu DOMContentLoaded | 73 | 752 | 76–97 | 165 | 2,190 |
+| Menu LCP | 176 | 972 | 172–204 | 248 | 1,180 |
+| Checkout DOMContentLoaded | 41 | 733 | 56 | 76 | 1,232 |
+| Track order DOMContentLoaded | 36 | 660 | 33 | – | 657 |
+
+- Menu HTML: 8.7 KB (4 items) → **288 KB uncompressed for 194 items** (2,573 DOM nodes). **gzip -9 gives 20.7 KB (13× smaller)** on the saved page; Cloudflare compresses text responses, but that was **not measured end to end here**.
+- The 194-item slow-4g figure (2.2 s) is dominated by transferring 288 KB uncompressed, not by script: the same page at 4× CPU with no network limit is 165 ms. With compression the transfer share should fall sharply (estimate, not measured).
+- Interactions at 4× CPU on the 194-item menu: add to basket ≈ 120–130 ms, search filter ≈ 50–90 ms.
+- Images are all `loading=lazy` (194/194). Shared assets: CSS ≈ 36 KB, commerce.js ≈ 41 KB, track.js ≈ 16 KB (uncompressed).
+
+**Decision on R01B-3 (pagination):** not built. At the 200-entry cap the measured CPU and interaction cost is acceptable; re-test on a real low-end phone.
+
+**Changes made (small, measured):** the per-card JSON is no longer parsed at page load (only when a card is opened; the unneeded eager parse of up to 200 cards is gone) and off-screen menu cards use `content-visibility:auto`. Measured effect: search filter on the 194-item menu fell from about 93 ms to about 55 ms; page load time was unchanged (network-bound). No behaviour change; baseline 15/15 and the checkout browser script pass.
+
+**Real risk NOT measured, found by reading the code:** a product picture may be up to **512 KB** and the menu card shows that same file at thumbnail size; there is no resized thumbnail (Workers have no free image-resize). The synthetic fixture uses about 12 KB pictures, so **these figures do not show the cost of real photos**. Worst case for the first screenful (up to about 8–12 lazy cards) is a few MB on mobile data (computed from the cap, not measured). Recommended next step (needs your go-ahead, touches the merchant photo upload): downscale photos in the merchant's browser to about 800 px before upload so most pictures are tens of KB.
+
+**Not measured:** real photos, real devices, Lighthouse, production network and compression, a 100-order merchant Orders list, cold-start latency, database cost under load.

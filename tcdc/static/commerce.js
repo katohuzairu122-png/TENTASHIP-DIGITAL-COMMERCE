@@ -44,7 +44,8 @@
  const $=id=>document.getElementById(id),cat=root.dataset.catalogue,version=Number(root.dataset.version);
  const base='/api/v1/public/commerce/store/'+cat+'/requests',skey='tcdc-menu-req:'+cat;
  const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
- const cards=[...document.querySelectorAll('.menu-card')].map(c=>({c,info:JSON.parse(c.dataset.info),hay:c.dataset.search,cat:c.dataset.cat}));
+ // R01K: the per-card JSON is parsed only when a card is opened (up to 200 cards per menu), not at page load.
+ const cards=[...document.querySelectorAll('.menu-card')].map(c=>({c,hay:c.dataset.search,cat:c.dataset.cat}));
  let activeCat='',config=null,configError=false;
  const hex=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join('');
  // Grouped thousands with fixed minor-unit digits (UGX 150,000), identical to the server-rendered prices.
@@ -262,6 +263,6 @@
  $('open-details').addEventListener('click',e=>infoDialog(e.currentTarget,false));
  $('share-store').addEventListener('click',async e=>{const url=location.origin+location.pathname;try{if(navigator.share){await navigator.share({title:document.title,url});return;}await navigator.clipboard.writeText(url);e.currentTarget.textContent='Link copied';setTimeout(()=>{e.currentTarget.textContent='Share';},2000);}catch{e.currentTarget.textContent='Copy the address bar';}});
  for(const b of document.querySelectorAll('.bottom-nav button'))b.addEventListener('click',()=>{const k=b.dataset.nav;if(k==='requests')requestsDialog(b);else if(k==='details')infoDialog(b,false);else if(k==='basket')location.assign(root.dataset.basketHref||'/commerce/store/'+cat);else window.scrollTo({top:0,behavior:'smooth'});});
- if(/\/item\/[a-f0-9]{32}$/.test(location.pathname)&&cards.length===1)itemDialog(cards[0].info,null,null);
+ if(/\/item\/[a-f0-9]{32}$/.test(location.pathname)&&cards.length===1)itemDialog(JSON.parse(cards[0].c.dataset.info),null,null);
  loadConfig();
 })();

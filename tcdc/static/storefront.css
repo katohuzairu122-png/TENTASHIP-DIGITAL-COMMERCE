@@ -315,3 +315,6 @@ button[aria-busy=true]::after{content:"";display:inline-block;width:.8em;height:
 /* R01J: unanswered-order reminder (in-app). */
 .overdue-note{margin:8px 0;padding:10px 12px;border:1px solid #d9a441;border-radius:10px;background:rgba(217,164,65,.12)}
 .record .overdue{font-weight:700;color:#d9a441}
+
+/* R01K: let the browser skip layout and paint of off-screen menu cards (menus can hold up to 200 items). */
+.menu-store .menu-card{content-visibility:auto;contain-intrinsic-size:auto 300px}
