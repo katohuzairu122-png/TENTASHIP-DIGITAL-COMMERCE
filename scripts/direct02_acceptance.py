@@ -36,7 +36,7 @@ with sync_playwright() as p:
         card = M.locator('.share-card'); expect(card).to_be_visible(timeout=20000)
         link = card.get_by_label('Shareable menu link').input_value(); links[k] = link
         img = card.locator('canvas.share-qr'); expect(img).to_be_visible(timeout=20000); M.wait_for_timeout(600)
-        check(n + ': share card shows link, QR picture and four controls', link.endswith('/s/' + world['aliases'][k]) and img.evaluate('c=>{const d=c.getContext("2d").getImageData(0,0,c.width,c.height).data;let dark=0;for(let i=0;i<d.length;i+=4)if(d[i]<80)dark++;return dark>1500}') and all(card.get_by_role(role, name=nm).count() == 1 for role, nm in [('button', 'Copy link'), ('button', 'Download QR'), ('link', 'Share on WhatsApp'), ('link', 'Preview menu')]))
+        check(n + ': share card shows link, QR picture and four controls', link.endswith('/b/' + world['aliases'][k]) and img.evaluate('c=>{const d=c.getContext("2d").getImageData(0,0,c.width,c.height).data;let dark=0;for(let i=0;i<d.length;i+=4)if(d[i]<80)dark++;return dark>1500}') and all(card.get_by_role(role, name=nm).count() == 1 for role, nm in [('button', 'Copy link'), ('button', 'Download QR'), ('link', 'Share on WhatsApp'), ('link', 'Preview menu')]))
         wa = card.get_by_role('link', name='Share on WhatsApp').get_attribute('href')
         check(n + ': WhatsApp share is a free wa.me link carrying the business link, opened outside the app', wa.startswith('https://wa.me/?text=') and 'ttp' in wa and world['aliases'][k] in wa and card.get_by_role('link', name='Share on WhatsApp').get_attribute('rel') == 'noopener noreferrer')
         with M.expect_download() as d: card.get_by_role('button', name='Download QR').click()
