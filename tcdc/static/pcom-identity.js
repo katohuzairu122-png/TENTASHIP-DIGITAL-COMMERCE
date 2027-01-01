@@ -6,10 +6,10 @@ const node=(tag,t)=>{const n=document.createElement(tag);if(t!==undefined)n.text
 const newKey=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),n=>n.toString(16).padStart(2,'0')).join('');
 const pendingReads=new Map();let readEpoch=0;
  function api(path,method='GET',body,retried=false){if(method!=='GET'){readEpoch++;pendingReads.clear();return apiRequest(path,method,body,retried);}if(!token||!path.startsWith('/businesses/'))return apiRequest(path,method,body,retried);const k=readEpoch+':'+path;const prior=pendingReads.get(k);if(prior)return prior;const p=apiRequest(path,method,body,retried).finally(()=>{if(pendingReads.get(k)===p)pendingReads.delete(k);});pendingReads.set(k,p);return p;}
- async function apiRequest(path,method='GET',body,retried=false){const headers={};if(token)headers.Authorization='Bearer '+token;if(body!==undefined)headers['Content-Type']='application/json';let r;try{r=await fetch('/api/v1'+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});}catch{throw Error('network_unreachable');}let j;try{j=await r.json();}catch{throw Error('network_unreachable');}if(!r.ok){
+ async function apiRequest(path,method='GET',body,retried=false,background=false){const headers={},session=token;if(session)headers.Authorization='Bearer '+session;if(body!==undefined)headers['Content-Type']='application/json';let r;try{r=await fetch('/api/v1'+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',...(background?{tcdcBackground:true}:{})});}catch{throw Error('network_unreachable');}let j;try{j=await r.json();}catch{throw Error('network_unreachable');}if(!r.ok){
   // Sensitive actions ask for the password again (policy: confirmed within the last 10 minutes). The password is used once and never stored.
-  if(r.status===403&&j.error==='reauthentication_required'&&token&&!retried){const pw=await askPassword();if(pw===null)throw Error('reauthentication_cancelled');await api('/auth/session/reauthenticate','POST',{password:pw});return api(path,method,body,true);}
-  if(r.status===401&&token&&j.error==='authentication_required'){reset();status(L('Your session ended. Sign in again to continue.'));}
+  if(r.status===403&&j.error==='reauthentication_required'&&token===session&&token&&!retried&&!background){const pw=await askPassword();if(pw===null)throw Error('reauthentication_cancelled');await api('/auth/session/reauthenticate','POST',{password:pw});return api(path,method,body,true);}
+  if(r.status===401&&token&&token===session&&j.error==='authentication_required'){reset();status(L('Your session ended. Sign in again to continue.'));}
   throw Error(j.error||L('Request failed'));}return j;}
 function askPassword(){return new Promise(res=>{const d=node('dialog');d.className='reauth';d.setAttribute('aria-labelledby','reauth-title');const f=node('form');const h=node('h3',L('Confirm it is you'));h.id='reauth-title';const pw=node('input');pw.type='password';pw.autocomplete='current-password';pw.required=true;pw.maxLength=256;pw.setAttribute('aria-label',L('Password'));const ok=node('button',L('Confirm'));ok.type='submit';ok.className='primary';const no=node('button',L('Cancel'));no.type='button';f.append(h,node('p',L('For your security, enter your password again to continue.')),pw,ok,no);d.append(f);document.body.append(d);const done=v=>{try{d.close();}catch{}d.remove();res(v);};f.onsubmit=e=>{e.preventDefault();done(pw.value);};no.onclick=()=>done(null);d.addEventListener('cancel',e=>{e.preventDefault();done(null);});d.showModal();pw.focus();});}
 // Only the selected signed-in task panel is visible; authentication and authorization remain server-owned.
@@ -20,7 +20,7 @@ function signedInScreen(screen,moveFocus=true){
  for(const id of ['profiles','simple-workspace','locations','setup','account'])$(id).hidden=id!==screen;
  if(moveFocus){const heading=$({profiles:'profiles-title','simple-workspace':'simple-title',locations:'locations-title',setup:'setup-title',account:'account-title'}[screen]);heading.focus({preventScroll:true});window.scrollTo(0,0);}
 }
-function reset(){readEpoch++;pendingReads.clear();try{stopOrderRefresh();}catch{}stopVerifyPoll();pendingName='';$('recovery-slot').replaceChildren();photosFor='';$('access').querySelector('.auth-alt').after($('lang-slot'));thumbCache.clear();document.body.classList.remove('pcom-signed-in');$('pcom-page-title').textContent=TCDC_I18N.t('shell.pageStart');$('session-actions').hidden=true;$('back-profiles').hidden=true;token=null;selected=null;key=null;mode='register';$('password').value='';$('reg-password').value='';$('phone').value='';wizReset();$('account-name').value='';$('account-name').readOnly=false;$('phone').readOnly=false;$('setup').hidden=true;$('profiles').hidden=true;$('locations').hidden=true;$('simple-workspace').hidden=true;$('account').hidden=true;$('simple-view').replaceChildren();active=null;$('access').hidden=false;$('profile-list').replaceChildren();$('location-list').replaceChildren();$('account-list').replaceChildren();}
+function reset(){readEpoch++;pendingReads.clear();document.getElementById('account-notices')?.remove();try{stopOrderRefresh();}catch{}stopVerifyPoll();pendingName='';$('recovery-slot').replaceChildren();photosFor='';$('access').querySelector('.auth-alt').after($('lang-slot'));thumbCache.clear();document.body.classList.remove('pcom-signed-in');$('pcom-page-title').textContent=TCDC_I18N.t('shell.pageStart');$('session-actions').hidden=true;$('back-profiles').hidden=true;token=null;selected=null;key=null;mode='register';$('password').value='';$('reg-password').value='';$('phone').value='';wizReset();$('account-name').value='';$('account-name').readOnly=false;$('phone').readOnly=false;$('setup').hidden=true;$('profiles').hidden=true;$('locations').hidden=true;$('simple-workspace').hidden=true;$('account').hidden=true;$('simple-view').replaceChildren();active=null;$('access').hidden=false;$('profile-list').replaceChildren();$('location-list').replaceChildren();$('account-list').replaceChildren();}
 function lockButton(b){if(!b.disabled){b.disabled=true;b.dataset.busyLock='1';}}
 // Perceived performance: the tapped button shows it is working at once, before the server answers.
 let lastPressed=null;document.addEventListener?.('click',e=>{lastPressed=e.target.closest?e.target.closest('button'):null;},true);
@@ -87,21 +87,27 @@ function supportCard(){
 function accountScreen(){const root=$('account-list');root.replaceChildren();root.append(accountProfile(),...accountSecurity(),supportCard());signedInScreen('account');}
 function enrolmentOnly(){const root=$('profile-list');root.replaceChildren();const n=node('p',L('Set up two-step verification to continue. Your session can do nothing else until it is on.'));n.id='mfa-required-notice';root.append(n,accountSecurity()[1]);signedInScreen('profiles');$('back-profiles').hidden=true;$('open-account').hidden=true;}
 // R03L: account-wide notifications. Combines each business's own unread alerts (existing per-business route, tenant-checked server side);
-// there is no account-level store, nothing is pushed, and at most ten businesses are read when the list is opened.
+// At most ten businesses are read when the list is opened or revisited. Read marks are per person.
 const ALERT_KIND={order:'Order',request:'Customer request',fulfilment:'Delivery update',reminder:'Appointment reminder',decision:'Review decision'};
 const ALERT_TAB={order:'orders',request:'quotations',fulfilment:'orders',reminder:'appointments',decision:'menu'};
-const alertText=a=>L(ALERT_KIND[a.kind]||'Update')+' · '+a.state.replaceAll('_',' ');
+const alertText=a=>a.kind==='decision'&&a.reviewKind?reviewDecisionText(a.reviewKind,a.state):L(ALERT_KIND[a.kind]||'Update')+' · '+a.state.replaceAll('_',' ');
+let accountNoticeEpoch=0;
+
 async function accountNotices(profiles){
+ const request=++accountNoticeEpoch,session=token;
+ const mine=profiles.filter(p=>['owner','manager'].includes(p.role)).slice(0,10);if(!mine.length){document.getElementById('account-notices')?.remove();return;}
+ const [got,gotN]=await Promise.all([
+  Promise.allSettled(mine.map(p=>api('/businesses/'+p.id+'/pcom/alerts/unread'))),
+  Promise.allSettled(mine.map(p=>api('/businesses/'+p.id+'/pcom/notices')))
+ ]);
+ if(request!==accountNoticeEpoch||!session||token!==session||$('profiles').hidden)return;
  document.getElementById('account-notices')?.remove();
- const mine=profiles.filter(p=>['owner','manager'].includes(p.role)).slice(0,10);if(!mine.length)return;
- const got=await Promise.allSettled(mine.map(p=>api('/businesses/'+p.id+'/pcom/alerts/unread')));
  const rows=[];let failed=0;
  got.forEach((g,i)=>{if(g.status!=='fulfilled'){failed++;return;}for(const a of g.value.items||[])if(!a.is_read)rows.push({p:mine[i],a});});
  const counts=new Map(mine.map((p,i)=>[p.id,got[i].status==='fulfilled'?got[i].value.unread:0]));
  // R03H: stored administrator decisions are part of the same list (their own read marks).
- const gotN=await Promise.allSettled(mine.map(p=>api('/businesses/'+p.id+'/pcom/notices')));
- gotN.forEach((g,i)=>{if(g.status!=='fulfilled')return;for(const n of g.value.items||[])if(!n.is_read){rows.push({p:mine[i],notice:true,a:{id:n.id,kind:'decision',state:n.outcome,due_at:n.created_at,is_read:false}});counts.set(mine[i].id,(counts.get(mine[i].id)||0)+1);}});
- for(const card of document.querySelectorAll('#profile-list .business-card')){const n=counts.get(card.dataset.business)||0;if(n){const b=node('span',n+' '+L('new'));b.className='chip chip-new unread-badge';card.querySelector('.biz-top')?.append(b);}}
+ gotN.forEach((g,i)=>{if(g.status!=='fulfilled'){failed++;return;}for(const n of g.value.items||[])if(!n.is_read){rows.push({p:mine[i],notice:true,a:{id:n.id,kind:'decision',reviewKind:n.kind,state:n.outcome,due_at:n.created_at,is_read:false}});counts.set(mine[i].id,(counts.get(mine[i].id)||0)+1);}});
+ for(const card of document.querySelectorAll('#profile-list .business-card')){card.querySelector('.unread-badge')?.remove();const n=counts.get(card.dataset.business)||0;if(n){const b=node('span',n+' '+L('new'));b.className='chip chip-new unread-badge';card.querySelector('.biz-top')?.append(b);}}
  const box=node('section');box.id='account-notices';box.className='record account-notices';box.setAttribute('aria-label',L('Notifications across your businesses'));
  const total=[...counts.values()].reduce((x,y)=>x+y,0);
  box.append(node('h3',L('Notifications across your businesses')));
@@ -109,20 +115,20 @@ async function accountNotices(profiles){
  if(failed)box.append(node('p',L('Some businesses could not be checked. Open them to see their notifications.')));
  rows.sort((x,y)=>y.a.due_at-x.a.due_at);
  const list=node('ul');list.className='notice-list';
- for(const {p,a} of rows.slice(0,15)){const li=node('li');const b=node('button');b.type='button';b.className='notice-item';b.append(node('b',p.name),node('span',alertText(a)),node('small',new Date(a.due_at*1000).toLocaleString(undefined,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})));b.onclick=()=>run(()=>openWorkspace(p,ALERT_TAB[a.kind]||'home'));li.append(b);list.append(li);}
+ for(const {p,a} of rows.slice(0,15)){const li=node('li');const b=node('button');b.type='button';b.className='notice-item';b.append(node('b',p.name),node('span',alertText(a)),node('small',new Date(a.due_at*1000).toLocaleString(undefined,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})));b.onclick=()=>run(()=>openWorkspace(p,a.reviewKind==='first_business'||a.reviewKind==='category_change'?'home':ALERT_TAB[a.kind]||'home'));li.append(b);list.append(li);}
  box.append(list);
  if(rows.length)action(box,L('Mark all as read'),async()=>{for(const {p,a,notice} of rows)await api('/businesses/'+p.id+(notice?'/pcom/notices':'/pcom/alerts'),'POST',{id:a.id});await accountNotices(profiles);status(L('All notifications marked as read.'));});
  $('add-profile').before(box);
 }
-async function list(preferred){const d=await api('/pcom/profiles');const root=$('profile-list');root.replaceChildren();for(const p of d.items){const a=node('article');a.className='record tcdc-profile-card business-card';a.dataset.business=p.id;const st=p.publication_status||'draft';
+async function list(preferred,moveFocus=true){const d=await api('/pcom/profiles');const root=$('profile-list');root.replaceChildren();for(const p of d.items){const a=node('article');a.className='record tcdc-profile-card business-card';a.dataset.business=p.id;const st=p.publication_status||'draft';
   const icon=node('span',[...String(p.name)][0]||'•');icon.className='biz-icon';icon.setAttribute('aria-hidden','true');
   const chip=node('span',L(STATUS_LABEL[st]||'Draft'));chip.className='status-chip chip-'+st;
   const text=node('div');text.className='biz-text';text.append(node('h3',p.name),node('p',(p.role==='owner'?L('Owner'):L('Manager'))+' · '+L(ACTIVITY_LABEL[p.participation.classification.activity]||'Products')));
-  const top=node('div');top.className='biz-top';top.append(icon,text,chip);a.append(top);
+  const top=node('div');top.className='biz-top';top.append(icon,text,chip);a.append(top);const badge=node('p',L('Business verification')+': '+verificationText(p.verification_status)+' · '+L('Publication approval')+': '+L(REVIEW_TEXT[p.business_review_status]||'Not submitted'));badge.className='note';a.append(badge);
   const row=node('div');row.className='biz-actions';
   if(['owner','manager'].includes(p.role)){const open=node('button',L('Open business'));open.type='button';open.className='primary';open.onclick=()=>run(()=>openWorkspace(p));row.append(open);}
   a.append(row);root.append(a);}
- if(!d.items.length)root.append(node('p',L('No PCOM profiles yet. Create one to begin.')));if(preferred){const p=d.items.find(x=>x.id===preferred);if(p){await openWorkspace(p,loadWs()?.p===p.id?loadWs().t:undefined);return;}}active=null;selected=null;view().replaceChildren();$('location-list').replaceChildren();signedInScreen('profiles');accountNotices(d.items).catch(()=>{});}
+ if(!d.items.length)root.append(node('p',L('No PCOM profiles yet. Create one to begin.')));if(preferred){const p=d.items.find(x=>x.id===preferred);if(p){await openWorkspace(p,loadWs()?.p===p.id?loadWs().t:undefined);return;}}active=null;selected=null;view().replaceChildren();$('location-list').replaceChildren();signedInScreen('profiles',moveFocus);accountNotices(d.items).catch(()=>{});}
 async function locations(p,moveFocus=true){selected=p;const d=await api('/businesses/'+p.id+'/pcom/locations');$('location-profile').textContent=p.name;const root=$('location-list');root.replaceChildren();for(const l of d.items){const a=node('article');a.className='record';if(l.retired)a.dataset.retired='1';a.append(node('h3',l.private_label==='Default operational location'?L('Main location'):l.private_label),node('p',L((LOCATION_KINDS.find(k=>k[0]===l.kind)||[0,l.kind.replaceAll('_',' ')])[1])+' · '+l.timezone.replaceAll('_',' ')+(l.is_default?' · '+L('Default'):'')+(l.retired?' · '+L('Retired'):'')),node('p',L('Private to your business')));
  if(p.role==='owner'&&!l.retired){const nm=field(a,L('Location name (private)'),l.private_label);nm.maxLength=120;nm.setAttribute('aria-label',L('Location name (private)')+': '+l.private_label);
   action(a,L('Save name'),async()=>{if(!nm.value.trim()||nm.value.trim()===l.private_label)return;await api('/businesses/'+p.id+'/pcom/locations/'+l.id+'/rename','POST',{private_label:nm.value});await locations(p,false);status(L('Location name saved.'));});
@@ -436,6 +442,8 @@ function productEditor(root,x,entry){
 }
 // UAT-02: merchant-visible review status. Only the first business publication, the first complete menu and a category change are reviewed.
 async function loadPublication(url){try{return await api(url+'/pcom/publication');}catch{return null;}}
+function verificationText(state){return L(state==='verified'?'Verified':state==='revoked'?'Badge revoked':state==='not_verified'?'Not yet verified':'Verification unavailable');}
+function businessStatusLine(root,pub){const box=node('p',L('Business verification')+': '+verificationText(pub.verification_status)+' · '+L('Publication approval')+': '+L(REVIEW_TEXT[pub.business]||'Not submitted'));box.className='note';root.append(box);}
 const REVIEW_TEXT={approved:'Approved',pending:'Waiting for review',corrections:'Corrections requested',rejected:'Not approved',not_submitted:'Not submitted',locked:'Opens after business approval',not_required:'Not required',suspended:'Suspended',effective:'Unchanged'};
 // UAT-04J: the owner can send the required review straight from the preview or the menu bar (same authoritative endpoint and request keys).
 function reviewButtons(parent,x){
@@ -468,15 +476,24 @@ function deliveryCard(parent,url,check,dfltCur){
   await api(url+'/pcom/checkout','PUT',body);await renderSimple();status(L('Delivery settings saved.'));});};
  box.append(f);parent.append(box);
 }
-// R03H: decisions are derived from the merchant's own review records (no new store). Approval never publishes anything;
-// the merchant publishes explicitly. These are shown when the page is opened, not pushed.
+// R04: decisions are stored atomically by migration 0050. Approval never publishes anything.
 const REVIEW_KIND={first_business:'your business',first_menu:'your first menu',category_change:'your category change'};
+function reviewDecisionText(kind,outcome){
+ const what=L(REVIEW_KIND[kind]||'your request');
+ if(outcome==='approved'){
+  const message={first_business:'Your business has been approved. Submit your first menu for approval before going live.',first_menu:'Your first menu has been approved. Check publication status and publish when ready.',category_change:'Your business category change has been approved.'}[kind];
+  return L(message||'Approved')+(message?'':': '+what);
+ }
+ return (outcome==='corrections'?L('Corrections requested'):L('Not approved'))+': '+what;
+}
+
 // R03H: unread stored administrator decisions (migration 0050) with a per-person read mark. The fuller history stays in decisionNotices below.
-async function storedNotices(parent,url){
- const d=await api(url+'/pcom/notices').catch(()=>null);if(!d||!d.unread)return;
- const box=node('section');box.className='record stored-notices';box.setAttribute('aria-label',L('New review decisions'));
+async function storedNotices(parent,url){renderStoredNotices(parent,url,await api(url+'/pcom/notices').catch(()=>null));}
+function renderStoredNotices(parent,url,d){
+ if(!d||!d.unread)return;
+ const box=node('section');box.className='record stored-notices';box.setAttribute('aria-label',L('New review decisions'));box.append(node('h4',L('New review decisions')));
  for(const n of d.items.filter(x=>!x.is_read)){
-  const what=L(REVIEW_KIND[n.kind]||'your request'),line=n.outcome==='approved'?L('Approved')+': '+what:n.outcome==='corrections'?L('Corrections requested')+': '+what:L('Not approved')+': '+what;
+  const line=reviewDecisionText(n.kind,n.outcome);
   const row=node('p',line+' · '+new Date(n.created_at*1000).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'}));row.dataset.stored=n.outcome;
   action(row,L('Mark as read'),async()=>{await api(url+'/pcom/notices','POST',{id:n.id});await renderSimple();});box.append(row);
  }
@@ -497,8 +514,7 @@ function decisionNotices(parent,pub,opts={}){
  const box=node('section');box.className='record decision-notices';box.setAttribute('aria-label',L('Review decisions'));box.append(node('h4',L('Review decisions')));
  for(const r of decided){
   const when=new Date(r.decided_at*1000).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'});
-  const what=L(REVIEW_KIND[r.kind]||'your request');
-  const line=r.status==='approved'?L('Approved')+': '+what:r.status==='corrections'?L('Corrections requested')+': '+what:L('Not approved')+': '+what;
+  const line=reviewDecisionText(r.kind,r.status);
   const p=node('p',line+' · '+when+(r.decision_reason&&r.status!=='approved'?' — '+r.decision_reason:''));p.dataset.decision=r.status;box.append(p);
  }
  if(decided.some(r=>r.status==='approved'))box.append(node('p',L('Approval does not publish anything. You choose when to publish your menu.')));
@@ -507,7 +523,7 @@ function decisionNotices(parent,pub,opts={}){
 }
 function publicationPanel(root,x){
  const {url,pub,catId}=x,box=node('section');box.className='record review-panel';box.setAttribute('aria-label',L('Review status'));
- box.append(node('h4',L('Review status')));
+ box.append(node('h4',L('Review status')));businessStatusLine(box,pub);
  const dl=node('dl');dl.className='review-list';
  const row=(label,value,kind)=>{const r=(pub.reviews||[]).find(v=>v.kind===kind&&['corrections','rejected'].includes(v.status)&&v.status===value&&v.decision_reason);dl.append(node('dt',label),node('dd',L(REVIEW_TEXT[value]||value)+(r?' — '+r.decision_reason:'')));};
  row(L('Business'),pub.business,'first_business');row(L('First menu'),pub.menu,'first_menu');row(L('Category'),pub.category,'category_change');
@@ -1042,7 +1058,26 @@ const loadWs=()=>{try{const v=JSON.parse(localStorage.getItem(WS_KEY)||'null');r
 const clearWs=()=>{try{localStorage.removeItem(WS_KEY);localStorage.removeItem(SEEN_KEY);}catch{}};
 let historyReplay=false;const workspaceTabs=new Set(['home','discover','catalogue','menu','orders','appointments','quotations','more','locations','stock','alerts','growth','plan','profile','history','help','contact','hours','cases','notices','attendance']);
  window.addEventListener('popstate',e=>{const w=e.state?.tcdcWorkspace;if(!active||!w||w.p!==active.id||!workspaceTabs.has(w.t)||busy)return;historyReplay=true;run(async()=>{try{tab=w.t;editing='';previewing=null;await renderSimple();}finally{historyReplay=false;}});});
- async function renderSimple(){saveWs();const clock=()=>typeof performance!=='undefined'&&performance.now?performance.now():Date.now(),started=clock();if(active&&!historyReplay&&typeof history?.pushState==='function'){const w={p:active.id,t:tab};if(history.state?.tcdcWorkspace?.p!==w.p||history.state?.tcdcWorkspace?.t!==w.t)history.pushState({...history.state,tcdcWorkspace:w},'');}
+ let homeReviewFingerprint='',lastReviewCheck=0,reviewCheckPending=false;
+const reviewFingerprint=p=>p?JSON.stringify([p.business_id,p.verification_status,p.business,p.menu,p.category,p.can_publish,(p.reviews||[]).map(r=>[r.id,r.revision,r.status])]):'';
+async function refreshReviewState(returning=false){
+ if(!token||busy||document.hidden||reviewCheckPending||Date.now()-lastReviewCheck<5000)return;
+ const session=token,profile=active,home=profile&&tab==='home'&&!$('simple-workspace').hidden,profiles=!$('profiles').hidden&&$('profile-list').querySelector('.business-card');
+ if(!home&&!(returning&&profiles))return;
+ lastReviewCheck=Date.now();reviewCheckPending=true;
+ try{
+  if(home){
+   const p=await apiRequest('/businesses/'+profile.id+'/pcom/publication','GET',undefined,false,true);
+   if(token!==session||active!==profile||tab!=='home'||busy||document.hidden||$('simple-workspace').hidden)return;
+   if(reviewFingerprint(p)!==homeReviewFingerprint)await run(renderSimple);
+  }else if(profiles&&token===session&&!busy&&!$('profiles').hidden)await run(()=>list(undefined,false));
+ }catch{/* Next navigation or foreground check retries. A failed check never implies approval. */}
+ finally{reviewCheckPending=false;}
+}
+setInterval(()=>{refreshReviewState();},60000);
+window.addEventListener('focus',()=>{refreshReviewState(true);});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshReviewState(true);});
+async function renderSimple(){saveWs();const clock=()=>typeof performance!=='undefined'&&performance.now?performance.now():Date.now(),started=clock();if(active&&!historyReplay&&typeof history?.pushState==='function'){const w={p:active.id,t:tab};if(history.state?.tcdcWorkspace?.p!==w.p||history.state?.tcdcWorkspace?.t!==w.t)history.pushState({...history.state,tcdcWorkspace:w},'');}
  const root=view();root.setAttribute('aria-busy','true');
  const loading=node('div');loading.className='loading skeleton';loading.setAttribute('role','status');loading.setAttribute('aria-label',L('Loading…'));for(let i=0;i<3;i++)loading.append(node('div'));
  const work=renderTab();root.append(loading);
@@ -1169,7 +1204,7 @@ async function renderTab(){const root=view();if(tab!=='orders')stopOrderRefresh(
 if(tab==='locations'){$('simple-workspace').append($('locations'));await locations(active);return;}
  if(tab==='home'||tab==='discover'){const switcher=node('div');switcher.className='segmented';for(const [v,label] of [['home','Dashboard'],['discover','Discover']]){const b=action(switcher,L(label),async()=>{tab=v;await renderSimple();});b.setAttribute('aria-pressed',String(tab===v));}root.append(switcher);}
  if(tab==='discover'){const search=node('form'),q=node('input'),submit=node('button',L('Search')),results=node('section');q.type='search';q.maxLength=120;q.placeholder=L('Search businesses');q.setAttribute('aria-label',L('Search businesses'));submit.type='submit';const country=node('input');country.maxLength=2;country.placeholder=L('Country code');country.setAttribute('aria-label',L('Country code'));const activity=node('select');for(const [v,label] of [['','All activities'],['products','Products'],['services','Services'],['mixed','Products and services'],['quotations','Quotations']]){const o=node('option',L(label));o.value=v;activity.append(o);}search.append(q,country,activity,submit);const featured=node('section');root.append(featured,search,results);let cursor=null;const safeLink=(label,path)=>{const a=node('a',label);if(typeof path==='string'&&/^\/(?!\/)[a-zA-Z0-9/_-]+$/.test(path)){a.href=path;a.target='_blank';a.rel='noopener';}return a;};async function find(more=false){if(!more){cursor=null;results.replaceChildren();}results.querySelector('[data-discover-more]')?.remove();const params=new URLSearchParams({q:q.value.trim(),country:country.value.trim().toUpperCase(),activity:activity.value});if(cursor)params.set('after',cursor);const response=await fetch('/api/v1/public/discovery?'+params,{cache:'no-store'});if(!response.ok)throw Error('network_unreachable');const data=await response.json();for(const b of data.items){const card=node('article');card.className='record';card.append(safeLink(b.name,b.path),node('p',b.country+' · '+b.activity));results.append(card);}cursor=data.next_cursor;if(cursor){const next=action(results,L('Load more'),()=>find(true));next.dataset.discoverMore='1';}if(!results.children.length)results.append(node('p',L('No businesses match yet')));}search.onsubmit=e=>{e.preventDefault();run(()=>find());};await Promise.all([find(),(async()=>{try{const r=await fetch('/api/v1/public/promotions',{cache:'no-store'});if(!r.ok)return;const d=await r.json();for(const p of (d.promotions||[]).slice(0,5)){if(!/^\/promo-media\/[a-f0-9]{32}$/.test(p.media_url)||!['image','video'].includes(p.kind))continue;const card=node('article');card.className='record';const media=node(p.kind==='video'?'video':'img');media.src=p.media_url;if(p.kind==='video'){media.controls=true;media.preload='none';media.playsInline=true;}else{media.alt=p.alt_text||'';media.loading='lazy';}media.className='promo-visual';card.append(media,node('h3',p.title),node('p',p.body||''),safeLink(p.button_label,p.target_path));featured.append(card);}}catch{}})()]);return;}
- if(tab==='home'){const [eligibility,store,d,alerts,catalogues]=await Promise.all([api(url+'/pcom'),api(url+'/pcom/storefront'),api(url+'/overview'),api(url+'/pcom/alerts/unread'),api(url+'/catalogues')]);const unreadAlerts=alerts.unread;const setup=node('section');setup.className='record setup-card';const cl=catalogues.items.filter(c=>c.status!=='archived');const steps=[[L('Add your first product or service'),cl.length>0,()=>{tab='catalogue';editing='new';}],[L('Reserve your storefront address'),Boolean(store.configured),()=>{tab='catalogue';catId=store.catalogue_id||'';}],[L('Business approved for publishing'),Boolean(eligibility.local_capabilities.publication),()=>{tab='catalogue';}],[L('Menu published'),Boolean(store.public),()=>{tab='menu';}]];const done=steps.filter(x=>x[1]).length;setup.append(node('h3',L('Set up your storefront')),node('p',done+' / '+steps.length+' '+L('steps done')));const bar=node('progress');bar.max=steps.length;bar.value=done;bar.setAttribute('aria-label',L('Setup progress'));setup.append(bar);const ol=node('ol');ol.className='setup-steps';for(const [t,ok] of steps){const li=node('li',(ok?'✓ ':'○ ')+t);li.dataset.done=ok?'1':'0';ol.append(li);}setup.append(ol);const nx=steps.find(x=>!x[1]);if(nx)action(setup,nx[0],async()=>{nx[2]();await renderSimple();});else if(store.public){const a=node('a',L('Open customer storefront'));a.href=store.path;setup.append(a);}{await storedNotices(root,url);const hp=await loadPublication(url);if(hp)decisionNotices(root,hp);}root.append(setup);const g=node('div');g.className='metrics';root.dataset.dashboard=classification.activity;root.append(node('h3',prod&&!svc?L('Your product dashboard'):svc&&!prod?L('Your service dashboard'):quote?L('Your quotation dashboard'):L('Your business dashboard')));const tiles=prod&&!svc?[[L('Published menus'),d.published_catalogues],[L('New orders'),d.attention.new_orders],[L('Customer questions'),d.attention.new_requests],[L('Low stock'),d.attention.low_stock],[L('Unread alerts'),unreadAlerts]]:svc&&!prod?[[L('Published services'),d.published_catalogues],[L('New booking requests'),d.attention.new_requests],[L('Unread alerts'),unreadAlerts]]:quote?[[L('Published catalogues'),d.published_catalogues],[L('New quotation requests'),d.attention.new_requests],[L('Unread alerts'),unreadAlerts]]:[[L('Published catalogues'),d.published_catalogues],[L('New orders'),d.attention.new_orders],[L('New requests'),d.attention.new_requests],[L('Low stock'),d.attention.low_stock],[L('Unread alerts'),unreadAlerts]];for(const [label,n] of tiles){const m=node('div');m.className='metric';m.append(node('span',label),node('strong',n));g.append(m);}root.append(g);if(unreadAlerts>0)action(root,L('Open alerts'),async()=>{tab='alerts';await renderSimple();});
+ if(tab==='home'){const [eligibility,store,d,alerts,catalogues,hp,notices]=await Promise.all([api(url+'/pcom'),api(url+'/pcom/storefront'),api(url+'/overview'),api(url+'/pcom/alerts/unread'),api(url+'/catalogues'),loadPublication(url),api(url+'/pcom/notices').catch(()=>null)]);const unreadAlerts=alerts.unread;const setup=node('section');setup.className='record setup-card';const cl=catalogues.items.filter(c=>c.status!=='archived');const steps=[[L('Add your first product or service'),cl.length>0,()=>{tab='catalogue';editing='new';}],[L('Reserve your storefront address'),Boolean(store.configured),()=>{tab='catalogue';catId=store.catalogue_id||'';}],[L('Business approved for publishing'),Boolean(eligibility.local_capabilities.publication),()=>{tab='catalogue';}],[L('Menu published'),Boolean(store.public),()=>{tab='menu';}]];const done=steps.filter(x=>x[1]).length;setup.append(node('h3',L('Set up your storefront')),node('p',done+' / '+steps.length+' '+L('steps done')));const bar=node('progress');bar.max=steps.length;bar.value=done;bar.setAttribute('aria-label',L('Setup progress'));setup.append(bar);const ol=node('ol');ol.className='setup-steps';for(const [t,ok] of steps){const li=node('li',(ok?'✓ ':'○ ')+t);li.dataset.done=ok?'1':'0';ol.append(li);}setup.append(ol);const nx=steps.find(x=>!x[1]);if(nx)action(setup,nx[0],async()=>{nx[2]();await renderSimple();});else if(store.public){const a=node('a',L('Open customer storefront'));a.href=store.path;setup.append(a);}{homeReviewFingerprint=reviewFingerprint(hp);renderStoredNotices(root,url,notices);if(hp){businessStatusLine(root,hp);decisionNotices(root,hp);if(active.role==='owner'&&hp.can_submit?.first_business){action(root,hp.business==='corrections'||hp.business==='rejected'?L('Resubmit business for review'):L('Submit business for review'),async()=>{await api(url+'/pcom/publication/reviews','POST',{kind:'first_business',request_key:newKey()});await renderSimple();status(L('Submitted. You can keep preparing products privately while Tentaship reviews your business.'));});}}}root.append(setup);const g=node('div');g.className='metrics';root.dataset.dashboard=classification.activity;root.append(node('h3',prod&&!svc?L('Your product dashboard'):svc&&!prod?L('Your service dashboard'):quote?L('Your quotation dashboard'):L('Your business dashboard')));const tiles=prod&&!svc?[[L('Published menus'),d.published_catalogues],[L('New orders'),d.attention.new_orders],[L('Customer questions'),d.attention.new_requests],[L('Low stock'),d.attention.low_stock],[L('Unread alerts'),unreadAlerts]]:svc&&!prod?[[L('Published services'),d.published_catalogues],[L('New booking requests'),d.attention.new_requests],[L('Unread alerts'),unreadAlerts]]:quote?[[L('Published catalogues'),d.published_catalogues],[L('New quotation requests'),d.attention.new_requests],[L('Unread alerts'),unreadAlerts]]:[[L('Published catalogues'),d.published_catalogues],[L('New orders'),d.attention.new_orders],[L('New requests'),d.attention.new_requests],[L('Low stock'),d.attention.low_stock],[L('Unread alerts'),unreadAlerts]];for(const [label,n] of tiles){const m=node('div');m.className='metric';m.append(node('span',label),node('strong',n));g.append(m);}root.append(g);if(unreadAlerts>0)action(root,L('Open alerts'),async()=>{tab='alerts';await renderSimple();});
  if(prod||svc){const add=action(root,L(svc&&!prod?'Add service':'Add product'),async()=>{tab='catalogue';editing='new';await renderSimple();});add.classList.add('primary');add.style.width='100%';}
  {const list=node('ul');list.className='r02-rows';const row=(title,sub,fn,href)=>{const li=node('li'),a=node(href?'a':'button');a.className='r02-row';if(href)a.href=href;else a.type='button';const ic=node('span');ic.className='r02-ico';ic.setAttribute('aria-hidden','true');const tx=node('span');tx.className='r02-txt';tx.append(node('b',title),node('small',sub));a.append(ic,tx);if(fn)a.onclick=()=>run(fn);li.append(a);list.append(li);};
   if(store.public&&store.path)row(L('View storefront'),L('Preview your published menu'),null,store.path);

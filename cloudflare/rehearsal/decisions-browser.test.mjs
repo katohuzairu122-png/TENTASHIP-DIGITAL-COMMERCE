@@ -80,3 +80,39 @@ test('R03H decisions are shown, approval never publishes, ordering can be set be
  const pub=await fetch(url+'/store/'+cat);assert.notEqual(pub.status,200,'approval alone must not publish');
  assert.deepEqual(errors,[]);
 });
+
+test('R04 merchant fixed loader and automatic in-app approval on returning to dashboard',skip,async t=>{
+ const {chromium}=require('playwright');const {url,db}=await harness(t);
+ const api=async(p,m='GET',d,token)=>{const r=await fetch(url+'/api/v1'+p,{method:m,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(d===undefined?{}:{body:JSON.stringify(d)})});assert.ok(r.ok,p+' '+r.status);return r.json();};
+ const token=(await api('/auth/login','POST',cred)).access_token;
+ const biz=(await api('/pcom/profiles','GET',undefined,token)).items[0].id,urlPath='/businesses/'+biz;
+ const review=await api(urlPath+'/pcom/publication/reviews','POST',{kind:'first_business',request_key:'e'.repeat(32)},token);
+ const browser=await chromium.launch();t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:375,height:850}});const errors=[];page.on('pageerror',e=>errors.push(String(e)));
+ await signIn(page,url);await page.locator('#account-notices').waitFor({timeout:15000});
+ // Hold the Home overview response: publication and notices must be requested
+ // before it completes (one network wave, rather than the old sequential waterfall).
+ let release;const held=new Promise(r=>{release=r;});
+ await page.route('**/api/v1'+urlPath+'/overview',async route=>{await held;await route.continue();});
+ const publication=page.waitForRequest('**/api/v1'+urlPath+'/pcom/publication',{timeout:10000});
+ const notices=page.waitForRequest('**/api/v1'+urlPath+'/pcom/notices',{timeout:10000});
+ try{await page.getByRole('button',{name:'Open business'}).first().click();await Promise.all([publication,notices]);}finally{release();}
+ await page.locator('#simple-view').getByText('Publication approval: Waiting for review',{exact:false}).waitFor();
+ await page.unroute('**/api/v1'+urlPath+'/overview');
+ // Inspect real CSS in merchant runtime against the actual cloned mark, including reduced motion.
+ const animations=async()=>page.evaluate(()=>{const mark=document.querySelector('.tcdc-brand-mark'),box=document.createElement('div');box.className='tcdc-loader';const copy=mark.cloneNode(true);box.append(copy);document.body.append(box);const arr=[getComputedStyle(copy.querySelector('circle[r="17"]')).animationName,getComputedStyle(copy.querySelector('g[fill="none"] path')).animationName,getComputedStyle(copy.querySelector('g[fill="#33EDC7"] > path')).animationName,getComputedStyle(mark.querySelector('circle[r="17"]')).animationName];box.remove();return arr;});
+ assert.deepEqual(await animations(),['tcdc-orbit','none','none','none']);
+ await page.emulateMedia({reducedMotion:'reduce'});assert.deepEqual(await animations(),['none','none','none','none']);await page.emulateMedia({reducedMotion:'no-preference'});
+ // Synthetic decision fixture only; production operator authorization is exercised in admin_access_acceptance.py.
+ await db.batch([db.prepare("UPDATE publication_reviews SET status='approved',decided_at=unixepoch(),decision_reason='Synthetic approval',revision=revision+1 WHERE id=?").bind(review.id),db.prepare('UPDATE pcom_profiles SET contact_review=1,identity_review=1,eligibility_review=1,publication=1,revision=revision+1 WHERE business_id=?').bind(biz),db.prepare('INSERT INTO publication_approvals SELECT business_id,1,1,0,activity,unixepoch() FROM pcom_profiles WHERE business_id=?').bind(biz)]);
+ await page.waitForTimeout(5100); // Clear the foreground-check debounce, regardless of browser focus events.
+ await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+ await page.locator('.stored-notices').getByText('Your business has been approved.',{exact:false}).waitFor({timeout:15000});
+ assert.match(await page.locator('.stored-notices').innerText(),/Submit your first menu for approval before going live/);
+ assert.match(await page.locator('#simple-view').innerText(),/Publication approval: Approved/);
+ assert.equal((await api(urlPath+'/pcom/publication','GET',undefined,token)).can_publish,false);
+ await page.locator('.stored-notices').getByRole('button',{name:'Mark as read'}).click();
+ await page.locator('.stored-notices').waitFor({state:'detached'});
+ assert.equal((await api(urlPath+'/pcom/notices','GET',undefined,token)).unread,0);
+ assert.deepEqual(errors,[]);
+});
