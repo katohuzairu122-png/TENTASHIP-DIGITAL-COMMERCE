@@ -238,6 +238,6 @@ test('P4 named operator uploads, previews, publishes and withdraws through the r
   await videoRow.locator('input').fill('Withdraw video');await videoRow.getByRole('button',{name:'Withdraw',exact:true}).click();await admin.waitForSelector('#promo-status:has-text("Withdrawn from Discover")');
   const withdrawn=customer.waitForResponse(r=>r.url().endsWith('/api/v1/public/promotions'));await customer.reload({waitUntil:'domcontentloaded'});assert.deepEqual((await (await withdrawn).json()).promotions,[]);
   await customer.waitForSelector('#featured',{state:'hidden'});assert.equal(await customer.locator('#featured-promotions article').count(),0);
-  await admin.click('#logout');assert.equal(await admin.locator('#promotion-panel').isVisible(),false);
+  await go('system-controls');await admin.getByRole('button',{name:'Sign out of this session',exact:true}).click();await admin.waitForSelector('#access-panel');assert.equal(await admin.locator('#promotion-panel').isVisible(),false);
   assert.equal(await admin.locator('#promo-preview img').count(),0);
 });
