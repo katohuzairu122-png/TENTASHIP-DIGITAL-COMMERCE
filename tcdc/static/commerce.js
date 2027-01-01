@@ -15,10 +15,29 @@
  // R02E: the same-device list is on by default; the customer's choice is remembered and can be changed here or in My orders.
  {const rb=$('remember-order');if(rb){try{if(localStorage.getItem('tcdc-my-orders-optout')==='1')rb.checked=false;}catch{}rb.addEventListener('change',()=>{try{if(rb.checked)localStorage.removeItem('tcdc-my-orders-optout');else localStorage.setItem('tcdc-my-orders-optout','1');}catch{}});}}
  function invalidate(){generation++;approved=null;if($('checkout-consent'))$('checkout-consent').checked=false;$('estimate-result').replaceChildren();if($('submit-order'))$('submit-order').disabled=true;}
- function update(){invalidate();save();const b=$('basket');b.replaceChildren();if(!basket.size)b.append(node('p','Your basket is empty.'));
- for(const [k,l] of basket){const i=itemFor(l.entry_id),v=i.variants.find(x=>x.sku===l.variant_sku);const box=node('div','');box.className='item';box.append(node('p',i.name+(v?' — '+Object.entries(v.options).map(([a,b])=>a+': '+b).join(', '):'')));const label=node('label','Quantity for '+i.name);const input=document.createElement('input');input.type='number';input.min='1';input.max='100';input.value=String(l.quantity);input.addEventListener('change',()=>{const n=Number(input.value);if(!Number.isInteger(n)||n<1||n>100){input.value=String(l.quantity);status('Enter a quantity between 1 and 100.');return;}l.quantity=n;invalidate();save();status('Basket updated.');});label.append(input);box.append(label);const rm=node('button','Remove '+i.name);rm.type='button';rm.addEventListener('click',()=>{basket.delete(k);update();status('Item removed.');});box.append(rm);b.append(box);}
+ function tl(s,v){return window.TCDC_I18N?TCDC_I18N.tr(s,v):s.replace(/\{(\w+)\}/g,(m,k)=>v[k]);}
+ function fmt(n,c,d){return c+' '+(n/10**d).toLocaleString('en',{minimumFractionDigits:d,maximumFractionDigits:d});}
+ function update(){invalidate();save();const b=$('basket');b.replaceChildren();b.classList.add('bk');
+ if(!basket.size){b.append(node('p','Your basket is empty.'));}
+ let sum=0,cur='',digits=0,mixed=false,known=true;
+ for(const [k,l] of basket){const i=itemFor(l.entry_id),v=i.variants.find(x=>x.sku===l.variant_sku);
+  const row=document.createElement('div');row.className='bk-row';
+  const pic=document.createElement('div');pic.className='bk-pic';if(i.img){const im=document.createElement('img');im.src=i.img;im.alt='';im.width=72;im.height=72;im.loading='lazy';pic.append(im);}else{const ph=node('span',[...String(i.name)][0]||'•');ph.className='ph';ph.setAttribute('aria-hidden','true');pic.append(ph);}
+  const info=document.createElement('div');info.className='bk-info';const nm=node('p',i.name+(v?' — '+Object.entries(v.options).map(([a,c])=>a+': '+c).join(', '):''));nm.className='bk-name';nm.setAttribute('data-user','');
+  const pr=node('p',i.price);pr.className='bk-price';pr.setAttribute('data-user','');
+  const q=document.createElement('div');q.className='bk-qty';
+  const dec=node('button','−'),inc=node('button','+'),val=node('output',String(l.quantity));dec.type=inc.type='button';dec.setAttribute('aria-label','Decrease quantity of '+i.name);inc.setAttribute('aria-label','Increase quantity of '+i.name);val.setAttribute('aria-live','polite');
+  dec.disabled=l.quantity<=1;inc.disabled=l.quantity>=100;
+  const set=n=>{l.quantity=n;update();status('Basket updated.');};
+  dec.addEventListener('click',()=>{if(l.quantity>1)set(l.quantity-1);});inc.addEventListener('click',()=>{if(l.quantity<100)set(l.quantity+1);});
+  q.append(dec,val,inc);info.append(nm,pr,q);
+  const rm=node('button','');rm.type='button';rm.className='bk-rm';rm.setAttribute('aria-label','Remove '+i.name);rm.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
+  rm.addEventListener('click',()=>{basket.delete(k);update();status('Item removed.');});
+  row.append(pic,info,rm);b.append(row);
+  if(i.minor===null||!i.currency)known=false;else{if(cur&&cur!==i.currency)mixed=true;cur=i.currency;digits=i.digits;sum+=i.minor*l.quantity;}}
+ const st=$('subtotal');if(st){st.replaceChildren();if(basket.size&&known&&!mixed){st.append(node('span','Subtotal'),node('b',fmt(sum,cur,digits)));}}
  $('estimate').disabled=!basket.size;{const c=$('to-checkout');if(c){c.setAttribute('aria-disabled',String(!basket.size));c.tabIndex=basket.size?0:-1;}}}
- function filter(){const q=$('search').value.trim().toLocaleLowerCase();let count=0;for(const i of items){const text=[i.name,i.description,...Object.values(i.attributes),...Object.values(i.specifications)].join(' ').toLocaleLowerCase();i.el.hidden=!(text.includes(q)&&(!$('category').value||i.category_id===$('category').value)&&(!$('kind').value||i.kind===$('kind').value));if(!i.el.hidden)count++;}$('results').textContent=count+' matching items';}
+ function filter(){const q=$('search').value.trim().toLocaleLowerCase();let count=0;for(const i of items){const text=[i.name,i.description,...Object.values(i.attributes),...Object.values(i.specifications)].join(' ').toLocaleLowerCase();i.el.hidden=!(text.includes(q)&&(!$('category').value||i.category_id===$('category').value)&&(!$('kind').value||i.kind===$('kind').value));if(!i.el.hidden)count++;}$('results').textContent=tl('{n} matching items',{n:count});}
  function comparison(){const out=$('comparison');out.replaceChildren();if(!compared.size){out.append(node('p','Select items to compare.'));return;}const grid=node('div','');grid.className='items';for(const id of compared){const i=itemFor(id), card=node('article','');card.className='item';card.append(node('h3',i.name),node('p',i.price));for(const [k,v] of Object.entries({...i.attributes,...i.specifications}))card.append(node('p',k+': '+v));grid.append(card);}out.append(grid);}
  for(const i of items){const cb=i.el.querySelector('.compare');cb.addEventListener('change',()=>{if(cb.checked){if(compared.size>=3){cb.checked=false;status('Compare at most three items.');return;}compared.add(i.entry_id);}else compared.delete(i.entry_id);comparison();});i.el.querySelector('.add')?.addEventListener('click',()=>{const sku=i.variants.length?i.el.querySelector('.variant').value:null;if(i.variants.length&&!sku){status('Choose an option for '+i.name);i.el.querySelector('.variant').focus();return;}const k=lineKey(i.entry_id,sku),old=basket.get(k);if(old&&old.quantity>=100||!old&&basket.size>=50){status('Basket limit reached.');return;}basket.set(k,{entry_id:i.entry_id,variant_sku:sku,quantity:old?old.quantity+1:1});update();status(i.name+' added to basket.');});}
  for(const id of ['search','category','kind'])$(id).addEventListener(id==='search'?'input':'change',filter);
@@ -48,6 +67,7 @@
  const root=document.querySelector('#main[data-menu]');if(!root)return;
  const $=id=>document.getElementById(id),cat=root.dataset.catalogue,version=Number(root.dataset.version);
  const base='/api/v1/public/commerce/store/'+cat+'/requests',skey='tcdc-menu-req:'+cat;
+ const tl=(s,v)=>window.TCDC_I18N?TCDC_I18N.tr(s,v):s.replace(/\{(\w+)\}/g,(m,k)=>v[k]);
  const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
  // R01K: the per-card JSON is parsed only when a card is opened (up to 200 cards per menu), not at page load.
  const cards=[...document.querySelectorAll('.menu-card')].map(c=>({c,hay:c.dataset.search,cat:c.dataset.cat}));
@@ -61,7 +81,7 @@
  const human=e=>({rate_limited:'Too many requests. Please wait a minute and try again.',publication_changed:'The menu was just updated. Reload the page and try again.',quote_unavailable:'This business is not accepting requests right now.',request_unavailable_or_stale:'This request changed. Refresh and try again.',not_found:'We could not find that. Reload the page and try again.'})[e.message]||('Something went wrong. Please try again. (code: '+String(e.message).slice(0,40)+')');
  async function loadConfig(){if(config||configError)return config;try{config=await call(base);}catch{configError=true;}return config;}
  // Search and categories.
- function filter(){const q=$('menu-search').value.trim().toLowerCase();let n=0;for(const x of cards){const ok=(!activeCat||x.cat===activeCat)&&(!q||x.hay.includes(q));x.c.hidden=!ok;if(ok)n++;}$('menu-empty').hidden=n>0||!cards.length;$('menu-count').textContent=cards.length?n+(n===1?' item':' items'):'';}
+ function filter(){const q=$('menu-search').value.trim().toLowerCase();let n=0;for(const x of cards){const ok=(!activeCat||x.cat===activeCat)&&(!q||x.hay.includes(q));x.c.hidden=!ok;if(ok)n++;}$('menu-empty').hidden=n>0||!cards.length;$('menu-count').textContent=cards.length?tl(n===1?'{n} item':'{n} items',{n}):'';}
  $('menu-search').addEventListener('input',filter);
  for(const b of document.querySelectorAll('.chip'))b.addEventListener('click',()=>{activeCat=b.dataset.cat;for(const o of document.querySelectorAll('.chip'))o.setAttribute('aria-pressed',String(o===b));filter();});
  filter();
@@ -247,13 +267,14 @@
   }
  }
  function infoDialog(opener,contact){
-  const d=$('info-dialog');head(d,'info-title',contact?'Contact business':'Business details');
+  const d=$('info-dialog');head(d,'info-title','Details');contact=true;
   const out=el('p','');out.setAttribute('role','status');
   if(contact){
    d.append(el('p','Pick an item and choose Ask availability or Request more information; the business replies under My requests.'));
    if(root.dataset.wa==='1'){const w=el('button','Message on WhatsApp');w.type='button';w.addEventListener('click',()=>waLink(w,'/api/v1/public/stores/'+cat+'/contact-links',{topic:'general'},null,out));d.append(w);}
    if(root.dataset.dir){d.append(el('p',root.dataset.addr||''));const g=el('button','Directions');g.type='button';g.addEventListener('click',()=>leave(g,'Google Maps',root.dataset.dir));d.append(g);}
-  }else d.append(el('p','Browse without an account. Prices and availability are set by the business. Nothing is paid online and nothing is final until the business confirms it.'));
+  }
+  d.append(el('p','Browse without an account. Prices and availability are set by the business. Nothing is paid online and nothing is final until the business confirms it.','note'));
   d.append(out);const foot=el('div','','dlg-actions');closeBtn(foot,d);d.append(foot);open(d,opener);
  }
  // R01B: direct add-to-basket on the menu. Same sessionStorage key and line shape the basket page reads; the server still re-prices every line at estimate time.
@@ -263,8 +284,6 @@
  function bAdd(info,btn){if(!bKey||!info.addable)return;const l=bGet(),row=l.find(x=>x.entry_id===info.id);if(row){if(row.quantity>=100){$('menu-count').textContent='You can add at most 100 of one item.';return;}row.quantity+=1;}else if(l.length>=50){$('menu-count').textContent='Your basket is full.';return;}else l.push({entry_id:info.id,variant_sku:null,quantity:1});try{sessionStorage.setItem(bKey,JSON.stringify(l));}catch{$('menu-count').textContent='Your browser could not keep the basket. Open the basket page instead.';return;}bCount();$('menu-count').textContent=info.name+' added to your basket.';btn.classList.add('added');setTimeout(()=>btn.classList.remove('added'),1200);}
  root.addEventListener('click',ev=>{const b=ev.target.closest('button[data-act]');if(!b)return;const card=b.closest('.menu-card'),info=JSON.parse(card.dataset.info);if(b.dataset.act==='add'){bAdd(info,b);return;}itemDialog(info,b,b.dataset.act==='view'?null:b.dataset.act);});
  bCount();
- $('open-contact').addEventListener('click',e=>infoDialog(e.currentTarget,true));
- {const w=$('open-wa'),g=$('open-dir');if(w)w.addEventListener('click',()=>waLink(w,'/api/v1/public/stores/'+cat+'/contact-links',{topic:'general'},null,$('menu-count')));if(g)g.addEventListener('click',()=>leave(g,'Google Maps',root.dataset.dir));}
  $('open-details').addEventListener('click',e=>infoDialog(e.currentTarget,false));
  $('share-store').addEventListener('click',async e=>{const url=location.origin+location.pathname;try{if(navigator.share){await navigator.share({title:document.title,url});return;}await navigator.clipboard.writeText(url);e.currentTarget.textContent='Link copied';setTimeout(()=>{e.currentTarget.textContent='Share';},2000);}catch{e.currentTarget.textContent='Copy the address bar';}});
  for(const b of document.querySelectorAll('.bottom-nav button'))b.addEventListener('click',()=>{const k=b.dataset.nav;if(k==='requests')requestsDialog(b);else if(k==='details')infoDialog(b,false);else if(k==='basket')location.assign(root.dataset.basketHref||'/commerce/store/'+cat);else window.scrollTo({top:0,behavior:'smooth'});});

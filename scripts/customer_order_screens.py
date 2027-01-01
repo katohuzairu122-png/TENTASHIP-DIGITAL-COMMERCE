@@ -22,11 +22,18 @@ with sync_playwright() as p:
                 # add an item so basket and checkout are meaningful
                 pg.locator('[data-act=add]').first.click(); pg.wait_for_timeout(150)
                 for name, path in (('menu', '/shop/' + biz), ('basket', '/shop/' + biz + '/basket'), ('checkout', '/shop/' + biz + '/checkout'), ('track', '/track-order')):
+                    if name == 'track':
+                        # place one synthetic order through the real checkout so My orders shows a card (saved on this device only)
+                        try:
+                            pg.goto(base + '/shop/' + biz + '/checkout', wait_until='load'); pg.click('#estimate'); pg.wait_for_selector('#estimate-result h3', timeout=8000)
+                            pg.fill('#customer-name', 'Synthetic Customer'); pg.fill('#customer-phone', '+256700000000'); pg.check('#checkout-consent'); pg.click('#submit-order'); pg.wait_for_selector('#order-confirmation-link', timeout=8000)
+                        except Exception as e:
+                            print('ORDER-SEED-FAILED', lang, scheme, w, str(e)[:80])
                     pg.goto(base + path, wait_until='load'); pg.wait_for_timeout(400)
                     over = pg.evaluate('document.documentElement.scrollWidth-document.documentElement.clientWidth')
                     d = pg.evaluate('document.documentElement.dir'); lg = pg.evaluate('document.documentElement.lang')
                     body = pg.inner_text('body')
-                    leak = [t for t in ('Continue to checkout', 'Place order', 'Add to basket', 'Keep shopping', 'Track your order', 'Check status') if lang != 'en' and t in body]
+                    leak = [t for t in ('Continue to checkout', 'Place order', 'Add to basket', 'Keep shopping', 'Track your order', 'Check status', 'Continue shopping', 'Clear basket', 'Subtotal') if lang != 'en' and t in body]
                     fn = f'{name}-{lang}-{scheme}-{w}.png'; pg.screenshot(path=os.path.join(out, fn), full_page=False)
                     rows.append({'page': name, 'lang': lang, 'scheme': scheme, 'width': w, 'overflow_px': over, 'dir': d, 'html_lang': lg, 'english_leaks': leak, 'file': fn})
                     print(('OK  ' if over <= 1 and not leak and (d == 'rtl') == (lang == 'ar') else 'CHK ') + fn, over, d, leak)

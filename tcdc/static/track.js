@@ -10,11 +10,11 @@ function recall(){try{const v=JSON.parse(sessionStorage.getItem(KEY)||'null');re
 async function get(path,secret){const r=await fetch(path,{headers:{Authorization:'Bearer '+secret},cache:'no-store'});return r.ok?r.json():null}
 function paint(d,checkout){
   cur=d;rev=d.revision;$('order-card').hidden=false;$('intro').hidden=true;$('recover').open=false;
-  $('oc-business').textContent=d.business_name||'Your business';{const r=$('oc-ref');r.replaceChildren(el('span','Order #'+d.id.slice(0,8).toUpperCase()),el('span',' · '),el('span','Full reference: '),Object.assign(el('span',d.id),{}));r.lastChild.setAttribute('data-user','');}
+  $('oc-business').textContent=d.business_name||'Your business';{const r=$('oc-ref');const idEl=el('code',d.id);idEl.setAttribute('dir','ltr');idEl.setAttribute('data-user','');const l1=el('div','Order #'+d.id.slice(0,8).toUpperCase()),l2=el('div','');l2.append(el('span','Full reference:'),document.createTextNode(' '),idEl);r.replaceChildren(l1,l2);}
   const chip=$('oc-chip');chip.textContent=CHIP[d.state]||d.state.replaceAll('_',' ');chip.className='chip chip-'+d.state;
   const lines=$('oc-lines');lines.replaceChildren();
   for(const l of d.estimate.lines||[]){const li=el('li',null,'oc-line'),pic=el('div',null,'oc-pic');if(l.image){const i=document.createElement('img');i.src=l.image;i.alt=l.name;i.width=64;i.height=64;i.loading='lazy';i.onerror=()=>{i.remove();pic.textContent=(l.name||'?').charAt(0).toUpperCase()};pic.append(i)}else pic.textContent=(l.name||'?').charAt(0).toUpperCase();
-    const t=el('div');t.append(el('strong',l.name),el('p','Quantity: '+l.quantity,'note'),el('p',fmt(l.subtotal_minor,l.currency,(d.estimate.totals?.[0]?.minor_unit_digits)??0)));li.append(pic,t);lines.append(li)}
+    const t=el('div');t.append(el('strong',l.name),el('p',(window.TCDC_I18N?TCDC_I18N.tr('Quantity: '):'Quantity: ')+l.quantity,'note'),el('p',fmt(l.subtotal_minor,l.currency,(d.estimate.totals?.[0]?.minor_unit_digits)??0)));li.append(pic,t);lines.append(li)}
   const t0=d.estimate.totals?.[0],digits=t0?.minor_unit_digits??0;
   const total=checkout?{n:checkout.amount_minor,c:checkout.currency}:t0?{n:t0.amount_minor,c:t0.currency}:null;$('oc-total').textContent=total?fmt(total.n,total.c,digits):'';
   $('oc-fulfil').textContent='Fulfilment: '+(checkout?(checkout.mode==='delivery'?'Delivery by the business':'Collection from the business'):'To be agreed with the business');
@@ -81,11 +81,11 @@ function mineSave(l){try{localStorage.setItem(MINE,JSON.stringify(l))}catch{}}
 function markSeen(id,state){const l=mineList();const x=l.find(y=>y.id===id);if(x&&x.seen!==state){x.seen=state;mineSave(l)}}
 async function mineStatus(x){try{const r=await fetch('/api/v1/public/orders/'+x.id,{headers:{Authorization:'Bearer '+x.secret},cache:'no-store'});return r.ok?await r.json():null}catch{return undefined}}
 async function paintMine(){
-  const list=mineList(),box=$('mine');box.hidden=!list.length;if(!list.length)return;const g=$('mine-groups');g.replaceChildren(el('p','Loading your orders…','note'));
+  const list=mineList(),box=$('mine');box.hidden=!list.length;const em=$('mine-empty');if(em)em.hidden=!!list.length||!!cur;if(!list.length){if(!cur)$('recover').open=true;return;}const g=$('mine-groups');g.replaceChildren(el('p','Loading your orders…','note'));
   const rows=[];for(let i=0;i<list.length;i+=4)rows.push(...await Promise.all(list.slice(i,i+4).map(async x=>({x,d:await mineStatus(x)}))));
   g.replaceChildren();
   for(const [title,states] of GROUPS){const part=rows.filter(r=>r.d&&states.includes(r.d.state));if(!part.length)continue;g.append(el('h3',title+' ('+part.length+')'));const ul=el('ul',null,'my-orders');
-    for(const {x,d} of part){const li=el('li'),b=el('button',(d.business_name||'Your business')+' · #'+d.id.slice(0,8).toUpperCase()+' · '+(CHIP[d.state]||d.state)+(x.seen&&x.seen!==d.state&&!(recall()&&recall().id===x.id)?' · Status updated':'')),rm=el('button','Remove');b.type=rm.type='button';rm.setAttribute('aria-label','Remove order '+d.id.slice(0,8).toUpperCase()+' from this device');
+    for(const {x,d} of part){const li=el('li'),b=el('button',''),rm=el('button','Remove');const bn=d.business_name||'Your business',upd=x.seen&&x.seen!==d.state&&!(recall()&&recall().id===x.id);const av=el('span',[...bn][0]||'•','oc-av');av.setAttribute('aria-hidden','true');const tx=el('span','','oc-tx'),nm=el('b',bn);nm.setAttribute('data-user','');tx.append(nm,el('small','#'+d.id.slice(0,8).toUpperCase()));const ch=el('span',(CHIP[d.state]||d.state),'chip');b.append(av,tx,ch);if(upd)b.append(el('span','Status updated','oc-upd'));b.classList.add('oc-card');b.type=rm.type='button';rm.classList.add('oc-rm');rm.setAttribute('aria-label','Remove order '+d.id.slice(0,8).toUpperCase()+' from this device');
       b.onclick=()=>{remember(x.id,x.secret);cur=null;load(x.id,x.secret);window.scrollTo({top:0,behavior:'smooth'})};rm.onclick=()=>{mineSave(mineList().filter(y=>y.id!==x.id));paintMine()};li.append(b,rm);ul.append(li)}g.append(ul)}
   const gone=rows.filter(r=>r.d===null);if(gone.length){g.append(el('h3','No longer available ('+gone.length+')'));const ul=el('ul',null,'my-orders');for(const {x} of gone){const li=el('li'),rm=el('button','Remove #'+x.id.slice(0,8).toUpperCase()+' from this device');rm.type='button';rm.onclick=()=>{mineSave(mineList().filter(y=>y.id!==x.id));paintMine()};li.append(rm);ul.append(li)}g.append(ul)}
   if(rows.some(r=>r.d===undefined))g.append(el('p','Some orders could not be checked because there is no connection.','note'));

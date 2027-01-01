@@ -26,6 +26,7 @@
  function fill(s,vars){return vars?s.replace(/\{(\w+)\}/g,(m,n)=>n in vars?String(vars[n]):m):s;}
  function one(s){
   const m=msg[locale];if(!m)return s;if(Object.hasOwn(m,s))return m[s];
+  if(/[:)]$/.test(s)&&Object.hasOwn(m,s+' '))return m[s+' '].trimEnd();
   if(!prefixes)prefixes=Object.keys(msg.fr).filter(k=>/[ :(#]$/.test(k)).sort((a,b)=>b.length-a.length);
   const k=prefixes.find(x=>s.startsWith(x));if(!k)return s;const rest=s.slice(k.length);return m[k]+(Object.hasOwn(m,rest)?m[rest]:rest);
  }
