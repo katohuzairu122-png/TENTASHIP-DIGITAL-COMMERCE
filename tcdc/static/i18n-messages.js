@@ -69,6 +69,13 @@ TCDC_I18N.messages([
 ["Business insights", "Statistiques professionnelles", "إحصاءات النشاط"],
 ["Last 7 UTC calendar days", "7 derniers jours UTC", "آخر سبعة أيام حسب UTC"],
 ["QR requests", "Requêtes QR", "طلبات QR"],
+["Followers", "Abonnés", "المتابعون"],
+["Followers are anonymous browser keys, not people: one person can follow from several browsers, and nothing is sent to followers.", "Les abonnés sont des clés de navigateur anonymes, pas des personnes : une personne peut suivre depuis plusieurs navigateurs et rien n'est envoyé aux abonnés.", "المتابعون مفاتيح متصفح مجهولة وليسوا أشخاصاً: قد يتابع الشخص من عدة متصفحات ولا يُرسل شيء إلى المتابعين."],
+["Choose existing catalogue images, or upload a logo or cover image. Images stay private until the menu is published.", "Choisissez des images existantes du catalogue ou importez un logo ou une image de couverture. Les images restent privées jusqu'à la publication du menu.", "اختر صوراً موجودة في الكتالوج أو ارفع شعاراً أو صورة غلاف. تبقى الصور خاصة حتى نشر القائمة."],
+["Upload a logo", "Importer un logo", "رفع شعار"],
+["Upload a cover image", "Importer une image de couverture", "رفع صورة غلاف"],
+["Save this image as a private draft? Publishing is a separate action.", "Enregistrer cette image comme brouillon privé ? La publication est une action distincte.", "حفظ هذه الصورة كمسودة خاصة؟ النشر إجراء منفصل."],
+["Image saved as a private draft. Preview before publishing.", "Image enregistrée en brouillon privé. Prévisualisez avant de publier.", "حُفظت الصورة كمسودة خاصة. عاين قبل النشر."],
 ["Orders submitted", "Commandes envoyées", "الطلبات المرسلة"],
 ["QR requests can include repeat scans. Orders are not attributed to QR codes. No unique visitor or conversion rate is measured.", "Les requêtes QR peuvent inclure des visites répétées. Les commandes ne sont pas attribuées aux QR. Ni visiteurs uniques ni taux de conversion ne sont mesurés.", "قد تشمل طلبات QR عمليات مسح متكررة. لا تُنسب الطلبات إلى رموز QR ولا يُقاس عدد الزوار الفريدين أو معدل التحويل."],
 // R02G customer pages (provisional, unreviewed by native speakers)

@@ -19,7 +19,7 @@ import {guestMessages,merchantMessages,guestPostMessage,merchantPostMessage} fro
 import {financeView,changeFinance,checkoutView,changeCheckoutProgress,submitPersonalCheckout,recoverPersonalCheckout,merchantCheckoutSettings} from './checkout-finance-http-d1.mjs';
 import {bindCapacity,parseCapacity,capacitySnapshot,reconcileCapacity} from './capacity-d1.mjs';
 import {accountView,updateAccount,profileList,createProfile,profileView,profileLocations,addLocation,renameLocation,retireLocation,renameBusiness,merchantInbox,merchantEntitlement,changeWorkspace} from './onboarding-d1.mjs';
-import {readCatalogue,createCatalogue,updateCatalogue,updateBusinessLinkDesign,createEntry,replaceBaseDetails,publicCatalogue,publicPersonalCatalogue,storefrontView,configureStorefront,resolveAlias} from './catalogue-authoring-d1.mjs';
+import {readCatalogue,createCatalogue,updateCatalogue,updateBusinessLinkDesign,uploadBrandImage,createEntry,replaceBaseDetails,publicCatalogue,publicPersonalCatalogue,storefrontView,configureStorefront,resolveAlias} from './catalogue-authoring-d1.mjs';
 import {stockView,initializeStock,reconcileStock} from './inventory-authoring-d1.mjs';
 import {overview} from './merchant-overview-d1.mjs';
 import {publishDraft} from './catalogue-stock-d1.mjs';
@@ -45,6 +45,7 @@ import {privacyCases,policyDrafts,policyReviews,incidentUpdates,auditPage} from 
 import {expireBranchHolds,reserveInternal,transitionInternal,inventoryHistory,compensateAcceptedOrder} from './transaction-integrity-d1.mjs';
 import {enqueueExpiryJob} from './expiry-jobs-d1.mjs';
 import * as TS from './trust-support-d1.mjs';
+import * as FOL from './followers-d1.mjs';
 import {
     discoveryConsent,
     updateDiscoveryConsent,
@@ -194,6 +195,8 @@ function authoringRoute(path,method){
  return null;
 }
 function commerceRoute(path,method,origin,environment){
+ const brandImg=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/catalogues\/([a-f0-9]{32})\/brand-image$/.exec(path);
+ if(brandImg)return ['POST',['expected_revision','role','base64'],(db,k,d,ip,t)=>uploadBrandImage(db,t,brandImg[1],brandImg[2],d),201,850000,brandImg[1]];
  const brand=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/catalogues\/([a-f0-9]{32})\/business-link$/.exec(path);
  if(brand)return ['PUT',['expected_revision','business_link'],(db,k,d,ip,t)=>updateBusinessLinkDesign(db,t,brand[1],brand[2],d),200,20000,brand[1]];
 
@@ -272,6 +275,8 @@ function commerceRoute(path,method,origin,environment){
  const optionsRoute=/^\/api\/v1\/public\/requests\/([a-f0-9]{32})\/conversion\/checkout-options$/.exec(path);
  if(optionsRoute)return ['GET',[],(db,k,d,ip,t)=>checkoutOptions(db,optionsRoute[1],t,ip)];
  // MVP-FINAL-01..04 trust, cases, receipts, announcements
+ if(path==='/api/v1/public/followers')return ['POST',['business_id','key'],(db,k,d,ip)=>FOL.followBusiness(db,d,ip),201];
+ if(path==='/api/v1/public/followers/remove')return ['POST',['business_id','key'],(db,k,d,ip)=>FOL.unfollowBusiness(db,d,ip),200];
  if(path==='/api/v1/public/reports')return ['POST',['business_id','entry_id?','reason','detail?'],(db,k,d,ip)=>TS.submitReport(db,d,ip),201];
  if(path==='/api/v1/public/disputes')return ['POST',['kind','subject_id','reason','detail','tracking_key'],(db,k,d,ip)=>TS.openDispute(db,d,ip),201];
  const gCase=/^\/api\/v1\/public\/disputes\/([a-f0-9]{32})$/.exec(path);
@@ -597,8 +602,8 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
       return reply(403,{error:code});
 
     if(code==='not_found')return reply(404,{error:code});
-    if(['invalid_hours','invalid_report','invalid_dispute','invalid_verification','invalid_announcement'].includes(code))return reply(400,{error:code});
-    if(['hours_stale','report_stale','report_unavailable','dispute_stale','dispute_exists','verification_stale','announcement_stale'].includes(code))return reply(409,{error:code});
+    if(['invalid_hours','invalid_follow','invalid_brand_role','invalid_report','invalid_dispute','invalid_verification','invalid_announcement'].includes(code))return reply(400,{error:code});
+    if(['hours_stale','follow_unavailable','report_stale','report_unavailable','dispute_stale','dispute_exists','verification_stale','announcement_stale'].includes(code))return reply(409,{error:code});
     if(code==='authentication_required')return reply(401,{error:code});
     if(code==='reauthentication_required')return reply(403,{error:code});
     if(code==='reauthentication_unavailable')return reply(409,{error:code});

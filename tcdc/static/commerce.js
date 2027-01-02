@@ -282,6 +282,18 @@
    if(root.dataset.wa==='1'){const w=el('button','Message on WhatsApp');w.type='button';w.addEventListener('click',()=>waLink(w,'/api/v1/public/stores/'+cat+'/contact-links',{topic:'general'},null,out));d.append(w);}
    if(root.dataset.dir){d.append(el('p',root.dataset.addr||''));const g=el('button','Directions');g.type='button';g.addEventListener('click',()=>leave(g,'Google Maps',root.dataset.dir));d.append(g);}
   }
+  if(root.dataset.follow){ // Business Link R02: anonymous follow. The random key stays in this browser; the server keeps only its hash.
+   const fb=root.dataset.follow,fk='tcdc.follow.'+fb;let have=null;try{have=localStorage.getItem(fk);}catch{}
+   const fbtn=el('button',have?'Following. Tap to stop':'Follow this business');fbtn.type='button';
+   fbtn.addEventListener('click',()=>{if(fbtn.disabled)return;fbtn.disabled=true;out.textContent='';(async()=>{try{
+    let nk=have;if(!nk){const a=new Uint8Array(32);crypto.getRandomValues(a);nk=Array.from(a,x=>x.toString(16).padStart(2,'0')).join('');}
+    const r=await fetch(have?'/api/v1/public/followers/remove':'/api/v1/public/followers',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({business_id:fb,key:nk})});
+    if(!r.ok)throw Error('follow');
+    try{if(have){localStorage.removeItem(fk);}else{localStorage.setItem(fk,nk);}}catch{}
+    have=have?null:nk;fbtn.textContent=have?'Following. Tap to stop':'Follow this business';out.textContent=have?'You now follow this business on this browser.':'You no longer follow this business.';
+   }catch{out.textContent='This could not be saved. Try again.';}finally{fbtn.disabled=false;}})();});
+   d.append(fbtn,el('p','Following is anonymous and stays on this browser. Nothing is sent to you.','note'));
+  }
   d.append(el('p','Browse without an account. Prices and availability are set by the business. Nothing is paid online and nothing is final until the business confirms it.','note'));
   d.append(out);const foot=el('div','','dlg-actions');closeBtn(foot,d);d.append(foot);open(d,opener);
  }

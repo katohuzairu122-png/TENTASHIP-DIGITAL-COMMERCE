@@ -22,5 +22,6 @@
   "0048_promotions.sql": "e55c420018abfca487bc59e6cd09b9169915022385e4fe7d70c9e4a13594f271",
   "0049_email_delivery.sql": "7e25ec43935a35014b4986ac16f182edd70d5c316a0f7214305885907635e6c2",
   "0050_r03_profile_notices.sql": "ddc7636fd21ed34f741c78c0f4dac0c4e9fa86568717303439f1d84fa2453e1c",
-  "0051_order_limits_notifications.sql": "fba8ededa841c95e0eb68c2a4b64017e56426c3fb300ccb88b5ffe83cfad4a34"
+  "0051_order_limits_notifications.sql": "fba8ededa841c95e0eb68c2a4b64017e56426c3fb300ccb88b5ffe83cfad4a34",
+  "0052_followers_brand.sql": "e34fc34c5757d56236bd261d78f93c7fabc722178b3e2e76161fffe0951c3705"
 }

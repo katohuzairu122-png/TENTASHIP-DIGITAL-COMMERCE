@@ -86,6 +86,10 @@ class ServiceTests(unittest.TestCase):
         with connect(self.cfg.database) as source, connect(cfg.database) as dest:source.backup(dest)
         with connect(cfg.database) as c:
             self.assertEqual(c.execute('SELECT COUNT(*) FROM booking_attendance_outcomes').fetchone()[0],0)
+            # 0052 (anonymous followers) is removed first; its table is additive and empty in this fixture (the stricter delete guard is re-created by the migration).
+            for trig in ('business_followers_limit','business_followers_immutable'):c.execute('DROP TRIGGER '+trig)
+            c.execute('DROP TABLE business_followers')
+            c.execute("DELETE FROM schema_migrations WHERE version='0052_followers_brand.sql'")
             # 0051 (open-order limits and notification outbox) is removed first; its tables are additive and empty in this fixture.
             for trig in ('commerce_orders_open_cap','commerce_orders_notify'):c.execute('DROP TRIGGER '+trig)
             for table in ('notification_receipts','notification_outbox','order_notification_subscriptions','order_limits','order_limit_default'):c.execute('DROP TABLE '+table)
