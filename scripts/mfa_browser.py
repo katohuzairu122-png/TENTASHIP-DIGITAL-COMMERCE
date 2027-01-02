@@ -1,6 +1,7 @@
 """Real-browser merchant MFA acceptance (synthetic data). Usage: base email password evidence_dir"""
 import sys, os, hmac, hashlib, struct, time, base64
 from playwright.sync_api import sync_playwright, expect
+from onboarding_helpers import summon
 base, email, pw, out = sys.argv[1:5]
 email2 = sys.argv[5] if len(sys.argv) > 5 else None
 os.makedirs(out, exist_ok=True)
@@ -8,7 +9,7 @@ failed = []
 def open_account(page):
     page.wait_for_selector('#mfa-status:visible, #open-account:visible', timeout=15000)
     if not page.locator('#mfa-status').is_visible():
-        page.get_by_role('button', name='Account', exact=True).click()
+        summon(page, 'Account')
 
 def check(name, ok, detail=''):
     print(('PASS ' if ok else 'FAIL ') + name + (' :: ' + detail if detail else ''))
@@ -54,7 +55,7 @@ with sync_playwright() as p:
     page.get_by_role('button', name='I saved the codes').click()
     (open_account(page), expect(page.locator('#mfa-status')))[1].to_contain_text('Two-step verification is on', timeout=15000)
     check('recovery codes cleared from the page after dismissal', page.locator('#mfa-recovery-codes').count() == 0)
-    page.get_by_role('button', name='Sign out').click()
+    summon(page, 'Sign out')
     expect(page.locator('#access')).to_be_visible(timeout=15000)
     login(page)
     expect(page.locator('#login-code-row')).to_be_visible(timeout=15000)
@@ -66,7 +67,7 @@ with sync_playwright() as p:
     (open_account(page), expect(page.locator('#mfa-status')))[1].to_contain_text('Two-step verification is on', timeout=15000)
     check('recovery code signs in; code field reset', page.locator('#login-code-row').is_hidden())
     # Recovery code is single use: sign out, try again.
-    page.get_by_role('button', name='Sign out').click(); expect(page.locator('#access')).to_be_visible(timeout=15000)
+    summon(page, 'Sign out'); expect(page.locator('#access')).to_be_visible(timeout=15000)
     login(page); expect(page.locator('#login-code-row')).to_be_visible(timeout=15000)
     page.locator('#login-code').fill(codes[0]); page.locator('#login button[type=submit]').first.click(); page.wait_for_timeout(800)
     check('used recovery code rejected', page.locator('#access').is_visible())
@@ -85,7 +86,7 @@ with sync_playwright() as p:
     check('disabled with password and recovery code', page.locator('#mfa-panel').get_by_role('button', name='Set up two-step verification').count() == 1)
     # Mandatory MFA: a privileged account (owner) is held to an enrolment-only session.
     if email2:
-        page.get_by_role('button', name='Sign out').click(); expect(page.locator('#access')).to_be_visible(timeout=15000)
+        summon(page, 'Sign out'); expect(page.locator('#access')).to_be_visible(timeout=15000)
         page.locator('#email').fill(email2); page.locator('#password').fill(pw); page.locator('#login button[type=submit]').first.click()
         expect(page.locator('#mfa-required-notice')).to_be_visible(timeout=15000)
         check('owner sees only the enrolment step', page.locator('#account-security').count() == 0 and page.locator('#account-mfa').count() == 1)
@@ -102,7 +103,7 @@ with sync_playwright() as p:
         panel.get_by_role('button', name='Confirm two-step verification').click()
         expect(page.locator('#mfa-recovery-codes li')).to_have_count(8, timeout=15000)
         page.get_by_role('button', name='I saved the codes').click()
-        expect(page.locator('#profiles')).to_be_visible(timeout=15000); page.get_by_role('button', name='Account', exact=True).click()
+        expect(page.locator('#profiles')).to_be_visible(timeout=15000); summon(page, 'Account')
         expect(page.locator('#account-security')).to_be_visible(timeout=15000)
         check('enrolment upgrades to a full workspace session', page.locator('#account-security').is_visible() and page.locator('#mfa-required-notice').count() == 0)
         expect(page.locator('#mfa-status')).to_contain_text('is on', timeout=15000)

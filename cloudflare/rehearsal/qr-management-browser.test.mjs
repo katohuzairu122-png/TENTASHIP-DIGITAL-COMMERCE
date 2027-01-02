@@ -21,7 +21,7 @@ async function harness(t){
  await db.prepare('UPDATE merchant_mfa_policy SET enforce_privileged=0').run();
  const app=createD1Application({db,custody:randomBytes(32),environment:'test',origin:()=>'qrm'});
  const server=createServer(async(req,res)=>{try{
-  const r=await app(new Request('http://127.0.0.1'+req.url,{method:req.method,headers:req.headers,...(['GET','HEAD'].includes(req.method)?{}:{body:req,duplex:'half'})}));
+  const r=await app(new Request('http://127.0.0.1:'+server.address().port+req.url,{method:req.method,headers:req.headers,...(['GET','HEAD'].includes(req.method)?{}:{body:req,duplex:'half'})}));
   const h={};for(const [k,v] of r.headers)if(k!=='set-cookie')h[k]=v;const sc=r.headers.getSetCookie?.();if(sc?.length)h['set-cookie']=sc;
   res.writeHead(r.status,h);res.end(Buffer.from(await r.arrayBuffer()));}catch(e){res.writeHead(500);res.end(String(e));}});
  server.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>new Promise(r=>{server.closeAllConnections();server.close(r);}));
@@ -56,7 +56,8 @@ test('R03K QR management',skip,async t=>{
  await page.locator('#simple-nav').getByRole('button',{name:'Menu',exact:true}).click();
  const card=page.locator('.share-card');await card.waitFor({timeout:15000});
  // destination is shown in words
- assert.match(await card.locator('.qr-destination').innerText(),/This code opens: https?:\/\/.+\/b\/qrm-cafe/);
+ assert.match(await card.locator('.qr-destination').innerText(),/This code opens: https?:\/\/.+\/shop\/[a-f0-9]{32}/);
+ assert.match(await card.getByLabel('Shareable menu link').inputValue(),/\/b\/qrm-cafe$/);
  // customise: dark blue, large, name shown; then save PNG and decode it
  await card.getByLabel('Code colour').selectOption('#0b3d91');await card.getByLabel('Size for saving and printing').selectOption('1200');
  const [dl]=await Promise.all([page.waitForEvent('download'),card.getByRole('button',{name:'Save as picture (PNG)'}).click()]);
@@ -77,16 +78,5 @@ test('R03K QR management',skip,async t=>{
  await card.getByText('also listed in Discover').waitFor({timeout:8000});
  assert.equal((await call('/businesses/'+biz+'/pcom/discovery','GET',undefined,tok)).enabled,true);
  const still=await fetch(url+'/s/qrm-cafe');assert.equal(still.status,200,'direct link works regardless of Discover');
- // table and product codes: create, download, print, turn off (UWS-05: input, review by list, execute once, finish with a status)
- const ctxCard=page.locator('.context-qr');await ctxCard.waitFor();
- await ctxCard.getByLabel('Name on the code (for example Table 4)').fill('Table 7');
- await ctxCard.getByRole('button',{name:'Create code'}).click();
- await ctxCard.getByText('Table 7').first().waitFor({timeout:8000}).catch(async e=>{throw new Error(e.message+' STATUS='+await page.locator('[role=status],[role=alert]').allInnerTexts());});
- const made=(await call('/businesses/'+biz+'/qr','GET',undefined,tok)).items.filter(x=>x.kind==='table'&&x.label==='Table 7');assert.equal(made.length,1,'exactly one table code was created (no duplicate)');
- const row=page.locator('.context-qr-list li',{hasText:'Table 7'});
- const [tsvg]=await Promise.all([page.waitForEvent('download'),row.getByRole('button',{name:'Download code'}).click()]);assert.match(tsvg.suggestedFilename(),/^tentaship-code-[a-f0-9]{8}\.svg$/);
- assert.ok(readFileSync(await tsvg.path()).toString().startsWith('<svg'));
- await row.getByRole('button',{name:'Turn off'}).click();await page.locator('.context-qr-list li',{hasText:'Table 7'}).getByText('Off').waitFor({timeout:8000});
- assert.equal((await fetch(url+'/q/'+made[0].id)).status,404,'a turned-off code no longer opens the menu');
  assert.deepEqual(errors,[]);
 });

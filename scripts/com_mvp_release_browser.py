@@ -35,7 +35,7 @@ def run():
             try:
                 with sync_playwright() as pw:
                     browser=pw.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox'])
-                    admin=browser.new_page();guest=browser.new_page(viewport={'width':375,'height':850});errors=[]
+                    admin=browser.new_page();guest=browser.new_page(viewport={'width':375,'height':850});guest.on('dialog',lambda d:d.accept());errors=[]
                     for page in (admin,guest):page.on('pageerror',lambda e:errors.append(str(e)))
                     guest.goto(base+'/');expect(guest.locator('#status')).to_contain_text('0 businesses found')
                     admin.goto(base+'/platform')

@@ -6,6 +6,7 @@ import sys, os, json, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from playwright.sync_api import sync_playwright, expect
 from onboarding_helpers import pick, register, add_business
+from onboarding_helpers import summon
 world = json.loads(sys.argv[1]); base = world['base']; out = pathlib.Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True)
 browser_name = os.environ.get('TCDC_BROWSER', 'chromium'); results = []
 def check(name, cond):
@@ -53,7 +54,7 @@ with sync_playwright() as p:
         pg.get_by_role('button', name='Back').click(); expect(pg.locator('#setup-title')).to_have_text('Ownership and location'); pg.get_by_role('button', name='Continue').click()
         pg.get_by_role('button', name='Create private business').click(); expect(pg.locator('#simple-nav')).to_be_visible(timeout=25000)
         check(label + ': the first business opens straight into its own private dashboard', 'Newcomer Tailoring' in pg.locator('#simple-workspace').inner_text())
-        pg.get_by_role('button', name='My businesses', exact=True).click(); expect(pg.get_by_role('heading', name='My businesses')).to_be_visible(timeout=25000)
+        summon(pg, 'My businesses'); expect(pg.get_by_role('heading', name='My businesses')).to_be_visible(timeout=25000)
         check(label + ': the new business is a private Draft', pg.locator('article.business-card').filter(has_text='Newcomer Tailoring').locator('.status-chip').inner_text() == 'Draft'); pg.screenshot(path=str(out / (label + '-07-selector-new-account.png')), full_page=True)
 
         # 4. Add another business from the authenticated selector: no account fields again
@@ -62,14 +63,14 @@ with sync_playwright() as p:
         pg.screenshot(path=str(out / (label + '-08-add-business.png')), full_page=True)
         add_business(pg, 'Newcomer Cakes ' + label, 'products', ownership='individual', operating='home')
         expect(pg.locator('#simple-nav')).to_be_visible(timeout=25000); check(label + ': the new business opens straight into its own private dashboard', 'Newcomer Cakes' in pg.locator('#simple-workspace').inner_text())
-        pg.screenshot(path=str(out / (label + '-08b-new-business-dashboard.png')), full_page=True); pg.get_by_role('button', name='My businesses', exact=True).click(); expect(pg.get_by_role('heading', name='My businesses')).to_be_visible(timeout=25000)
+        pg.screenshot(path=str(out / (label + '-08b-new-business-dashboard.png')), full_page=True); summon(pg, 'My businesses'); expect(pg.get_by_role('heading', name='My businesses')).to_be_visible(timeout=25000)
         check(label + ': two businesses under the one account, both Draft', pg.locator('article.business-card').count() == 2 and all(c.locator('.status-chip').inner_text() == 'Draft' for c in pg.locator('article.business-card').all()))
         pg.screenshot(path=str(out / (label + '-09-selector-two.png')), full_page=True)
     # 5. Existing merchants sign in without registering; their public links and QR stay valid; new draft is not public
     ex = ctx(390, 844); ex.goto(base + '/merchant/personal'); ex.get_by_label('Email address', exact=True).fill(world['merchant']['email']); ex.get_by_label('Password', exact=True).fill(world['merchant']['password'])
     ex.get_by_role('button', name='Sign in to existing account').click(); expect(ex.get_by_role('heading', name='My businesses')).to_be_visible(timeout=20000)
     check('existing merchant signs in without registration and sees all three published businesses', ex.locator('article.business-card').count() == 3 and ex.locator('article.business-card .status-chip').all_inner_texts() == ['Published'] * 3)
-    add_business(ex, 'Delta Draft Shop', 'products'); expect(ex.locator('#simple-nav')).to_be_visible(timeout=25000); ex.get_by_role('button', name='My businesses', exact=True).click(); expect(ex.get_by_role('heading', name='My businesses')).to_be_visible(timeout=25000)
+    add_business(ex, 'Delta Draft Shop', 'products'); expect(ex.locator('#simple-nav')).to_be_visible(timeout=25000); summon(ex, 'My businesses'); expect(ex.get_by_role('heading', name='My businesses')).to_be_visible(timeout=25000)
     check('a fourth business under the existing account is a private Draft; the others stay Published', sorted(ex.locator('article.business-card .status-chip').all_inner_texts()) == ['Draft', 'Published', 'Published', 'Published'])
     cu = ctx(390, 844)
     for k in ('alpha', 'beta', 'gamma'):

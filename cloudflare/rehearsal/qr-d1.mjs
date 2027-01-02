@@ -31,9 +31,21 @@ export async function resolveQR(db,q,count=false){
  requireId(q);
  const source=" FROM qr_destinations q JOIN catalogues c ON c.business_id=q.business_id AND c.id=q.catalogue_id JOIN catalogue_versions v ON v.business_id=c.business_id AND v.catalogue_id=c.id AND v.version=c.public_version LEFT JOIN branches br ON br.business_id=q.business_id AND br.id=q.branch_id WHERE q.id=? AND q.status='active' AND c.status='published' AND NOT EXISTS(SELECT 1 FROM pcom_profiles p WHERE p.business_id=q.business_id AND p.publication=0) AND "+GUARD+" AND CASE WHEN q.kind='product' THEN EXISTS(SELECT 1 FROM json_each(v.snapshot,'$.entries') e WHERE json_extract(e.value,'$.id')=q.target_id AND json_extract(e.value,'$.kind')='product') WHEN q.kind='collection' THEN EXISTS(SELECT 1 FROM json_each(v.snapshot,'$.groups') g WHERE json_extract(g.value,'$.id')=q.target_id AND json_extract(g.value,'$.kind')='collection') WHEN q.branch_id IS NOT NULL THEN br.id IS NOT NULL ELSE 1 END";
  const r=await atomic(db,[db.prepare("SELECT q.kind,q.target_id,q.label,br.name branch_name,v.snapshot,v.version"+source).bind(q),...(count?[db.prepare("INSERT INTO qr_daily_scans SELECT q.business_id,q.id,date('now'),1"+source+" ON CONFLICT(business_id,qr_id,day) DO UPDATE SET scans=scans+1").bind(q)]:[])]);
- const a=r[0].results[0];need(a);const s={...JSON.parse(a.snapshot),version:a.version};
+ const a=r[0].results[0];need(a);const s={...JSON.parse(a.snapshot),version:a.version,qr_kind:a.kind};
  if(a.kind==='product'){s.entries=s.entries.filter(e=>e.id===a.target_id&&e.kind==='product');s.groups=s.groups.filter(g=>g.kind==='category');s.collection_entries=[];}
  if(a.kind==='collection'){s.collection_entries=s.collection_entries.filter(x=>x.collection_id===a.target_id);const ids=new Set(s.collection_entries.map(x=>x.entry_id));s.entries=s.entries.filter(e=>ids.has(e.id));s.groups=s.groups.filter(g=>g.kind==='category'||g.id===a.target_id);}
  if(a.branch_name)s.qr_context=a.branch_name+' / '+a.label;
  return s;
+}
+
+// Existing aggregate scan and submitted-order records only. No tracking cookies, identifiers,
+// new events, referral inference or conversion ratio. UTC seven-day window including today.
+export async function businessLinkInsights(db,token,business){
+ requireId(business);const h=await hashToken(token),r=await atomic(db,[
+   db.prepare(AUTH).bind(business,h),
+   db.prepare("SELECT COALESCE(SUM(scans),0) AS requests FROM qr_daily_scans WHERE business_id=? AND day>=date('now','-6 days') AND day<=date('now') AND EXISTS("+AUTH+")").bind(business,business,h),
+   db.prepare("SELECT COUNT(*) AS submitted FROM commerce_orders WHERE business_id=? AND created_at>=unixepoch(date('now','-6 days')) AND created_at<unixepoch(date('now','+1 day')) AND EXISTS("+AUTH+")").bind(business,business,h)
+ ]);
+ need(r[0].results.length===1);
+ return {window:'7 UTC calendar days including today',qr_requests:Number(r[1].results[0].requests),orders_submitted:Number(r[2].results[0].submitted)};
 }

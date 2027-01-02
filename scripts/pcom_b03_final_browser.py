@@ -6,6 +6,11 @@ from wsgiref.simple_server import make_server,WSGIRequestHandler
 from playwright.sync_api import sync_playwright,expect
 from PIL import Image
 from tcdc.config import Config
+
+def via_more(page, name):
+    # The account controls are not an always-visible bar: open More and choose the row.
+    page.locator('#simple-nav').get_by_role('button', name='More', exact=True).click()
+    page.get_by_role('button', name=name, exact=True).click()
 from tcdc.db import migrate
 from tcdc.app import create_app
 class Quiet(WSGIRequestHandler):
@@ -50,11 +55,12 @@ with tempfile.TemporaryDirectory() as tmp:
                 expect(page.locator('#profiles')).to_be_visible();expect(page.get_by_role('heading',name='Your commerce workspace')).to_be_visible();expect(page.get_by_role('button',name='Sign out')).to_be_visible()
                 page.get_by_role('button',name='Open business').first.click();page.locator('#simple-nav').get_by_role('button',name='More',exact=True).click();page.get_by_role('button',name='Locations',exact=True).click()
                 expect(page.locator('#locations')).to_be_visible();expect(page.locator('#profiles')).to_be_hidden();expect(page.locator('#simple-workspace #locations')).to_be_visible()  # R03C: locations open inside the persistent business workspace
-                page.get_by_role('button',name='My businesses', exact=True).click();expect(page.locator('#profiles')).to_be_visible();expect(page.locator('#locations')).to_be_hidden()
+                via_more(page,'My businesses');expect(page.locator('#profiles')).to_be_visible();expect(page.locator('#locations')).to_be_hidden()
                 page.get_by_role('button',name='Add another business').click();expect(page.locator('#setup')).to_be_visible();expect(page.locator('#profiles')).to_be_hidden()
                 page.get_by_role('button',name='My businesses', exact=True).click();expect(page.locator('#profiles')).to_be_visible();expect(page.locator('#setup')).to_be_hidden()
                 page.get_by_role('button',name='Open business').click();expect(page.get_by_text('Published catalogues',exact=True)).to_be_visible()
-                expect(page.locator('#profiles')).to_be_hidden();expect(page.locator('#locations')).to_be_hidden();expect(page.get_by_role('button',name='My businesses', exact=True)).to_be_visible()
+                expect(page.locator('#profiles')).to_be_hidden();expect(page.locator('#locations')).to_be_hidden();expect(page.locator('#session-actions')).to_be_hidden()  # account controls are summoned from More, not shown in the workspace
+                page.locator('#simple-nav').get_by_role('button',name='More',exact=True).click();[expect(page.get_by_role('button',name=n,exact=True)).to_be_visible() for n in ('My businesses','Account settings','Sign out')];page.locator('#simple-nav').get_by_role('button',name='Home',exact=True).click()
                 for width in (320,360,375,390,430,768,1024,1280,1440,1920):
                     page.set_viewport_size({'width':width,'height':850})
                     assert page.locator('#simple-nav').evaluate('(el)=>el.getBoundingClientRect().bottom<=innerHeight'),width
@@ -113,7 +119,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 assert page.locator('#simple-nav').evaluate("el=>getComputedStyle(el).flexDirection")=='column'
                 page.set_viewport_size({'width':390,'height':850})
                 assert page.locator('#simple-nav').evaluate("el=>getComputedStyle(el).flexDirection")=='row'
-                page.get_by_role('button',name='My businesses', exact=True).click();expect(page.locator('#profiles')).to_be_visible();expect(page.locator('#simple-workspace')).to_be_hidden()
+                via_more(page,'My businesses');expect(page.locator('#profiles')).to_be_visible();expect(page.locator('#simple-workspace')).to_be_hidden()
                 page.get_by_role('button',name='Sign out').click();expect(page.get_by_role('heading',name='Start your business')).to_be_visible();expect(page.locator('#session-actions')).to_be_hidden();expect(page.locator('#access')).to_be_visible()
                 assert not errors,errors;print('PASS B03-FINAL mobile merchant browser flow');browser.close()
         finally:srv.shutdown();thread.join()

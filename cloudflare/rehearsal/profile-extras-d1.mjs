@@ -50,8 +50,8 @@ export async function putProfileDetails(db,token,business,d){
   return getProfileDetails(db,token,business);
 }
 export async function publicProfile(db,catalogue){
-  const r=await db.prepare("SELECT d.description,d.accent FROM catalogues c JOIN business_profile_details d ON d.business_id=c.business_id WHERE c.id=? AND c.status='published' AND "+GUARD).bind(catalogue).first();
-  return r?{description:r.description,accent:r.accent}:{description:null,accent:'ink'};
+  const r=await db.prepare("SELECT d.description,d.accent,p.activity,p.country FROM catalogues c LEFT JOIN business_profile_details d ON d.business_id=c.business_id LEFT JOIN pcom_profiles p ON p.business_id=c.business_id WHERE c.id=? AND c.status='published' AND "+GUARD).bind(catalogue).first();
+  return r?{description:r.description,accent:r.accent??'ink',activity:r.activity??null,country:r.country??null}:{description:null,accent:'ink'};
 }
 
 // ---- display order of catalogue cards (owner/manager; presentation only) ----

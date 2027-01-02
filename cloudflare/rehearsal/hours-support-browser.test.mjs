@@ -66,7 +66,7 @@ test('R03M opening hours and support',skip,async t=>{
  await until(async()=>{const d=await saved();return d&&d[0]&&d[0].open==='09:30';});
  const d=await saved();assert.equal(d[3].close,'17:00');assert.equal(d[6].closed,true);
  // support lives in Account settings; Help points to it
- await page.locator('#open-account').click();
+ await page.locator('#simple-nav').getByRole('button',{name:'More',exact:true}).click();await page.getByRole('button',{name:'Account settings',exact:true}).click();
  const card=page.locator('.support-card');await card.waitFor();
  assert.equal(await card.getByRole('link',{name:'Email Tentaship support'}).getAttribute('href'),'mailto:support@tentaship.uk?subject=Tentaship%20Commerce%20support');
  assert.equal(await card.getByRole('link',{name:'Open the Help centre'}).getAttribute('href'),'/help');

@@ -19,18 +19,18 @@ test('table and product QR codes: stable opaque image, scoped page, revocable, t
   await approve(f.db,b);await ok(cp+'/publish','POST',{expected_revision:(await ok(cp,'GET',undefined,tk)).revision},tk);
   const table=await ok(base+'/qr','POST',{catalogue_id:cat,kind:'table',label:'Table 4',branch_id:loc},tk,201);
   const prod=await ok(base+'/qr','POST',{catalogue_id:cat,kind:'product',label:'Latte card',target_id:latte},tk,201);
-  // Image: opaque destination, stable bytes, distinct per code, never accepts arbitrary redirects.
-  const img=async(q,token=tk)=>call(base+'/qr/'+q+'/svg','GET',undefined,token);
-  const ti=await img(table.id);assert.equal(ti.status,200);assert.equal(ti.headers.get('content-type'),'image/svg+xml; charset=utf-8');const tsvg=await ti.text();assert.ok(tsvg.startsWith('<svg'));
-  const pi=await img(prod.id);assert.equal(pi.status,200);const psvg=await pi.text();assert.notEqual(tsvg,psvg);assert.equal(await (await img(table.id)).text(),tsvg,'stable');
+  // Print data: opaque destination, stable matrix, distinct per code, never accepts arbitrary redirects.
+  const img=async(q,token=tk)=>call(base+'/qr/'+q+'/print','GET',undefined,token);
+  const ti=await img(table.id);assert.equal(ti.status,200);const tj=await ti.json();assert.match(tj.destination,/^http:\/\/[^/]+\/q\/[a-f0-9]{32}$/);assert.ok(Array.isArray(tj.matrix)&&tj.matrix.length>=21);
+  const pj=await (await img(prod.id)).json();assert.notEqual(tj.destination,pj.destination);assert.deepEqual((await (await img(table.id)).json()).matrix,tj.matrix,'stable');
   // Scanning: table shows the whole menu with its table label; product code shows only that product.
   const tp=await call('/q/'+table.id);assert.equal(tp.status,200);const thtml=await tp.text();assert.ok(thtml.includes('Latte')&&thtml.includes('Mocha'));
   const pp=await call('/q/'+prod.id);assert.equal(pp.status,200);const phtml=await pp.text();assert.ok(phtml.includes('Latte')&&!phtml.includes('Mocha'),'product code shows only its product');
   // Tenant isolation and anonymous denial; only GET.
   assert.ok([401,403,404].includes((await img(table.id,tk2)).status),'another tenant cannot fetch the image');
-  assert.ok([401,404].includes((await call(base+'/qr/'+table.id+'/svg')).status),'anonymous denied');
-  assert.equal((await call(base+'/qr/'+table.id+'/svg','POST',{},tk)).status,405);
-  assert.ok([400,404].includes((await call(base+'/qr/'+'0'.repeat(32)+'/svg','GET',undefined,tk)).status),'unknown id');
+  assert.ok([401,404].includes((await call(base+'/qr/'+table.id+'/print')).status),'anonymous denied');
+  assert.equal((await call(base+'/qr/'+table.id+'/print','POST',{},tk)).status,405);
+  assert.ok([400,404].includes((await call(base+'/qr/'+'0'.repeat(32)+'/print','GET',undefined,tk)).status),'unknown id');
   // Revocation: a disabled code has no image and no page; the published menu is unaffected.
   await ok(base+'/qr/'+table.id,'PATCH',{status:'disabled',expected_revision:table.revision},tk);
   assert.equal((await img(table.id)).status,409);assert.equal((await call('/q/'+table.id)).status,404);assert.equal((await call('/shop/'+b)).status,200);

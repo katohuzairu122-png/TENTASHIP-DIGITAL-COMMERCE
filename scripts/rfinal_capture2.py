@@ -2,6 +2,7 @@
 """RFINAL: capture the onboarding wizard, account settings, catalogue actions, full-screen preview and settings screens. Synthetic data only."""
 import sys, os, json, pathlib
 from playwright.sync_api import sync_playwright, expect
+from onboarding_helpers import summon
 world = json.loads(sys.argv[1]); base = world['base']; out = pathlib.Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True); label = sys.argv[3] if len(sys.argv) > 3 else 'shot'
 bn = os.environ.get('TCDC_BROWSER', 'chromium'); sizes = [int(x) for x in os.environ.get('RFINAL_WIDTHS', '390,1440').split(',')]
 with sync_playwright() as p:
@@ -17,8 +18,8 @@ with sync_playwright() as p:
         pg.get_by_role('button', name='Create account', exact=True).click(); pg.wait_for_selector('#phone', state='visible', timeout=25000); pg.locator('#phone').fill('+256000000001'); pg.get_by_role('button', name='Continue').click(); pg.get_by_label('Business name').fill('Demo Salon'); pg.locator('#choice-activity button[data-v=services]').click(); shot('11-register-step2')
         pg.get_by_role('button', name='Continue').click(); shot('12-register-step3'); pg.get_by_role('button', name='Continue').click(); shot('13-register-review')
         pg.goto(base + '/merchant/personal'); pg.get_by_label('Email address', exact=True).fill(cred['email']); pg.get_by_label('Password', exact=True).fill(cred['password']); pg.get_by_role('button', name='Sign in to existing account').click()
-        expect(pg.locator('#profile-list')).to_be_visible(timeout=20000); pg.get_by_role('button', name='Account', exact=True).click(); expect(pg.locator('#account-security')).to_be_visible(); shot('14-account-settings')
-        pg.get_by_role('button', name='My businesses', exact=True).click(); pg.locator('article.business-card').filter(has_text='Alpha Coffee House').get_by_role('button', name='Open business').click(); expect(pg.locator('#simple-nav')).to_be_visible(timeout=20000)
+        expect(pg.locator('#profile-list')).to_be_visible(timeout=20000); summon(pg, 'Account'); expect(pg.locator('#account-security')).to_be_visible(); shot('14-account-settings')
+        summon(pg, 'My businesses'); pg.locator('article.business-card').filter(has_text='Alpha Coffee House').get_by_role('button', name='Open business').click(); expect(pg.locator('#simple-nav')).to_be_visible(timeout=20000)
         pg.locator('#simple-nav').get_by_role('button', name='Products', exact=True).click(); pg.wait_for_timeout(800)
         pg.get_by_role('button', name='Actions for Cappuccino').click(); shot('15-product-actions')
         pg.keyboard.press('Escape'); pg.get_by_role('button', name='Preview menu').click(); pg.wait_for_selector('.preview-frame', timeout=20000); shot('16-preview-desktop')
