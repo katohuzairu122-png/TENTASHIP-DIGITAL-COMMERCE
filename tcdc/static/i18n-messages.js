@@ -2,6 +2,14 @@
 // Source strings are the English literals used by the UI; untranslated strings fall back to English.
 TCDC_I18N.messages([
 // BUSINESS-LINK-R01 (native review pending)
+["Table: ","Table : ","الطاولة: "],
+["Table:","Table :","الطاولة:"],
+["Table: {t}","Table : {t}","الطاولة: {t}"],
+["Bring it to my table. I pay cash.","Apportez-le à ma table. Je paie en espèces.","أحضروه إلى طاولتي. أدفع نقدًا."],
+["I agree to the total shown and how I will get my order at my table.","J'accepte le total affiché et la façon dont je recevrai ma commande à ma table.","أوافق على الإجمالي المعروض وطريقة استلام طلبي عند طاولتي."],
+["Table ordering","Commande à table","الطلب من الطاولة"],
+["Let customers order from table codes. Off unless you turn it on.","Permettre aux clients de commander avec les codes de table. Désactivé tant que vous ne l'activez pas.","السماح للعملاء بالطلب من رموز الطاولات. متوقف ما لم تفعّله."],
+["Customers see their total and confirm it before anything is sent. They pay you directly. A table code does not prove that someone is at the table. This takes effect when you publish the menu.","Les clients voient leur total et le confirment avant tout envoi. Ils vous paient directement. Un code de table ne prouve pas que la personne est à la table. Cela prend effet à la publication du menu.","يرى العملاء إجماليهم ويؤكدونه قبل إرسال أي شيء. يدفعون لك مباشرة. رمز الطاولة لا يثبت أن الشخص عند الطاولة. يسري هذا عند نشر القائمة."],
 ["None","Aucun","لا شيء"],
 ["Title","Titre","العنوان"],
 ["Business appearance", "Apparence professionnelle", "مظهر النشاط التجاري"],

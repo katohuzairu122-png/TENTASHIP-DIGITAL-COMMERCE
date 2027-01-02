@@ -32,6 +32,7 @@ import {qrView,createQR,changeQR,resolveQR,businessLinkInsights} from './qr-d1.m
 import {renderMenuPage} from './menu-page-d1.mjs';
 import {annotateProfiles,publicationStatus,submitReview,setEntryState,duplicateEntry,previewMenu,listReviews,readReview,decideReview} from './publication-governance-d1.mjs';
 import {renderCommerce,orderingOpen} from './storefront-commerce-d1.mjs';
+import {estimateTableOrder,submitTableOrder,recoverTableOrder} from './table-order-d1.mjs';
 import {discoverStoreRequests,bookingResources} from './booking-submission-d1.mjs';
 import {requestAlerts} from './request-http-d1.mjs';
 import {attendanceAnalytics} from './booking-attendance-analytics-d1.mjs';
@@ -331,6 +332,8 @@ function commerceRoute(path,method,origin,environment){
  const author=authoringRoute(path,method);if(author)return author;
  const pc=/^\/api\/v1\/public\/pcom\/storefront\/([a-f0-9]{32})\/(quote|orders|recover)$/.exec(path);
  if(pc){const [,b,action]=pc;return action==='quote'?['POST',['version','lines','mode','zone_code?'],(db,k,d,ip)=>estimatePersonalCheckout(db,b,d,ip)]:action==='recover'?['POST',[],(db,k,d,ip,t)=>recoverPersonalCheckout(db,b,t,ip)]:['POST',['version','lines','mode','request_token','consent','customer_name','customer_phone','delivery_destination','zone_code?'],(db,k,d,ip)=>submitPersonalCheckout(db,b,d,ip),'created'];}
+ const tq=/^\/api\/v1\/public\/pcom\/q\/([a-f0-9]{32})\/(quote|orders|recover)$/.exec(path);
+ if(tq){const [,q,action]=tq;return action==='quote'?['POST',['version','lines','mode'],(db,k,d,ip)=>estimateTableOrder(db,q,d,ip)]:action==='recover'?['POST',[],(db,k,d,ip,t)=>recoverTableOrder(db,q,t,ip)]:['POST',['version','lines','mode','request_token','consent','customer_name','customer_phone','delivery_destination'],(db,k,d,ip)=>submitTableOrder(db,q,d,ip),'created'];}
  const settings=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/checkout$/.exec(path);
  if(settings)return method==='PUT'?['PUT',['collection','delivery','expected_revision','delivery_fee_minor?','delivery_currency?','delivery_zones?'],(db,k,d,ip,t)=>configureCheckout(db,t,settings[1],d)]:['GET',[],(db,k,d,ip,t)=>merchantCheckoutSettings(db,t,settings[1])];
  const privateOrder=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/orders\/([a-f0-9]{32})\/(finance|pcom-checkout)$/.exec(path);
@@ -477,10 +480,10 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
       return new Response(req.method==='HEAD'?null:html,{status:200,headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
     }
     // R02C: basket and checkout are separate pages (same data and element ids; the view only selects which panels are shown).
-    const commerce=/^\/commerce\/store\/([a-f0-9]{32})(?:\/(basket|checkout))?$/.exec(url.pathname),checkout=/^\/shop\/([a-f0-9]{32})\/(basket|checkout)$/.exec(url.pathname);
-    if(commerce||checkout){
+    const commerce=/^\/commerce\/store\/([a-f0-9]{32})(?:\/(basket|checkout))?$/.exec(url.pathname),checkout=/^\/shop\/([a-f0-9]{32})\/(basket|checkout)$/.exec(url.pathname),tablePage=/^\/q\/([a-f0-9]{32})\/(basket|checkout)$/.exec(url.pathname);
+    if(commerce||checkout||tablePage){
       if(!['GET','HEAD'].includes(req.method))return reply(405,{error:'method_not_allowed'},{Allow:'GET, HEAD'});
-      const html=await renderCommerce(db,checkout?'shop':'store',(checkout||commerce)[1],(checkout||commerce)[2]??'browse');
+      const html=await renderCommerce(db,tablePage?'table':checkout?'shop':'store',(tablePage||checkout||commerce)[1],(tablePage||checkout||commerce)[2]??'browse');
       return new Response(req.method==='HEAD'?null:html,{status:200,headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
     }
     const page=/^\/(store|shop|q)\/([a-f0-9]{32})(?:\/item\/([a-f0-9]{32}))?$/.exec(url.pathname);
@@ -494,7 +497,8 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
       const businessName=(await db.prepare("SELECT b.name FROM catalogues c JOIN businesses b ON b.id=c.business_id WHERE c.id=?").bind(snap.id).first())?.name??null;
       const bizId=(await db.prepare("SELECT business_id FROM catalogues WHERE id=?").bind(snap.id).first())?.business_id;
       const trust=bizId?{...(await TS.publicTrust(db,bizId)),business_id:bizId}:null;
-      const basket=kind!=='q'&&await orderingOpen(db,snap,kind,id)?(kind==='shop'?{endpoint:'/api/v1/public/pcom/storefront/'+id+'/quote',href:'/shop/'+id+'/basket'}:{endpoint:'/api/v1/public/commerce/store/'+snap.id+'/quote',href:'/commerce/store/'+snap.id+'/basket'}):null;
+      const tableBasket=kind==='q'&&snap.qr_kind==='table'&&await orderingOpen(db,snap,'table',id)?{endpoint:'/api/v1/public/pcom/q/'+id+'/quote',href:'/q/'+id+'/basket'}:null;
+      const basket=tableBasket??(kind!=='q'&&await orderingOpen(db,snap,kind,id)?(kind==='shop'?{endpoint:'/api/v1/public/pcom/storefront/'+id+'/quote',href:'/shop/'+id+'/basket'}:{endpoint:'/api/v1/public/commerce/store/'+snap.id+'/quote',href:'/commerce/store/'+snap.id+'/basket'}):null);
       let qrLink=null;
       if(kind==='q'){
         const binding=await db.prepare("SELECT business_id FROM pcom_storefronts WHERE catalogue_id=? AND business_id=?").bind(snap.id,bizId).first();
@@ -603,7 +607,7 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
 
     if(code==='not_found')return reply(404,{error:code});
     if(['invalid_hours','invalid_follow','invalid_brand_role','invalid_report','invalid_dispute','invalid_verification','invalid_announcement'].includes(code))return reply(400,{error:code});
-    if(['hours_stale','follow_unavailable','report_stale','report_unavailable','dispute_stale','dispute_exists','verification_stale','announcement_stale'].includes(code))return reply(409,{error:code});
+    if(['hours_stale','follow_unavailable','follower_limit','table_ordering_disabled','report_stale','report_unavailable','dispute_stale','dispute_exists','verification_stale','announcement_stale'].includes(code))return reply(409,{error:code});
     if(code==='authentication_required')return reply(401,{error:code});
     if(code==='reauthentication_required')return reply(403,{error:code});
     if(code==='reauthentication_unavailable')return reply(409,{error:code});

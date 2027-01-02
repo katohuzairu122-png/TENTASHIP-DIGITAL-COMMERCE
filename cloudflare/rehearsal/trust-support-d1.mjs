@@ -221,7 +221,7 @@ const STATE_LABEL={submitted:'Order submitted',accepted:'Merchant confirmed',in_
 export async function orderReceipt(db,secret,order){
   requireId(order);const kh=key64(secret);
   const r=await atomic(db,[
-    db.prepare("SELECT o.id,o.state,o.snapshot,o.created_at,o.updated_at,b.name business_name FROM commerce_orders o JOIN businesses b ON b.id=o.business_id WHERE o.id=? AND o.request_hash=? AND "+GUARD).bind(order,kh),
+    db.prepare("SELECT o.id,o.state,o.snapshot,o.created_at,o.updated_at,o.destination_kind,o.context_label,b.name business_name FROM commerce_orders o JOIN businesses b ON b.id=o.business_id WHERE o.id=? AND o.request_hash=? AND "+GUARD).bind(order,kh),
     db.prepare("SELECT f.event_kind,SUM(f.amount_minor) amount FROM order_finance_events f JOIN commerce_orders o ON o.business_id=f.business_id AND o.id=f.order_id WHERE o.id=? AND o.request_hash=? GROUP BY f.event_kind").bind(order,kh),
     db.prepare("SELECT x.mode,x.amount_minor,x.currency FROM pcom_checkout_orders x JOIN commerce_orders o ON o.business_id=x.business_id AND o.id=x.order_id WHERE o.id=? AND o.request_hash=?").bind(order,kh)]);
   need(r[0].results.length===1,'not_found');
@@ -230,7 +230,7 @@ export async function orderReceipt(db,secret,order){
   const co=r[2].results[0],subtotal=t?.amount_minor??0,fee=co?co.amount_minor-subtotal:0,total=co?co.amount_minor:subtotal;
   need(Number.isSafeInteger(total)&&total>=0&&fee>=0,'checkout_integrity_failure');
   return {reference:'TCDC-'+o.id.slice(0,8).toUpperCase(),business_name:o.business_name,status:o.state,status_label:STATE_LABEL[o.state]??o.state,completed:o.state==='fulfilled',
-    ordered_at:o.created_at,updated_at:o.updated_at,currency:cur,lines,merchandise_subtotal_minor:subtotal,delivery_fee_minor:fee,total_minor:total,fulfilment_mode:co?.mode??null,
+    ordered_at:o.created_at,updated_at:o.updated_at,currency:cur,lines,merchandise_subtotal_minor:subtotal,delivery_fee_minor:fee,total_minor:total,fulfilment_mode:co?.mode??null,table:o.destination_kind==='q'&&/^Table: /.test(o.context_label)?o.context_label.slice(7):null,
     payment:{status:received>0?'merchant_reported':'none_recorded',reported_received_minor:received,reported_refunded_minor:refunded,verification:'not_independently_verified',
       label:received>0?'Payment reported by the business':'No payment recorded yet'},
     notice:'This receipt records an order made through Tentaship. Payment is arranged directly with the business and is not verified by Tentaship.',minor_unit_digits:t?.minor_unit_digits??0};

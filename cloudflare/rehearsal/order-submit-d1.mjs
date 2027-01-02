@@ -58,7 +58,7 @@ async function existing(db,hash,fp){
   const {payload_hash,snapshot,...safe}=row;
   return {...safe,estimate:JSON.parse(snapshot),created:false,payment_taken:false};
 }
-async function submit(db,key,d,ip,checkout){
+async function submit(db,key,d,ip,checkout,table=null){
   const delivery=checkout==='delivery';
   requireId(key);
   const shape='consent,customer_name,customer_phone,delivery_destination,lines,mode,request_token,version';
@@ -71,7 +71,7 @@ async function submit(db,key,d,ip,checkout){
     name=clean(d.customer_name,100);phone=clean(d.customer_phone,20);need(/^\+[1-9][0-9]{7,14}$/.test(phone),'invalid_customer_phone');
   }
   const {request_token,...payload}=d;
-  const fp=sha(canon(checkout?['pcom_checkout',key,payload]:['store',key,order]));
+  const fp=sha(canon(checkout?(table?['pcom_checkout',key,payload,['table',table.qr]]:['pcom_checkout',key,payload]):['store',key,order]));
   await limitRequests(db,'order-submit:'+trustedOrigin(ip),30);
   const old=await existing(db,hash,fp);if(old)return old;
   // R02F distributed-abuse buckets (proposed defaults, pending Owner review): per destination and platform-wide, so many clients cannot collectively flood one business
@@ -84,6 +84,8 @@ async function submit(db,key,d,ip,checkout){
     "SELECT c.id,c.business_id,c.public_version,v.snapshot FROM catalogues c JOIN catalogue_versions v ON v.business_id=c.business_id AND v.catalogue_id=c.id AND v.version=c.public_version WHERE c.id=? AND c.status='published'";
   const pub=await db.prepare(source+' AND '+GUARD).bind(key).first();
   need(pub&&pub.public_version===order.version,'publication_changed');
+  // Table-code order: same published version, same business, the owner's opt-in is in the bytes verified again inside the write, and only collection (serve at the table, pay the business directly).
+  if(table)need(checkout==='collection'&&pub.id===table.catalogue_id&&pub.business_id===table.business_id&&JSON.parse(pub.snapshot).storefront?.business_link?.table_ordering===true,'table_ordering_disabled');
   const est=estimate(JSON.parse(pub.snapshot),order,await blockedEntries(db,pub.id)),doc=JSON.stringify(est),total=est.totals[0],o=randomId(),event=randomId();
   if(delivery){
     zoneRow=await db.prepare('SELECT revision,zones FROM delivery_zone_revisions WHERE business_id=? AND revision<=? ORDER BY revision DESC LIMIT 1').bind(key,d.consent.settings_revision).first();
@@ -104,7 +106,7 @@ async function submit(db,key,d,ip,checkout){
   let modeGuard=checkout?
     "EXISTS(SELECT 1 FROM pcom_storefronts s JOIN pcom_checkout_settings x ON x.business_id=s.business_id WHERE s.business_id=c.business_id AND s.catalogue_id=c.id AND x."+checkout+"=1 AND x.revision=?)":
     "NOT EXISTS(SELECT 1 FROM pcom_storefronts s WHERE s.business_id=c.business_id AND s.catalogue_id=c.id)";
-  const args=[o,order.version,hash,fp,doc,checkout?'Personal storefront checkout':'',pub.business_id,pub.id,order.version,pub.snapshot,doc,...(checkout?[d.consent.settings_revision]:[])];
+  const args=[o,table?table.branch_id:null,table?'q':'store',table?table.qr:pub.id,order.version,hash,fp,doc,checkout?(table?'Table: '+table.context:'Personal storefront checkout'):'',pub.business_id,pub.id,order.version,pub.snapshot,doc,...(checkout?[d.consent.settings_revision]:[])];
   if(delivery){
     // Revalidate the latest applicable immutable revisions inside the write.
     modeGuard+=" AND COALESCE((SELECT MAX(z.revision) FROM delivery_zone_revisions z WHERE z.business_id=c.business_id AND z.revision<=?),0)=?";
@@ -114,7 +116,11 @@ async function submit(db,key,d,ip,checkout){
       args.push(feeRow?.revision??0);
     }
   }
-  const statements=[db.prepare("INSERT INTO commerce_orders(id,business_id,catalogue_id,branch_id,destination_kind,destination_id,publication_version,request_hash,payload_hash,snapshot,context_label,state,created_at,updated_at) SELECT ?,c.business_id,c.id,NULL,'store',c.id,?,?,?,?,?,'submitted',unixepoch(),unixepoch() FROM catalogues c JOIN catalogue_versions v ON v.business_id=c.business_id AND v.catalogue_id=c.id AND v.version=c.public_version WHERE c.business_id=? AND c.id=? AND c.status='published' AND c.public_version=? AND v.snapshot=? AND "+GUARD+" AND "+POLICY+" AND "+QUANTITY+" AND "+modeGuard+" ON CONFLICT(request_hash) DO NOTHING").bind(...args)];
+  if(table){ // the table code must still be an active table code of this business and storefront, for this branch, at the moment of the write
+    modeGuard+=" AND EXISTS(SELECT 1 FROM qr_destinations q WHERE q.id=? AND q.business_id=c.business_id AND q.catalogue_id=c.id AND q.kind='table' AND q.status='active' AND q.branch_id=?)";
+    args.push(table.qr,table.branch_id);
+  }
+  const statements=[db.prepare("INSERT INTO commerce_orders(id,business_id,catalogue_id,branch_id,destination_kind,destination_id,publication_version,request_hash,payload_hash,snapshot,context_label,state,created_at,updated_at) SELECT ?,c.business_id,c.id,?,?,?,?,?,?,?,?,'submitted',unixepoch(),unixepoch() FROM catalogues c JOIN catalogue_versions v ON v.business_id=c.business_id AND v.catalogue_id=c.id AND v.version=c.public_version WHERE c.business_id=? AND c.id=? AND c.status='published' AND c.public_version=? AND v.snapshot=? AND "+GUARD+" AND "+POLICY+" AND "+QUANTITY+" AND "+modeGuard+" ON CONFLICT(request_hash) DO NOTHING").bind(...args)];
   if(checkout)statements.push(
     db.prepare("INSERT INTO pcom_checkout_orders SELECT business_id,id,?,?,?,?,?,?,?,?,created_at FROM commerce_orders WHERE id=? AND business_id=?").bind(d.consent.settings_revision,checkout,'cash_on_'+checkout,total.currency,total.amount_minor+fee,name,phone,address,o,pub.business_id),
     db.prepare("INSERT INTO order_fulfilment SELECT business_id,id,?,1,created_at FROM commerce_orders WHERE id=? AND business_id=?").bind(checkout,o,pub.business_id),
@@ -129,6 +135,7 @@ async function submit(db,key,d,ip,checkout){
 }
 export const submitStoreOrder=(db,catalogue,d,ip)=>submit(db,catalogue,d,ip,false);
 export const submitCollectionCheckout=(db,business,d,ip)=>submit(db,business,d,ip,'collection');
+export const submitTableCheckout=(db,ctx,d,ip)=>submit(db,ctx.business_id,d,ip,'collection',ctx);
 export const submitDeliveryCheckout=(db,business,d,ip)=>submit(db,business,d,ip,'delivery');
 // Collection-only merchant transitions: no delivery or zone bypass. The
 // checkout consent remains immutable. Progress history and order history

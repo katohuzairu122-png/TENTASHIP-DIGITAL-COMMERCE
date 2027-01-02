@@ -24,3 +24,7 @@ Owner decisions (2027-01-02): minimal opt-in followers; logo/cover reuse the med
 ## Not done / still open
 - Staging and production pipelines are NOT re-pinned for 0052 (`verify_release_package.py` lists it as SOURCE_ONLY); a coordinated re-pin and Owner authorization are required before 0052 can run anywhere. Production NO-GO.
 - PostgreSQL 0052 has not been run on a server. fr/ar strings unreviewed. Human visual acceptance, physical-device and WCAG acceptance pending.
+
+
+## Follow-up
+Eligibility parity, retry repair, the cap fix, table-code ordering and the staging re-pin proposal for 0052 are in `docs/TCDC-BUSINESS-LINK-R02-HARDENING.md` and `docs/TCDC-STAGING-REPIN-52.md`. The statement above that the staging pipeline is not re-pinned is superseded for staging (source prepared, not executed); production is unchanged.

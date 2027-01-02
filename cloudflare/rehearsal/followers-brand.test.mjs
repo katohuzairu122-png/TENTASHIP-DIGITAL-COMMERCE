@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 import {randomBytes} from 'node:crypto';
 import {makeFixture} from './attendance-fixture.mjs';
 import {renderMenuPage} from './menu-page-d1.mjs';
+import {publishPersonal} from './follower-fixture.mjs';
 const png=readFileSync(new URL('../../scripts/r02/images/cappuccino.png',import.meta.url)).toString('base64');
 const J=async r=>({status:r.status,body:await r.json().catch(()=>null)});
 async function world(t,name){
@@ -50,7 +51,7 @@ test('public page renders only the recorded brand images; a forged design value 
 test('followers: anonymous, hashed, idempotent, published-only, aggregate count for owner',async t=>{
  const w=await world(t,'followers'),key=randomBytes(32).toString('hex'),other=randomBytes(32).toString('hex');
  await w.bad('/api/v1/public/followers','POST',{business_id:w.b,key},undefined,409,'follow_unavailable');
- await w.f.db.prepare("UPDATE catalogues SET status='published',public_version=1 WHERE business_id=?").bind(w.b).run();
+ await publishPersonal(w.f.db,w.b,w.cat);
  const r=await w.ok('/api/v1/public/followers','POST',{business_id:w.b,key},undefined,201);assert.equal(r.following,true);
  await w.ok('/api/v1/public/followers','POST',{business_id:w.b,key},undefined,201);await w.ok('/api/v1/public/followers','POST',{business_id:w.b,key:other},undefined,201);
  const rows=(await w.f.db.prepare('SELECT * FROM business_followers').all()).results;assert.equal(rows.length,2);
