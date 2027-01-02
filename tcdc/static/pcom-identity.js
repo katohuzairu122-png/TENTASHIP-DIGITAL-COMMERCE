@@ -755,7 +755,7 @@ function shareCard(root,{full,target,url}){
  const c=node('section');c.className='record share-card';c.setAttribute('aria-label',L('Share your business'));
  c.append(node('h3',L('Share your business')),node('p',active.name));
  const img=node('canvas');img.setAttribute('role','img');img.setAttribute('aria-label',L('QR code that opens ')+active.name+L(' menu directly'));img.width=240;img.height=240;img.className='share-qr';c.append(img);
- const dest=node('p',L('This code opens: ')+full);dest.className='qr-destination';c.append(dest);
+ const dest=node('p',L('This code opens: ')+new URL(target,window.location.origin).href);dest.className='qr-destination';c.append(dest);
  const opts=node('fieldset');opts.className='qr-options';opts.append(node('legend',L('Customise your code')));
  const qrColor=field(opts,L('Code colour'),'#000000',[['#000000',L('Black')],['#0b3d91',L('Dark blue')],['#14532d',L('Dark green')],['#7f1d1d',L('Dark red')]]);
  const qrSize=field(opts,L('Size for saving and printing'),'768',[['512',L('Small')],['768',L('Medium')],['1200',L('Large')]]);
@@ -778,6 +778,98 @@ function shareCard(root,{full,target,url}){
  c.append(node('p',L('This link and QR code stay the same when you change products, prices, pictures or menu content. Sharing on WhatsApp opens WhatsApp, outside Tentaship.')));
  root.append(c);
 }
+// Business Link: existing QR destinations and existing aggregate counts. No new transaction engine.
+// The only encoded data is a public /q/{id} address; no customer/merchant credentials.
+function checkedQR(record,origin){
+ const u=new URL(record.destination),m=record.matrix;
+ if(u.origin!==origin||!/^\/q\/[a-f0-9]{32}$/.test(u.pathname)||u.search||u.hash||u.username||u.password||!Array.isArray(m)||m.length<21||m.length>177||(m.length-21)%4!==0||!m.every(r=>Array.isArray(r)&&r.length===m.length&&r.every(v=>typeof v==='boolean')))throw Error(L('QR unavailable'));
+ return {destination:u.href,matrix:m};
+}
+function qrSVG(record){const m=record.matrix,n=m.length+8;let d='';m.forEach((r,y)=>r.forEach((v,x)=>{if(v)d+='M'+(x+4)+' '+(y+4)+'h1v1h-1z';}));return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+n+' '+n+'" width="768" height="768" shape-rendering="crispEdges"><rect width="'+n+'" height="'+n+'" fill="#fff"/><path fill="#000" d="'+d+'"/></svg>';}
+function paintMarketingQR(canvas,record,size=768){const m=record.matrix,n=m.length+8,unit=Math.max(1,Math.floor(size/n));canvas.width=canvas.height=unit*n;const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#000';m.forEach((row,y)=>row.forEach((v,x)=>{if(v)ctx.fillRect((x+4)*unit,(y+4)*unit,unit,unit);}));}
+// Small vector PDF, one public QR per A4 page. ASCII URLs only; no remote service, canvas
+// or uploaded document. Preserve four white modules and use integral module coordinates.
+function qrPackPDF(records){
+ if(!records.length||records.length>12)throw Error(L('Select one to twelve QR codes.'));
+ const objects=['',''];const add=s=>(objects.push(s),objects.length);const pages=[];const font=add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+ for(const r of records){
+  if(!/^https?:\/\/[A-Za-z0-9.:[\]-]+\/q\/[a-f0-9]{32}$/.test(r.destination))throw Error(L('QR unavailable'));
+  const m=r.matrix,n=m.length+8,unit=Math.max(1,Math.floor(420/n)),w=n*unit,x=Math.floor((595-w)/2),y=280;
+  let content='1 1 1 rg 0 0 595 842 re f\n0 0 0 rg\n';
+  m.forEach((row,iy)=>row.forEach((v,ix)=>{if(v)content+=(x+(ix+4)*unit)+' '+(y+(n-5-iy)*unit)+' '+unit+' '+unit+' re f\n';}));
+  content+='BT /F1 24 Tf 64 765 Td (Scan to open the business menu) Tj ET\nBT /F1 10 Tf 64 224 Td ('+r.destination.replace(/[()\\]/g,'\\$&')+') Tj ET\n';
+  const stream=add('<< /Length '+content.length+' >>\nstream\n'+content+'endstream');
+  pages.push(add('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 '+font+' 0 R >> >> /Contents '+stream+' 0 R >>'));
+ }
+ objects[0]='<< /Type /Catalog /Pages 2 0 R >>';objects[1]='<< /Type /Pages /Count '+pages.length+' /Kids ['+pages.map(p=>p+' 0 R').join(' ')+'] >>';
+ let pdf='%PDF-1.4\n',offsets=[0];objects.forEach((v,i)=>{offsets.push(pdf.length);pdf+=(i+1)+' 0 obj\n'+v+'\nendobj\n';});const xref=pdf.length;
+ pdf+='xref\n0 '+offsets.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
+ return new Blob([pdf],{type:'application/pdf'});
+}
+function downloadMarketing(blob,name){const href=URL.createObjectURL(blob),a=node('a');a.href=href;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(href),1000);}
+async function qrMarketing(root,url,sf){
+ if(!sf.public||!['owner','manager'].includes(active.role))return;
+ const section=node('details');section.className='record marketing-qr';section.append(node('summary',L('QR and marketing materials')));root.append(section);
+ const body=node('div');section.append(body);let armed=false;
+ const load=async()=>{body.replaceChildren();const [q,b]=await Promise.all([api(url+'/qr'),api(url+'/branches')]);const rows=q.items.filter(r=>r.catalogue_id===sf.catalogue_id),items=sf.items.filter(r=>r.kind==='product');
+ const f=node('form');f.className='merchant-form';f.append(node('h4',L('Create a QR code')));
+ const choices=[['business',L('Menu QR')],...(items.length?[['product',L('Product QR')]]:[]),...(b.items.length?[['table',L('Table QR')]]:[])];
+ const kind=field(f,L('QR type'),'business',choices),name=field(f,L('Public QR label'),'');name.required=true;name.maxLength=120;
+ const item=field(f,L('Published product'),items[0]?.id||'',items.map(v=>[v.id,v.name])),branch=field(f,L('Table location'),b.items[0]?.id||'',b.items.map(v=>[v.id,v.name]));
+ const sync=()=>{item.parentElement.hidden=kind.value!=='product';branch.parentElement.hidden=kind.value!=='table';};kind.onchange=sync;sync();
+ f.append(node('p',L('Table labels are public context only; they do not verify location or authorize ordering.')));
+ const create=node('button',L('Create QR code'));create.type='submit';f.append(create);body.append(f);
+ f.onsubmit=e=>{e.preventDefault();if(armed||!name.value.trim())return;const payload={catalogue_id:sf.catalogue_id,kind:kind.value,label:name.value.trim(),...(kind.value==='product'?{target_id:item.value}:kind.value==='table'?{branch_id:branch.value}:{})};
+ if(rows.some(r=>r.kind===payload.kind&&r.label===payload.label&&(r.target_id??null)===(payload.target_id??null)&&(r.branch_id??null)===(payload.branch_id??null))){status(L('A matching QR code already exists.'));return;}
+ if(!confirm(L('Create this permanent public QR destination?')))return;armed=true;run(async()=>{try{await api(url+'/qr','POST',payload);await load();status(L('QR code created.'));}catch(e){status(L('Creation not confirmed. Reload QR codes before trying again.'));}});};
+ const chosen=new Set();const selection=node('fieldset');selection.append(node('legend',L('Choose up to 12 active codes for a PDF print pack')));body.append(selection);
+ const fetchQR=async id=>checkedQR(await api(url+'/qr/'+id+'/print'),location.origin);
+ for(const r of rows){const row=node('article');row.className='record';const h=node('h4',r.label);h.setAttribute('data-user','');row.append(h,node('p',L(r.kind)+' · '+L(r.status)));selection.append(row);
+  if(r.status==='active'){const sel=field(row,L('Include in print pack'),'',null,'checkbox');sel.onchange=()=>{if(sel.checked&&chosen.size>=12){sel.checked=false;status(L('Select one to twelve QR codes.'));return;}if(sel.checked)chosen.add(r.id);else chosen.delete(r.id);};
+   const panel=node('div');row.append(panel);
+   action(row,L('Preview QR'),async()=>{const data=await fetchQR(r.id);panel.replaceChildren();const cv=node('canvas');cv.className='share-qr';cv.setAttribute('role','img');cv.setAttribute('aria-label',L('Public QR code'));paintMarketingQR(cv,data,320);const address=node('p',data.destination);address.dir='ltr';panel.append(cv,address);});
+   action(row,L('Copy public link'),async()=>{const data=await fetchQR(r.id);await navigator.clipboard.writeText(data.destination);status(L('Link copied.'));});
+   action(row,L('Download SVG'),async()=>downloadMarketing(new Blob([qrSVG(await fetchQR(r.id))],{type:'image/svg+xml'}),'tentaship-qr.svg'));
+   action(row,L('Download PNG'),async()=>{const data=await fetchQR(r.id),cv=node('canvas');paintMarketingQR(cv,data);const blob=await new Promise(v=>cv.toBlob(v,'image/png'));if(!blob)throw Error(L('QR unavailable'));downloadMarketing(blob,'tentaship-qr.png');});
+  }
+  if(r.status!=='retired'){const next=r.status==='active'?'disabled':'active';action(row,L(next==='disabled'?'Disable QR':'Enable QR'),async()=>{if(!confirm(L('Change availability of this public QR code?')))return;await api(url+'/qr/'+r.id,'PATCH',{status:next,expected_revision:r.revision});await load();status(L('QR code updated.'));});
+   action(row,L('Retire QR'),async()=>{if(!confirm(L('Retire this QR code permanently?')))return;await api(url+'/qr/'+r.id,'PATCH',{status:'retired',expected_revision:r.revision});await load();status(L('QR code updated.'));});}
+ }
+ action(body,L('Download PDF print pack'),async()=>{if(!chosen.size)throw Error(L('Select one to twelve QR codes.'));const data=[];for(const id of chosen)data.push(await fetchQR(id));downloadMarketing(qrPackPDF(data),'tentaship-qr-print-pack.pdf');status(L('Print pack ready.'));});
+ armed=false;};
+ section.ontoggle=()=>{if(section.open)run(load);};
+}
+async function businessInsights(root,url){
+ const details=node('details');details.className='record';details.append(node('summary',L('Business insights')));const panel=node('div');details.append(panel);root.append(details);
+ const load=async()=>{panel.replaceChildren();const d=await api(url+'/pcom/business-insights');panel.append(node('h4',L('Last 7 UTC calendar days')),node('p',L('QR requests')+': '+d.qr_requests),node('p',L('Orders submitted')+': '+d.orders_submitted),node('p',L('QR requests can include repeat scans. Orders are not attributed to QR codes. No unique visitor or conversion rate is measured.')));action(panel,L('Refresh'),load);};
+ details.ontoggle=()=>{if(details.open)run(load);};
+}
+// Save to the existing versioned catalogue design. It stays a draft until the
+// merchant separately previews/publishes through existing publication controls.
+function businessAppearance(root,x){
+ if(active.role!=='owner')return;
+ const {path,d}=x,link=d.draft.storefront?.business_link??{},images=[];
+ const seen=new Set();
+ for(const e of d.draft.entries.filter(e=>!e.state||e.state==='active'))for(const m of e.details?.media??[])if(m.kind==='image'&&/^\/media\/[a-f0-9]{32}$/.test(m.url)&&!seen.has(m.url)){seen.add(m.url);images.push({url:m.url,name:e.name+' — '+(m.alt||e.name)});}
+ const area=node('details');area.className='record business-appearance';area.append(node('summary',L('Business appearance')));root.append(area);
+ const f=node('form');f.className='merchant-form';area.append(f);
+ const options=[['',L('None')],...images.map(m=>[m.url,m.name])];
+ const logo=field(f,L('Logo'),link.logo||'',options),cover=field(f,L('Cover image'),link.cover||'',options);
+ f.append(node('p',L('Choose existing catalogue images. Images stay private until the menu is published.')));
+ const gallery=node('fieldset');gallery.append(node('legend',L('Gallery images (up to 12)')));
+ const galleryRows=[];
+ for(const m of images){const l=node('label'),cb=node('input');cb.type='checkbox';cb.checked=(link.gallery??[]).includes(m.url);l.append(cb,node('span',m.name));gallery.append(l);galleryRows.push([cb,m.url]);cb.onchange=()=>{if(galleryRows.filter(([c])=>c.checked).length>12){cb.checked=false;status(L('Choose up to 12 gallery images.'));}};}
+ if(!images.length)gallery.append(node('p',L('Add images to catalogue products first.')));
+ f.append(gallery);
+ const updates=node('details');updates.append(node('summary',L('Business updates')));f.append(updates);
+ const fields=[];for(let i=0;i<5;i++){const row=node('fieldset');row.append(node('legend',L('Update')+' '+(i+1)));const title=field(row,L('Title'),link.updates?.[i]?.title||'');title.maxLength=80;const label=node('label',L('Update text')),text=node('textarea');text.value=link.updates?.[i]?.body||'';text.maxLength=300;label.append(text);row.append(label);updates.append(row);fields.push([title,text]);}
+ const save=node('button',L('Save appearance draft'));save.type='submit';save.className='primary';f.append(save);
+ const preview=node('button',L('Preview saved draft'));preview.type='button';preview.onclick=()=>run(async()=>{previewing='menu';await renderSimple();});f.append(preview);
+ f.onsubmit=e=>{e.preventDefault();if(busy)return;const data={logo:logo.value||null,cover:cover.value||null,gallery:galleryRows.filter(([c])=>c.checked).map(([,u])=>u),updates:fields.filter(([t,b])=>t.value.trim()||b.value.trim()).map(([t,b])=>({title:t.value.trim(),body:b.value.trim()}))};
+ if(data.updates.some(v=>!v.title||!v.body)){status(L('Enter a title and text for each update.'));return;}
+ if(!confirm(L('Save these changes as a private draft? Publishing is a separate action.')))return;
+ run(async()=>{await api(path+'/business-link','PUT',{expected_revision:d.revision,business_link:data});await renderSimple();status(L('Appearance draft saved. Preview before publishing.'));view().querySelector('.business-appearance summary')?.focus();});};
+}
 async function menuView(root,x){
  const {url,path,d,catId}=x;const [sf,modes,p,pub]=await Promise.all([api(url+'/pcom/storefront'),api(path+'/request-modes'),api(url+'/pcom'),loadPublication(url)]);
  const canPublish=typeof pub?.can_publish==='boolean'?pub.can_publish:Boolean(p.local_capabilities?.publication);
@@ -787,7 +879,8 @@ async function menuView(root,x){
  const bound=sf.configured&&sf.catalogue_id===catId,target=bound?sf.path:'/store/'+catId,liveIds=bound&&sf.public?new Set(sf.items.map(i=>i.id)):null;
  perspectiveBar(root,'manage');
  root.append(node('h3',L('Your menu')),node('p',live?L('Your menu is live. Customers can browse it without an account.'):L('Your menu is not published yet. Customers cannot see it.')),countsLine(productCounts(d.draft.entries,liveIds),Boolean(liveIds)));
- if(bound&&sf.public)shareCard(root,{full:new URL(sf.business_link_path||sf.alias_path||sf.path,window.location.origin).href,target:sf.path,url});
+ businessAppearance(root,x);
+ if(bound&&sf.public){shareCard(root,{full:new URL(sf.business_link_path||sf.alias_path||sf.path,window.location.origin).href,target:sf.path,url});await qrMarketing(root,url,sf);await businessInsights(root,url);}
  else if(live){const a=node('a',L('Preview customer menu'));a.href=target;a.target='_blank';a.rel='noopener';root.append(a);const full=new URL(target,window.location.origin).href,inp=field(root,L('Shareable menu link'),full);inp.readOnly=true;action(root,L('Copy link'),async()=>{if(!navigator.clipboard)throw Error(L('Select and copy the displayed address.'));await navigator.clipboard.writeText(full);status(L('Link copied.'));});}
  if(!bound)root.append(node('p',L('For a permanent short link and QR code, reserve a storefront address in Catalogue › Publishing and storefront settings.')),(()=>{const b=node('button',L('Set up your business link'));b.type='button';b.onclick=()=>{advOpen=true;tab='catalogue';editing='';run(renderSimple);};return b;})());
  await storedNotices(root,url);if(pub)decisionNotices(root,pub);

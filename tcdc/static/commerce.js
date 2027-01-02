@@ -79,7 +79,15 @@
  const store={get(){try{const v=JSON.parse(sessionStorage.getItem(skey)||'[]');return Array.isArray(v)?v.filter(x=>x&&/^[a-f0-9]{32}$/.test(x.id)&&/^[a-f0-9]{64}$/.test(x.secret)).slice(0,20):[];}catch{return[];}},add(x){try{sessionStorage.setItem(skey,JSON.stringify([x,...this.get()].slice(0,20)));}catch{}}};
  async function call(url,method='GET',data,secret){const r=await fetch(url,{method,headers:{...(data?{'Content-Type':'application/json'}:{}),...(secret?{Authorization:'Bearer '+secret}:{})},body:data?JSON.stringify(data):undefined,cache:'no-store'});const j=await r.json().catch(()=>null);if(!r.ok)throw Error(j?.error||('http_'+r.status));return j;}
  const human=e=>({rate_limited:'Too many requests. Please wait a minute and try again.',publication_changed:'The menu was just updated. Reload the page and try again.',quote_unavailable:'This business is not accepting requests right now.',request_unavailable_or_stale:'This request changed. Refresh and try again.',not_found:'We could not find that. Reload the page and try again.'})[e.message]||('Something went wrong. Please try again. (code: '+String(e.message).slice(0,40)+')');
- async function loadConfig(){if(config||configError)return config;try{config=await call(base);}catch{configError=true;}return config;}
+ function requestEntry(c){const a=$('store-request-action');if(!a)return;a.hidden=true;a.removeAttribute('href');if(!c||root.dataset.kind==='q')return;
+  const modes=c.modes||[],branches=c.branches||[],resources=c.resources||[],entries=c.entries||[];
+  const booking=modes.filter(m=>['appointment','table','room'].includes(m)&&resources.some(r=>r.kind===m&&branches.some(b=>b.id===r.branch_id)));
+  const quote=modes.includes('quote')&&branches.length>0&&entries.length>0;
+  if(!booking.length&&!quote)return;const selected=booking.length===1&&!quote?booking[0]:quote&&!booking.length?'quote':null;
+  a.href='/requests/store/'+cat+(selected?'#mode='+selected:'');a.textContent=quote&&booking.length?'Booking and quotations':quote?'Request quotation':'Book now';a.classList.toggle('primary',!$('order-now'));a.hidden=false;
+ }
+ let configPending=null;
+ async function loadConfig(){if(config||configError)return config;if(configPending)return configPending;configPending=(async()=>{try{config=await call(base);requestEntry(config);}catch{configError=true;}return config;})();return configPending;}
  // Search and categories.
  function filter(){const q=$('menu-search').value.trim().toLowerCase();let n=0;for(const x of cards){const ok=(!activeCat||x.cat===activeCat)&&(!q||x.hay.includes(q));x.c.hidden=!ok;if(ok)n++;}$('menu-empty').hidden=n>0||!cards.length;$('menu-count').textContent=cards.length?tl(n===1?'{n} item':'{n} items',{n}):'';}
  $('menu-search').addEventListener('input',filter);

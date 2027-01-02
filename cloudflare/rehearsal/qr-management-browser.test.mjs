@@ -21,7 +21,7 @@ async function harness(t){
  await db.prepare('UPDATE merchant_mfa_policy SET enforce_privileged=0').run();
  const app=createD1Application({db,custody:randomBytes(32),environment:'test',origin:()=>'qrm'});
  const server=createServer(async(req,res)=>{try{
-  const r=await app(new Request('http://127.0.0.1'+req.url,{method:req.method,headers:req.headers,...(['GET','HEAD'].includes(req.method)?{}:{body:req,duplex:'half'})}));
+  const r=await app(new Request('http://127.0.0.1:'+server.address().port+req.url,{method:req.method,headers:req.headers,...(['GET','HEAD'].includes(req.method)?{}:{body:req,duplex:'half'})}));
   const h={};for(const [k,v] of r.headers)if(k!=='set-cookie')h[k]=v;const sc=r.headers.getSetCookie?.();if(sc?.length)h['set-cookie']=sc;
   res.writeHead(r.status,h);res.end(Buffer.from(await r.arrayBuffer()));}catch(e){res.writeHead(500);res.end(String(e));}});
  server.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>new Promise(r=>{server.closeAllConnections();server.close(r);}));
@@ -56,7 +56,8 @@ test('R03K QR management',skip,async t=>{
  await page.locator('#simple-nav').getByRole('button',{name:'Menu',exact:true}).click();
  const card=page.locator('.share-card');await card.waitFor({timeout:15000});
  // destination is shown in words
- assert.match(await card.locator('.qr-destination').innerText(),/This code opens: https?:\/\/.+\/b\/qrm-cafe/);
+ assert.match(await card.locator('.qr-destination').innerText(),/This code opens: https?:\/\/.+\/shop\/[a-f0-9]{32}/);
+ assert.match(await card.getByLabel('Shareable menu link').inputValue(),/\/b\/qrm-cafe$/);
  // customise: dark blue, large, name shown; then save PNG and decode it
  await card.getByLabel('Code colour').selectOption('#0b3d91');await card.getByLabel('Size for saving and printing').selectOption('1200');
  const [dl]=await Promise.all([page.waitForEvent('download'),card.getByRole('button',{name:'Save as picture (PNG)'}).click()]);

@@ -19,7 +19,7 @@ import {guestMessages,merchantMessages,guestPostMessage,merchantPostMessage} fro
 import {financeView,changeFinance,checkoutView,changeCheckoutProgress,submitPersonalCheckout,recoverPersonalCheckout,merchantCheckoutSettings} from './checkout-finance-http-d1.mjs';
 import {bindCapacity,parseCapacity,capacitySnapshot,reconcileCapacity} from './capacity-d1.mjs';
 import {accountView,updateAccount,profileList,createProfile,profileView,profileLocations,addLocation,renameLocation,retireLocation,renameBusiness,merchantInbox,merchantEntitlement,changeWorkspace} from './onboarding-d1.mjs';
-import {readCatalogue,createCatalogue,updateCatalogue,createEntry,replaceBaseDetails,publicCatalogue,publicPersonalCatalogue,storefrontView,configureStorefront,resolveAlias} from './catalogue-authoring-d1.mjs';
+import {readCatalogue,createCatalogue,updateCatalogue,updateBusinessLinkDesign,createEntry,replaceBaseDetails,publicCatalogue,publicPersonalCatalogue,storefrontView,configureStorefront,resolveAlias} from './catalogue-authoring-d1.mjs';
 import {stockView,initializeStock,reconcileStock} from './inventory-authoring-d1.mjs';
 import {overview} from './merchant-overview-d1.mjs';
 import {publishDraft} from './catalogue-stock-d1.mjs';
@@ -28,7 +28,7 @@ import {freeOnboardingPolicy,setFreeOnboardingPolicy} from './free-onboarding-d1
 import {catalogueSettings,configureCheckout} from './commerce-settings-d1.mjs';
 import {requestView,submitRequestHttp,merchantRequestAction,guestRequestAction,authorizeRequestHttp,convertRequestHttp} from './request-http-d1.mjs';
 import {createGroup,linkCollection,renameEntry,uploadCatalogueImage,cleanupUnreferencedImages} from './catalogue-authoring-d1.mjs';
-import {qrView,createQR,changeQR,resolveQR} from './qr-d1.mjs';
+import {qrView,createQR,changeQR,resolveQR,businessLinkInsights} from './qr-d1.mjs';
 import {renderMenuPage} from './menu-page-d1.mjs';
 import {annotateProfiles,publicationStatus,submitReview,setEntryState,duplicateEntry,previewMenu,listReviews,readReview,decideReview} from './publication-governance-d1.mjs';
 import {renderCommerce,orderingOpen} from './storefront-commerce-d1.mjs';
@@ -54,7 +54,7 @@ import {
 import {imageMime} from './image-formats.mjs';
 import {getOrderLimit,putOrderLimit} from './order-limits-d1.mjs';
 import {listSubscriptions,subscribe as notifySubscribe,verify as notifyVerify,revoke as notifyRevoke,dispatchDue,disabledNotifier,merchantNotificationSummary} from './notifications-d1.mjs';
-import {downloadStorefrontQR}
+import {downloadStorefrontQR,destinationQR}
 from './storefront-qr-d1.mjs';
 
 const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
@@ -193,7 +193,15 @@ function authoringRoute(path,method){
  const pub=/^\/api\/v1\/public\/catalogues\/([a-f0-9]{32})$/.exec(path);if(pub)return ['GET',[],db=>publicCatalogue(db,pub[1])];
  return null;
 }
-function commerceRoute(path,method){
+function commerceRoute(path,method,origin,environment){
+ const brand=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/catalogues\/([a-f0-9]{32})\/business-link$/.exec(path);
+ if(brand)return ['PUT',['expected_revision','business_link'],(db,k,d,ip,t)=>updateBusinessLinkDesign(db,t,brand[1],brand[2],d),200,20000,brand[1]];
+
+ const printQR=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/qr\/([a-f0-9]{32})\/print$/.exec(path);
+ if(printQR)return ['GET',[],(db,k,d,ip,t)=>destinationQR(db,t,printQR[1],printQR[2],origin,environment),200,1024,printQR[1]];
+ const insights=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/pcom\/business-insights$/.exec(path);
+ if(insights)return ['GET',[],(db,k,d,ip,t)=>businessLinkInsights(db,t,insights[1]),200,1024,insights[1]];
+
  const expiryJob=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/branches\/([a-f0-9]{32})\/inventory\/expiry-jobs$/.exec(path);
  if(expiryJob)return ['POST',['limit?'],(db,k,d,ip,t)=>enqueueExpiryJob(db,t,expiryJob[1],expiryJob[2],d.limit??100),202];
  const sweep=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/branches\/([a-f0-9]{32})\/inventory\/sweep$/.exec(path);
@@ -482,12 +490,17 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
       const bizId=(await db.prepare("SELECT business_id FROM catalogues WHERE id=?").bind(snap.id).first())?.business_id;
       const trust=bizId?{...(await TS.publicTrust(db,bizId)),business_id:bizId}:null;
       const basket=kind!=='q'&&await orderingOpen(db,snap,kind,id)?(kind==='shop'?{endpoint:'/api/v1/public/pcom/storefront/'+id+'/quote',href:'/shop/'+id+'/basket'}:{endpoint:'/api/v1/public/commerce/store/'+snap.id+'/quote',href:'/commerce/store/'+snap.id+'/basket'}):null;
-      const html=renderMenuPage({snap:{...snap,entries},kind,id,item,businessName,contact:await publicContact(db,snap.id),profile:await publicProfile(db,snap.id),trust,basket});
+      let qrLink=null;
+      if(kind==='q'){
+        const binding=await db.prepare("SELECT business_id FROM pcom_storefronts WHERE catalogue_id=? AND business_id=?").bind(snap.id,bizId).first();
+        qrLink=binding?'/shop/'+bizId+(snap.qr_kind==='product'&&entries.length===1?'/item/'+entries[0].id:''):'/store/'+snap.id;
+      }
+      const html=renderMenuPage({snap:{...snap,entries},kind,id,item,businessName,contact:await publicContact(db,snap.id),profile:await publicProfile(db,snap.id),trust,basket,qrLink});
       return new Response(req.method==='HEAD'?null:html,{status:200,headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
     }
     if(url.pathname==='/api/v1/health'){if(!['GET','HEAD'].includes(req.method))return reply(405,{error:'method_not_allowed'},{Allow:'GET, HEAD'});return reply(200,{service:'TCDC',status:'ok'});}
     const match=/^\/api\/v1\/public\/requests\/([a-f0-9]{32})\/conversion\/revoke$/.exec(url.pathname);
-    const route=Object.hasOwn(institutional,url.pathname)?institutional[url.pathname]:match?['POST',['expected_revision'],(db,k,d,ip,t)=>revokeConversionConsent(db,match[1],t,d.expected_revision)]:Object.hasOwn(merchantAuth,url.pathname)?merchantAuth[url.pathname]:commerceRoute(url.pathname,req.method);
+    const route=Object.hasOwn(institutional,url.pathname)?institutional[url.pathname]:match?['POST',['expected_revision'],(db,k,d,ip,t)=>revokeConversionConsent(db,match[1],t,d.expected_revision)]:Object.hasOwn(merchantAuth,url.pathname)?merchantAuth[url.pathname]:commerceRoute(url.pathname,req.method,url.origin,environment);
     if(!route)return reply(404,{error:'not_found'});
     if(req.method!==route[0])return reply(405,{error:'method_not_allowed'},{Allow:route[0]});
     if(route[5]){const h=await hashToken(token);if(!await db.prepare(AUTH).bind(route[5],h).first())return reply(404,{error:'not_found'});}
@@ -548,7 +561,7 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
     if(['message_limit','request_not_open'].includes(code))return reply(409,{error:code});
     if(['invalid_checkout_quote','invalid_fulfilment','invalid_finance_event','invalid_customer_details','invalid_customer_phone','explicit_checkout_consent_required'].includes(code))return reply(400,{error:code});
     if(['checkout_mode_disabled','checkout_terms_changed','delivery_zone_unavailable','delivery_zone_not_applicable','delivery_currency_mismatch','checkout_amount_limit','finance_unavailable_or_balance_exceeded','fulfilment_unavailable_or_stale','delivery_unavailable_or_stale'].includes(code))return reply(409,{error:code});
-    if(['invalid_name','invalid_timezone','invalid_classification','invalid_country_code','invalid_phone','invalid_request_key','invalid_location','invalid_industry','invalid_entry_kind','invalid_product_details','invalid_local_image_reference','invalid_upload','invalid_raster','encoded_image_size_limit','unsupported_product_details','invalid_storefront_alias','unsupported_stock_configuration'].includes(code))return reply(400,{error:code});
+    if(['invalid_design','invalid_name','invalid_timezone','invalid_classification','invalid_country_code','invalid_phone','invalid_request_key','invalid_location','invalid_industry','invalid_entry_kind','invalid_product_details','invalid_local_image_reference','invalid_upload','invalid_raster','encoded_image_size_limit','unsupported_product_details','invalid_storefront_alias','unsupported_stock_configuration'].includes(code))return reply(400,{error:code});
     if(['profile_unavailable','business_unavailable','request_key_conflict','location_unavailable','location_in_use','catalogue_unavailable','entry_media_limit','publication_unavailable','storefront_unavailable','stock_unavailable','not_found_or_stale_revision'].includes(code))return reply(409,{error:code});
     if(['invalid_settings','invalid_delivery_fee','invalid_delivery_zones','invalid_delivery_zone','invalid_request','invalid_quote','unsupported_quote_line','invalid_offer','invalid_contract_amounts','invalid_reschedule'].includes(code))return reply(400,{error:code});
     if(['settings_unavailable','quote_unavailable','quote_offer_unavailable_or_stale','request_unavailable_or_stale','booking_unavailable_or_stale','reschedule_unavailable_or_stale','quote_conversion_unavailable','price_changed','unsupported_request_transition'].includes(code))return reply(409,{error:code});

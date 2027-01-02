@@ -1,6 +1,7 @@
 import qrcode from 'qrcode-generator';
 import {storefrontView} from './catalogue-authoring-d1.mjs';
 import {need} from './onboarding-d1.mjs';
+import {qrView,resolveQR} from './qr-d1.mjs';
 
 export function storefrontMatrix(destination) {
     need(
@@ -60,6 +61,18 @@ export async function downloadStorefrontQR(
     need(store.configured && store.public,
          'not_found');
 
+    const base = approvedQROrigin(origin,environment);
+
+    const destination = new URL(
+        '/shop/' + business,
+        base.origin
+    ).href;
+
+    return storefrontSVG(destination);
+}
+
+// The same canonical-origin policy applies to all downloadable public QR destinations.
+export function approvedQROrigin(origin,environment){
     const base = new URL(origin);
 
     need(
@@ -85,10 +98,15 @@ export async function downloadStorefrontQR(
         'invalid_origin'
     );
 
-    const destination = new URL(
-        '/shop/' + business,
-        base.origin
-    ).href;
+    return base;
+}
 
-    return storefrontSVG(destination);
+// Read only: reuse existing QR record and publication guard. Export never increments scan counters.
+export async function destinationQR(db,token,business,id,origin,environment){
+    const record=await qrView(db,token,business,id);
+    need(record.status==='active','qr_unavailable');
+    await resolveQR(db,id,false);
+    const base=approvedQROrigin(origin,environment);
+    const destination=new URL('/q/'+record.id,base.origin).href;
+    return {id:record.id,kind:record.kind,destination,matrix:storefrontMatrix(destination)};
 }
