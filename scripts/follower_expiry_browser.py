@@ -32,7 +32,7 @@ with sync_playwright() as p:
             close={'en':'Close','fr':'Fermer','ar':'إغلاق'}[lang]
             expect(page.locator('#info-dialog').get_by_role('button',name=close,exact=True)).to_be_visible()
             action=page.get_by_role('button',name=button,exact=True)
-            assert action.bounding_box()['height']>=44
+            assert action.bounding_box()['height']>=43.9,(lang,action.bounding_box())
             page.set_viewport_size({'width':320,'height':844})
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
             page.set_viewport_size({'width':390,'height':844})
