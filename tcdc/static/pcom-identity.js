@@ -843,7 +843,7 @@ async function qrMarketing(root,url,sf){
 }
 async function businessInsights(root,url){
  const details=node('details');details.className='record';details.append(node('summary',L('Business insights')));const panel=node('div');details.append(panel);root.append(details);
- const load=async()=>{panel.replaceChildren();const d=await api(url+'/pcom/business-insights');panel.append(node('h4',L('Last 7 UTC calendar days')),node('p',L('QR requests')+': '+d.qr_requests),node('p',L('Orders submitted')+': '+d.orders_submitted),node('p',L('Followers')+': '+d.followers),node('p',L('QR requests can include repeat scans. Orders are not attributed to QR codes. No unique visitor or conversion rate is measured.')),node('p',L('Followers are anonymous browser keys, not people: one person can follow from several browsers, and nothing is sent to followers.')));action(panel,L('Refresh'),load);};
+ const load=async()=>{panel.replaceChildren();const d=await api(url+'/pcom/business-insights');panel.append(node('h4',L('Last 7 UTC calendar days')),node('p',L('QR requests')+': '+d.qr_requests),node('p',L('Orders submitted')+': '+d.orders_submitted),node('p',L('Active followers')+': '+d.followers),node('p',L('QR requests can include repeat scans. Orders are not attributed to QR codes. No unique visitor or conversion rate is measured.')),node('p',L('Only unexpired follows count. Followers are anonymous browser keys, not people. Nothing is sent to followers.')));action(panel,L('Refresh'),load);};
  details.ontoggle=()=>{if(details.open)run(load);};
 }
 // Save to the existing versioned catalogue design. It stays a draft until the

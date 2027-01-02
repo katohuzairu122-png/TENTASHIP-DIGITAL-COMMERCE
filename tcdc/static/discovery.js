@@ -57,6 +57,32 @@ async function loadPromotions(){
     $('featured').hidden=!root.children.length;
   }catch{/* Optional featured content must never block search. */}
 }
+// Holder removal from existing customer Home, even after a storefront is withdrawn.
+const follows=$('saved-follows'),followsList=$('saved-follows-list'),followsStatus=$('saved-follows-status');
+function savedFollows(){
+ const keys=[];try{for(let i=0;i<localStorage.length;i++){const slot=localStorage.key(i);if(!/^tcdc\.follow\.[a-f0-9]{32}$/.test(slot||''))continue;
+  const v=localStorage.getItem(slot);let o;try{o=/^[a-f0-9]{64}$/.test(v)?{k:v}:JSON.parse(v);}catch{continue;}
+  if(o&&/^[a-f0-9]{64}$/.test(o.k))keys.push({slot,b:slot.slice(12),k:o.k,label:typeof o.label==='string'?o.label.slice(0,120):''});
+ }}catch{}return keys;
+}
+function drawFollows(){
+ const entries=savedFollows();follows.hidden=!entries.length&&!follows.open;followsList.replaceChildren();
+ if(!entries.length){followsList.append(node('p','No saved follows on this browser.'));return;}
+ for(const entry of entries){
+  const row=node('div'),name=node('p',entry.label||entry.b.slice(-8));name.dataset.user='';name.style.overflowWrap='anywhere';row.append(name);
+  const btn=node('button','Remove saved follow');btn.type='button';btn.addEventListener('click',async()=>{
+   if(btn.disabled)return;btn.disabled=true;followsStatus.textContent='';
+   try{const r=await fetch('/api/v1/public/followers/remove',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({business_id:entry.b,key:entry.k})});
+    if(!r.ok){followsStatus.textContent=r.status===429?'Too many attempts. Please try again in a few minutes.':'This could not be saved. Try again.';return;}
+    // Do not delete a different key saved concurrently by another tab.
+    if(savedFollows().some(x=>x.slot===entry.slot&&x.k===entry.k))localStorage.removeItem(entry.slot);
+    followsStatus.textContent='You no longer follow this business.';drawFollows();follows.querySelector('summary').focus();
+   }catch{followsStatus.textContent='This could not be saved. Try again.';}finally{btn.disabled=false;}
+  });row.append(btn);followsList.append(row);
+ }
+}
+drawFollows();window.addEventListener('storage',e=>{if(!e.key||e.key.startsWith('tcdc.follow.'))drawFollows();});
+window.TCDC_I18N?.translatePage(follows);
 loadPromotions();window.addEventListener('pageshow',e=>{if(e.persisted)loadPromotions();});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')loadPromotions();});
 if(saved.get('q'))$('q').value=saved.get('q').slice(0,120);load(true)})();

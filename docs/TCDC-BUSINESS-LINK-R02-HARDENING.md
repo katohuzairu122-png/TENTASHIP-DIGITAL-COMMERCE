@@ -16,7 +16,7 @@ Continues PR #174 (merged). No migration is added (0001–0052 unchanged; 0052 i
 * If the browser cannot keep the key (storage disabled or full), **following is refused with a plain message and nothing is sent**, rather than creating a record nobody could remove.
 * A `pending` key persists after a failed attempt so the next click resends it; after success it is `on`; after a confirmed unfollow it is deleted. If the unfollow request fails the key is kept and the button stays "Following".
 
-**Retention / expiry — OWNER DECISION REQUIRED before activation; no purge is authorized or implemented.** Today a record lives until its holder removes it. Options, with a recommendation:
+**Historical retention options (superseded by the approved 24-month local candidate; see [follower expiry](TCDC-BUSINESS-LINK-R02-FOLLOWER-EXPIRY.md)).** Today a record lives until its holder removes it. Options, with a recommendation:
 
 | Option | Effect | Cost |
 |---|---|---|
@@ -24,7 +24,7 @@ Continues PR #174 (merged). No migration is added (0001–0052 unchanged; 0052 i
 | **B. Expire 24 months after creation (recommended)** | A bounded, scheduled, audited purge (`created_at` is immutable, so expiry = creation + 24 months); the details dialog says so | needs a scheduled job and an append-only purge audit; both need authorization |
 | C. Delete on business deletion only | Aligns with erasure of a closed business | no time bound |
 
-Until the Owner chooses, the feature stays inside restricted staging with synthetic data; it cannot reach production because the production pipeline refuses migration 0052 (see `docs/TCDC-STAGING-REPIN-52.md`).
+The local implementation now follows option B for logical expiry and explicit renewal; physical cleanup remains unauthorized. The feature stays inside restricted staging with synthetic data; it cannot reach production because the production pipeline refuses migration 0052 (see `docs/TCDC-STAGING-REPIN-52.md`).
 
 ## 3. Cap, idempotency, concurrency, isolation, limits (`followers-hardening.test.mjs`)
 * **Defect found:** `INSERT OR IGNORE` does not protect a retry at the cap: the `BEFORE INSERT` cap trigger (`RAISE(ABORT)`) fires first, so an existing follower retrying at 100,000 would have been refused (reproduced in SQLite). The statement is now `INSERT … WHERE NOT EXISTS(existing) AND eligible`; the trigger stays the atomic ceiling for concurrent new keys. New error `follower_limit` → 409.

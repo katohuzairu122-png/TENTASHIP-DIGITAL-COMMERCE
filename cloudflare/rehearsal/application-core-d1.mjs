@@ -277,6 +277,8 @@ function commerceRoute(path,method,origin,environment){
  if(optionsRoute)return ['GET',[],(db,k,d,ip,t)=>checkoutOptions(db,optionsRoute[1],t,ip)];
  // MVP-FINAL-01..04 trust, cases, receipts, announcements
  if(path==='/api/v1/public/followers')return ['POST',['business_id','key'],(db,k,d,ip)=>FOL.followBusiness(db,d,ip),201];
+ if(path==='/api/v1/public/followers/status')return ['POST',['business_id','key'],(db,k,d,ip)=>FOL.followStatus(db,d,ip),200];
+ if(path==='/api/v1/public/followers/renew')return ['POST',['business_id','key','expected_created_at'],(db,k,d,ip)=>FOL.renewFollow(db,d,ip),200];
  if(path==='/api/v1/public/followers/remove')return ['POST',['business_id','key'],(db,k,d,ip)=>FOL.unfollowBusiness(db,d,ip),200];
  if(path==='/api/v1/public/reports')return ['POST',['business_id','entry_id?','reason','detail?'],(db,k,d,ip)=>TS.submitReport(db,d,ip),201];
  if(path==='/api/v1/public/disputes')return ['POST',['kind','subject_id','reason','detail','tracking_key'],(db,k,d,ip)=>TS.openDispute(db,d,ip),201];
@@ -607,7 +609,7 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
 
     if(code==='not_found')return reply(404,{error:code});
     if(['invalid_hours','invalid_follow','invalid_brand_role','invalid_report','invalid_dispute','invalid_verification','invalid_announcement'].includes(code))return reply(400,{error:code});
-    if(['hours_stale','follow_unavailable','follower_limit','table_ordering_disabled','report_stale','report_unavailable','dispute_stale','dispute_exists','verification_stale','announcement_stale'].includes(code))return reply(409,{error:code});
+    if(['hours_stale','follow_unavailable','follow_expired','follower_limit','table_ordering_disabled','report_stale','report_unavailable','dispute_stale','dispute_exists','verification_stale','announcement_stale'].includes(code))return reply(409,{error:code});
     if(code==='authentication_required')return reply(401,{error:code});
     if(code==='reauthentication_required')return reply(403,{error:code});
     if(code==='reauthentication_unavailable')return reply(409,{error:code});

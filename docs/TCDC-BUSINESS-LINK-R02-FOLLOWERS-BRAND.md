@@ -1,5 +1,7 @@
 # TCDC Business Link R02 — followers, standalone logo/cover, analytics definitions (provisional)
 
+**Retention addendum:** see [approved 24-month local expiry candidate](TCDC-BUSINESS-LINK-R02-FOLLOWER-EXPIRY.md). Physical cleanup and release remain gated.
+
 Owner decisions (2027-01-02): minimal opt-in followers; logo/cover reuse the media engine; analytics stay current counts only. Migration 0052 is appended (0001–0051 byte-identical).
 
 ## Followers (minimal opt-in)

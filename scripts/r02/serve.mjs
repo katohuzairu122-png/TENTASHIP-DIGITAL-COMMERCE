@@ -49,3 +49,9 @@ if(process.argv.includes('checkout')){
   console.log(JSON.stringify({checkout:{catalogue:cat,request:first,secret:'7'.repeat(64),request2:second,secret2:'8'.repeat(64),item:'Cappuccino'}}));
 }
 process.stdin.resume();
+// Optional local expiry fixture: known synthetic holder key, never a live credential.
+if(process.argv.includes('follower-expiry')){
+ const key='e'.repeat(64);
+ await db.prepare("INSERT INTO business_followers VALUES (?,?,unixepoch('now','-25 months'))").bind(b,createHash('sha256').update('follow:'+key).digest('hex')).run();
+ console.log(JSON.stringify({follower_expiry_ready:true}));
+}
