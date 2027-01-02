@@ -62,7 +62,7 @@ test('R03L notifications across businesses',skip,async t=>{
  await page.getByRole('heading',{name:'Messages'}).waitFor({timeout:10000});
  assert.equal(await page.locator('#simple-title').innerText(),'Second Shop');
  // back to the list, mark everything read
- await page.getByRole('button',{name:'My businesses'}).first().click();
+ await page.locator('#simple-nav').getByRole('button',{name:'More',exact:true}).click();await page.getByRole('button',{name:'My businesses',exact:true}).click();
  await page.locator('#account-notices').getByRole('button',{name:'Mark all as read'}).click();
  await until(async()=>(await page.locator('#account-notices [role=status]').innerText()).includes('Nothing new'));
  assert.equal((await call('/businesses/'+first+'/pcom/alerts/unread','GET',undefined,tok)).unread,0);

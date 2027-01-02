@@ -3,6 +3,7 @@
 Usage: scripts/uat04_batch1_run.sh <evidence-dir> [browsers...]. Local synthetic only; not hosted, real-device or WCAG certification."""
 import sys, os, pathlib, re
 from playwright.sync_api import sync_playwright, expect
+from onboarding_helpers import summon
 base, out = sys.argv[1], pathlib.Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True)
 engine = os.environ.get('TCDC_BROWSER', 'chromium')
 EMAIL, PASSWORD = 'r02-merchant@example.invalid', 'synthetic-r02-password'
@@ -53,7 +54,7 @@ with sync_playwright() as p:
         check('%d: locations screen fits the viewport' % width, no_overflow(m))
         m.screenshot(path=str(out / ('locations-%d.png' % width)))
         # sign out ends the session: reload must NOT resume
-        m.get_by_role('button', name='Sign out').first.click(); expect(m.locator('#access')).to_be_visible(timeout=20000)
+        summon(m, 'Sign out'); expect(m.locator('#access')).to_be_visible(timeout=20000)
         m.reload(); m.wait_for_timeout(1500)
         check('%d: after sign-out a reload shows sign-in again' % width, m.locator('#access').is_visible())
         ctx.close()

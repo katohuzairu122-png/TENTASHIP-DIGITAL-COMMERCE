@@ -4,6 +4,7 @@ Usage: rfinal_capture.py <world-json> <out-dir> [label]. Synthetic data only; no
 Captures the major screens at 320/390/768/1024/1440 widths and records horizontal overflow and fixed-header overlap per screen."""
 import sys, os, json, pathlib
 from playwright.sync_api import sync_playwright, expect
+from onboarding_helpers import summon
 world = json.loads(sys.argv[1]); base = world['base']; out = pathlib.Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True)
 label = sys.argv[3] if len(sys.argv) > 3 else 'shot'
 browser_name = os.environ.get('TCDC_BROWSER', 'chromium')
@@ -29,7 +30,7 @@ def run(pw, w):
     shot(page, '02-my-businesses', w)
     for tag, name in (('products', 'Alpha Coffee House'), ('mixed', 'Beta Boutique'), ('services', 'Gamma Repairs')):
         if not page.locator('#profile-list').is_visible():
-            page.get_by_role('button', name='My businesses', exact=True).click(); page.wait_for_timeout(500)
+            summon(page, 'My businesses'); page.wait_for_timeout(500)
         page.locator('article.business-card').filter(has_text=name).get_by_role('button', name='Open business').click()
         expect(page.locator('#simple-nav')).to_be_visible(timeout=20000); page.wait_for_timeout(700)
         labels = [x.strip() for x in page.locator('#simple-nav button').all_inner_texts()]

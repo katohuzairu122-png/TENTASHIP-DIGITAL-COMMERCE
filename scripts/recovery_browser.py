@@ -2,6 +2,7 @@
 Usage: base unverified_email unverified_pw recover_email new_pw evidence_dir"""
 import sys, os, json
 from playwright.sync_api import sync_playwright, expect
+from onboarding_helpers import summon
 base, v_email, v_pw, r_email, new_pw, out = sys.argv[1:7]
 os.makedirs(out, exist_ok=True)
 results = []
@@ -18,7 +19,7 @@ def wait(page, sel, text):
 def status(page): return page.locator('#status').inner_text()
 def open_account(page):
     page.get_by_role('button', name='Account', exact=True).wait_for(state='visible', timeout=15000)
-    if not page.locator('#account-security').is_visible(): page.get_by_role('button', name='Account', exact=True).click()
+    if not page.locator('#account-security').is_visible(): summon(page, 'Account')
 
 def login(page, e, pw):
     page.locator('#email').fill(e); page.locator('#password').fill(pw); page.locator('#login button[type=submit]').first.click()

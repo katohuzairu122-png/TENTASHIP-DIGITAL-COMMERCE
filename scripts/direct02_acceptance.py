@@ -3,6 +3,7 @@
 Real browser. Synthetic data only; not a hosted, WCAG or production certification."""
 import sys, os, json, pathlib
 from playwright.sync_api import sync_playwright, expect
+from onboarding_helpers import summon
 world = json.loads(sys.argv[1]); base = world['base']; out = pathlib.Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True)
 browser_name = os.environ.get('TCDC_BROWSER', 'chromium'); results = []
 JSQR = str(pathlib.Path('node_modules/jsqr/dist/jsQR.js').resolve())
@@ -51,7 +52,7 @@ with sync_playwright() as p:
         page = pv.value; page.wait_for_load_state('networkidle')
         check(n + ': Preview menu opens only this business', world['items'][k] in page.content() and not any(world['items'][o] in page.content() for o in names if o != k)); page.close()
         if k == 'alpha': M.screenshot(path=str(out / 'm-share-alpha-mobile.png'), full_page=True)
-        M.get_by_role('button', name='My businesses', exact=True).click(); expect(M.get_by_role('heading', name='My businesses')).to_be_visible(timeout=20000)
+        summon(M, 'My businesses'); expect(M.get_by_role('heading', name='My businesses')).to_be_visible(timeout=20000)
     check('three businesses have three distinct links and three distinct QR codes', len(set(links.values())) == 3 and len(set(qrs.values())) == 3)
     # 3. link and QR survive ordinary updates (publish again)
     M.locator('article.business-card').filter(has_text=names['alpha']).get_by_role('button', name='Open business').click(); expect(M.locator('#simple-nav')).to_be_visible(timeout=20000)

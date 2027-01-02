@@ -1,6 +1,7 @@
 """Real-browser attendance acceptance (synthetic data). Usage: base email password pastA_id pastA_secret pastB_id future_id evidence_dir"""
 import sys, os, json
 from playwright.sync_api import sync_playwright, expect
+from onboarding_helpers import summon
 base, email, pw, past_a, secret_a, past_b, future, out = sys.argv[1:9]
 os.makedirs(out, exist_ok=True)
 VIEWPORTS = [(320, 640), (360, 740), (390, 844), (768, 1024), (1024, 768), (1440, 900)]
@@ -32,13 +33,13 @@ with sync_playwright() as p:
     page.locator('#email').fill(email); page.locator('#password').fill(pw)
     page.locator('#login button[type=submit]').first.click()
     # MVP-01A: account security controls are present, labelled and contained on the profile list.
-    page.get_by_role('button', name='Account', exact=True).click()
+    summon(page, 'Account')
     page.wait_for_selector('#account-security', state='visible', timeout=15000)
     sec = page.locator('#account-security')
     check('account security panel shown', sec.is_visible() and sec.locator('input[type=password]').count() == 2 and page.get_by_role('button', name='End all sessions').count() == 1)
     check('password fields use correct autocomplete', sec.locator('input[autocomplete=current-password]').count() == 1 and sec.locator('input[autocomplete=new-password]').count() == 1)
     check('account security no horizontal overflow', page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"))
-    page.get_by_role('button', name='My businesses', exact=True).click()
+    summon(page, 'My businesses')
     page.get_by_role('button', name='Open business').first.click()
     page.wait_for_timeout(1500)
     page.get_by_role('button', name='Appointments').first.click()
