@@ -49,13 +49,14 @@ export async function updateCatalogue(db,token,b,k,d){
 // Only existing media referenced by this catalogue's active draft entries may be selected;
 // public rendering independently resolves against the immutable published snapshot.
 export function normalizeBusinessLink(input,entries,brandUrls=[]){
- need(input&&typeof input==='object'&&!Array.isArray(input)&&Object.keys(input).sort().join(',')==='cover,gallery,logo,updates','invalid_design');
+ need(input&&typeof input==='object'&&!Array.isArray(input)&&['cover,gallery,logo,updates','cover,gallery,logo,table_ordering,updates'].includes(Object.keys(input).sort().join(',')),'invalid_design');
+ need(input.table_ordering===undefined||typeof input.table_ordering==='boolean','invalid_design'); // Owner opt-in to table-code ordering; travels in the published snapshot, off unless true
  const images=new Set(entries.filter(e=>!e.state||e.state==='active').flatMap(e=>(e.details?.media??[]).filter(m=>m.kind==='image').map(m=>m.url)).concat(brandUrls).filter(u=>/^\/media\/[a-f0-9]{32}$/.test(u)));
  const image=v=>{need(v===null||typeof v==='string'&&images.has(v),'invalid_local_image_reference');return v;};
  need(Array.isArray(input.gallery)&&input.gallery.length<=12&&new Set(input.gallery).size===input.gallery.length,'invalid_design');
  need(Array.isArray(input.updates)&&input.updates.length<=5,'invalid_design');
  const updates=input.updates.map(v=>{need(v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).sort().join(',')==='body,title','invalid_design');return {title:label(v.title,80),body:label(v.body,300)};});
- return {logo:image(input.logo),cover:image(input.cover),gallery:input.gallery.map(image).map(v=>{need(v!==null,'invalid_design');return v;}),updates};
+ return {logo:image(input.logo),cover:image(input.cover),gallery:input.gallery.map(image).map(v=>{need(v!==null,'invalid_design');return v;}),updates,...(input.table_ordering===true?{table_ordering:true}:{})};
 }
 export async function updateBusinessLinkDesign(db,token,b,k,d){
  requireId(b);requireId(k);rev(d.expected_revision);
@@ -126,6 +127,8 @@ export async function publicCatalogue(db,k,b=null){
  requireId(k);if(b)requireId(b);
  const r=await db.prepare("SELECT v.snapshot,v.version FROM catalogues c JOIN catalogue_versions v ON v.business_id=c.business_id AND v.catalogue_id=c.id AND v.version=c.public_version WHERE c.id=? AND c.status='published' "+(b?"AND c.business_id=? ":"")+"AND NOT EXISTS(SELECT 1 FROM pcom_profiles p WHERE p.business_id=c.business_id AND p.publication=0) AND "+GUARD).bind(k,...(b?[b]:[])).first();need(r);return {...JSON.parse(r.snapshot),version:r.version};
 }
+// Single definition of "this personal storefront is publicly reachable"; followers reuse it so a follow can never outlive publication or suspension.
+export const PUBLIC_PERSONAL_STOREFRONT="EXISTS(SELECT 1 FROM pcom_storefronts s JOIN catalogues c ON c.business_id=s.business_id AND c.id=s.catalogue_id JOIN catalogue_versions v ON v.business_id=c.business_id AND v.catalogue_id=c.id AND v.version=c.public_version WHERE s.business_id=? AND c.status='published' AND EXISTS(SELECT 1 FROM pcom_profiles p WHERE p.business_id=s.business_id AND p.publication=1) AND "+GUARD+")";
 export async function publicPersonalCatalogue(db,b){
  requireId(b);const r=await db.prepare("SELECT c.id,v.snapshot,v.version FROM pcom_storefronts s JOIN catalogues c ON c.business_id=s.business_id AND c.id=s.catalogue_id JOIN catalogue_versions v ON v.business_id=c.business_id AND v.catalogue_id=c.id AND v.version=c.public_version WHERE s.business_id=? AND c.status='published' AND EXISTS(SELECT 1 FROM pcom_profiles p WHERE p.business_id=s.business_id AND p.publication=1) AND "+GUARD).bind(b).first();need(r);return {...JSON.parse(r.snapshot),version:r.version};
 }

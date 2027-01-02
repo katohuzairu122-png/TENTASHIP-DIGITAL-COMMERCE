@@ -38,6 +38,17 @@ export async function resolveQR(db,q,count=false){
  return s;
 }
 
+// Table-code ordering (provisional). A table code may start an order only when ALL hold: the owner switched it on in the published design
+// (snapshot business_link.table_ordering), the code is an active table code with a branch, the business's bound personal storefront is published
+// and its profile publication is on. The code is a public hint: it proves neither presence at the table nor identity, and it grants no authority.
+export async function tableOrderContext(db,q){
+ requireId(q);
+ const r=await db.prepare("SELECT q.id,q.business_id,q.catalogue_id,q.branch_id,q.label,br.name branch_name,v.snapshot FROM qr_destinations q JOIN catalogues c ON c.business_id=q.business_id AND c.id=q.catalogue_id JOIN catalogue_versions v ON v.business_id=c.business_id AND v.catalogue_id=c.id AND v.version=c.public_version JOIN pcom_storefronts s ON s.business_id=q.business_id AND s.catalogue_id=q.catalogue_id JOIN branches br ON br.business_id=q.business_id AND br.id=q.branch_id WHERE q.id=? AND q.kind='table' AND q.status='active' AND c.status='published' AND EXISTS(SELECT 1 FROM pcom_profiles p WHERE p.business_id=q.business_id AND p.publication=1) AND "+GUARD).bind(q).first();
+ need(r,'not_found');
+ need(JSON.parse(r.snapshot).storefront?.business_link?.table_ordering===true,'table_ordering_disabled');
+ return {qr:r.id,business_id:r.business_id,catalogue_id:r.catalogue_id,branch_id:r.branch_id,context:r.branch_name+' / '+r.label};
+}
+
 // Existing aggregate scan and submitted-order records only. No tracking cookies, identifiers,
 // new events, referral inference or conversion ratio. UTC seven-day window including today.
 export async function businessLinkInsights(db,token,business){
