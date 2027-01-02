@@ -73,6 +73,9 @@ def convert(statement):
     # Reviewed for migration 0045: the single guarded replacement of an earlier unconditional delete refusal.
     if statement == 'DROP TRIGGER product_media_no_delete;':
         return 'DROP TRIGGER product_media_no_delete ON product_media_objects;\nDROP FUNCTION trg_product_media_no_delete();'
+    # Reviewed for migration 0052: the guarded delete is replaced by a stricter version of the same trigger.
+    if statement == 'DROP TRIGGER product_media_guarded_delete;':
+        return 'DROP TRIGGER product_media_guarded_delete ON product_media_objects;\nDROP FUNCTION trg_product_media_guarded_delete();'
     if statement.startswith(('CREATE INDEX ', 'CREATE UNIQUE INDEX ', 'INSERT INTO ')):
         return statement
     raise ValueError('Unsupported statement')

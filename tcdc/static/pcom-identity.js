@@ -843,7 +843,7 @@ async function qrMarketing(root,url,sf){
 }
 async function businessInsights(root,url){
  const details=node('details');details.className='record';details.append(node('summary',L('Business insights')));const panel=node('div');details.append(panel);root.append(details);
- const load=async()=>{panel.replaceChildren();const d=await api(url+'/pcom/business-insights');panel.append(node('h4',L('Last 7 UTC calendar days')),node('p',L('QR requests')+': '+d.qr_requests),node('p',L('Orders submitted')+': '+d.orders_submitted),node('p',L('QR requests can include repeat scans. Orders are not attributed to QR codes. No unique visitor or conversion rate is measured.')));action(panel,L('Refresh'),load);};
+ const load=async()=>{panel.replaceChildren();const d=await api(url+'/pcom/business-insights');panel.append(node('h4',L('Last 7 UTC calendar days')),node('p',L('QR requests')+': '+d.qr_requests),node('p',L('Orders submitted')+': '+d.orders_submitted),node('p',L('Followers')+': '+d.followers),node('p',L('QR requests can include repeat scans. Orders are not attributed to QR codes. No unique visitor or conversion rate is measured.')),node('p',L('Followers are anonymous browser keys, not people: one person can follow from several browsers, and nothing is sent to followers.')));action(panel,L('Refresh'),load);};
  details.ontoggle=()=>{if(details.open)run(load);};
 }
 // Save to the existing versioned catalogue design. It stays a draft until the
@@ -857,7 +857,14 @@ function businessAppearance(root,x){
  const f=node('form');f.className='merchant-form';area.append(f);
  const options=[['',L('None')],...images.map(m=>[m.url,m.name])];
  const logo=field(f,L('Logo'),link.logo||'',options),cover=field(f,L('Cover image'),link.cover||'',options);
- f.append(node('p',L('Choose existing catalogue images. Images stay private until the menu is published.')));
+ f.append(node('p',L('Choose existing catalogue images, or upload a logo or cover image. Images stay private until the menu is published.')));
+ for(const [role,text] of [['logo',L('Upload a logo')],['cover',L('Upload a cover image')]]){
+  const row=node('div');row.className='brand-upload';const fi=node('input');fi.type='file';fi.accept='image/png,image/jpeg,image/webp';fi.setAttribute('aria-label',text);
+  const up=node('button',text);up.type='button';
+  up.onclick=()=>{if(busy)return;if(!fi.files[0]){status(L('Choose a PNG or JPEG photo first.'));return;}
+   if(!confirm(L('Save this image as a private draft? Publishing is a separate action.')))return;
+   run(async()=>{const b64=await browserPhoto(fi.files[0]);await api(path+'/brand-image','POST',{expected_revision:d.revision,role,base64:b64});await renderSimple();status(L('Image saved as a private draft. Preview before publishing.'));view().querySelector('.business-appearance summary')?.focus();});};
+  row.append(fi,up);f.append(row);}
  const gallery=node('fieldset');gallery.append(node('legend',L('Gallery images (up to 12)')));
  const galleryRows=[];
  for(const m of images){const l=node('label'),cb=node('input');cb.type='checkbox';cb.checked=(link.gallery??[]).includes(m.url);l.append(cb,node('span',m.name));gallery.append(l);galleryRows.push([cb,m.url]);cb.onchange=()=>{if(galleryRows.filter(([c])=>c.checked).length>12){cb.checked=false;status(L('Choose up to 12 gallery images.'));}};}

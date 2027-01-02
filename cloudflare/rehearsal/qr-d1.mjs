@@ -44,8 +44,9 @@ export async function businessLinkInsights(db,token,business){
  requireId(business);const h=await hashToken(token),r=await atomic(db,[
    db.prepare(AUTH).bind(business,h),
    db.prepare("SELECT COALESCE(SUM(scans),0) AS requests FROM qr_daily_scans WHERE business_id=? AND day>=date('now','-6 days') AND day<=date('now') AND EXISTS("+AUTH+")").bind(business,business,h),
+   db.prepare("SELECT COUNT(*) AS followers FROM business_followers WHERE business_id=? AND EXISTS("+AUTH+")").bind(business,business,h),
    db.prepare("SELECT COUNT(*) AS submitted FROM commerce_orders WHERE business_id=? AND created_at>=unixepoch(date('now','-6 days')) AND created_at<unixepoch(date('now','+1 day')) AND EXISTS("+AUTH+")").bind(business,business,h)
  ]);
  need(r[0].results.length===1);
- return {window:'7 UTC calendar days including today',qr_requests:Number(r[1].results[0].requests),orders_submitted:Number(r[2].results[0].submitted)};
+ return {window:'7 UTC calendar days including today',qr_requests:Number(r[1].results[0].requests),orders_submitted:Number(r[3].results[0].submitted),followers:Number(r[2].results[0].followers)};
 }

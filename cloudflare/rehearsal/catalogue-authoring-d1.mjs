@@ -48,9 +48,9 @@ export async function updateCatalogue(db,token,b,k,d){
 // Business Link presentation uses the original storefront_designs JSON and catalogue revision.
 // Only existing media referenced by this catalogue's active draft entries may be selected;
 // public rendering independently resolves against the immutable published snapshot.
-export function normalizeBusinessLink(input,entries){
+export function normalizeBusinessLink(input,entries,brandUrls=[]){
  need(input&&typeof input==='object'&&!Array.isArray(input)&&Object.keys(input).sort().join(',')==='cover,gallery,logo,updates','invalid_design');
- const images=new Set(entries.filter(e=>!e.state||e.state==='active').flatMap(e=>(e.details?.media??[]).filter(m=>m.kind==='image').map(m=>m.url)).filter(u=>/^\/media\/[a-f0-9]{32}$/.test(u)));
+ const images=new Set(entries.filter(e=>!e.state||e.state==='active').flatMap(e=>(e.details?.media??[]).filter(m=>m.kind==='image').map(m=>m.url)).concat(brandUrls).filter(u=>/^\/media\/[a-f0-9]{32}$/.test(u)));
  const image=v=>{need(v===null||typeof v==='string'&&images.has(v),'invalid_local_image_reference');return v;};
  need(Array.isArray(input.gallery)&&input.gallery.length<=12&&new Set(input.gallery).size===input.gallery.length,'invalid_design');
  need(Array.isArray(input.updates)&&input.updates.length<=5,'invalid_design');
@@ -62,7 +62,8 @@ export async function updateBusinessLinkDesign(db,token,b,k,d){
  const h=await hashToken(token),owner=AUTH.replace("m.role IN ('owner','manager')","m.role='owner'");
  need(await db.prepare(owner).bind(b,h).first(),'not_found');
  const current=await readCatalogue(db,token,b,k);need(current.revision===d.expected_revision,'catalogue_unavailable');
- const design={...(current.draft.storefront??{}),business_link:normalizeBusinessLink(d.business_link,current.draft.entries)};
+ const brand=(await db.prepare("SELECT id FROM product_media_objects WHERE business_id=? AND catalogue_id=? AND entry_id IN ('brand-logo','brand-cover')").bind(b,k).all()).results.map(x=>'/media/'+x.id);
+ const design={...(current.draft.storefront??{}),business_link:normalizeBusinessLink(d.business_link,current.draft.entries,brand)};
  const doc=JSON.stringify(design);need(doc.length<=14000,'invalid_design');await assertDatabaseRoom(db);
  const a=randomId(),r=await atomic(db,[
   db.prepare("INSERT INTO identity_audit SELECT ?,c.business_id,u.user_id,'storefront.business_link.draft',c.id,unixepoch() FROM catalogues c JOIN ("+owner+") u WHERE c.business_id=? AND c.id=? AND c.revision=? AND "+editable).bind(a,b,h,b,k,d.expected_revision),
@@ -214,13 +215,41 @@ export async function uploadCatalogueImage(db,token,b,k,e,d){
  ]);const fin=r.at(-1);if(fin.results.length!==1){await refuseIfRestricted(db,'media_bytes',png.byteLength);if(!toR2)await refuseIfRestricted(db,'d1_media_bytes',png.byteLength);const used=await db.prepare("SELECT "+BIZ_MEDIA_USED('?')+" n").bind(b,b).first('n');need(used+png.byteLength<=bizRoom.args[0],'entry_media_limit');}need(fin.results.length===1,'catalogue_unavailable');return {id,url,width,height,revision:fin.results[0].revision};
 }
 
+// Business Link R02: standalone logo / cover. Owner only, reuses the immutable image engine (same re-encoding, size and capacity limits, R2 custody) with the
+// reserved entry ids brand-logo / brand-cover. The image becomes part of the DRAFT design only; nothing is public until the normal publication approval path.
+export async function uploadBrandImage(db,token,b,k,d){
+ for(const x of [b,k])requireId(x);rev(d.expected_revision);need(d.role==='logo'||d.role==='cover','invalid_brand_role');
+ const h=await hashToken(token),owner=AUTH.replace("m.role IN ('owner','manager')","m.role='owner'"),encoded=d.base64;
+ need(typeof encoded==='string'&&encoded.length>0&&encoded.length<=699052&&encoded.length%4===0&&/^[A-Za-z0-9+/]+={0,2}$/.test(encoded),'invalid_upload');
+ need(await db.prepare(owner).bind(b,h).first(),'not_found');
+ const current=await readCatalogue(db,token,b,k);need(current.revision===d.expected_revision,'catalogue_unavailable');
+ let raw;try{raw=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));}catch{throw Error('invalid_upload');}
+ let img;try{img=await sanitizeUploadImage(raw,d.role==='logo'?512:1024);}catch(e){if(e.message==='encoded_image_size_limit')throw e;throw Error('invalid_raster');}
+ const png=img.bytes,digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',png)),n=>n.toString(16).padStart(2,'0')).join('');
+ const id=randomId(),a=randomId(),url='/media/'+id,entry='brand-'+d.role;
+ const store=mediaStoreOf(db),toR2=!!(store&&store.mode==='r2'&&store.bucket);await assertDatabaseRoom(db);
+ let r2key=null;if(toR2){r2key=await r2ObjectKey(store.namespace,b,digest);}
+ const room=mediaRoom(db,String(png.byteLength),!toR2),bizRoom=businessMediaRoom(db,'c.business_id',String(png.byteLength));
+ if(toR2){await refuseIfRestricted(db,'media_bytes',png.byteLength);await putCanonical(store.bucket,r2key,png,digest);}
+ const link={logo:null,cover:null,gallery:[],updates:[],...(current.draft.storefront?.business_link??{}),[d.role]:url},doc=JSON.stringify({...(current.draft.storefront??{}),business_link:link,brand_images:{...(current.draft.storefront?.brand_images??{}),[d.role]:url}});need(doc.length<=14000,'invalid_design');
+ const r=await atomic(db,[
+  db.prepare("INSERT INTO identity_audit SELECT ?,c.business_id,u.user_id,'storefront.brand.image',c.id,unixepoch() FROM catalogues c JOIN ("+owner+") u WHERE c.business_id=? AND c.id=? AND c.revision=? AND "+editable+" AND "+room.sql+" AND "+bizRoom.sql).bind(a,b,h,b,k,d.expected_revision,...room.args,...bizRoom.args),
+  db.prepare("INSERT INTO product_media_objects SELECT ?,?,?,?,?,?,?,?,unixepoch() WHERE "+witness).bind(id,b,k,entry,toR2?new Uint8Array([0]).buffer:png.buffer,img.width,img.height,digest,a,b),
+  ...(toR2?[db.prepare("INSERT INTO product_media_r2 SELECT ?,?,?,?,unixepoch() WHERE "+witness).bind(id,b,r2key,png.byteLength,a,b)]:[]),
+  db.prepare("INSERT INTO storefront_designs(business_id,catalogue_id,design) SELECT ?,?,? WHERE "+witness+" ON CONFLICT(business_id,catalogue_id) DO UPDATE SET design=excluded.design").bind(b,k,doc,a,b),
+  db.prepare("UPDATE catalogues SET revision=revision+1 WHERE business_id=? AND id=? AND "+witness).bind(b,k,a,b)
+ ]);
+ need(r[0].meta.changes===1,'catalogue_unavailable');
+ return readCatalogue(db,token,b,k);
+}
+
 // UAT-05C: owner-only, bounded cleanup of image objects that no draft product, catalogue version or review snapshot references and that
 // are older than one hour. Migration 0045 enforces the same rule in a trigger, so this query is a convenience, not the only guard.
 export const MEDIA_CLEANUP_BATCH=25;
 export async function cleanupUnreferencedImages(db,token,b){
  requireId(b);const h=await hashToken(token),audit=randomId();
  const owner=AUTH.replace("m.role IN ('owner','manager')","m.role='owner'");
- const unref="o.business_id=? AND o.created_at<=unixepoch()-3600 AND NOT EXISTS(SELECT 1 FROM product_details d WHERE d.business_id=o.business_id AND d.details LIKE '%/media/'||o.id||'%') AND NOT EXISTS(SELECT 1 FROM catalogue_versions v WHERE v.business_id=o.business_id AND v.snapshot LIKE '%/media/'||o.id||'%') AND NOT EXISTS(SELECT 1 FROM publication_reviews r WHERE r.business_id=o.business_id AND r.snapshot LIKE '%/media/'||o.id||'%')";
+ const unref="o.business_id=? AND o.created_at<=unixepoch()-3600 AND NOT EXISTS(SELECT 1 FROM product_details d WHERE d.business_id=o.business_id AND d.details LIKE '%/media/'||o.id||'%') AND NOT EXISTS(SELECT 1 FROM storefront_designs s WHERE s.business_id=o.business_id AND s.design LIKE '%/media/'||o.id||'%') AND NOT EXISTS(SELECT 1 FROM catalogue_versions v WHERE v.business_id=o.business_id AND v.snapshot LIKE '%/media/'||o.id||'%') AND NOT EXISTS(SELECT 1 FROM publication_reviews r WHERE r.business_id=o.business_id AND r.snapshot LIKE '%/media/'||o.id||'%')";
  need(await db.prepare(owner).bind(b,h).first(),'not_found');
  const found=await db.prepare("SELECT o.id,r.r2_key FROM product_media_objects o LEFT JOIN product_media_r2 r ON r.id=o.id WHERE "+unref+" ORDER BY o.created_at LIMIT ?").bind(b,MEDIA_CLEANUP_BATCH).all();
  const ids=(found.results||[]).map(r=>r.id),keys=[...new Set((found.results||[]).map(r=>r.r2_key).filter(Boolean))];
