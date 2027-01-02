@@ -462,4 +462,7 @@ button.r02-row::after{margin-left:auto;flex:none}[dir=rtl] button.r02-row::after
 .pcom-shell .hours-grid{display:flex;flex-direction:column;gap:6px;margin:8px 0}.pcom-shell .hours-row{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.1)}
 .pcom-shell .hours-row label{display:flex;align-items:center;gap:6px;font-size:14px}.pcom-shell .hours-row input[type=time]{min-height:40px}.pcom-shell .hours-row strong{grid-column:1}
 .pcom-shell .support-card .button-link{display:inline-block;margin:4px 8px 4px 0}
-.context-qr-list{list-style:none;margin:.5rem 0;padding:0}.context-qr-list li{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;padding:.4rem 0;border-bottom:1px solid #ddd}.context-qr form label[hidden]{display:none}
+
+/* Business Link QR exports use the existing merchant workspace and responsive records. */
+.marketing-qr{min-width:0}.marketing-qr summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700}.marketing-qr [hidden]{display:none!important}.marketing-qr fieldset{min-width:0;max-width:100%;overflow-wrap:anywhere}.marketing-qr canvas{max-width:100%;height:auto}.marketing-qr button{min-height:44px;margin-block:3px}.marketing-qr p{overflow-wrap:anywhere}
+.business-appearance summary{min-height:44px;cursor:pointer;font-weight:700}.business-appearance fieldset{min-width:0;max-width:100%;overflow-wrap:anywhere}.business-appearance fieldset label{min-height:44px}.business-appearance textarea{width:100%;max-width:100%;min-height:84px}.business-appearance button{min-height:44px}

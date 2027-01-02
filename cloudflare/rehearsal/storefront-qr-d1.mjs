@@ -1,6 +1,7 @@
 import qrcode from 'qrcode-generator';
 import {storefrontView} from './catalogue-authoring-d1.mjs';
 import {need} from './onboarding-d1.mjs';
+import {qrView,resolveQR} from './qr-d1.mjs';
 
 export function storefrontMatrix(destination) {
     need(
@@ -50,7 +51,28 @@ export function storefrontSVG(destination) {
     );
 }
 
-export function validatedBase(origin, environment) {
+export async function downloadStorefrontQR(
+    db, token, business, origin, environment
+) {
+    const store = await storefrontView(
+        db, token, business
+    );
+
+    need(store.configured && store.public,
+         'not_found');
+
+    const base = approvedQROrigin(origin,environment);
+
+    const destination = new URL(
+        '/shop/' + business,
+        base.origin
+    ).href;
+
+    return storefrontSVG(destination);
+}
+
+// The same canonical-origin policy applies to all downloadable public QR destinations.
+export function approvedQROrigin(origin,environment){
     const base = new URL(origin);
 
     need(
@@ -75,41 +97,17 @@ export function validatedBase(origin, environment) {
         ),
         'invalid_origin'
     );
+
     return base;
 }
 
-export async function downloadStorefrontQR(
-    db, token, business, origin, environment
-) {
-    const store = await storefrontView(
-        db, token, business
-    );
-
-    need(store.configured && store.public,
-         'not_found');
-
-    const base = validatedBase(origin, environment);
-
-    const destination = new URL(
-        '/shop/' + business,
-        base.origin
-    ).href;
-
-    return storefrontSVG(destination);
+// Read only: reuse existing QR record and publication guard. Export never increments scan counters.
+export async function destinationQR(db,token,business,id,origin,environment){
+    const record=await qrView(db,token,business,id);
+    need(record.status==='active','qr_unavailable');
+    await resolveQR(db,id,false);
+    const base=approvedQROrigin(origin,environment);
+    const destination=new URL('/q/'+record.id,base.origin).href;
+    return {id:record.id,kind:record.kind,destination,matrix:storefrontMatrix(destination)};
 }
 
-// Table and product codes: the destination is the stable opaque /q/{id}
-// context address; the tenant-scoped qrView check proves ownership and the
-// code is refused once retired or disabled. A QR never carries authority.
-export async function downloadContextQR(
-    db, token, business, qr, origin, environment, qrView
-) {
-    const q = await qrView(db, token, business, qr);
-
-    need(q && q.status === 'active', 'qr_unavailable');
-    need(['table', 'product'].includes(q.kind), 'invalid_qr');
-
-    const base = validatedBase(origin, environment);
-
-    return storefrontSVG(new URL('/q/' + q.id, base.origin).href);
-}

@@ -45,6 +45,33 @@ export async function updateCatalogue(db,token,b,k,d){
   db.prepare("INSERT INTO identity_audit SELECT ?,?,a.user_id,'catalogue.update',?,unixepoch() FROM ("+AUTH+") a WHERE changes()=1").bind(a,b,k,b,h)
  ]);need(r[0].results.length===1,'catalogue_unavailable');return r[0].results[0];
 }
+// Business Link presentation uses the original storefront_designs JSON and catalogue revision.
+// Only existing media referenced by this catalogue's active draft entries may be selected;
+// public rendering independently resolves against the immutable published snapshot.
+export function normalizeBusinessLink(input,entries){
+ need(input&&typeof input==='object'&&!Array.isArray(input)&&Object.keys(input).sort().join(',')==='cover,gallery,logo,updates','invalid_design');
+ const images=new Set(entries.filter(e=>!e.state||e.state==='active').flatMap(e=>(e.details?.media??[]).filter(m=>m.kind==='image').map(m=>m.url)).filter(u=>/^\/media\/[a-f0-9]{32}$/.test(u)));
+ const image=v=>{need(v===null||typeof v==='string'&&images.has(v),'invalid_local_image_reference');return v;};
+ need(Array.isArray(input.gallery)&&input.gallery.length<=12&&new Set(input.gallery).size===input.gallery.length,'invalid_design');
+ need(Array.isArray(input.updates)&&input.updates.length<=5,'invalid_design');
+ const updates=input.updates.map(v=>{need(v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).sort().join(',')==='body,title','invalid_design');return {title:label(v.title,80),body:label(v.body,300)};});
+ return {logo:image(input.logo),cover:image(input.cover),gallery:input.gallery.map(image).map(v=>{need(v!==null,'invalid_design');return v;}),updates};
+}
+export async function updateBusinessLinkDesign(db,token,b,k,d){
+ requireId(b);requireId(k);rev(d.expected_revision);
+ const h=await hashToken(token),owner=AUTH.replace("m.role IN ('owner','manager')","m.role='owner'");
+ need(await db.prepare(owner).bind(b,h).first(),'not_found');
+ const current=await readCatalogue(db,token,b,k);need(current.revision===d.expected_revision,'catalogue_unavailable');
+ const design={...(current.draft.storefront??{}),business_link:normalizeBusinessLink(d.business_link,current.draft.entries)};
+ const doc=JSON.stringify(design);need(doc.length<=14000,'invalid_design');await assertDatabaseRoom(db);
+ const a=randomId(),r=await atomic(db,[
+  db.prepare("INSERT INTO identity_audit SELECT ?,c.business_id,u.user_id,'storefront.business_link.draft',c.id,unixepoch() FROM catalogues c JOIN ("+owner+") u WHERE c.business_id=? AND c.id=? AND c.revision=? AND "+editable).bind(a,b,h,b,k,d.expected_revision),
+  db.prepare("INSERT INTO storefront_designs(business_id,catalogue_id,design) SELECT ?,?,? WHERE "+witness+" ON CONFLICT(business_id,catalogue_id) DO UPDATE SET design=excluded.design").bind(b,k,doc,a,b),
+  db.prepare("UPDATE catalogues SET revision=revision+1 WHERE business_id=? AND id=? AND revision=? AND "+witness).bind(b,k,d.expected_revision,a,b)
+ ]);
+ need(r[0].meta.changes===1&&r[2].meta.changes===1,'catalogue_unavailable');
+ return readCatalogue(db,token,b,k);
+}
 async function refuseIfRestricted(db,resource,incoming=0){try{await assertNotRestricted(db,resource,incoming);}catch(e){if(e.message==='capacity_restricted')await refuse(db,resource);throw e;}}
 export async function createEntry(db,token,b,k,d){
  requireId(b);requireId(k);const id=randomId(),a=randomId(),h=await hashToken(token),name=label(d.name),kind=d.kind,cat=d.category_id??null;need(['product','service'].includes(kind),'invalid_entry_kind');if(cat)requireId(cat);
@@ -106,7 +133,7 @@ const owner=AUTH.replace("m.role IN ('owner','manager')","m.role='owner'");
 export async function storefrontView(db,token,b){
  requireId(b);const h=await hashToken(token),r=await atomic(db,[db.prepare("SELECT p.business_id FROM pcom_profiles p WHERE p.business_id=? AND EXISTS("+AUTH+")").bind(b,b,h),db.prepare("SELECT s.catalogue_id,s.revision,s.current_alias,CASE WHEN p.publication=1 AND c.status='published' THEN v.snapshot ELSE NULL END snapshot FROM pcom_storefronts s JOIN pcom_profiles p ON p.business_id=s.business_id JOIN catalogues c ON c.business_id=s.business_id AND c.id=s.catalogue_id LEFT JOIN catalogue_versions v ON v.business_id=c.business_id AND v.catalogue_id=c.id AND v.version=c.public_version WHERE s.business_id=? AND EXISTS("+AUTH+")").bind(b,b,h)]);
  need(r[0].results.length===1);const s=r[1].results[0];if(!s)return {configured:false,revision:0,public:false};
- return {configured:true,revision:s.revision,catalogue_id:s.catalogue_id,alias:s.current_alias,path:'/shop/'+b,alias_path:'/s/'+s.current_alias,business_link_path:'/b/'+s.current_alias,public:!!s.snapshot,items:s.snapshot?JSON.parse(s.snapshot).entries.map(e=>({id:e.id,name:e.name,path:'/shop/'+b+'/item/'+e.id})):[]};
+ return {configured:true,revision:s.revision,catalogue_id:s.catalogue_id,alias:s.current_alias,path:'/shop/'+b,alias_path:'/s/'+s.current_alias,business_link_path:'/b/'+s.current_alias,public:!!s.snapshot,items:s.snapshot?JSON.parse(s.snapshot).entries.map(e=>({id:e.id,name:e.name,kind:e.kind,path:'/shop/'+b+'/item/'+e.id})):[]};
 }
 export async function configureStorefront(db,token,b,d){
  requireId(b);requireId(d.catalogue_id);const alias=d.alias,h=await hashToken(token),a=randomId();

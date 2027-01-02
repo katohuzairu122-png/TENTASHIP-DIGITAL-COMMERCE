@@ -10,8 +10,8 @@ PALETTES={'teal':'#005b50','navy':'#233b65','plum':'#692b58','charcoal':'#30343b
 DEFAULT={'template':'grid','palette':'teal','brand_name':'','tagline':'','show_prices':True,'show_descriptions':True}
 
 def normalize(v):
-    if not isinstance(v,dict) or set(v)-set(DEFAULT): raise Fault(400,'invalid_design')
-    d={**DEFAULT,**v}
+    if not isinstance(v,dict) or set(v)-set(DEFAULT)-{'business_link'}: raise Fault(400,'invalid_design')
+    d={**DEFAULT,**{k:v[k] for k in DEFAULT if k in v}}
     if not isinstance(d['template'],str) or d['template'] not in TEMPLATES or not isinstance(d['palette'],str) or d['palette'] not in PALETTES: raise Fault(400,'invalid_design')
     for key,limit in [('brand_name',100),('tagline',180)]: d[key]=text(d[key],limit,True)
     if any(type(d[k]) is not bool for k in ('show_prices','show_descriptions')): raise Fault(400,'invalid_design')
@@ -34,7 +34,10 @@ class Storefront:
             cat.auth(c,u,b); r=cat.editable(c,b,k)
             if set(data)!={'expected_revision','design'} or type(data['expected_revision']) is not int: raise Fault(400,'revision_required')
             if data['expected_revision']!=r['revision']: raise Fault(409,'stale_revision')
+            if not isinstance(data['design'],dict) or 'business_link' in data['design']: raise Fault(400,'invalid_design')
             d=normalize(data['design'])
+            previous=draft_design(c,b,k) or {}
+            if 'business_link' in previous: d['business_link']=previous['business_link']
             c.execute('INSERT INTO storefront_designs VALUES (?,?,?) ON CONFLICT(business_id,catalogue_id) DO UPDATE SET design=excluded.design',(b,k,json.dumps(d)))
             cat.bump(c,b,k); audit(c,b,u,'storefront.design.replace',k)
             return {'revision':r['revision']+1,'design':d}
