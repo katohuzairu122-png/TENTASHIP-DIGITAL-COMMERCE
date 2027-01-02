@@ -16,7 +16,7 @@ function askPassword(){return new Promise(res=>{const d=node('dialog');d.classNa
 function signedInScreen(screen,moveFocus=true){
  $('open-account').hidden=false;const ls=$('lang-slot');if(screen==='account')$('account-language').append(ls);
  document.body.classList.add('pcom-signed-in');$('pcom-page-title').textContent=TCDC_I18N.t('shell.pageWorkspace');
- $('session-actions').hidden=false;$('back-profiles').hidden=screen==='profiles';
+ $('session-actions').hidden=screen==='simple-workspace';$('back-profiles').hidden=screen==='profiles';
  for(const id of ['profiles','simple-workspace','locations','setup','account'])$(id).hidden=id!==screen;
  if(moveFocus){const heading=$({profiles:'profiles-title','simple-workspace':'simple-title',locations:'locations-title',setup:'setup-title',account:'account-title'}[screen]);heading.focus({preventScroll:true});window.scrollTo(0,0);}
 }
@@ -1260,6 +1260,8 @@ async function renderSettings(root,url,classification,prod,svc){
   const biz=grp(L('Business'));go(biz,L('Business profile'),'profile');go(biz,L('Locations'),'locations');go(biz,L('Contact and directions'),'contact');go(biz,L('Opening hours'),'hours');if(prod)go(biz,L('Stock and availability'),'stock');
   const com=grp(L('Communication'));go(com,L('Customer cases'),'cases');go(com,L('Notices from Tentaship'),'notices');go(com,L('Notifications'),'alerts');
   const man=grp(L('Management'));go(man,L('Plan'),'plan');go(man,L('History'),'history');go(man,L('Help'),'help');
+  // The account controls live here (summoned), not in an always-visible bar. They call the same handlers as the app bar.
+  const acc=grp(L('Account'));for(const [label,id] of [[L('My businesses'),'back-profiles'],[L('Account settings'),'open-account'],[L('Sign out'),'sign-out']]){const b=node('button',label);b.type='button';b.className='r02-row';b.onclick=()=>$(id).click();acc.append(b);}
   root.append(groups);return;
  }
  if(tab==='profile'){

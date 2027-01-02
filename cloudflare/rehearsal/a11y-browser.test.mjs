@@ -57,7 +57,7 @@ test('R03N accessibility scan of the merchant screens',skip,async t=>{
   await nav.getByRole('button',{name:'Menu',exact:true}).click();await page.getByRole('heading',{name:'Your menu'}).waitFor();await scan('menu');
   await nav.getByRole('button',{name:'Messages',exact:true}).click();await page.getByRole('heading',{name:'Messages'}).waitFor();await scan('messages');
   await nav.getByRole('button',{name:'More',exact:true}).click();await page.getByRole('heading',{name:'Business settings'}).waitFor();await scan('settings');
-  await page.locator('#open-account').click();await page.locator('.support-card').waitFor();await scan('account');
+  await page.locator('#simple-nav').getByRole('button',{name:'More',exact:true}).click();await page.getByRole('button',{name:'Account settings',exact:true}).click();await page.locator('.support-card').waitFor();await scan('account');
   assert.deepEqual(errors,[],label);await ctx.close();
  }
  // control: the scanner must catch a deliberate defect, otherwise an empty report proves nothing

@@ -491,3 +491,6 @@ See `docs/TCDC-BUSINESS-LINK-R01-RECONCILIATION.md`. Reuse the existing catalogu
 
 ### BUSINESS-LINK-R01 local browser acceptance runner
 Run `scripts/business_link_browser.sh <evidence-dir> <chromium|firefox|webkit>` only against its fresh disposable synthetic R02 Worker. The fixture retains its actual loopback port so the QR destination matches the browser origin; no production origin allowlist changes. Runner is intended to exercise private draft → preview → publication, product/table QR creation and PNG decoding, two-page PDF, disabling, insights, and en/fr/ar light/dark responsive screenshots. A passing script still requires human comparison to both approved PDFs. Missing browser or dependencies means blocked, not accepted. Owner explicitly chose local-only continuation: no hosted job, staging dispatch, billing or production change.
+
+## Merchant workspace — account controls (provisional; local)
+Inside an open business the top bar (My businesses, Account, Sign out) is hidden; the same three controls are summoned from More → Account. The bar stays on the business list and the account screen. Acceptance scripts reach them through More.
