@@ -50,16 +50,7 @@ export function storefrontSVG(destination) {
     );
 }
 
-export async function downloadStorefrontQR(
-    db, token, business, origin, environment
-) {
-    const store = await storefrontView(
-        db, token, business
-    );
-
-    need(store.configured && store.public,
-         'not_found');
-
+export function validatedBase(origin, environment) {
     const base = new URL(origin);
 
     need(
@@ -84,6 +75,20 @@ export async function downloadStorefrontQR(
         ),
         'invalid_origin'
     );
+    return base;
+}
+
+export async function downloadStorefrontQR(
+    db, token, business, origin, environment
+) {
+    const store = await storefrontView(
+        db, token, business
+    );
+
+    need(store.configured && store.public,
+         'not_found');
+
+    const base = validatedBase(origin, environment);
 
     const destination = new URL(
         '/shop/' + business,
@@ -91,4 +96,20 @@ export async function downloadStorefrontQR(
     ).href;
 
     return storefrontSVG(destination);
+}
+
+// Table and product codes: the destination is the stable opaque /q/{id}
+// context address; the tenant-scoped qrView check proves ownership and the
+// code is refused once retired or disabled. A QR never carries authority.
+export async function downloadContextQR(
+    db, token, business, qr, origin, environment, qrView
+) {
+    const q = await qrView(db, token, business, qr);
+
+    need(q && q.status === 'active', 'qr_unavailable');
+    need(['table', 'product'].includes(q.kind), 'invalid_qr');
+
+    const base = validatedBase(origin, environment);
+
+    return storefrontSVG(new URL('/q/' + q.id, base.origin).href);
 }

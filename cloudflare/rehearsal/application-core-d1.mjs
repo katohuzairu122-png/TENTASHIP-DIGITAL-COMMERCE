@@ -54,7 +54,7 @@ import {
 import {imageMime} from './image-formats.mjs';
 import {getOrderLimit,putOrderLimit} from './order-limits-d1.mjs';
 import {listSubscriptions,subscribe as notifySubscribe,verify as notifyVerify,revoke as notifyRevoke,dispatchDue,disabledNotifier,merchantNotificationSummary} from './notifications-d1.mjs';
-import {downloadStorefrontQR}
+import {downloadContextQR,downloadStorefrontQR}
 from './storefront-qr-d1.mjs';
 
 const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
@@ -432,6 +432,26 @@ export function createD1Core({db,custody,environment,origin,loadAsset,loadMedia=
           ...headers,
           'Content-Type':'image/svg+xml; charset=utf-8',
           'Content-Disposition':'attachment; filename="tentaship-storefront.svg"',
+          'Content-Security-Policy':"default-src 'none'; sandbox"
+        }
+      });
+    }
+    const contextQR=/^\/api\/v1\/businesses\/([a-f0-9]{32})\/qr\/([a-f0-9]{32})\/svg$/.exec(url.pathname);
+
+    if(contextQR){
+      if(req.method!=='GET')
+        return reply(405,{error:'method_not_allowed'},{Allow:'GET'});
+
+      const svg=await downloadContextQR(
+        db,token,contextQR[1],contextQR[2],url.origin,environment,qrView
+      );
+
+      return new Response(svg,{
+        status:200,
+        headers:{
+          ...headers,
+          'Content-Type':'image/svg+xml; charset=utf-8',
+          'Content-Disposition':'attachment; filename="tentaship-code.svg"',
           'Content-Security-Policy':"default-src 'none'; sandbox"
         }
       });

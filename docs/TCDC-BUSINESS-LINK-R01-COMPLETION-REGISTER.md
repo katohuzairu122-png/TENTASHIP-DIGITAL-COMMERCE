@@ -9,7 +9,7 @@ The repository holds no "BL-01 to BL-07" specification text. The approved source
 | Sharing, copy link, business QR (PNG/SVG/print sheet) | BUILT earlier | existing merchant share card |
 | About (description, hours, contact) | PARTIAL | description on the header, hours/contact in Details; no separate tab |
 | Product and service listings, ordering integration | BUILT | existing menu, basket, quotation, booking engines |
-| Product-specific and table QR | ENGINE EXISTS (migration 0007: kinds product/table, `/q/{id}`), NO merchant UI | buildable without a migration; image generation for destinations needs a small route |
+| Product-specific and table QR | BUILT (PR #172): merchant create/download/print/turn off; `GET /qr/{q}/svg`; tests `context-qr.test.mjs` and the extended QR browser test | `/q/` pages show the menu only; ordering from a table code is not enabled (Owner decision) |
 | Printable QR materials (poster/card/table tent) | NOT BUILT beyond the single print sheet | client-side, no migration |
 | Logo and cover images | BLOCKED: needs a migration | existing image objects are entry-scoped (0016) |
 | Gallery and Updates tabs | BLOCKED: needs a migration and moderation/consent design | |
