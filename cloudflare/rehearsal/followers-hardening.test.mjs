@@ -50,18 +50,22 @@ test('following is idempotent for the same key, including retries of an interrup
  assert.equal((await w.unfollow(key)).status,200);assert.equal((await w.unfollow(key)).status,200,'unfollow is idempotent');assert.equal(await w.count(),0);
 });
 test('the 100,000 cap holds under concurrent writes; retries of existing keys still succeed at capacity',async t=>{
- const w=await world(t,'fh_cap'),{db}=w.f,known=hex();await publishPersonal(db,w.b,w.cat);
+ const w=await world(t,'fh_cap'),{db}=w.f,known=hex(),expired=hex();await publishPersonal(db,w.b,w.cat);
  assert.equal((await w.follow(known)).status,201);
- // test-only bulk fill: the per-row cap trigger is dropped and restored byte-for-byte so 99,998 synthetic hashes can be inserted quickly
+ const old=await db.prepare("SELECT unixepoch('now','-25 months') n").first('n');
+ const h=(await import('node:crypto')).createHash('sha256').update('follow:'+expired).digest('hex');
+ await db.prepare('INSERT INTO business_followers VALUES (?,?,?)').bind(w.b,h,old).run();
+ // test-only bulk fill: the per-row cap trigger is dropped and restored byte-for-byte so 99,997 synthetic hashes can be inserted quickly
  const trg=await db.prepare("SELECT sql FROM sqlite_master WHERE name='business_followers_limit'").first('sql');
  await db.prepare('DROP TRIGGER business_followers_limit').run();
- await db.prepare("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<99998) INSERT INTO business_followers SELECT ?,lower(hex(randomblob(32))),unixepoch() FROM n").bind(w.b).run();
+ await db.prepare("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<99997) INSERT INTO business_followers SELECT ?,lower(hex(randomblob(32))),unixepoch() FROM n").bind(w.b).run();
  await db.prepare(trg).run();assert.equal(await w.count(),99999);
  const racers=Array.from({length:6},hex),results=await Promise.all(racers.map(k=>w.follow(k)));
  assert.equal(results.filter(r=>r.status===201).length,1,'exactly one racer wins the last slot: '+JSON.stringify(results.map(r=>r.status)));
  assert.ok(results.filter(r=>r.status!==201).every(r=>r.status===409&&r.body.error==='follower_limit'));
  assert.equal(await w.count(),100000);
  assert.equal((await w.follow(known)).status,201,'an existing follower retrying at capacity is idempotent');
+ const renewal=await J(await w.call('/api/v1/public/followers/renew','POST',{business_id:w.b,key:expired,expected_created_at:old}));assert.equal(renewal.status,200,'explicit renewal at capacity replaces only the expired row');assert.equal(await w.count(),100000);
  const winner=racers[results.findIndex(r=>r.status===201)];assert.equal((await w.follow(winner)).status,201);
  assert.equal(await w.count(),100000);
  assert.equal((await w.follow(hex())).status,409,'a new key is refused at capacity');
@@ -89,4 +93,43 @@ test('follow and unfollow are rate limited per origin',async t=>{
  const w=await world(t,'fh_rate'),{db}=w.f;await publishPersonal(db,w.b,w.cat);
  let limited=0;for(let i=0;i<40;i++){if((await w.follow(hex())).status===429)limited++;}assert.ok(limited>=5,'follow limited ('+limited+')');
  let lim2=0;for(let i=0;i<10;i++){if((await w.unfollow(hex())).status===429)lim2++;}assert.ok(lim2>0,'unfollow shares the limit');
+});
+
+test('24-month consent: immutable retry, holder status, expiry, explicit renewal and aggregate count',async t=>{
+ const w=await world(t,'fh_expiry'),{db}=w.f,key=hex();await publishPersonal(db,w.b,w.cat);
+ const path='/api/v1/public/followers',post=async(s,k=key,extra={})=>J(await w.call(path+s,'POST',{business_id:w.b,key:k,...extra}));
+ const old=await db.prepare("SELECT unixepoch('now','-25 months') n").first('n');
+ const h=(await import('node:crypto')).createHash('sha256').update('follow:'+key).digest('hex');
+ await db.prepare('INSERT INTO business_followers VALUES (?,?,?)').bind(w.b,h,old).run();
+ const st=await post('/status');assert.equal(st.status,200);assert.equal(st.body.state,'expired');assert.equal(st.body.created_at,old);assert.equal(st.body.following,false);
+ assert.deepEqual((await post('/status',hex())).body,{following:false,state:'missing'});
+ assert.equal((await w.follow(key)).body.error,'follow_expired');assert.equal(await w.count(),1);
+ assert.equal((await w.ok('/api/v1/businesses/'+w.b+'/pcom/business-insights','GET',undefined,w.tk)).followers,0);
+ const stale=await post('/renew',key,{expected_created_at:old-1});assert.equal(stale.status,409);assert.equal(await db.prepare('SELECT created_at FROM business_followers WHERE business_id=?').bind(w.b).first('created_at'),old);
+ await setState(db,w.b,w.cat,'suspended');assert.equal((await post('/renew',key,{expected_created_at:old})).status,409);
+ assert.equal((await post('/status')).body.state,'expired');await setState(db,w.b,w.cat,'live');
+ const rs=await Promise.all([1,2,3].map(()=>post('/renew',key,{expected_created_at:old})));assert.ok(rs.every(r=>r.status===200),JSON.stringify(rs));
+ const current=rs[0].body.created_at;assert.ok(current>old);assert.ok(rs.every(r=>r.body.created_at===current));assert.equal(await w.count(),1);
+ assert.equal((await post('/status')).body.state,'active');
+ assert.equal((await w.ok('/api/v1/businesses/'+w.b+'/pcom/business-insights','GET',undefined,w.tk)).followers,1);
+ assert.equal((await w.follow(key)).body.created_at,current);
+ assert.equal((await post('/renew',key,{expected_created_at:0})).status,400);
+ await setState(db,w.b,w.cat,'withdrawn');assert.equal((await w.unfollow(key)).status,200);
+ assert.equal((await post('/status')).body.state,'missing');assert.equal(await w.count(),0);
+ const leap=await db.prepare("SELECT unixepoch(unixepoch('2024-02-29T10:30:00Z'),'unixepoch','+24 months') n").first('n');
+ assert.equal(leap,Date.parse('2026-03-01T10:30:00Z')/1000);
+});
+test('bounded synthetic expiry rehearsal: dry run, tenant scope, audit and no active deletion',async t=>{
+ const w=await world(t,'fh_purge'),{db}=w.f;await publishPersonal(db,w.b,w.cat);
+ const {rehearseFollowerExpiry}=await import('../../scripts/follower-expiry-rehearsal.mjs');
+ const old=await db.prepare("SELECT unixepoch('now','-25 months') n").first('n'),now=await db.prepare('SELECT unixepoch() n').first('n');
+ const other=await db.prepare('SELECT id FROM businesses WHERE id<>? LIMIT 1').bind(w.b).first('id');
+ for(const [biz,at] of [[w.b,old],[w.b,old-1],[w.b,now],[other,old]])await db.prepare('INSERT INTO business_followers VALUES (?,?,?)').bind(biz,hex(),at).run();
+ assert.deepEqual(await rehearseFollowerExpiry(db,{business:w.b,limit:1}),{eligible:1,deleted:0,executed:false});assert.equal(await w.count(),3);
+ assert.deepEqual(await rehearseFollowerExpiry(db,{business:w.b,limit:1,execute:true}),{deleted:1,executed:true});assert.equal(await w.count(),2);assert.equal(await w.count(other),1);
+ const e=await db.prepare("SELECT * FROM platform_events WHERE action='followers.expiry.rehearsal'").first();assert.equal(e.target,w.b);assert.equal(e.reason,'Expired follower records removed: 1');
+ assert.equal((await rehearseFollowerExpiry(db,{business:w.b,limit:100,execute:true})).deleted,1);assert.equal(await w.count(),1);assert.equal(await w.count(other),1);
+ assert.equal((await rehearseFollowerExpiry(db,{business:w.b,execute:true})).deleted,0);
+ assert.equal(await db.prepare("SELECT COUNT(*) n FROM platform_events WHERE action='followers.expiry.rehearsal'").first('n'),2);
+ await assert.rejects(rehearseFollowerExpiry(db,{business:w.b,limit:1001,execute:true}),/invalid_expiry_rehearsal/);
 });

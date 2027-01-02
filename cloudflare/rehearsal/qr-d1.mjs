@@ -1,5 +1,6 @@
 // Stable QR destinations and scoped immutable publication reads. No arbitrary redirect.
 import {AUTH,GUARD,atomic,hashToken,randomId,requireId} from './commercial-d1.mjs';
+import {FOLLOW_EXPIRES} from './followers-d1.mjs';
 import {need,label} from './onboarding-d1.mjs';
 const licence=b=>"EXISTS(SELECT 1 FROM licence_policy p WHERE p.id=1 AND (EXISTS(SELECT 1 FROM commercial_licences l WHERE l.business_id="+b+" AND l.status='active' AND l.starts_at<=unixepoch() AND l.expires_at>unixepoch()) OR (p.strict=0 AND NOT EXISTS(SELECT 1 FROM commercial_licences l WHERE l.business_id="+b+"))))";
 export async function qrView(db,token,b,q=null,analytics=false){
@@ -55,7 +56,7 @@ export async function businessLinkInsights(db,token,business){
  requireId(business);const h=await hashToken(token),r=await atomic(db,[
    db.prepare(AUTH).bind(business,h),
    db.prepare("SELECT COALESCE(SUM(scans),0) AS requests FROM qr_daily_scans WHERE business_id=? AND day>=date('now','-6 days') AND day<=date('now') AND EXISTS("+AUTH+")").bind(business,business,h),
-   db.prepare("SELECT COUNT(*) AS followers FROM business_followers WHERE business_id=? AND EXISTS("+AUTH+")").bind(business,business,h),
+   db.prepare("SELECT COUNT(*) AS followers FROM business_followers WHERE business_id=? AND "+FOLLOW_EXPIRES+">unixepoch() AND EXISTS("+AUTH+")").bind(business,business,h),
    db.prepare("SELECT COUNT(*) AS submitted FROM commerce_orders WHERE business_id=? AND created_at>=unixepoch(date('now','-6 days')) AND created_at<unixepoch(date('now','+1 day')) AND EXISTS("+AUTH+")").bind(business,business,h)
  ]);
  need(r[0].results.length===1);

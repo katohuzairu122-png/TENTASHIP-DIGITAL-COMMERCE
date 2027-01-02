@@ -282,29 +282,34 @@
    if(root.dataset.wa==='1'){const w=el('button','Message on WhatsApp');w.type='button';w.addEventListener('click',()=>waLink(w,'/api/v1/public/stores/'+cat+'/contact-links',{topic:'general'},null,out));d.append(w);}
    if(root.dataset.dir){d.append(el('p',root.dataset.addr||''));const g=el('button','Directions');g.type='button';g.addEventListener('click',()=>leave(g,'Google Maps',root.dataset.dir));d.append(g);}
   }
-  if(root.dataset.follow){ // Business Link R02: anonymous follow. The random key stays in this browser; the server keeps only its hash.
-   // Hardening: the key is saved and read back BEFORE the request and reused for every retry, so an interrupted request can never leave a record whose key is lost.
-   // If this browser cannot keep the key, following is refused rather than creating a record nobody could remove.
+  if(root.dataset.follow){ // UWS-05: Details -> choose -> consent notice -> explicit request -> result, close to menu.
    const fb=root.dataset.follow,fk='tcdc.follow.'+fb,HEX=/^[a-f0-9]{64}$/;
    const read=()=>{try{const v=localStorage.getItem(fk);if(!v)return null;if(HEX.test(v))return {k:v,s:'on'};const o=JSON.parse(v);return o&&HEX.test(o.k)&&(o.s==='on'||o.s==='pending')?{k:o.k,s:o.s}:null;}catch{return null;}};
-   const write=o=>{try{const t=JSON.stringify(o);localStorage.setItem(fk,t);return localStorage.getItem(fk)===t;}catch{return false;}};
-   const fbtn=el('button',read()?.s==='on'?'Following. Tap to stop':'Follow this business');fbtn.type='button';
-   const post=async(path,k)=>{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({business_id:fb,key:k})});return r.status;};
-   fbtn.addEventListener('click',()=>{if(fbtn.disabled)return;fbtn.disabled=true;out.textContent='';(async()=>{try{
-    const st=read();
-    if(st&&st.s==='on'){ // stop following: the same stored key removes the record; it stays stored until the server confirms
-     const c=await post('/api/v1/public/followers/remove',st.k);if(c!==200)throw Error('stop');
-     try{localStorage.removeItem(fk);}catch{}fbtn.textContent='Follow this business';out.textContent='You no longer follow this business.';return;
-    }
-    let k=st?.k;if(!k){const a=new Uint8Array(32);crypto.getRandomValues(a);k=Array.from(a,x=>x.toString(16).padStart(2,'0')).join('');}
+   const write=o=>{try{const t=JSON.stringify({...o,label:(document.querySelector('.store-id h1')?.textContent||'').trim().slice(0,120)});localStorage.setItem(fk,t);return localStorage.getItem(fk)===t;}catch{return false;}};
+   const fbtn=el('button','Follow this business'),remove=el('button','Remove saved follow');fbtn.type=remove.type='button';
+   let phase='missing',created=null,busy=false;
+   const post=async(path,k,extra={})=>{const r=await fetch('/api/v1/public/followers'+path,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({business_id:fb,key:k,...extra})});return {status:r.status,data:await r.json()};};
+   const render=()=>{fbtn.textContent=phase==='active'?'Following. Tap to stop':phase==='expired'?'Follow again':phase==='unknown'?'Retry follow status':'Follow this business';fbtn.disabled=remove.disabled=busy;remove.hidden=!read()||phase==='active';};
+   const feedback=r=>{if(r.status===429)out.textContent='Too many attempts. Please try again in a few minutes.';else if(r.status===409)out.textContent='This business is not accepting followers right now.';else out.textContent='This could not be saved. Try again.';};
+   const refresh=async()=>{const st=read();if(!st){phase='missing';return;}phase='unknown';const r=await post('/status',st.k);if(r.status!==200){feedback(r);return;}phase=r.data.state;created=r.data.created_at??null;
+    if(phase==='active')write({k:st.k,s:'on'});
+    if(phase==='expired')out.textContent='Your follow has expired. Follow again to start a new 24-month period.';
+   };
+   const run=async(fn)=>{if(busy)return;busy=true;render();out.textContent='';try{await fn();}catch{out.textContent='This could not be saved. Try again.';}finally{busy=false;render();}};
+   const stop=async()=>{const st=read();if(!st)return;const r=await post('/remove',st.k);if(r.status!==200){feedback(r);return;}try{if(read()?.k===st.k)localStorage.removeItem(fk);}catch{}phase='missing';created=null;out.textContent='You no longer follow this business.';};
+   remove.addEventListener('click',()=>run(stop));
+   fbtn.addEventListener('click',()=>run(async()=>{
+    if(phase==='unknown'){await refresh();return;}
+    if(phase==='active'){await stop();return;}
+    const st=read();let k=st?.k;if(!k){const a=new Uint8Array(32);crypto.getRandomValues(a);k=Array.from(a,x=>x.toString(16).padStart(2,'0')).join('');}
     if(!write({k,s:'pending'})){out.textContent='This browser cannot save your choice, so following is not available here.';return;}
-    const c=await post('/api/v1/public/followers',k);
-    if(c===409){out.textContent='This business is not accepting followers right now.';return;}
-    if(c===429){out.textContent='Too many attempts. Please try again in a few minutes.';return;}
-    if(c!==201)throw Error('follow');
-    write({k,s:'on'});fbtn.textContent='Following. Tap to stop';out.textContent='You now follow this business on this browser.';
-   }catch{out.textContent='This could not be saved. Try again.';}finally{fbtn.disabled=false;}})();});
-   d.append(fbtn,el('p','Following is anonymous and stays on this browser. Nothing is sent to you.','note'));
+    const renewing=phase==='expired',r=await post(renewing?'/renew':'',k,renewing?{expected_created_at:created}:{});
+    if(r.status===409&&(renewing||r.data.error==='follow_expired')){await refresh();if(phase==='missing')out.textContent='Your saved follow is no longer active. Choose Follow this business to start again.';else if(phase==='expired'&&r.data.error!=='follow_expired')feedback(r);return;}
+    if(r.status!==(renewing?200:201)){feedback(r);return;}
+    write({k,s:'on'});phase='active';created=r.data.created_at;out.textContent='You now follow this business on this browser.';
+   }));
+   d.append(el('p','Following is anonymous and lasts 24 months. Renew only if you choose. Nothing is sent to you.','note'),fbtn,remove);
+   render();if(read())run(refresh); // status only: visiting or opening Details never creates or renews a follow.
   }
   d.append(el('p','Browse without an account. Prices and availability are set by the business. Nothing is paid online and nothing is final until the business confirms it.','note'));
   d.append(out);const foot=el('div','','dlg-actions');closeBtn(foot,d);d.append(foot);open(d,opener);
